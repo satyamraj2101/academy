@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../../../middleware';
+import { validateExercise } from '../../../../academy/_exercises';
 
 interface Env {
   DB?: D1Database;
@@ -39,7 +40,7 @@ function extOf(filename: string): string {
 
 interface PendingSection {
   order: number;
-  section_type: 'markdown' | 'image' | 'video' | 'ppt' | 'quiz' | 'assignment';
+  section_type: 'markdown' | 'image' | 'video' | 'ppt' | 'quiz' | 'assignment' | 'exercise';
   content: string;
   is_mandatory: boolean;
 }
@@ -180,6 +181,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
               ).run();
             }
             sections.push({ order: order++, section_type: 'quiz', content: JSON.stringify({ quizId }), is_mandatory: true });
+          } else if (baseNameLower.includes('exercise') && ext === 'json') {
+            // A fresh exercise id on import, so progress on the original course is never shared with the copy.
+            const v = validateExercise(JSON.parse(await f.entry.zipObj.async('text')));
+            if (v.ok) sections.push({ order: order++, section_type: 'exercise', content: JSON.stringify({ ...v.exercise, exerciseId: crypto.randomUUID() }), is_mandatory: true });
+            else warnings.push(`Skipped an exercise in "${filename}": ${v.errors[0]}`);
           } else if (baseNameLower.includes('assignment') && ext === 'json') {
             const json = JSON.parse(await f.entry.zipObj.async('text'));
             const assignmentId = crypto.randomUUID();

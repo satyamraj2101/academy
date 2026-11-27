@@ -8,11 +8,12 @@ import { exportCourseZip } from '../utils/exportCourseZip';
 import { CourseVideosBar } from './builder/CourseVideosBar';
 import { ReviewBadge, LessonReviewControl, type Review } from './builder/LessonReview';
 import { LessonHistory } from './builder/LessonHistory';
+import { validateExercise } from '../../../functions/api/academy/_exercises';
 
 interface Section {
   id: string;
   lesson_id: string;
-  section_type: 'markdown' | 'video' | 'image' | 'ppt' | 'quiz' | 'assignment' | 'interactive_video';
+  section_type: 'markdown' | 'video' | 'image' | 'ppt' | 'quiz' | 'assignment' | 'interactive_video' | 'exercise';
   content: string;
   sort_order: number;
 }
@@ -486,6 +487,14 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
 
   const saveLessonBlocks = async () => {
     if (!editingLesson) return;
+    // An exercise with problems would show students "could not be loaded", so it must be fixed before saving.
+    for (const b of lessonBlocks) {
+      if (b.type !== 'exercise') continue;
+      let raw: unknown = null;
+      try { raw = JSON.parse(b.content); } catch { /* empty block */ }
+      const v = validateExercise(raw);
+      if (!v.ok) { toast.error('An exercise needs fixing before you save', v.errors[0]); return; }
+    }
     setSavingLesson(true);
     try {
       // Single atomic call: replaces every section for this lesson in one

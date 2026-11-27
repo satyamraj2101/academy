@@ -67,6 +67,10 @@ export async function exportCourseZip(courseId: string, courseTitle: string, onP
           } else {
             entryMeta.url = section.content;
           }
+        } else if (section.section_type === 'exercise') {
+          const name = `${order}_exercise.json`;
+          lessonFolder.file(name, section.content || '{}');
+          entryMeta.file = name;
         } else if (section.section_type === 'quiz') {
           let quizId = '';
           try { quizId = JSON.parse(section.content || '{}').quizId; } catch { /* ignore */ }

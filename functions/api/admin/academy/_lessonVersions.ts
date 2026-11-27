@@ -26,6 +26,7 @@ export function describeSnapshot(snap: SectionSnap[]): string {
   if (has('interactive_video')) parts.push('video');
   if (has('quiz')) parts.push('quiz');
   if (has('assignment')) parts.push('assignment');
+  if (has('exercise')) parts.push('exercise');
   return parts.join(', ');
 }
 

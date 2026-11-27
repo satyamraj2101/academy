@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
+import { ExerciseSection, EXERCISE_PROGRESS_KEY, type ExerciseProgressData } from '../../components/exercises/ExerciseSection';
+import { parseExercise, exercisesSatisfied } from '../../../functions/api/academy/_exercises';
 import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LessonPath } from './LessonPath';
@@ -244,6 +246,18 @@ export function CoursePlayerComponent() {
   });
   const videosSatisfied = mandatoryVideoIds.length === 0 || (!videoProgressQuery.isLoading && mandatoryVideoIds.every(id => videoProgressQuery.data?.videos.find(v => v.videoId === id)?.completed));
 
+  // Exercises the author marked as required must be done too. Practice exercises never block.
+  const requiredExercises = embeddedLessonBlocks
+    .filter((s: any) => s.section_type === 'exercise')
+    .map((s: any) => parseExercise(s.content || ''))
+    .filter((e): e is NonNullable<typeof e> => !!e && e.required);
+  const exerciseProgressQuery = useQuery({
+    queryKey: EXERCISE_PROGRESS_KEY(lessonId || ''),
+    queryFn: () => academyAPI.lessons.exerciseProgress.get(lessonId!) as Promise<ExerciseProgressData>,
+    enabled: !!lessonId && requiredExercises.length > 0,
+  });
+  const exercisesDone = requiredExercises.length === 0 || (!exerciseProgressQuery.isLoading && exercisesSatisfied(requiredExercises, exerciseProgressQuery.data?.exercises || []));
+
   const embeddedBlocksLoading = embeddedQuizQueries.some(q => q.isLoading) || embeddedAssignmentQueries.some(q => q.isLoading);
   const embeddedQuizzesSatisfied = embeddedQuizQueries.every(q => (q.data?.attempts || []).some((a: any) => a.passed));
   const embeddedAssignmentsSatisfied = embeddedAssignmentQueries.every(q => !!q.data?.submission);
@@ -297,11 +311,13 @@ export function CoursePlayerComponent() {
   // answered. Prevents completing a lesson (and any downstream certificate) by
   // reflexively clicking the button the instant the page loads.
   const knowledgeCheckSatisfied = !knowledgeCheck || !!checkResult;
-  const canMarkComplete = engagedEnough && knowledgeCheckSatisfied && embeddedBlocksSatisfied && videosSatisfied;
+  const canMarkComplete = engagedEnough && knowledgeCheckSatisfied && embeddedBlocksSatisfied && videosSatisfied && exercisesDone;
   const markCompleteBlockedReason = !knowledgeCheckSatisfied
     ? 'Answer the Knowledge Check below to unlock Mark Complete'
     : !videosSatisfied
     ? 'Watch the lesson video (at least 90%) and answer its questions to unlock Mark Complete'
+    : !exercisesDone
+    ? 'Finish the exercise in this lesson to unlock Mark Complete'
     : !embeddedBlocksSatisfied
     ? 'Complete the quiz or assignment in this lesson to unlock Mark Complete'
     : !engagedEnough
@@ -604,6 +620,7 @@ export function CoursePlayerComponent() {
                         {section.section_type === 'ppt' && <PptSection content={section.content} />}
                         {section.section_type === 'quiz' && <QuizSection content={section.content} />}
                         {section.section_type === 'assignment' && <AssignmentSection content={section.content} />}
+                        {section.section_type === 'exercise' && <ExerciseSection content={section.content} lessonId={lessonId!} />}
                       </div>
                     ))}
                   </div>

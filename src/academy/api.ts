@@ -81,6 +81,11 @@ export const academyAPI = {
       save: (body: { lessonId: string; videoId: string; position: number; watched: [number, number][]; answers: Record<string, number> }) =>
         fetchAPI('/lessons/video-progress', { method: 'POST', body: JSON.stringify(body), keepalive: true }),
     },
+    exerciseProgress: {
+      get: (lessonId: string) => fetchAPI(`/lessons/exercise-progress?lessonId=${encodeURIComponent(lessonId)}`),
+      save: (body: { lessonId: string; exerciseId: string; answer: unknown }) =>
+        fetchAPI('/lessons/exercise-progress', { method: 'POST', body: JSON.stringify(body) }),
+    },
   },
   quizzes: {
     get: (id: string) => fetchAPI(`/quizzes/${id}`),

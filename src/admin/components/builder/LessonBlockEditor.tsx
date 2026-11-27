@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Film, FileText, Video, Image as ImageIcon, FileBox, Presentation, GripVertical, Trash2, ClipboardCheck, ClipboardList, FolderOpen, UploadCloud, Loader2 } from 'lucide-react';
+import { Film, FileText, Video, Image as ImageIcon, FileBox, Presentation, GripVertical, Trash2, ClipboardCheck, ClipboardList, FolderOpen, UploadCloud, Loader2, Puzzle } from 'lucide-react';
+import { ExerciseBlockEditor } from './ExerciseBlockEditor';
 import { MarkdownAiEditor } from './MarkdownAiEditor';
 import { QuizBlockEditor } from './QuizBlockEditor';
 import { AssignmentBlockEditor } from './AssignmentBlockEditor';
@@ -9,7 +10,7 @@ import { VideoCreatePanel } from './VideoCreatePanel';
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 
-export type BlockType = 'markdown' | 'video' | 'image' | 'ppt' | 'quiz' | 'assignment' | 'interactive_video';
+export type BlockType = 'markdown' | 'video' | 'image' | 'ppt' | 'quiz' | 'assignment' | 'interactive_video' | 'exercise';
 
 export interface LessonBlock {
   id: string;
@@ -188,6 +189,8 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
             onChange={(val) => updateBlock(block.id, val)}
           />
         );
+      case 'exercise':
+        return <ExerciseBlockEditor value={block.content} onChange={(val) => updateBlock(block.id, val)} lessonId={lessonId} />;
       case 'interactive_video': {
         let v: any = null;
         try { v = JSON.parse(block.content); } catch { /* shown as unreadable below */ }
@@ -229,6 +232,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
       case 'quiz': return <ClipboardCheck className="w-4 h-4 text-indigo-500" />;
       case 'assignment': return <ClipboardList className="w-4 h-4 text-amber-500" />;
       case 'interactive_video': return <Film className="w-4 h-4 text-sky-500" />;
+      case 'exercise': return <Puzzle className="w-4 h-4 text-violet-500" />;
       default: return <FileBox className="w-4 h-4 text-slate-500" />;
     }
   };
@@ -256,7 +260,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
                 </span>
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="shrink-0">{getBlockIcon(block.type)}</span>
-                  <span className="text-sm font-medium text-slate-700 capitalize truncate">{block.type === 'interactive_video' ? 'Interactive video' : `${block.type} Block`}</span>
+                  <span className="text-sm font-medium text-slate-700 capitalize truncate">{block.type === 'interactive_video' ? 'Interactive video' : block.type === 'exercise' ? 'Interactive exercise' : `${block.type} Block`}</span>
                 </div>
               </div>
               <button
@@ -300,6 +304,9 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
         </button>
         <button onClick={() => addBlock('assignment')} className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded-lg text-sm font-medium transition-colors">
           <ClipboardList className="w-4 h-4" /> Assignment
+        </button>
+        <button onClick={() => addBlock('exercise')} className="flex items-center gap-2 px-3 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-lg text-sm font-medium transition-colors">
+          <Puzzle className="w-4 h-4" /> Exercise
         </button>
       </div>
 
