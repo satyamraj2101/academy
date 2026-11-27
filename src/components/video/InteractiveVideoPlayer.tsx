@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Bird, Captions, Check, CheckCircle2, List, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bird, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SPEEDS, WatchTracker, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
@@ -20,7 +20,7 @@ const SOUND_KEY = 'academy:video:sounds';
 /** Other parts of the lesson page ask the player to open its next unanswered question with this event. */
 export const OPEN_VIDEO_QUESTION = 'academy:open-video-question';
 
-// Indoo's chirps in the browser: soft sine tones like the ones baked into the video (no noise).
+// Indoo AI's chirps in the browser: soft sine tones like the ones baked into the video (no noise).
 function useChirp() {
   const [on, setOn] = useState(() => { try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; } });
   const ctx = useRef<AudioContext | null>(null);
@@ -53,7 +53,8 @@ function IndooFace({ className = 'w-8 h-8' }: { className?: string }) {
 
 // Control bar buttons: 40px targets on a navy bar, a focus ring that shows on it.
 const BAR_BTN = 'inline-flex items-center justify-center gap-1.5 h-10 min-w-10 px-2 rounded-control text-white/85 hover:text-white hover:bg-white/10 focus-visible:outline-sky-400 transition-colors';
-const MENU_PANEL = 'absolute bottom-full right-0 mb-2 max-h-80 overflow-y-auto rounded-card bg-slate-900 p-1.5 ring-1 ring-white/10 shadow-floating z-20';
+const MENU_PANEL = 'absolute bottom-full right-0 mb-2 w-72 max-h-80 overflow-y-auto rounded-card bg-slate-900 p-1.5 ring-1 ring-white/10 shadow-floating z-20';
+const OVER_PILL = 'rounded-full bg-slate-950/70 ring-1 ring-white/15 text-xs text-white/90';
 
 /** A circular arrow with "10" inside it, the usual shape for a ten second skip. */
 function SkipIcon({ dir }: { dir: -1 | 1 }) {
@@ -66,13 +67,15 @@ function SkipIcon({ dir }: { dir: -1 | 1 }) {
   );
 }
 
-const CAPTIONS_KEY = 'academy:video:captions';
-const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], ['Seek 5 s', ['←', '→']], ['Captions', ['C']], ['Seek 10 s', ['J', 'L']], ['Full screen', ['F']]];
+const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], ['Seek 5 s', ['←', '→']], ['Full screen', ['F']], ['Seek 10 s', ['J', 'L']], ['Key terms', ['T']]];
+
+type Side = { open: boolean; pinned: boolean; tab: 'chapters' | 'terms' };
 
 export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const sideListRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const tracker = useRef(new WatchTracker(initial?.watched || []));
   const lastT = useRef(0);
@@ -80,6 +83,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const pendingRef = useRef(false);
   const answersRef = useRef<Record<string, IVAnswer>>(initial?.answers || {});
   const resumedRef = useRef(false);
+  const closeTimer = useRef<number | undefined>(undefined);
 
   const [progress, setProgress] = useState<IVProgress | null>(initial);
   const [answers, setAnswers] = useState<Record<string, IVAnswer>>(initial?.answers || {});
@@ -91,14 +95,16 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
-  const [menu, setMenu] = useState<'chapters' | 'settings' | null>(null);
-  const [ccOn, setCcOn] = useState(() => { try { return localStorage.getItem(CAPTIONS_KEY) === 'on'; } catch { return false; } });
-  const [chapterNote, setChapterNote] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [side, setSide] = useState<Side>({ open: false, pinned: false, tab: 'chapters' });
+  const [ended, setEnded] = useState(false);
+  const [chapterNote, setChapterNote] = useState<{ title: string; terms: number } | null>(null);
   const [hoverT, setHoverT] = useState<number | null>(null);
   const { on: soundsOn, chirp, toggle: toggleSounds } = useChirp();
 
   const dur = content.duration;
-  const hasCaptions = !!content.captionsSrc;
+  // The key terms every scene teaches, for the "Key terms" tab. Captions are part of the picture, and there is deliberately no transcript.
+  const allTerms = useMemo(() => content.chapters.flatMap(c => (c.terms || []).map(t => ({ ...t, chapter: c }))), [content.chapters]);
 
   const save = useCallback(async () => {
     if (!tracking) return;
@@ -161,27 +167,23 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
-  // An open menu closes on any press outside it, and on Escape.
+  // The settings panel closes on any press outside it, and on Escape.
   useEffect(() => {
-    if (!menu) return;
-    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.('[data-iv-menu]')) setMenu(null); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); };
+    if (!settingsOpen) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.('[data-iv-menu]')) setSettingsOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false); };
     document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
-  }, [menu]);
+  }, [settingsOpen]);
 
-  const toggleCaptions = () => setCcOn(v => { const n = !v; try { localStorage.setItem(CAPTIONS_KEY, n ? 'on' : 'off'); } catch { /* private mode */ } return n; });
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    const apply = () => { for (const t of Array.from(v.textTracks)) t.mode = ccOn && hasCaptions ? 'showing' : 'disabled'; };
-    apply();
-    v.textTracks.addEventListener('addtrack', apply);
-    return () => v.textTracks.removeEventListener('addtrack', apply);
-  }, [ccOn, hasCaptions, content.captionsSrc]);
+  // The chapters and key terms sidebar: it slides in when the pointer touches the right edge, and stays when it is opened on purpose.
+  const peekSide = () => { window.clearTimeout(closeTimer.current); setSide(s => (s.open ? s : { ...s, open: true })); };
+  const leaveSide = () => { if (side.pinned) return; closeTimer.current = window.setTimeout(() => setSide(s => (s.pinned ? s : { ...s, open: false })), 350); };
+  const toggleSide = (tab?: Side['tab']) => setSide(s => (s.open && s.pinned && (!tab || tab === s.tab) ? { ...s, open: false, pinned: false } : { open: true, pinned: true, tab: tab && (tab !== 'terms' || allTerms.length) ? tab : s.tab }));
+  const closeSide = () => { window.clearTimeout(closeTimer.current); setSide(s => ({ ...s, open: false, pinned: false })); };
 
-  const jump = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = t; setNow(t); setHint(null); setMenu(null); void v.play().catch(() => undefined); };
-  const seek = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = clamp(t, 0, dur); setNow(v.currentTime); };
+  const jump = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = t; setNow(t); setHint(null); setEnded(false); setSettingsOpen(false); void v.play().catch(() => undefined); };
+  const seek = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = clamp(t, 0, dur); setNow(v.currentTime); if (t < dur - 0.5) setEnded(false); };
   const skip = (d: number) => seek(skipTo(videoRef.current?.currentTime ?? now, d, dur));
   const togglePlay = () => { const v = videoRef.current; if (!v) return; if (v.paused || v.ended) void v.play().catch(() => undefined); else v.pause(); };
   const toggleMute = () => { const v = videoRef.current; if (v) v.muted = !v.muted; };
@@ -197,6 +199,8 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     void save();
   };
   const closeQuiz = () => { const resume = quiz?.resume; setQuiz(null); if (resume) void videoRef.current?.play().catch(() => undefined); };
+  // "Watch this part again": back to the start of the chapter the question is about, and the question comes round again.
+  const rewatch = () => { if (!quiz) return; const from = chapterAt(content.chapters, Math.max(0, quiz.cp.pauseAt - 0.5))?.start ?? 0; setQuiz(null); jump(from); };
   const openNextQuestion = useCallback(() => {
     const next = content.checkpoints.find(cp => !answersRef.current[cp.sceneId]);
     if (!next) return;
@@ -224,7 +228,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     else if (k === 'l') skip(10);
     else if (k === 'm') toggleMute();
     else if (k === 'f') toggleFullscreen();
-    else if (k === 'c' && hasCaptions) toggleCaptions();
+    else if (k === 't' && allTerms.length) toggleSide('terms');
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   };
@@ -250,94 +254,241 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   };
 
   const quizAnswer = quiz ? answers[quiz.cp.sceneId] : undefined;
+  const quizNumber = quiz ? content.checkpoints.findIndex(c => c.sceneId === quiz.cp.sceneId) + 1 : 0;
   const quizRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (quiz) quizRef.current?.focus(); }, [quiz]);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (quiz) { quizRef.current?.focus(); closeSide(); } }, [quiz]); // a question has the picture to itself
+  useEffect(() => { if (quizAnswer) continueRef.current?.focus(); }, [quizAnswer]);
+  // A to F, or 1 to 6, picks an option: the question can be answered without leaving the keyboard.
+  const onQuizKey = (e: React.KeyboardEvent) => {
+    if (!quiz || quizAnswer || e.ctrlKey || e.metaKey || e.altKey) return;
+    const i = 'abcdef'.indexOf(e.key.toLowerCase()) >= 0 && e.key.length === 1 ? 'abcdef'.indexOf(e.key.toLowerCase()) : Number(e.key) - 1;
+    if (Number.isInteger(i) && i >= 0 && i < quiz.cp.options.length) { e.preventDefault(); answer(quiz.cp, i); }
+  };
 
   const watchedRanges = tracker.current.snapshot();
   const here = chapterAt(content.chapters, now);
+  const termsHere = here?.terms || [];
 
-  // A quiet cue when a new chapter begins, so a beginner always knows where they are.
+  // A quiet cue when a new chapter begins, so a beginner always knows where they are, and how many key terms it brings.
   const shownChapter = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!playing || !here || shownChapter.current === here.id) return;
     shownChapter.current = here.id;
-    setChapterNote(here.title);
-    const t = window.setTimeout(() => setChapterNote(null), 3500);
+    setChapterNote({ title: here.title, terms: (here.terms || []).length });
+    const t = window.setTimeout(() => setChapterNote(null), 5000);
     return () => clearTimeout(t);
   }, [playing, here?.id]);
+
+  // What the end card offers: answer what is left, or carry on to the lesson's notes.
+  const unanswered = content.checkpoints.filter(cp => !answers[cp.sceneId]).length;
+  const goToNotes = () => (document.getElementById('lesson-read') || document.getElementById('lesson-check'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const canGoToNotes = typeof document !== 'undefined' && !!(document.getElementById('lesson-read') || document.getElementById('lesson-check'));
 
   return (
     <div className="rounded-card overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
       <div
-        ref={stageRef} data-video-stage role="group" tabIndex={0} onKeyDown={onStageKey} aria-label={`${content.title}. Press space to play or pause.`}
-        aria-keyshortcuts="Space K ArrowLeft ArrowRight J L M F C"
+        ref={stageRef} data-video-stage data-lesson-id={lessonId} role="group" tabIndex={0} onKeyDown={onStageKey} aria-label={`${content.title}. Press space to play or pause.`}
+        aria-keyshortcuts="Space K ArrowLeft ArrowRight J L M F T"
         className={`bg-black outline-offset-[-3px] ${fullscreen ? 'flex flex-col h-full w-full' : ''}`}
       >
-        <div className={`relative bg-black ${fullscreen ? 'flex-1 min-h-0' : 'aspect-video'}`}>
+        <div className={`group/stage relative overflow-hidden bg-black ${fullscreen ? 'flex-1 min-h-0' : 'aspect-video'}`}>
           <video
             ref={videoRef} src={content.src} playsInline preload="metadata" className="w-full h-full object-contain"
             onLoadedMetadata={onLoaded} aria-label={content.title} onClick={togglePlay}
-            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+            onPlay={() => { setPlaying(true); setEnded(false); }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setEnded(true); }}
             onVolumeChange={e => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
             onRateChange={e => setRate(e.currentTarget.playbackRate)}
-          >
-            {content.captionsSrc && <track kind="captions" src={content.captionsSrc} srcLang="en" label="English" />}
-          </video>
-          {!playing && !quiz && (
+          />
+
+          {!playing && !quiz && !side.open && !ended && (
             <button onClick={togglePlay} aria-label="Play video" className="absolute inset-0 m-auto h-16 w-16 rounded-full bg-slate-950/70 hover:bg-slate-950/85 ring-1 ring-white/20 text-white inline-flex items-center justify-center transition-colors focus-visible:outline-sky-400">
               <Play className="w-7 h-7 translate-x-0.5" fill="currentColor" aria-hidden="true" />
             </button>
           )}
           {resumedAt !== null && !quiz && (
-            <button onClick={() => { jump(0); setResumedAt(null); }} className="absolute top-3 left-3 text-xs font-medium bg-slate-950/80 ring-1 ring-white/15 text-white rounded-full px-3 min-h-[36px] hover:bg-slate-950/90 focus-visible:outline-sky-400">
+            <button onClick={() => { jump(0); setResumedAt(null); }} className={`absolute top-3 left-3 ${OVER_PILL} px-3 min-h-[36px] hover:bg-slate-950/90 focus-visible:outline-sky-400`}>
               Resumed at {formatTime(resumedAt)}. Start over
             </button>
           )}
-          {chapterNote && playing && !quiz && resumedAt === null && (
-            <p aria-hidden="true" className="pointer-events-none absolute top-3 left-3 max-w-[70%] truncate rounded-full bg-slate-950/70 ring-1 ring-white/15 px-3 py-1 text-xs text-white/90">{chapterNote}</p>
-          )}
+          {chapterNote && playing && !quiz && resumedAt === null && (chapterNote.terms > 0 ? (
+            <button onClick={() => toggleSide('terms')} className={`absolute top-3 left-3 z-10 flex max-w-[60%] items-center gap-2 ${OVER_PILL} px-3 py-1.5 hover:bg-slate-950/85 focus-visible:outline-sky-400 transition-colors`}>
+              <span className="truncate">{chapterNote.title}</span>
+              <span className="shrink-0 text-indigo-400">{chapterNote.terms} key term{chapterNote.terms === 1 ? '' : 's'}</span>
+            </button>
+          ) : (
+            <p aria-hidden="true" className={`pointer-events-none absolute top-3 left-3 max-w-[60%] truncate ${OVER_PILL} px-3 py-1`}>{chapterNote.title}</p>
+          ))}
           {!tracking && !playing && !quiz && (
-            <p className="pointer-events-none absolute top-3 left-3 rounded-full bg-slate-950/70 ring-1 ring-white/15 px-3 py-1 text-xs text-white/80">Preview: progress is not saved</p>
+            <p className={`pointer-events-none absolute top-3 left-3 ${OVER_PILL} px-3 py-1 text-white/80`}>Preview: progress is not saved</p>
           )}
-          {hint && !quiz && (
-            <div role="status" className="absolute left-3 bottom-3 max-w-[min(26rem,85%)] bg-white text-slate-800 rounded-card shadow-floating p-3 flex gap-3 items-start text-sm">
-              <IndooFace className="w-9 h-9 shrink-0" />
-              <div className="min-w-0"><p className="text-xs font-medium text-slate-500 mb-0.5">Indoo says</p>{hint}</div>
-              <button onClick={() => setHint(null)} aria-label="Close hint" className="text-slate-500 hover:text-slate-800 text-xl leading-none min-h-[44px] min-w-[44px] -mt-3 -mr-3">×</button>
+
+          {/* Top right: the key terms of this part, and Indoo AI. Shown when paused or when the pointer is over the picture. */}
+          {!quiz && !side.open && !ended && (
+            <div className={`absolute top-3 right-3 z-10 flex items-center gap-2 transition-opacity duration-150 ${playing ? 'opacity-0' : 'opacity-100'} group-hover/stage:opacity-100 focus-within:opacity-100`}>
+              {termsHere.length > 0 && (
+                <button onClick={() => toggleSide('terms')} aria-label={`Key terms in this part: ${termsHere.length}`} className={`inline-flex h-9 items-center gap-1.5 px-3 ${OVER_PILL} hover:bg-slate-950/85 focus-visible:outline-sky-400 transition-colors`}>
+                  <BookOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Key terms<span className="font-mono tabular-nums text-indigo-400">{termsHere.length}</span>
+                </button>
+              )}
+              <button onClick={askIndoo} aria-label="Ask Indoo AI for a hint" className={`inline-flex h-9 items-center gap-2 pl-1.5 pr-3 ${OVER_PILL} hover:bg-slate-950/85 focus-visible:outline-sky-400 transition-colors`}>
+                <IndooFace className="h-6 w-6" />Ask Indoo AI
+              </button>
             </div>
           )}
+          {hint && !quiz && (
+            <div role="status" className="absolute left-3 bottom-3 z-10 max-w-[min(26rem,85%)] flex items-start gap-3 rounded-card bg-slate-900 ring-1 ring-white/10 p-3 pr-1 text-sm text-white shadow-floating">
+              <IndooFace className="h-8 w-8 shrink-0" />
+              <div className="min-w-0 pt-0.5"><p className="mb-0.5 text-xs text-white/50">Indoo AI says</p><p className="leading-relaxed text-white/90">{hint}</p></div>
+              <button onClick={() => setHint(null)} aria-label="Close hint" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-white/60 hover:bg-white/10 hover:text-white transition-colors"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></button>
+            </div>
+          )}
+
+          {/* The end: what was covered, and one clear next step. */}
+          {ended && !quiz && (
+            <div className="absolute inset-0 z-20 flex overflow-auto bg-slate-950/80 p-3 sm:p-6">
+              <div className="m-auto w-full max-w-md rounded-card bg-slate-900 p-4 text-white shadow-floating ring-1 ring-white/10 sm:p-5">
+                <p className="text-xs text-white/50">Video finished</p>
+                <p className="mt-1 text-[17px] font-medium leading-snug">{content.title}</p>
+                <ul className="mt-4 space-y-1.5 text-sm text-white/80" aria-label="Covered in this video">
+                  {content.chapters.slice(0, 6).map(c => (
+                    <li key={c.id} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" strokeWidth={1.5} aria-hidden="true" /><span>{c.title}</span></li>
+                  ))}
+                </ul>
+                {allTerms.length > 0 && <p className="mt-3 text-xs text-white/50">{allTerms.length} key term{allTerms.length === 1 ? '' : 's'} in this video: {allTerms.slice(0, 4).map(t => t.term).join(', ')}{allTerms.length > 4 ? ' and more' : ''}</p>}
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  {unanswered > 0 ? (
+                    <button onClick={() => { setEnded(false); openNextQuestion(); }} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Answer {unanswered === 1 ? 'the question' : `${unanswered} questions`}</button>
+                  ) : canGoToNotes ? (
+                    <button onClick={goToNotes} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue to the notes</button>
+                  ) : null}
+                  <button onClick={() => jump(0)} className="inline-flex h-10 items-center gap-1.5 rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400"><RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch again</button>
+                  <button onClick={() => { setEnded(false); toggleSide('chapters'); }} className="inline-flex h-10 items-center rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">Review a chapter</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* The question: the video waits, and the card speaks the same navy language as the player, so it feels like part of the lesson. */}
           {quiz && (
-            <div className="absolute inset-0 bg-slate-950/80 flex p-3 sm:p-6 overflow-auto" role="dialog" aria-modal="true" aria-labelledby="iv-q">
-              {/* m-auto centres the card when it fits and lets it scroll from its top edge when it does not */}
-              <div className="m-auto bg-white dark:bg-slate-900 rounded-card p-4 sm:p-6 w-full max-w-lg shadow-floating">
-                <p className="text-xs font-medium text-slate-500 mb-1">Quick check</p>
-                <p id="iv-q" className="text-lg font-medium text-slate-900 dark:text-white mb-4">{quiz.cp.question}</p>
-                <div className="space-y-2" role="group" aria-label="Answer options">
+            <div className="absolute inset-0 z-30 flex overflow-auto bg-slate-950/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="iv-q" onKeyDown={onQuizKey}>
+              <div className="m-auto w-full max-w-md rounded-card bg-slate-900 p-4 text-white shadow-floating ring-1 ring-white/10 sm:p-5">
+                <div className="flex items-center justify-between text-xs text-white/50">
+                  <span className="font-mono tabular-nums">Question {quizNumber} of {content.checkpoints.length}</span>
+                  <span>Video paused at <span className="font-mono tabular-nums">{formatTime(quiz.cp.pauseAt)}</span></span>
+                </div>
+                <p id="iv-q" className="mt-3 text-[17px] font-medium leading-snug">{quiz.cp.question}</p>
+                <div className="mt-4 space-y-2" role="group" aria-label="Answer options">
                   {quiz.cp.options.map((opt, i) => {
                     const picked = quizAnswer?.choice === i, right = !!quizAnswer && i === quiz.cp.answer;
-                    const state = !quizAnswer ? 'border-slate-200 dark:border-slate-700 hover:border-indigo-500' : right ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30' : picked ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/30' : 'border-slate-200 dark:border-slate-700 opacity-60';
+                    const state = !quizAnswer ? 'ring-white/15 hover:bg-white/10' : right ? 'ring-emerald-400/70 bg-emerald-400/10' : picked ? 'ring-rose-400/70 bg-rose-400/10' : 'ring-white/10 opacity-50';
+                    const key = right ? 'bg-emerald-400 text-slate-950' : picked ? 'bg-rose-400 text-slate-950' : 'bg-white/10 text-white/80';
                     return (
                       <button key={i} ref={i === 0 ? quizRef : undefined} disabled={!!quizAnswer} onClick={() => answer(quiz.cp, i)}
-                        className={`w-full text-left flex items-center gap-3 rounded-control border px-3 py-2.5 min-h-[48px] transition-colors ${state}`}>
-                        <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-sm font-medium text-white ${right ? 'bg-emerald-600' : picked ? 'bg-rose-600' : 'bg-indigo-600'}`}>{'ABCDEF'[i]}</span>
-                        <span className="text-slate-800 dark:text-slate-100">{opt}</span>
+                        className={`flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm ring-1 ring-inset transition-colors focus-visible:outline-sky-400 ${state}`}>
+                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs ${key}`}>{right ? <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" /> : 'ABCDEF'[i]}</span>
+                        <span className="text-white/95">{opt}</span>
                       </button>
                     );
                   })}
                 </div>
-                {quizAnswer && (
-                  <div className="mt-4" aria-live="polite">
-                    <p className={`text-sm font-medium ${quizAnswer.correct ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>{quizAnswer.correct ? 'Correct.' : 'Not quite. The right answer is highlighted.'}</p>
-                    {quiz.cp.explanation && <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">{quiz.cp.explanation}</p>}
-                    <button onClick={closeQuiz} className="mt-3 px-4 min-h-[44px] rounded-control bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm transition-colors">Continue</button>
-                  </div>
+                {quizAnswer ? (
+                  <p aria-live="polite" className="mt-4 text-sm leading-relaxed">
+                    <span className={`font-medium ${quizAnswer.correct ? 'text-emerald-300' : 'text-rose-300'}`}>{quizAnswer.correct ? 'Correct. ' : 'Not quite. The right answer is marked. '}</span>
+                    {quiz.cp.explanation && <span className="text-white/70">{quiz.cp.explanation}</span>}
+                  </p>
+                ) : (
+                  <p className="mt-4 text-xs text-white/50">Take your time. The video waits. Press A, B or C to answer.</p>
                 )}
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <button onClick={rewatch} className="inline-flex h-10 items-center gap-1.5 rounded-control px-2 text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">
+                    <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch this part again
+                  </button>
+                  {quizAnswer && (
+                    <button ref={continueRef} onClick={closeQuiz} className="h-10 rounded-control bg-white px-5 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue</button>
+                  )}
+                </div>
               </div>
             </div>
           )}
+
+          {/* Chapters and key terms: tucked away at the right edge. Touch the edge to peek, or open it from the bar to keep it. */}
+          {!side.open && (
+            <button
+              onPointerEnter={e => { if (e.pointerType === 'mouse') peekSide(); }} onClick={() => toggleSide('chapters')}
+              aria-label="Open chapters and key terms" aria-expanded={false} aria-controls="iv-side"
+              className={`absolute right-0 top-1/2 z-10 inline-flex h-16 w-6 -translate-y-1/2 items-center justify-center rounded-l-control bg-slate-950/70 text-white/80 ring-1 ring-white/15 hover:bg-slate-950/90 focus-visible:outline-sky-400 transition-[opacity,background-color] duration-150 ${playing ? 'opacity-0' : 'opacity-100'} group-hover/stage:opacity-100 focus-visible:opacity-100`}
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          )}
+          <aside
+            id="iv-side" aria-label="Chapters and key terms" inert={!side.open}
+            onPointerEnter={() => window.clearTimeout(closeTimer.current)} onPointerLeave={leaveSide}
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeSide(); } }}
+            className={`absolute inset-y-0 right-0 z-20 flex w-full flex-col bg-slate-950/95 text-white ring-1 ring-white/10 transition-transform duration-200 ease-out sm:w-80 ${side.open ? 'translate-x-0' : 'translate-x-full'}`}
+          >
+            <div className="flex h-12 shrink-0 items-center gap-1 border-b border-white/10 pl-2 pr-1" role="tablist" aria-label="Side panel">
+              {(['chapters', ...(allTerms.length ? ['terms'] : [])] as Side['tab'][]).map(tab => (
+                <button key={tab} role="tab" aria-selected={side.tab === tab} onClick={() => setSide(s => ({ ...s, tab, pinned: true }))}
+                  className={`h-8 rounded-control px-3 text-sm transition-colors focus-visible:outline-sky-400 ${side.tab === tab ? 'bg-white/10 text-white' : 'text-white/60 hover:text-white'}`}>
+                  {tab === 'chapters' ? 'Chapters' : 'Key terms'}
+                </button>
+              ))}
+              <button onClick={closeSide} aria-label="Close" className="ml-auto inline-flex h-10 w-10 items-center justify-center rounded-control text-white/60 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></button>
+            </div>
+
+            <div ref={sideListRef} className="min-h-0 flex-1 overflow-y-auto py-1.5">
+              {side.tab === 'chapters' ? (
+                <ul role="list">
+                  {content.chapters.map((c, i) => {
+                    const prev = content.chapters[i - 1];
+                    const stop = c.station && c.station !== prev?.station ? content.stations.find(st => st.id === c.station)?.name : null;
+                    const done = now >= c.end - 0.25, on = here?.id === c.id;
+                    return (
+                      <Fragment key={c.id}>
+                        {stop && <li role="presentation" className="px-4 pb-1 pt-3 text-[11px] text-white/40">{stop}</li>}
+                        <li>
+                          <button onClick={() => jump(c.start)} aria-current={on ? 'step' : undefined} aria-label={`Jump to ${c.title}${done && !on ? ', watched' : ''}`}
+                            className={`flex h-10 w-full items-center gap-3 px-4 text-left text-sm transition-colors hover:bg-white/10 focus-visible:outline-sky-400 ${on ? 'bg-white/10 text-white' : 'text-white/80'}`}>
+                            <span className="flex w-4 shrink-0 justify-center" aria-hidden="true">
+                              {done && !on ? <Check className="h-4 w-4 text-indigo-400" strokeWidth={1.5} /> : <span className={`h-2 w-2 rounded-full ${on ? 'bg-indigo-400' : 'ring-1 ring-inset ring-white/40'}`} />}
+                            </span>
+                            <span className="flex-1 truncate">{c.title}</span>
+                            <span className="font-mono text-xs tabular-nums text-white/50">{formatTime(c.start)}</span>
+                          </button>
+                        </li>
+                      </Fragment>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <ul role="list" className="px-1.5">
+                  {content.chapters.filter(c => (c.terms || []).length).map(c => {
+                    const reached = now >= c.start - 0.25, on = here?.id === c.id;
+                    return (
+                      <Fragment key={c.id}>
+                        <li role="presentation" className="px-2.5 pb-1 pt-3 text-[11px] text-white/40">{c.title}</li>
+                        {(c.terms || []).map(t => (
+                          <li key={t.term}>
+                            <button onClick={() => jump(c.start)} aria-label={`${t.term}. ${t.meaning}. Jump to where it is explained.`}
+                              className={`block w-full rounded-control px-2.5 py-2 text-left transition-colors hover:bg-white/10 focus-visible:outline-sky-400 ${on ? 'bg-white/10' : ''} ${reached ? '' : 'opacity-60'}`}>
+                              <span className="flex items-baseline justify-between gap-3"><span className={`text-sm font-medium ${on ? 'text-white' : 'text-white/90'}`}>{t.term}</span><span className="font-mono text-xs tabular-nums text-white/40">{formatTime(c.start)}</span></span>
+                              <span className="mt-0.5 block text-[13px] leading-relaxed text-white/70">{t.meaning}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </Fragment>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+          </aside>
         </div>
 
-        {/* Control bar: sits under the picture, so it never covers captions or the watermark. One timeline on its top edge, one row of controls. */}
+        {/* Control bar: sits under the picture, so it never covers the picture or its captions. One timeline on its top edge, one row of controls. */}
         <div className="relative bg-slate-950 text-white">
           <div
             ref={trackRef} role="slider" tabIndex={0} aria-label="Seek" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(now)}
@@ -377,62 +528,30 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
             <button onClick={() => skip(10)} aria-label="Forward 10 seconds" className={`${BAR_BTN} max-sm:hidden`}><SkipIcon dir={1} /></button>
             <p className="px-2 font-mono text-[13px] tabular-nums text-white/60 whitespace-nowrap"><span className="text-white">{formatTime(now)}</span> / {formatTime(dur)}</p>
             {progress?.completed && <span className="hidden sm:inline-flex items-center gap-1 pl-1 text-xs text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" /> Complete</span>}
+            {content.chapters.length > 1 && (
+              <button onClick={() => toggleSide('chapters')} aria-expanded={side.open && side.pinned} aria-controls="iv-side" className={`${BAR_BTN} ml-1 max-w-[16rem] text-[13px] max-md:hidden`}>
+                <span className="truncate">{here?.title ?? 'Chapters'}</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-white/50" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            )}
 
             <div className="ml-auto flex items-center gap-0.5">
               {content.chapters.length > 1 && (
-                <div className="relative" data-iv-menu>
-                  <button onClick={() => setMenu(m => (m === 'chapters' ? null : 'chapters'))} aria-haspopup="menu" aria-expanded={menu === 'chapters'} aria-label={`Chapters. Now at ${here?.title ?? 'the start'}`} className={`${BAR_BTN} text-[13px]`}>
-                    <List className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden="true" />
-                    <span className="hidden md:block max-w-[10rem] truncate">{here?.title ?? 'Chapters'}</span>
-                  </button>
-                  {menu === 'chapters' && (
-                    <div role="menu" aria-label="Chapters" className={`${MENU_PANEL} w-80`}>
-                      <p className="px-3 pt-1.5 pb-1 text-xs text-white/50">In this video</p>
-                      {content.chapters.map((c, i) => {
-                        const prev = content.chapters[i - 1];
-                        const stop = c.station && c.station !== prev?.station ? content.stations.find(st => st.id === c.station)?.name : null;
-                        const done = now >= c.end - 0.25, on = here?.id === c.id;
-                        return (
-                          <Fragment key={c.id}>
-                            {stop && <p className="px-3 pt-2 pb-0.5 text-[11px] text-white/40">{stop}</p>}
-                            <button role="menuitem" onClick={() => jump(c.start)} aria-current={on ? 'step' : undefined} aria-label={`Jump to ${c.title}${done && !on ? ', watched' : ''}`}
-                              className={`w-full h-10 px-3 rounded-control flex items-center gap-3 text-left text-sm hover:bg-white/10 focus-visible:outline-sky-400 transition-colors ${on ? 'bg-white/10 text-white' : 'text-white/80'}`}>
-                              <span className="w-4 shrink-0 flex justify-center" aria-hidden="true">
-                                {done && !on ? <Check className="w-4 h-4 text-indigo-400" strokeWidth={1.5} /> : <span className={`h-2 w-2 rounded-full ${on ? 'bg-indigo-400' : 'ring-1 ring-inset ring-white/40'}`} />}
-                              </span>
-                              <span className="flex-1 truncate">{c.title}</span>
-                              <span className="font-mono text-xs tabular-nums text-white/50">{formatTime(c.start)}</span>
-                            </button>
-                          </Fragment>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <button onClick={askIndoo} aria-label="Ask Indoo for a hint" title="Ask Indoo for a hint" className={`${BAR_BTN} text-[13px]`}>
-                <IndooFace className="h-5 w-5" />
-                <span className="hidden lg:block">Ask Indoo</span>
-              </button>
-
-              {hasCaptions && (
-                <button onClick={toggleCaptions} aria-pressed={ccOn} aria-label="Captions" title="Captions (C)" className={`${BAR_BTN} ${ccOn ? '!text-indigo-400' : ''}`}>
-                  <Captions className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
+                <button onClick={() => toggleSide('chapters')} aria-label="Chapters and key terms" aria-expanded={side.open && side.pinned} aria-controls="iv-side" className={`${BAR_BTN} md:hidden`}>
+                  <List className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
-
               <button onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} className={`${BAR_BTN} max-sm:hidden`}>
                 {muted ? <VolumeX className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /> : <Volume2 className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />}
               </button>
 
               <div className="relative" data-iv-menu>
-                <button onClick={() => setMenu(m => (m === 'settings' ? null : 'settings'))} aria-haspopup="menu" aria-expanded={menu === 'settings'} aria-label={`Settings. Speed ${formatSpeed(rate)}`} className={`${BAR_BTN} text-[13px] tabular-nums`}>
+                <button onClick={() => setSettingsOpen(o => !o)} aria-haspopup="menu" aria-expanded={settingsOpen} aria-label={`Settings. Speed ${formatSpeed(rate)}`} className={`${BAR_BTN} text-[13px] tabular-nums`}>
                   <Settings className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
                   {rate !== 1 && <span className="font-mono text-indigo-400">{formatSpeed(rate)}</span>}
                 </button>
-                {menu === 'settings' && (
-                  <div role="menu" aria-label="Video settings" className={`${MENU_PANEL} w-72`}>
+                {settingsOpen && (
+                  <div role="menu" aria-label="Video settings" className={MENU_PANEL}>
                     <p className="px-3 pt-1.5 pb-1 text-xs text-white/50">Speed</p>
                     <div className="px-1.5 pb-2 grid grid-cols-5 gap-1" role="group" aria-label="Playback speed">
                       {SPEEDS.map(sp => (
@@ -444,7 +563,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                     <div className="border-t border-white/10 pt-1.5">
                       <button role="switch" aria-checked={soundsOn} onClick={toggleSounds} className="w-full h-10 px-3 rounded-control flex items-center gap-3 text-left text-sm text-white/90 hover:bg-white/10 focus-visible:outline-sky-400 transition-colors">
                         <Bird className="w-4 h-4 shrink-0 text-white/60" strokeWidth={1.5} aria-hidden="true" />
-                        <span className="flex-1">Indoo's chirps</span>
+                        <span className="flex-1">Indoo AI chirps</span>
                         <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${soundsOn ? 'bg-indigo-500' : 'bg-white/20'}`}>
                           <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${soundsOn ? 'translate-x-4' : ''}`} />
                         </span>
@@ -453,7 +572,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                     <div className="border-t border-white/10 mt-1.5 px-3 pt-2.5 pb-2">
                       <p className="text-xs text-white/50 mb-2">Keyboard</p>
                       <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px] text-white/80">
-                        {SHORTCUTS.filter(([what]) => what !== 'Captions' || hasCaptions).map(([what, keys]) => (
+                        {SHORTCUTS.filter(([what]) => what !== 'Key terms' || allTerms.length > 0).map(([what, keys]) => (
                           <li key={what} className="flex items-center justify-between gap-3">
                             <span>{what}</span>
                             <span className="flex gap-1">{keys.map(k => <kbd key={k} className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-white/10 px-1.5 font-mono text-[11px] ring-1 ring-white/10">{k}</kbd>)}</span>

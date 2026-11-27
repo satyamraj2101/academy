@@ -18,6 +18,8 @@ export interface VideoChapter {
   station?: string | null;
   hint?: string | null;
   keyPoint?: string | null;
+  /** Key terms this scene teaches, each with a plain-words meaning. */
+  terms?: { term: string; meaning: string }[];
   start: number;
   end: number;
 }
@@ -62,7 +64,8 @@ export function buildVideoContent(input: any, videoId: string): { content?: Vide
   for (const [i, c] of input.chapters.entries()) {
     const start = Number(c?.start), end = Number(c?.end);
     if (!isNum(start) || !isNum(end) || start < 0 || end <= start || end > duration + 1) return { error: `chapter ${i + 1} has invalid times` };
-    chapters.push({ index: i, id: str(c.id, 60) || `c${i + 1}`, title: str(c.title, 120) || `Part ${i + 1}`, station: c.station ? str(c.station, 40) : null, hint: c.hint ? str(c.hint, 200) : null, keyPoint: c.keyPoint ? str(c.keyPoint, 200) : null, start, end });
+    const terms = (Array.isArray(c?.terms) ? c.terms : []).slice(0, 3).map((t: any) => ({ term: str(t?.term, 40).trim(), meaning: str(t?.meaning, 140).trim() })).filter((t: { term: string; meaning: string }) => t.term && t.meaning);
+    chapters.push({ index: i, id: str(c.id, 60) || `c${i + 1}`, title: str(c.title, 120) || `Part ${i + 1}`, station: c.station ? str(c.station, 40) : null, hint: c.hint ? str(c.hint, 200) : null, keyPoint: c.keyPoint ? str(c.keyPoint, 200) : null, ...(terms.length ? { terms } : {}), start, end });
   }
   const checkpoints: VideoCheckpoint[] = [];
   for (const [i, q] of (Array.isArray(input.checkpoints) ? input.checkpoints : []).entries()) {
