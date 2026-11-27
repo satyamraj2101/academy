@@ -4,7 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
-import { Award, ArrowRight, Clock, Copy, Flame, GraduationCap, Loader2, LogOut, PlayCircle, Settings, Share2, Target, Trophy } from 'lucide-react';
+import { Award, ArrowRight, BookOpen, Clock, Copy, Flame, GraduationCap, Loader2, LogOut, PlayCircle, Settings, Share2, Target, Trophy, UserCog, Users } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'motion/react';
 
 type Tab = 'courses' | 'certificates' | 'referrals' | 'partner';
 const TAB_LABEL: Record<Tab, string> = { courses: 'My courses', certificates: 'Certificates', referrals: 'Referrals', partner: 'Partner portal' };
+const TAB_ICON: Record<Tab, typeof BookOpen> = { courses: BookOpen, certificates: Award, referrals: Share2, partner: Users };
 
 // Credit is stored in paise. One format everywhere on this page: rupees with two decimals.
 const inr = (paise: number) => `₹${((paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -21,6 +22,30 @@ const inr = (paise: number) => `₹${((paise || 0) / 100).toLocaleString('en-IN'
 const card = 'rounded-card border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-control bg-indigo-600 text-sm font-medium text-white transition-colors hover:bg-indigo-700';
 const secondaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-control border border-slate-200 bg-slate-50 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700';
+const navItem = 'flex h-10 w-full items-center gap-3 rounded-control px-3 text-sm transition-colors';
+const navIdle = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
+const navOn = 'bg-slate-100 font-medium text-slate-900 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-slate-700';
+
+const BADGE_ICONS: Record<string, React.ReactNode> = {
+  first_lesson_complete: <PlayCircle className="w-4 h-4" strokeWidth={1.5} />,
+  seven_day_streak: <Flame className="w-4 h-4" strokeWidth={1.5} />,
+  course_completion: <GraduationCap className="w-4 h-4" strokeWidth={1.5} />,
+  perfect_quiz_score: <Target className="w-4 h-4" strokeWidth={1.5} />,
+  first_certificate: <Award className="w-4 h-4" strokeWidth={1.5} />,
+};
+
+/** A course's progress as a plain bar with its percentage, for the course cards. */
+function ProgressBar({ percent, label }: { percent: number; label: string }) {
+  const p = Math.max(0, Math.min(100, Math.round(percent || 0)));
+  return (
+    <div className="flex items-center gap-3">
+      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div className="h-full rounded-full bg-indigo-500 dark:bg-indigo-400" style={{ width: `${p}%` }} />
+      </div>
+      <span className="tabular w-9 shrink-0 text-right text-xs text-slate-600 dark:text-slate-400">{p}%</span>
+    </div>
+  );
+}
 
 export function DashboardComponent() {
   const navigate = useNavigate();
@@ -33,14 +58,14 @@ export function DashboardComponent() {
   const { data: referralResponse, isLoading: loadingReferrals } = useQuery({
     queryKey: ['academy', 'referrals', 'tree'],
     queryFn: () => academyAPI.referrals.tree() as Promise<{ data: any }>,
-    enabled: !!user && (activeTab === 'referrals' || activeTab === 'partner'),
+    enabled: !!user,
   });
   const referralData = referralResponse?.data;
 
   const { data: enrollmentsResponse, isLoading: loadingEnrollments } = useQuery({
     queryKey: ['academy', 'enrollments'],
     queryFn: () => academyAPI.enrollments.list() as Promise<{ success: boolean; enrollments: any[] }>,
-    enabled: !!user && activeTab === 'courses',
+    enabled: !!user,
   });
   const enrollments = enrollmentsResponse?.enrollments || [];
 
@@ -50,6 +75,12 @@ export function DashboardComponent() {
     enabled: !!user,
   });
   const certificates = certificatesResponse?.certificates || [];
+
+  const { data: game } = useQuery({
+    queryKey: ['academy', 'gamification', 'me'],
+    queryFn: () => academyAPI.gamification.me() as Promise<{ points: number; currentStreak: number; longestStreak: number; badges: any[] }>,
+    enabled: !!user,
+  });
 
   const applyPartnerMutation = useMutation({
     mutationFn: () => academyAPI.referrals.applyPartner(),
@@ -84,15 +115,11 @@ export function DashboardComponent() {
   const hasEnoughReferrals = referralData?.l1?.length >= 2;
   const isApprovedPartner = referralData?.partnerStatus === 'approved';
 
-  const overallProgress = enrollments.length > 0
-    ? Math.round(enrollments.reduce((acc: number, e: any) => acc + (e.progress_percent || 0), 0) / enrollments.length)
-    : 0;
-
   const completedCount = enrollments.filter((e: any) => (e.progress_percent || 0) >= 100).length;
   const activeCount = enrollments.length - completedCount;
 
-  // "Up next" prefers the course furthest along that is not finished, then a course not yet
-  // started. When everything is complete there is nothing to resume, so the card is hidden.
+  // "Continue learning" prefers the course furthest along that is not finished, then a course not yet
+  // started. When everything is complete there is nothing to resume, so the card invites a new course.
   const upNext =
     [...enrollments]
       .filter((e: any) => (e.progress_percent || 0) > 0 && (e.progress_percent || 0) < 100)
@@ -101,6 +128,15 @@ export function DashboardComponent() {
 
   const tabs: Tab[] = ['courses', 'certificates', 'referrals', ...(isApprovedPartner ? (['partner'] as Tab[]) : [])];
   const month = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const count = (t: Tab) => (t === 'courses' ? enrollments.length : t === 'certificates' ? certificates.length : null);
+  const badges = game?.badges || [];
+
+  const stats = [
+    { label: 'Active courses', value: String(activeCount) },
+    { label: 'Completed', value: String(completedCount) },
+    { label: 'Points', value: String(game?.points || 0) },
+    { label: 'Day streak', value: String(game?.currentStreak || 0) },
+  ];
 
   return (
     <div className="pt-24 pb-16 min-h-screen">
@@ -108,167 +144,248 @@ export function DashboardComponent() {
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
 
-      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-10 lg:px-8">
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-medium text-slate-900 dark:text-white">Dashboard</h1>
-            <p className="mt-1 text-sm text-slate-500">{month}</p>
+        {/* Navigation: where everything a learner needs lives */}
+        <aside className="hidden lg:block">
+          <nav aria-label="Dashboard" className="sticky top-24 flex max-h-[calc(100dvh-7rem)] flex-col gap-6 overflow-y-auto">
+            <div>
+              <p className="px-3 pb-1.5 text-xs text-slate-500">Learn</p>
+              <ul className="space-y-0.5">
+                {(['courses', 'certificates'] as Tab[]).map(t => {
+                  const Icon = TAB_ICON[t], n = count(t);
+                  return (
+                    <li key={t}>
+                      <button onClick={() => setActiveTab(t)} aria-current={activeTab === t ? 'page' : undefined} className={`${navItem} ${activeTab === t ? navOn : navIdle}`}>
+                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                        <span className="flex-1 text-left">{TAB_LABEL[t]}</span>
+                        {n !== null && n > 0 && <span className="tabular font-mono text-xs text-slate-500">{n}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+                <li><Link to="/courses" className={`${navItem} ${navIdle}`}><GraduationCap className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Browse courses</span></Link></li>
+              </ul>
+            </div>
+            <div>
+              <p className="px-3 pb-1.5 text-xs text-slate-500">Community</p>
+              <ul className="space-y-0.5">
+                <li><Link to="/leaderboard" className={`${navItem} ${navIdle}`}><Trophy className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Leaderboard</span></Link></li>
+                <li><Link to="/peer-reviews" className={`${navItem} ${navIdle}`}><Users className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Peer reviews</span></Link></li>
+              </ul>
+            </div>
+            <div>
+              <p className="px-3 pb-1.5 text-xs text-slate-500">Earn</p>
+              <ul className="space-y-0.5">
+                {(['referrals', ...(isApprovedPartner ? ['partner'] : [])] as Tab[]).map(t => {
+                  const Icon = TAB_ICON[t];
+                  return (
+                    <li key={t}>
+                      <button onClick={() => setActiveTab(t)} aria-current={activeTab === t ? 'page' : undefined} className={`${navItem} ${activeTab === t ? navOn : navIdle}`}>
+                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span className="flex-1 text-left">{TAB_LABEL[t]}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+              <ul className="space-y-0.5">
+                <li><Link to="/settings" className={`${navItem} ${navIdle}`}><Settings className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Settings</span></Link></li>
+                <li><Link to="/instructor" className={`${navItem} ${navIdle}`}><UserCog className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>{user.role === 'instructor' ? 'Instructor dashboard' : 'Become an instructor'}</span></Link></li>
+              </ul>
+              <div className="mt-4 flex items-center gap-3 px-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-medium text-white" aria-hidden="true">{user.fullName.charAt(0)}</div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{user.fullName}</p>
+                  <p className="truncate text-xs text-slate-500">{user.email}</p>
+                </div>
+              </div>
+              <button onClick={logout} className={`${navItem} ${navIdle} mt-2`}><LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Sign out</span></button>
+            </div>
+          </nav>
+        </aside>
+
+        <div className="min-w-0">
+          {/* On small screens the navigation becomes a row of tabs */}
+          <div role="tablist" aria-label="Dashboard sections" className="mb-6 flex overflow-x-auto overflow-y-hidden border-b border-slate-200 hide-scrollbar dark:border-slate-800 lg:hidden">
+            {tabs.map(tab => (
+              <button key={tab} role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}
+                className={`-mb-px min-h-[44px] whitespace-nowrap border-b-2 px-4 text-sm transition-colors ${activeTab === tab ? 'border-indigo-600 font-medium text-slate-900 dark:border-indigo-400 dark:text-white' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
+                {TAB_LABEL[tab]}
+              </button>
+            ))}
           </div>
-          <HapticButton onClick={() => navigate('/courses')} className={secondaryBtn}>Browse courses</HapticButton>
-        </div>
 
-        {/* Four numbers, equal height */}
-        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
-          {[
-            { label: 'Active courses', value: String(activeCount) },
-            { label: 'Certificates', value: String(certificates.length) },
-            { label: 'Completed courses', value: String(completedCount) },
-            { label: 'Credit balance', value: inr(user.creditBalance || 0) },
-          ].map(s => (
-            <div key={s.label} className={`${card} p-5 flex flex-col justify-between min-h-[96px]`}>
-              <dt className="text-sm text-slate-500">{s.label}</dt>
-              <dd className="tabular mt-3 text-[28px] leading-none font-medium text-slate-900 dark:text-white">{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-
-        {/* The moment: where you left off, with the course's own picture and your place on the lifecycle */}
-        {upNext && (
-          <section aria-label="Up next" className={`${card} mb-10 overflow-hidden grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]`}>
-            <div className="relative aspect-video md:aspect-auto md:min-h-[240px] bg-slate-100 dark:bg-slate-800">
-              <CourseThumbnail imageUrl={upNext.image_url} title={upNext.title} category={upNext.category} iconClassName="w-10 h-10" />
-            </div>
-            <div className="p-6 md:p-8 flex flex-col justify-between gap-8">
-              <div>
-                <p className="text-sm text-slate-500">Up next</p>
-                <h2 className="mt-1 text-2xl font-medium text-slate-900 dark:text-white leading-snug">{upNext.title}</h2>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-prose">
-                  {upNext.progress_percent > 0
-                    ? `${upNext.progress_percent}% complete. You are at the ${LIFECYCLE_STOPS[stopFor(upNext.progress_percent)].toLowerCase()} stage.`
-                    : 'You are enrolled and have not started yet. Begin with the first lesson.'}
-                </p>
-              </div>
-              <div>
-                <LifecycleLine percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
-                <HapticButton onClick={() => resumeCourse(upNext.course_id)} className={`${primaryBtn} mt-6`}>
-                  {upNext.progress_percent > 0 ? 'Resume course' : 'Start course'} <ArrowRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                </HapticButton>
-              </div>
-            </div>
-          </section>
-        )}
-
-        <div role="tablist" aria-label="Dashboard sections" className="flex border-b border-slate-200 dark:border-slate-800 mb-6 overflow-x-auto overflow-y-hidden hide-scrollbar">
-          {tabs.map(tab => (
-            <button
-              key={tab}
-              role="tab"
-              aria-selected={activeTab === tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 min-h-[44px] text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
- activeTab === tab
- ? 'border-indigo-600 text-slate-900 font-medium dark:border-indigo-400 dark:text-white'
- : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
- }`}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
-              {TAB_LABEL[tab]}
-            </button>
-          ))}
-        </div>
+              {activeTab === 'courses' && (
+                <div>
+                  <div className="mb-6 flex items-end justify-between gap-4">
+                    <div>
+                      <h1 className="text-2xl font-medium text-slate-900 dark:text-white">Learning</h1>
+                      <p className="mt-1 text-sm text-slate-500">{month}</p>
+                    </div>
+                    <Link to="/courses" className={`${secondaryBtn} lg:hidden`}>Browse courses</Link>
+                  </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-8">
-          <div>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                {activeTab === 'courses' && (
-                  loadingEnrollments ? (
-                    <div className="py-16 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
-                  ) : enrollments.length > 0 ? (
-                    <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {enrollments.map((enr: any) => (
-                        <li key={enr.enrollment_id} className={`${card} p-4 flex flex-col gap-4`}>
-                          <div className="flex gap-4">
-                            <div className="relative w-16 h-16 rounded-control bg-slate-100 dark:bg-slate-800 shrink-0 overflow-hidden">
-                              <CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} iconClassName="w-6 h-6" />
-                            </div>
-                            <div className="min-w-0">
-                              <h3 className="font-medium text-slate-900 dark:text-white line-clamp-2 leading-snug">{enr.title}</h3>
-                              <p className="mt-1 text-xs text-slate-500 font-mono">{[enr.level, enr.duration].filter(Boolean).join(' · ')}</p>
-                            </div>
+                  {/* The moment: where to carry on, on the brand navy */}
+                  <section aria-label="Continue learning" className="relative grid overflow-hidden rounded-feature bg-slate-900 text-white dark:ring-1 dark:ring-white/10 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+                    <div className="flex flex-col justify-between gap-8 p-6 md:p-8">
+                      {upNext ? (
+                        <>
+                          <div>
+                            <p className="text-sm text-white/60">Continue learning</p>
+                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance">{upNext.title}</h2>
+                            <p className="mt-2 text-sm text-white/70">
+                              {upNext.progress_percent > 0
+                                ? <><span className="tabular text-white">{upNext.progress_percent}%</span> complete. You are at the {LIFECYCLE_STOPS[stopFor(upNext.progress_percent)].toLowerCase()} stage.</>
+                                : 'You are enrolled and have not started yet. Begin with the first lesson.'}
+                            </p>
                           </div>
                           <div>
-                            <div className="flex items-baseline justify-between mb-2 text-xs text-slate-500">
-                              <span>Progress</span>
-                              <span className="tabular text-slate-900 dark:text-white">{enr.progress_percent || 0}%</span>
-                            </div>
-                            <LifecycleLine percent={enr.progress_percent || 0} label={`Progress in ${enr.title}`} />
+                            <LifecycleLine tone="onDark" percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
+                            <HapticButton onClick={() => resumeCourse(upNext.course_id)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">
+                              {upNext.progress_percent > 0 ? 'Resume course' : 'Start course'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                            </HapticButton>
                           </div>
-                          <HapticButton onClick={() => resumeCourse(enr.course_id)} className={`${secondaryBtn} w-full`}>
-                            {enr.progress_percent === 100 ? 'Review course' : enr.progress_percent > 0 ? 'Resume course' : 'Start course'}
-                          </HapticButton>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <p className="text-sm text-white/60">{enrollments.length > 0 ? 'All caught up' : 'Start here'}</p>
+                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance">{enrollments.length > 0 ? 'Every course you started is complete' : 'Your first course is one click away'}</h2>
+                            <p className="mt-2 max-w-prose text-sm text-white/70">{enrollments.length > 0 ? 'Pick the next one to keep your streak going.' : 'Courses you enrol in appear here, with the lesson to carry on from.'}</p>
+                          </div>
+                          <div>
+                            <LifecycleLine tone="onDark" percent={0} labels label="No course in progress" />
+                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <div className="relative hidden min-h-[240px] bg-slate-800 md:block">
+                      {upNext && <CourseThumbnail imageUrl={upNext.image_url} title={upNext.title} category={upNext.category} />}
+                    </div>
+                  </section>
+
+                  {/* Four numbers in one strip */}
+                  <dl className={`${card} mt-6 grid grid-cols-2 sm:grid-cols-4`}>
+                    {stats.map((st, i) => (
+                      <div key={st.label} className={`px-5 py-4 ${i % 2 === 1 ? 'border-l border-slate-200 dark:border-slate-800' : ''} ${i > 0 ? 'sm:border-l sm:border-slate-200 sm:dark:border-slate-800' : ''} ${i >= 2 ? 'border-t border-slate-200 sm:border-t-0 dark:border-slate-800' : ''}`}>
+                        <dt className="text-xs text-slate-500">{st.label}</dt>
+                        <dd className="tabular mt-1 text-2xl font-medium text-slate-900 dark:text-white">{st.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  <div className="mb-4 mt-10 flex items-baseline justify-between">
+                    <h2 className="text-lg font-medium text-slate-900 dark:text-white">My courses</h2>
+                    {enrollments.length > 0 && <span className="text-sm text-slate-500">{enrollments.length} enrolled</span>}
+                  </div>
+                  {loadingEnrollments ? (
+                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                  ) : enrollments.length > 0 ? (
+                    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                      {enrollments.map((enr: any) => (
+                        <li key={enr.enrollment_id} className={`${card} flex flex-col overflow-hidden`}>
+                          <div className="relative aspect-[16/9] bg-slate-100 dark:bg-slate-800"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
+                          <div className="flex flex-1 flex-col gap-4 p-4">
+                            <div>
+                              <h3 className="line-clamp-2 font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h3>
+                              <p className="mt-1 font-mono text-xs text-slate-500">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
+                            </div>
+                            <div className="mt-auto space-y-3">
+                              <ProgressBar percent={enr.progress_percent || 0} label={`Progress in ${enr.title}`} />
+                              <HapticButton onClick={() => resumeCourse(enr.course_id)} className={`${secondaryBtn} w-full`}>
+                                {enr.progress_percent === 100 ? 'Review course' : enr.progress_percent > 0 ? 'Resume course' : 'Start course'}
+                              </HapticButton>
+                            </div>
+                          </div>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <div className={`${card} text-center py-14 px-6`}>
-                      <p className="text-slate-900 dark:text-white font-medium">No courses yet</p>
+                    <div className={`${card} px-6 py-14 text-center`}>
+                      <p className="font-medium text-slate-900 dark:text-white">No courses yet</p>
                       <p className="mt-1 text-sm text-slate-500">Courses you enrol in appear here with your progress.</p>
-                      <button onClick={() => navigate('/courses')} className={`${secondaryBtn} mt-5`}>Browse courses</button>
+                      <Link to="/courses" className={`${secondaryBtn} mt-5`}>Browse courses</Link>
                     </div>
-                  )
-                )}
+                  )}
 
-                {activeTab === 'certificates' && (
-                  loadingCertificates ? (
-                    <div className="py-16 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
+                  {badges.length > 0 && (
+                    <>
+                      <h2 className="mb-4 mt-10 text-lg font-medium text-slate-900 dark:text-white">Badges</h2>
+                      <ul className="flex flex-wrap gap-2">
+                        {badges.map((b: any) => (
+                          <li key={b.slug} title={b.description} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                            <span className="text-indigo-500 dark:text-indigo-400">{BADGE_ICONS[b.slug] || <Award className="h-4 w-4" strokeWidth={1.5} />}</span>{b.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'certificates' && (
+                <div>
+                  <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
+                  {loadingCertificates ? (
+                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
                   ) : certificates.length > 0 ? (
-                    <ul className="grid sm:grid-cols-2 gap-6">
+                    <ul className="grid gap-6 sm:grid-cols-2">
                       {certificates.map((cert: any) => (
                         <li key={cert.credential_id}>
                           <CertificateSheet title={cert.course_title} holder={user.fullName} issuedAt={cert.issued_at} credentialId={cert.credential_id} />
                           <div className="mt-3 flex gap-2">
-                            <a
-                              href={`/api/certificates/download/${cert.credential_id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className={`${primaryBtn} flex-1 min-h-[40px]`}
-                            >
-                              Download
-                            </a>
+                            <a href={`/api/certificates/download/${cert.credential_id}`} target="_blank" rel="noopener noreferrer" className={`${primaryBtn} min-h-[40px] flex-1`}>Download</a>
                             <button onClick={() => navigate(`/certifications?verify=${cert.credential_id}`)} className={`${secondaryBtn} flex-1`}>Verify</button>
                           </div>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <div className={`${card} text-center py-14 px-6`}>
-                      <p className="text-slate-900 dark:text-white font-medium">No certificates yet</p>
+                    <div className={`${card} px-6 py-14 text-center`}>
+                      <p className="font-medium text-slate-900 dark:text-white">No certificates yet</p>
                       <p className="mt-1 text-sm text-slate-500">Finish a course and its certificate appears here, with a code anyone can verify.</p>
                       <button onClick={() => navigate('/certifications')} className={`${secondaryBtn} mt-5`}>About certificates</button>
                     </div>
-                  )
-                )}
+                  )}
+                </div>
+              )}
 
-                {activeTab === 'referrals' && (
+              {activeTab === 'referrals' && (
+                <div>
+                  <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Referrals</h1>
                   <section className={`${card} p-6 md:p-8`}>
-                    <h2 className="text-lg font-medium text-slate-900 dark:text-white mb-6">Referral network</h2>
                     {loadingReferrals ? (
-                      <div className="py-12 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
+                      <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
                     ) : (
                       <div className="space-y-8">
+                        <div>
+                          <p className="mb-2 text-sm text-slate-500">Your referral link</p>
+                          <div className="flex items-center gap-2 rounded-control border border-slate-200 bg-slate-50 py-1 pl-3 pr-1 dark:border-slate-700 dark:bg-slate-950/40">
+                            <span className="truncate font-mono text-xs text-slate-700 dark:text-slate-300">{window.location.origin}/signup?ref={user.referralCode}</span>
+                            <HapticButton aria-label="Copy referral link" className="shrink-0 rounded-control p-2.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onClick={copyReferralLink}>
+                              <Copy className="h-4 w-4" strokeWidth={1.5} />
+                            </HapticButton>
+                          </div>
+                          <p className="mt-3 text-xs leading-relaxed text-slate-500">You earn 15% in coins on every course your referrals buy. Coins can be used to unlock advanced features.</p>
+                        </div>
+
                         <dl className="grid grid-cols-2 gap-4">
-                          <div className="rounded-control border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 p-4">
+                          <div className="rounded-control border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                             <dt className="text-sm text-slate-500">Direct referrals</dt>
                             <dd className="tabular mt-2 text-2xl font-medium text-slate-900 dark:text-white">{referralData?.l1?.length || 0}</dd>
                           </div>
-                          <div className="rounded-control border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 p-4">
+                          <div className="rounded-control border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                             <dt className="text-sm text-slate-500">Total earned</dt>
                             <dd className="tabular mt-2 text-2xl font-medium text-slate-900 dark:text-white">{referralData?.totalCreditsEarned || 0} coins</dd>
                           </div>
@@ -277,115 +394,56 @@ export function DashboardComponent() {
                         <ReferralWallet creditBalance={user.creditBalance} />
 
                         {!isApprovedPartner && (
-                          <div className="rounded-control border border-slate-200 dark:border-slate-800 p-5">
+                          <div className="rounded-control border border-slate-200 p-5 dark:border-slate-800">
                             <h3 className="font-medium text-slate-900 dark:text-white">Become a partner</h3>
                             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                               Refer at least 2 people to unlock level 2 commissions and the partner portal. You have {referralData?.l1?.length || 0} so far.
                             </p>
                             {referralData?.partnerStatus === 'pending' ? (
-                              <p className="mt-4 inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"><Clock className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Application pending</p>
+                              <p className="mt-4 inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Application pending</p>
                             ) : (
-                              <button
-                                onClick={() => applyPartnerMutation.mutate()}
-                                disabled={!hasEnoughReferrals || applyPartnerMutation.isPending}
-                                className={`${primaryBtn} mt-4 disabled:opacity-40 disabled:cursor-not-allowed`}
-                              >
-                                {applyPartnerMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Apply for partner status'}
+                              <button onClick={() => applyPartnerMutation.mutate()} disabled={!hasEnoughReferrals || applyPartnerMutation.isPending} className={`${primaryBtn} mt-4 disabled:cursor-not-allowed disabled:opacity-40`}>
+                                {applyPartnerMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply for partner status'}
                               </button>
                             )}
                           </div>
                         )}
 
                         <div>
-                          <h3 className="text-sm font-medium text-slate-900 dark:text-white mb-3 border-b border-slate-200 dark:border-slate-800 pb-2">Direct referrals, level 1</h3>
+                          <h3 className="mb-3 border-b border-slate-200 pb-2 text-sm font-medium text-slate-900 dark:border-slate-800 dark:text-white">Direct referrals, level 1</h3>
                           {referralData?.l1?.length > 0 ? (
                             <ul className="divide-y divide-slate-200 dark:divide-slate-800">
                               {referralData.l1.map((ref: any) => <ReferralRow key={ref.id} person={ref} />)}
                             </ul>
                           ) : (
-                            <p className="text-sm text-slate-500 py-3">No referrals yet. Share your link to start.</p>
+                            <p className="py-3 text-sm text-slate-500">No referrals yet. Share your link to start.</p>
                           )}
                         </div>
                       </div>
                     )}
                   </section>
-                )}
+                </div>
+              )}
 
-                {activeTab === 'partner' && (
+              {activeTab === 'partner' && (
+                <div>
+                  <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Partner portal</h1>
                   <section className={`${card} p-6 md:p-8`}>
-                    <h2 className="text-lg font-medium text-slate-900 dark:text-white">Partner portal</h2>
-                    <p className="mt-1 mb-6 text-sm text-slate-600 dark:text-slate-400">Level 2 commissions are unlocked: you earn coins from purchases made by your extended network.</p>
-                    <h3 className="text-sm font-medium text-slate-900 dark:text-white mb-3 border-b border-slate-200 dark:border-slate-800 pb-2">Extended network, level 2</h3>
+                    <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">Level 2 commissions are unlocked: you earn coins from purchases made by your extended network.</p>
+                    <h3 className="mb-3 border-b border-slate-200 pb-2 text-sm font-medium text-slate-900 dark:border-slate-800 dark:text-white">Extended network, level 2</h3>
                     {referralData?.l2?.length > 0 ? (
                       <ul className="divide-y divide-slate-200 dark:divide-slate-800">
                         {referralData.l2.map((ref: any) => <ReferralRow key={ref.id} person={ref} />)}
                       </ul>
                     ) : (
-                      <p className="text-sm text-slate-500 py-3">No extended referrals yet.</p>
+                      <p className="py-3 text-sm text-slate-500">No extended referrals yet.</p>
                     )}
                   </section>
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-          <aside className="space-y-6">
-            <GamificationCard />
-
-            {enrollments.length > 0 && (
-              <section className={`${card} p-6`}>
-                <h3 className="text-sm font-medium text-slate-900 dark:text-white">Overall completion</h3>
-                <p className="tabular mt-3 text-[28px] leading-none font-medium text-slate-900 dark:text-white">{overallProgress}%</p>
-                <p className="mt-2 text-xs text-slate-500">Average across {enrollments.length} course{enrollments.length === 1 ? '' : 's'}</p>
-                <LifecycleLine percent={overallProgress} className="mt-4" label="Average progress across your courses" />
-                <ul className="mt-5 space-y-2">
-                  {enrollments.slice(0, 4).map((enr: any) => (
-                    <li key={enr.enrollment_id} className="flex items-baseline justify-between gap-3 text-xs">
-                      <span className="truncate text-slate-600 dark:text-slate-400">{enr.title}</span>
-                      <span className="tabular shrink-0 text-slate-900 dark:text-white">{enr.progress_percent || 0}%</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section className={`${card} p-6`}>
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg font-medium text-slate-700 dark:text-slate-200" aria-hidden="true">
-                  {user.fullName.charAt(0)}
                 </div>
-                <div className="min-w-0">
-                  <h3 className="font-medium text-slate-900 dark:text-white truncate">{user.fullName}</h3>
-                  <p className="text-sm text-slate-500 truncate">{user.email}</p>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
-                <p className="text-sm text-slate-500 mb-2">Your referral link</p>
-                <div className="flex items-center gap-2 rounded-control border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/40 pl-3 pr-1 py-1">
-                  <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate">{window.location.origin}/signup?ref={user.referralCode}</span>
-                  <HapticButton aria-label="Copy referral link" className="p-2.5 shrink-0 rounded-control text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" onClick={copyReferralLink}>
-                    <Copy className="w-4 h-4" strokeWidth={1.5} />
-                  </HapticButton>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-slate-500">You earn 15% in coins on every course your referrals buy. Coins can be used to unlock advanced features.</p>
-              </div>
-
-              <div className="mt-5 space-y-2">
-                <HapticButton className={`${primaryBtn} w-full min-h-[40px]`} onClick={copyReferralLink}>
-                  <Share2 className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Copy link
-                </HapticButton>
-                <HapticButton className={`${secondaryBtn} w-full`} onClick={() => navigate('/settings')}>
-                  <Settings className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Account settings
-                </HapticButton>
-                <HapticButton className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-control text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors" onClick={logout}>
-                  <LogOut className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Sign out
-                </HapticButton>
-              </div>
-            </section>
-          </aside>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
-
       </div>
     </div>
   );
@@ -464,66 +522,5 @@ function ReferralWallet({ creditBalance }: { creditBalance: number }) {
         </ul>
       )}
     </div>
-  );
-}
-
-const BADGE_ICONS: Record<string, React.ReactNode> = {
-  first_lesson_complete: <PlayCircle className="w-4 h-4" strokeWidth={1.5} />,
-  seven_day_streak: <Flame className="w-4 h-4" strokeWidth={1.5} />,
-  course_completion: <GraduationCap className="w-4 h-4" strokeWidth={1.5} />,
-  perfect_quiz_score: <Target className="w-4 h-4" strokeWidth={1.5} />,
-  first_certificate: <Award className="w-4 h-4" strokeWidth={1.5} />,
-};
-
-function GamificationCard() {
-  const { user } = useAcademy();
-  const { data, isLoading } = useQuery({
-    queryKey: ['academy', 'gamification', 'me'],
-    queryFn: () => academyAPI.gamification.me() as Promise<{ points: number; currentStreak: number; longestStreak: number; badges: any[] }>,
-  });
-
-  if (isLoading) {
-    return (
-      <section className={`${card} p-6 flex justify-center`}>
-        <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-      </section>
-    );
-  }
-
-  const points = data?.points || 0;
-  const streak = data?.currentStreak || 0;
-  const badges = data?.badges || [];
-  const link = 'inline-flex items-center gap-1 min-h-[40px] text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
-
-  return (
-    <section className={`${card} p-6`}>
-      <h3 className="text-sm font-medium text-slate-900 dark:text-white">Your progress</h3>
-      <dl className="mt-4 grid grid-cols-2 gap-4">
-        <div>
-          <dt className="flex items-center gap-2 text-sm text-slate-500"><Trophy className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Points</dt>
-          <dd className="tabular mt-1 text-[28px] leading-none font-medium text-slate-900 dark:text-white">{points}</dd>
-        </div>
-        <div>
-          <dt className="flex items-center gap-2 text-sm text-slate-500"><Flame className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Day streak</dt>
-          <dd className="tabular mt-1 text-[28px] leading-none font-medium text-slate-900 dark:text-white">{streak}</dd>
-        </div>
-      </dl>
-      {badges.length > 0 ? (
-        <ul className="mt-5 space-y-2">
-          {badges.map((b: any) => (
-            <li key={b.slug} title={b.description} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-              <span className="text-slate-500">{BADGE_ICONS[b.slug] || <Award className="w-4 h-4" strokeWidth={1.5} />}</span> {b.title}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-5 text-sm text-slate-500">Complete a lesson to earn your first badge.</p>
-      )}
-      <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col">
-        <Link to="/leaderboard" className={link}>Leaderboard <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" /></Link>
-        <Link to="/peer-reviews" className={link}>Peer reviews <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" /></Link>
-        <Link to="/instructor" className={link}>{user?.role === 'instructor' ? 'Instructor dashboard' : 'Become an instructor'} <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" /></Link>
-      </div>
-    </section>
   );
 }
