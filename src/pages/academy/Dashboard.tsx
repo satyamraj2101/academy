@@ -144,7 +144,7 @@ export function DashboardComponent() {
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
 
-      <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-10 lg:px-8">
+      <div className="mx-auto w-full max-w-[1840px] px-4 sm:px-6 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10 lg:px-10 2xl:px-14">
 
         {/* Navigation: where everything a learner needs lives */}
         <aside className="hidden lg:block">
@@ -236,13 +236,13 @@ export function DashboardComponent() {
                   </div>
 
                   {/* The moment: where to carry on, on the brand navy */}
-                  <section aria-label="Continue learning" className="relative grid overflow-hidden rounded-feature bg-slate-900 text-white dark:ring-1 dark:ring-white/10 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
-                    <div className="flex flex-col justify-between gap-8 p-6 md:p-8">
+                  <section aria-label="Continue learning" className="relative grid overflow-hidden rounded-feature bg-slate-900 text-white dark:ring-1 dark:ring-white/10 md:grid-cols-[minmax(0,1fr)_minmax(0,32rem)]">
+                    <div className="flex flex-col justify-between gap-8 p-6 md:p-10">
                       {upNext ? (
                         <>
                           <div>
                             <p className="text-sm text-white/60">Continue learning</p>
-                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance">{upNext.title}</h2>
+                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance md:text-3xl">{upNext.title}</h2>
                             <p className="mt-2 text-sm text-white/70">
                               {upNext.progress_percent > 0
                                 ? <><span className="tabular text-white">{upNext.progress_percent}%</span> complete. You are at the {LIFECYCLE_STOPS[stopFor(upNext.progress_percent)].toLowerCase()} stage.</>
@@ -270,7 +270,7 @@ export function DashboardComponent() {
                         </>
                       )}
                     </div>
-                    <div className="relative hidden min-h-[240px] bg-slate-800 md:block">
+                    <div className="relative hidden min-h-[280px] bg-slate-800 md:block">
                       {upNext && <CourseThumbnail imageUrl={upNext.image_url} title={upNext.title} category={upNext.category} />}
                     </div>
                   </section>
@@ -292,7 +292,7 @@ export function DashboardComponent() {
                   {loadingEnrollments ? (
                     <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
                   ) : enrollments.length > 0 ? (
-                    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                       {enrollments.map((enr: any) => (
                         <li key={enr.enrollment_id} className={`${card} flex flex-col overflow-hidden`}>
                           <div className="relative aspect-[16/9] bg-slate-100 dark:bg-slate-800"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>

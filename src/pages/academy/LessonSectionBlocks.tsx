@@ -55,9 +55,21 @@ function FullscreenMediaFrame({ children }: { children: React.ReactNode }) {
 // rendered through DOMPurify instead; everything else stays Markdown.
 const HTML_CONTENT = /^\s*<(?:h[1-6]|p|div|ul|ol|table|section|article|blockquote|figure)[\s>]/i;
 
-// Reading text keeps a comfortable line length (about 75 characters) instead of stretching across a wide screen.
-const PROSE_CLASSES =
-  'prose prose-slate dark:prose-invert prose-base sm:prose-lg max-w-[75ch] text-slate-700 dark:text-slate-300 prose-headings:font-semibold prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-img:rounded-control prose-img:shadow-raised';
+// Reading text keeps a comfortable line length (about 72 characters), with clear headings, a rule under each section title, ruled tables and
+// a quiet call-out for quotes, so a long lesson has landmarks to read by instead of one grey wall.
+export const LESSON_PROSE =
+  'prose prose-slate dark:prose-invert prose-base mx-auto max-w-[72ch] text-slate-700 dark:text-slate-300 ' +
+  'prose-headings:font-medium prose-headings:tracking-tight prose-headings:text-slate-900 dark:prose-headings:text-white ' +
+  'prose-h2:mt-12 prose-h2:mb-4 prose-h2:border-b prose-h2:border-slate-200 prose-h2:pb-3 dark:prose-h2:border-slate-800 prose-h2:text-xl ' +
+  'prose-h3:mt-8 prose-h3:text-lg first:prose-h2:mt-0 ' +
+  'prose-p:leading-[1.8] prose-li:leading-[1.75] prose-li:marker:text-indigo-500 dark:prose-li:marker:text-indigo-400 ' +
+  'prose-strong:font-medium prose-strong:text-slate-900 dark:prose-strong:text-white ' +
+  'prose-a:text-indigo-600 prose-a:font-medium dark:prose-a:text-indigo-400 ' +
+  'prose-blockquote:not-italic prose-blockquote:font-normal prose-blockquote:border-l-2 prose-blockquote:border-indigo-500 prose-blockquote:bg-slate-50 dark:prose-blockquote:bg-slate-800/50 prose-blockquote:rounded-r-control prose-blockquote:py-1 prose-blockquote:px-5 ' +
+  'prose-th:text-left prose-th:font-medium prose-th:text-slate-900 dark:prose-th:text-white prose-thead:border-slate-300 dark:prose-thead:border-slate-700 prose-tr:border-slate-200 dark:prose-tr:border-slate-800 ' +
+  'prose-code:rounded prose-code:bg-slate-100 dark:prose-code:bg-slate-800 prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal prose-code:before:content-none prose-code:after:content-none ' +
+  'prose-img:rounded-control prose-img:shadow-raised';
+const PROSE_CLASSES = LESSON_PROSE;
 
 // HTML lessons: the sanitised markup is set once, then any diagram blocks in it are drawn.
 function HtmlSection({ content }: { content: string }) {

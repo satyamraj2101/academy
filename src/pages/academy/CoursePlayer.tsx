@@ -16,12 +16,11 @@ import {
   Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
-import { MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
+import { LESSON_PROSE, MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
 import { ExerciseSection, EXERCISE_PROGRESS_KEY, type ExerciseProgressData } from '../../components/exercises/ExerciseSection';
 import { parseExercise, exercisesSatisfied } from '../../../functions/api/academy/_exercises';
 import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
-import { LessonPath } from './LessonPath';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { DiscussionPanel } from './DiscussionPanel';
 import { AIAssistantPanel } from './AIAssistantPanel';
@@ -376,6 +375,8 @@ export function CoursePlayerComponent() {
   const hasCheck = !!knowledgeCheck || totalCheckpoints > 0;
   const watchDone = ivSections.length > 0 ? ivProgress.length > 0 && ivProgress.every(({ p }) => !!p?.completed) : !!lesson?.completed;
   const checkDone = (!knowledgeCheck || !!checkResult) && answeredCheckpoints >= totalCheckpoints;
+  const readWords = readSections.filter((x: any) => x.section_type === 'markdown').reduce((n: number, x: any) => n + String(x.content || '').trim().split(/\s+/).length, 0);
+  const readMinutes = readWords >= 80 ? Math.max(1, Math.round(readWords / 200)) : 0;
 
   const CurriculumSidebar = () => (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900/50">
@@ -533,7 +534,7 @@ export function CoursePlayerComponent() {
         ) : (
           <>
             {/* Lesson Area */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto bg-white dark:bg-slate-950 scroll-smooth lesson-scroll">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 scroll-smooth lesson-scroll">
           {lesson.content_type === 'video' && videoSrc && (
             <div id="lesson-watch" className="scroll-mt-16 w-full bg-slate-900 aspect-video relative flex items-center justify-center border-b border-slate-800">
               {lesson.video_url.includes('youtube.com') || lesson.video_url.includes('youtu.be') || lesson.video_url.includes('cloudflarestream.com') ? (
@@ -583,7 +584,7 @@ export function CoursePlayerComponent() {
               </AnimatePresence>
             </div>
           )}
-          <div className="max-w-4xl xl:max-w-6xl 2xl:max-w-[88rem] mx-auto px-6 pt-6 pb-10 lg:px-12 2xl:px-16">
+          <div className="mx-auto w-full px-4 pb-14 pt-6 sm:px-6 sm:pt-8" style={{ maxWidth: 'calc(min(70rem, max(36rem, (100dvh - 19rem) * 16 / 9)) + 3rem)' }}>
             <div className="mb-4">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
@@ -594,16 +595,11 @@ export function CoursePlayerComponent() {
               </p>
             </div>
 
-            <LessonPath
-              scrollRef={scrollRef} lessonKey={lessonId || ''}
-              hasWatch={hasWatch} watchDone={watchDone} hasRead={hasRead} hasCheck={hasCheck} checkDone={checkDone}
-            />
-
             {/* 1. Watch: the lesson's own video comes first, sized to fit the screen. */}
             {ivSections.length > 0 && (
-              <section id="lesson-watch" aria-label="Lesson video" className="mt-6 scroll-mt-16 space-y-6">
+              <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
                 {ivSections.map((section: any) => (
-                  <div key={section.id} className="w-full" style={{ maxWidth: 'max(32rem, calc((100dvh - 24rem) * 16 / 9))' }}>
+                  <div key={section.id} className="w-full">
                     <InteractiveVideoSection content={section.content} lessonId={lessonId!} />
                   </div>
                 ))}
@@ -612,8 +608,12 @@ export function CoursePlayerComponent() {
 
             {/* 2. Read: the written lesson. */}
             {hasRead && (
-              <section id="lesson-read" aria-label="Lesson notes" className={`scroll-mt-16 ${hasWatch || hasCheck ? 'mt-10' : 'mt-6'}`}>
-                {hasWatch && <h2 className="text-xl font-medium text-slate-900 dark:text-white mb-5">Lesson notes</h2>}
+              <section id="lesson-read" aria-label="Lesson notes" className={`scroll-mt-16 overflow-hidden rounded-feature border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${hasWatch ? 'mt-8' : ''}`}>
+                <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800 sm:px-10">
+                  <h2 className="flex items-center gap-2.5 text-base font-medium text-slate-900 dark:text-white"><FileText className="h-[18px] w-[18px] text-indigo-500 dark:text-indigo-400" strokeWidth={1.5} aria-hidden="true" />Lesson notes</h2>
+                  {readMinutes > 0 && <span className="font-mono text-xs text-slate-500">{readMinutes} min read</span>}
+                </header>
+                <div className="px-6 py-8 sm:px-10 sm:py-10">
                 {readSections.length > 0 ? (
                   <div className="space-y-8">
                     {readSections.map((section: any) => (
@@ -642,7 +642,7 @@ export function CoursePlayerComponent() {
                 ) : (
                   cleanContent && (
                     <div
-                      className="prose prose-slate dark:prose-invert prose-base sm:prose-lg max-w-[75ch] text-slate-700 dark:text-slate-300 prose-headings:font-medium prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-img:rounded-control prose-img:shadow-raised"
+                      className={LESSON_PROSE}
                       dangerouslySetInnerHTML={{ __html: cleanContent }}
                     />
                   )
@@ -660,15 +660,18 @@ export function CoursePlayerComponent() {
                     <a href={lesson.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] px-4 font-medium text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:shadow-sm transition-colors text-slate-700 dark:text-slate-300">Download PDF</a>
                   </div>
                 )}
+                </div>
               </section>
             )}
 
             {/* 3. Check: the video's questions and the lesson's Knowledge Check, in one place. */}
             {hasCheck && (
-              <section id="lesson-check" aria-label="Check your understanding" className="mt-12 scroll-mt-16">
-                <h2 className="flex items-center gap-2 text-xl font-medium text-slate-900 dark:text-white mb-5">
-                  <ListChecks className="w-5 h-5 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Check your understanding
-                </h2>
+              <section id="lesson-check" aria-label="Check your understanding" className="mt-8 scroll-mt-16 overflow-hidden rounded-feature border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                <header className="flex items-center gap-2.5 border-b border-slate-200 px-6 py-4 dark:border-slate-800 sm:px-10">
+                  <ListChecks className="h-[18px] w-[18px] text-indigo-500 dark:text-indigo-400" strokeWidth={1.5} aria-hidden="true" />
+                  <h2 className="text-base font-medium text-slate-900 dark:text-white">Check your understanding</h2>
+                </header>
+                <div className="space-y-4 px-6 py-8 sm:px-10">
 
                 {totalCheckpoints > 0 && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-slate-200 dark:border-slate-800 p-4 max-w-3xl">
@@ -753,6 +756,7 @@ export function CoursePlayerComponent() {
                     )}
                   </div>
                 )}
+                </div>
               </section>
             )}
           </div>
