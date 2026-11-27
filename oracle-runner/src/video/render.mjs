@@ -17,11 +17,15 @@ import { stationName, STATIONS } from './stations.mjs';
 import { highlights } from './scene.mjs';
 import { captionCues } from './captions.mjs';
 
-export const RENDER_VERSION = 17; // bump when visuals or audio processing change, so stale cache is not reused
+export const RENDER_VERSION = 18; // bump when visuals or audio processing change, so stale cache is not reused
 export const GAP = 0.5; // seconds of silence after each scene
 const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'fonts');
 const FONT_FILES = ['400Regular', '600SemiBold', '700Bold', '800ExtraBold'].map(w => join(FONT_DIR, `Inter_${w}.ttf`));
 // White Inter on a navy plate (the brand navy, a little see-through), one line at a time, in the free band under the slide.
+// Where the filter finds the Inter font files. An absolute path is the safe choice (a relative one can resolve through a mounted volume
+// to the wrong folder, and the captions then silently fall back to another font). Windows paths contain a colon the filter would
+// misread, so there a path relative to the scene folder is used.
+const fontsDir = (dir) => (process.platform === 'win32' ? relative(dir, FONT_DIR).split('\\').join('/') : FONT_DIR);
 const CAPTION_STYLE = 'FontName=Inter,FontSize=12,PrimaryColour=&HFFFFFF&,OutlineColour=&H202C1207&,BackColour=&H00000000&,BorderStyle=3,Outline=5,Shadow=0,MarginV=18,Alignment=2';
 
 export const sceneKey = (scene, { voice, fx, fps }) => {
@@ -99,7 +103,7 @@ export async function renderScene(scene, { cacheRoot, voice, fx, fps }) {
   // Encode with identical settings for every segment so they can be joined without re-encoding the picture.
   t0 = Date.now();
   ff(['-framerate', String(fps), '-i', 'frames/%05d.png', '-i', 'audio.wav',
-    '-vf', `subtitles=captions.srt:fontsdir='${relative(dir, FONT_DIR).split('\\').join('/')}':force_style='${CAPTION_STYLE}'`,
+    '-vf', `subtitles=captions.srt:fontsdir='${fontsDir(dir)}':force_style='${CAPTION_STYLE}'`,
     '-af', voiceFilter(fx, rate), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(fps),
     '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-ac', '1', '-shortest', 'segment.mp4'], dir);
   stats.encodeSeconds = (Date.now() - t0) / 1000;
