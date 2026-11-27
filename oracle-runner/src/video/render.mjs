@@ -15,15 +15,17 @@ import { sceneEvents, placeEvents, mixSfx, whoosh } from './sfx.mjs';
 import { travelSvg, TRAVEL_SECONDS } from './travel.mjs';
 import { stationName, STATIONS } from './stations.mjs';
 import { highlights } from './scene.mjs';
+import { captionCues } from './captions.mjs';
 
-export const RENDER_VERSION = 16; // bump when visuals or audio processing change, so stale cache is not reused
+export const RENDER_VERSION = 17; // bump when visuals or audio processing change, so stale cache is not reused
 export const GAP = 0.5; // seconds of silence after each scene
 const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'fonts');
 const FONT_FILES = ['400Regular', '600SemiBold', '700Bold', '800ExtraBold'].map(w => join(FONT_DIR, `Inter_${w}.ttf`));
-const CAPTION_STYLE = 'FontName=Inter,FontSize=11,PrimaryColour=&H3B2F1E&,OutlineColour=&HFFFFFF&,BorderStyle=1,Outline=2,Shadow=0,MarginV=22,Alignment=2';
+// White Inter on a navy plate (the brand navy, a little see-through), one line at a time, in the free band under the slide.
+const CAPTION_STYLE = 'FontName=Inter,FontSize=12,PrimaryColour=&HFFFFFF&,OutlineColour=&H202C1207&,BackColour=&H00000000&,BorderStyle=3,Outline=5,Shadow=0,MarginV=18,Alignment=2';
 
 export const sceneKey = (scene, { voice, fx, fps }) => {
-  const { id, hint, ...content } = scene; // id and hint are metadata, not picture or sound
+  const { id, hint, terms, ...content } = scene; // id, hint and key terms are metadata, not picture or sound
   return createHash('sha1').update(JSON.stringify({ v: RENDER_VERSION, content, voice, fx, fps, dtype: process.env.KOKORO_DTYPE || 'q8' })).digest('hex').slice(0, 16);
 };
 
@@ -56,9 +58,9 @@ export async function renderScene(scene, { cacheRoot, voice, fx, fps }) {
   let rate = 24000, local = 0;
   for (const [k, text] of texts.entries()) {
     if (k > 0) { const gap = scene.thinkSeconds ?? 3; chunks.push(new Float32Array(Math.round(rate * gap))); local += gap; }
-    const { samples, rate: r } = await synth(text, { voice });
+    const { samples, rate: r, timings } = await synth(text, { voice });
     rate = r;
-    parts.push({ text, start: local, dur: samples.length / r });
+    parts.push({ text, start: local, dur: samples.length / r, chunks: timings.map(t => ({ text: t.text, start: local + t.start, dur: t.dur })) });
     chunks.push(samples);
     local += samples.length / r;
   }
@@ -89,19 +91,9 @@ export async function renderScene(scene, { cacheRoot, voice, fx, fps }) {
   }
   stats.frameSeconds = (Date.now() - t0) / 1000;
 
-  // Captions show `narration` (which may differ from `spoken`, e.g. "CLM" vs "C L M"); each voiced part is timed on its own.
-  const cues = [];
-  const capParts = scene.narration.split('||').map(x => x.trim());
-  capParts.forEach((text, k) => {
-    const part = parts[k] || { start: 0, dur };
-    const lines = [];
-    let cur = '';
-    for (const w of text.replace(/\s+/g, ' ').split(' ')) { if (cur && (cur + ' ' + w).length > 48) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
-    if (cur) lines.push(cur);
-    const chars = lines.reduce((n, l) => n + l.length, 0);
-    let t = part.start;
-    for (const l of lines) { const d = (l.length / chars) * part.dur; cues.push({ start: t, end: t + d, text: l }); t += d; }
-  });
+  // Captions show `narration` (which may differ from `spoken`, e.g. "CLM" vs "C L M"), timed from the real voice. They are burned into
+  // the picture on purpose: learners always have captions, and there is no text file for anyone to copy out or download.
+  const cues = captionCues(scene.narration, parts, dur);
   writeFileSync(join(dir, 'captions.srt'), cues.map((c, i) => `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${c.text}\n`).join('\n'));
 
   // Encode with identical settings for every segment so they can be joined without re-encoding the picture.
@@ -203,7 +195,7 @@ export async function buildVideo(script, outDir, { cacheRoot = join(outDir, '..'
   rendered.forEach((r, i) => {
     const s = timeline[i];
     if (s.travel) { cursor += r.total; return; }
-    chapters.push({ index: chapters.length, id: s.id, title: s.slide?.title || `Scene ${chapters.length + 1}`, layout: s.slide?.layout || 'bullets', station: s.station || null, hint: s.hint || null, keyPoint: highlights(s, r.dur).find(h => h.note)?.note || null, start: +cursor.toFixed(2), end: +(cursor + r.dur).toFixed(2) });
+    chapters.push({ index: chapters.length, id: s.id, title: s.slide?.title || `Scene ${chapters.length + 1}`, layout: s.slide?.layout || 'bullets', station: s.station || null, hint: s.hint || null, keyPoint: highlights(s, r.dur).find(h => h.note)?.note || null, ...(s.terms?.length ? { terms: s.terms } : {}), start: +cursor.toFixed(2), end: +(cursor + r.dur).toFixed(2) });
     r.cues.forEach(c => cues.push({ start: cursor + c.start, end: cursor + c.end, text: c.text }));
     if (s.slide?.layout === 'quiz') {
       const q = s.slide.quiz, sc = { ...s, parts: r.parts }, opts = q.options.map((text, k) => ({ text, at: q.optionsAt?.[k] }));

@@ -20,22 +20,26 @@ export function chunkText(text, max = 90) {
   return chunks;
 }
 
-// Returns { samples: Float32Array, rate }.
+// Returns { samples: Float32Array, rate, timings }. `timings` says when each voiced chunk starts and how long it speaks (seconds from
+// the start of `samples`, not counting the breath after it), so captions can follow the real voice instead of an estimate.
 export async function synth(text, { voice = 'bf_emma', speed = 1 } = {}) {
   const tts = await load();
   const parts = [];
-  let rate = 24000;
+  const spans = [];
+  let rate = 24000, at = 0;
   for (const chunk of chunkText(text)) {
     const a = await tts.generate(chunk, { voice, speed });
     rate = a.sampling_rate;
+    spans.push({ text: chunk, from: at, len: a.audio.length });
     parts.push(a.audio);
-    parts.push(new Float32Array(Math.round(rate * 0.28))); // a natural breath between sentences (also gives Indoo room to chirp)
+    const breath = new Float32Array(Math.round(rate * 0.28)); // a natural breath between sentences (also gives Indoo room to chirp)
+    parts.push(breath);
+    at += a.audio.length + breath.length;
   }
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const samples = new Float32Array(total);
+  const samples = new Float32Array(at);
   let o = 0;
   for (const p of parts) { samples.set(p, o); o += p.length; }
-  return { samples, rate };
+  return { samples, rate, timings: spans.map(s => ({ text: s.text, start: s.from / rate, dur: s.len / rate })) };
 }
 
 // 16-bit mono PCM WAV.

@@ -1,7 +1,7 @@
 // Usage: node src/video/make-video.mjs <script.json> <outDir> [--fps 12] [--voice am_puck] [--fx clean|cute|robot|none] [--cache <dir>]
 // Script JSON: { "title": "...", "scenes": [ { "id", "narration": "caption text", "spoken": "optional text read aloud",
 //   "gesture": "point|raise|present", "slide": { "layout": "hook|bullets|steps|compare|quiz|recap", ... } } ] }
-// Output: <outDir>/video.mp4 (captions burned in), captions.srt/.vtt, chapters.json (chapters, quiz checkpoints, timings)
+// Output: <outDir>/video.mp4 (captions burned in, timed from the real voice), captions.srt/.vtt (kept for the Studio only), chapters.json (chapters, quiz checkpoints, timings)
 import { readFileSync } from 'node:fs';
 import { buildVideo } from './render.mjs';
 

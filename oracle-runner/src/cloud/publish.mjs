@@ -25,7 +25,8 @@ if (!dir || !lessonId || !name) { console.error('usage: publish.mjs <renderDir> 
 const chapters = JSON.parse(readFileSync(join(dir, 'chapters.json'), 'utf8'));
 if (!existsSync(join(dir, 'video.mp4'))) throw new Error('video.mp4 is missing: render before publishing');
 const src = await uploadAsset(join(dir, 'video.mp4'), `${name}.mp4`, 'video/mp4');
-const captionsSrc = existsSync(join(dir, 'captions.vtt')) ? await uploadAsset(join(dir, 'captions.vtt'), `${name}.vtt`, 'text/vtt') : null;
+// The captions are inside the picture. No separate captions or transcript file is uploaded: students must not be able to download the lesson as text.
+const captionsSrc = null;
 // The script the video was rendered from, kept next to it so the AI can later change single scenes instead of starting over.
 const scriptPath = process.env.VIDEO_SCRIPT_FILE;
 const scriptSrc = scriptPath && existsSync(scriptPath) ? await uploadAsset(scriptPath, `${name}.script.json`, 'application/json') : null;

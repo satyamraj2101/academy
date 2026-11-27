@@ -76,14 +76,20 @@ ${SHAPE}
 HARD RULES
 1. Use ONLY facts that are in the LESSON TEXT. Never add facts, numbers, percentages, names, prices or claims that the text does not state. Do not add explanations, reasons, benefits or consequences the text does not state (no "to ensure...", "which is crucial", "this helps you..." unless the text says so): every statement about the subject must trace to a line of the lesson. Greetings and sign-offs are fine. If the lesson is short, write fewer and shorter scenes instead of padding. Plain, warm, practical voice; no hype.
 2. 3 to 8 scenes. Open with a "hook" scene (the lesson's question or promise as "title"; "kicker" and "subtitle" are short). Close with a "recap" scene (2-3 "takeaways") when there is enough to recap.
-3. Pick each layout for what the content is: "steps" for a sequence or stages (2-6 items; EVERY item has a one-line "desc" taken from the lesson), "compare" for before/after or two options, "bullets" for a list of points, one "quiz" scene (exactly 3 options, one right answer, checking a fact that IS in the lesson) when the lesson supports a fair question, "recap" to close.
-4. Each scene's "spoken" is 35-110 words of natural speech. Write CLM as "C L M" in "spoken" only. Do not put numbers or symbols that are hard to say aloud; write them as words. "narration" may be omitted (it will be made from "spoken").
+3. Pick each layout for what the content is: "steps" for a sequence or stages (2-6 items; EVERY item has a one-line "desc" taken from the lesson), "compare" for before/after or two options, "bullets" for a list of points, a "quiz" scene (exactly 3 options, one right answer, checking a fact that IS in the lesson) when the lesson supports a fair question: one quiz scene, or two (not next to each other) when the video has six or more scenes, "recap" to close.
+4. Each scene's "spoken" is 35-110 words of natural speech. Write CLM as "C L M" in "spoken" only. Do not put numbers or symbols that are hard to say aloud; write them as words. Write for learners all over the world, who may read it as captions in their second language: plain words, no idioms or slang, and short sentences of 20 words or fewer, one idea each. "narration" may be omitted (it will be made from "spoken").
 5. A quiz scene's spoken text is: question and the three options read aloud, then "Think about it.", then " || ", then the answer part that starts "The answer is B." (or A or C) and explains in one sentence. Set "thinkSeconds": 4, "optionsAt" (3 short phrases from the spoken options), and "answerAt": "the answer is b" (lowercase phrase from the answer part).
 6. Items appear when their "at" phrase is spoken: "at" must be 2-5 words copied exactly from that scene's "spoken".
 7. "highlight": use on AT MOST 2 items in the whole video, only for a genuinely important fact, warning or tip taken from the lesson; the value is a note of at most 110 characters.
 8. "sfx": at most one per scene; "at" is the last 3-4 words of a sentence in "spoken" (so the chirp lands in the pause after it). Sounds: happy, curious, oops, celebrate, notice, nudge.
 9. "station": choose from ${stationList}. Start at "frontdesk". Keep related scenes at the same station and change station only when the topic really changes (each change adds a ship ride). Use at most 3 different stations. "gesture": point, raise or present. "hint": one friendly nudge, never the full answer.
 10. Give every scene a stable lowercase "id" (letters and digits, e.g. "intro", "steps", "check").
+TEACH IT SIMPLY. The learner may know nothing about contracts or CLM, and may not speak English as a first language. Teach like a patient, friendly teacher:
+ a. Speak to "you". One idea per scene. Start from the question or problem the lesson raises, then explain it.
+ b. The first time a term appears, say what it means in plain words, using the lesson's own definition, before you use it again. If the lesson never explains a term, do not use it.
+ c. When the lesson gives an example, tell it step by step in the spoken text, as a short story with a person or a company ("Imagine a company that..."), exactly as far as the lesson goes. Do not invent examples or numbers.
+ d. Prefer everyday words to jargon, and short sentences. Say the main point twice in different words: once when you explain it, once in the recap.
+ e. "terms": for each scene list 0 to 3 key terms that scene explains, each with a "meaning" in plain words (at most 120 characters), taken from the lesson. These appear as tap-to-read cards for the learner, so only real new terms belong there.
 11. ON-SCREEN TEXT MUST BE SHORT so it fits the slide: slide "title" at most 40 characters; each bullet, takeaway or compare item at most 80 characters (a short phrase, not a sentence copied from the lesson); each step "text" at most 24 characters (two or three words) with the detail in its "desc" (at most 90 characters); at most 4 bullets per scene. Say the full detail in "spoken" instead.
 Return ONLY JSON: {"title": "short video title", "scenes": [ ... ]}
 
@@ -151,7 +157,7 @@ export function finalize(raw, source, meta) {
     }
     scenes.push(tidyOnScreenText(scene));
   });
-  if (scenes.filter(s => s.slide?.layout === 'quiz').length > 1) problems.push('use at most one quiz scene');
+  if (scenes.filter(s => s.slide?.layout === 'quiz').length > 2) problems.push('use at most two quiz scenes');
   if (scenes.filter(s => s.slide?.layout === 'hook').length > 1) problems.push('use at most one hook scene');
   const highlighted = scenes.reduce((n, s) => n + JSON.stringify(s.slide).split('"highlight"').length - 1, 0);
   if (highlighted > 2) problems.push(`only 2 highlights are allowed, got ${highlighted}`);

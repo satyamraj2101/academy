@@ -22,8 +22,23 @@ export const SHAPE = `A scene is JSON:
     compare: "compare":{"left":{"title","items":[{"text","at"}]},"right":{...}};
     quiz: "quiz":{"question","options":[3 strings],"optionsAt":[3 phrases],"answer":<index>,"answerAt":"phrase"};
     recap: "takeaways":[{"text","at"}],"next","nextAt" } }
+"terms": [{"term": "short term (max 40 chars)", "meaning": "what it means in plain words (max 120 chars)"}] (0 to 3; only terms this scene explains, with meanings taken from the lesson).
 Any bullet, step, compare item or takeaway may carry "highlight": true, or "highlight": "short key-point note (max 120 chars)". Use it ONLY for a genuinely special fact, warning or tip, never for ordinary points; Indoo then lights it with her eye-projector. The note banner shows on bullets and steps scenes only.
 Every "at" / "subAt" / "answerAt" / "nextAt" must be a short phrase that appears word-for-word in "spoken" (case-insensitive); it is the moment that item appears on screen.`;
+
+/** Key terms a scene teaches: at most three, each a short term with a plain-words meaning. Anything else is dropped. */
+export function cleanTerms(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set(), out = [];
+  for (const t of raw) {
+    const term = String(t?.term ?? '').replace(/\bC L M\b/g, 'CLM').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const meaning = String(t?.meaning ?? '').replace(/\bC L M\b/g, 'CLM').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (term.length < 2 || meaning.length < 8 || seen.has(term.toLowerCase())) continue;
+    seen.add(term.toLowerCase()); out.push({ term, meaning });
+    if (out.length === 3) break;
+  }
+  return out;
+}
 
 export function sceneForTime(chapters, time) {
   // A time during a ship ride belongs to the scene before it.
@@ -42,6 +57,8 @@ export function validateScene(next, original) {
   if (scene.hint !== undefined && typeof scene.hint !== 'string') delete scene.hint;
   if (typeof scene.hint === 'string') scene.hint = scene.hint.slice(0, 160);
   if (scene.gesture && !GESTURES.includes(scene.gesture)) scene.gesture = original.gesture || 'point';
+  const terms = cleanTerms(scene.terms);
+  if (terms.length) scene.terms = terms; else delete scene.terms;
   if (problems.length) return { scene: null, problems };
 
   const fixAt = (obj, key, label) => {
