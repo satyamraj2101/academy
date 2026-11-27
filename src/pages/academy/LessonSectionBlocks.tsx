@@ -57,7 +57,7 @@ const HTML_CONTENT = /^\s*<(?:h[1-6]|p|div|ul|ol|table|section|article|blockquot
 
 // Reading text keeps a comfortable line length (about 75 characters) instead of stretching across a wide screen.
 const PROSE_CLASSES =
-  'prose prose-slate dark:prose-invert prose-lg max-w-[75ch] text-slate-700 dark:text-slate-300 prose-headings:font-semibold prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-img:rounded-control prose-img:shadow-raised';
+  'prose prose-slate dark:prose-invert prose-base sm:prose-lg max-w-[75ch] text-slate-700 dark:text-slate-300 prose-headings:font-semibold prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-img:rounded-control prose-img:shadow-raised';
 
 // HTML lessons: the sanitised markup is set once, then any diagram blocks in it are drawn.
 function HtmlSection({ content }: { content: string }) {

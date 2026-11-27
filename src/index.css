@@ -308,53 +308,75 @@ body {
 }
 
 /* The lesson's scroll area: a visible, themed scrollbar so students can tell there is more below. */
-.lesson-scroll { scrollbar-width: thin; scrollbar-color: rgb(37 99 235 / 0.5) transparent; }
+.lesson-scroll { scrollbar-width: thin; scrollbar-color: rgb(94 111 140 / 0.5) transparent; }
 .lesson-scroll::-webkit-scrollbar { width: 10px; }
 .lesson-scroll::-webkit-scrollbar-track { background: transparent; }
-.lesson-scroll::-webkit-scrollbar-thumb { background-color: rgb(37 99 235 / 0.4); border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
-.lesson-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(37 99 235 / 0.65); background-clip: content-box; }
+.lesson-scroll::-webkit-scrollbar-thumb { background-color: rgb(94 111 140 / 0.4); border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
+.lesson-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(94 111 140 / 0.65); background-clip: content-box; }
 
 /* ───────────────────────────────────────────────────────────────────────────
-   Student view theme ("contracts desk"): a warm paper ramp for light and a warm graphite ramp for dark, one accent (the brand blue),
-   neutral shadows, Geist for the interface. It re-points the colour, radius and shadow variables only inside .academy-ui, so every
-   existing slate-*, surface-* and white class in the student pages picks up the ramp, and the admin app (which sits outside
-   .academy-ui) is unchanged.
+   Student view theme: the SpotCLM brand, taken from spotclm.com. Navy ink (#0A255C) for actions, sky blue for the signal,
+   cool near-white surfaces with a faint blue tint, Inter and JetBrains Mono, 12px controls. It re-points the colour, radius and
+   shadow variables only inside .academy-ui, so every existing slate-*, indigo-*, surface-* and white class in the student pages
+   picks up the brand, and the admin app (which sits outside .academy-ui) is unchanged.
+   In light mode the primary colour (indigo-600) is navy; in dark mode it is a brighter blue so buttons still read on a navy page.
    ─────────────────────────────────────────────────────────────────────────── */
 .academy-ui {
-  --font-sans: "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-white: #fdfbf7;
-  --color-slate-50: #f7f4ee;
-  --color-slate-100: #efe9df;
-  --color-slate-200: #e5ded2;
-  --color-slate-300: #d3cabb;
-  --color-slate-400: #a39a8d;
-  --color-slate-500: #7b7266;
-  --color-slate-600: #5e554a;
-  --color-slate-700: #433c33;
-  --color-slate-800: #262421;
-  --color-slate-900: #1c1a18;
-  --color-slate-950: #161513;
-  --color-surface-50: #f7f4ee;
-  --color-surface-100: #efe9df;
-  --color-surface-200: #e5ded2;
-  --color-surface-800: #262421;
-  --color-surface-900: #1c1a18;
-  --color-surface-950: #161513;
+  --color-white: #ffffff;
+  --color-slate-50: #f5f8fd;
+  --color-slate-100: #ebf0f8;
+  --color-slate-200: #dce4f0;
+  --color-slate-300: #c5d1e3;
+  --color-slate-400: #8b9bb5;
+  --color-slate-500: #5e6f8c;
+  --color-slate-600: #46556f;
+  --color-slate-700: #2f3e5c;
+  --color-slate-800: #172851;
+  --color-slate-900: #0b1b40;
+  --color-slate-950: #07122c;
+  --color-surface-50: #f5f8fd;
+  --color-surface-100: #ebf0f8;
+  --color-surface-200: #dce4f0;
+  --color-surface-800: #172851;
+  --color-surface-900: #0b1b40;
+  --color-surface-950: #07122c;
 
-  --radius-control: 0.625rem;  /* 10px */
-  --radius-card: 0.875rem;     /* 14px */
-  --radius-feature: 1.125rem;  /* 18px */
+  /* Brand blue: navy for actions, sky for the signal. */
+  --color-indigo-50: #eef5fd;
+  --color-indigo-100: #ddebfa;
+  --color-indigo-200: #bbd7f4;
+  --color-indigo-300: #7fb7ea;
+  --color-indigo-400: #38bdf8;
+  --color-indigo-500: #0284c7;
+  --color-indigo-600: #0a255c;
+  --color-indigo-700: #071b45;
+  --color-indigo-800: #05143a;
+  --color-indigo-900: #040e29;
+  --color-indigo-950: #030a1d;
 
-  --shadow-rest: 0 1px 2px rgb(0 0 0 / 0.05);
-  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 24px rgb(0 0 0 / 0.06);
-  --shadow-floating: 0 8px 24px rgb(0 0 0 / 0.08), 0 24px 48px rgb(0 0 0 / 0.08);
+  --radius-control: 0.75rem;   /* 12px, as on spotclm.com */
+  --radius-card: 1rem;         /* 16px */
+  --radius-feature: 1.5rem;    /* 24px */
+
+  --shadow-rest: 0 1px 2px rgb(10 37 92 / 0.06);
+  --shadow-raised: 0 1px 2px rgb(10 37 92 / 0.06), 0 8px 24px rgb(10 37 92 / 0.08);
+  --shadow-floating: 0 8px 24px rgb(10 37 92 / 0.10), 0 24px 48px rgb(10 37 92 / 0.10);
 
   /* One easing curve and short durations for every transition in the student view. */
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   --default-transition-duration: 150ms;
 
   font-variant-numeric: normal;
+}
+/* Dark mode: a navy page, and a primary blue bright enough for white text and for buttons to stand off the page. */
+.dark .academy-ui {
+  --color-indigo-600: #0a6fb5;
+  --color-indigo-700: #085c94;
+  --shadow-rest: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.3);
+  --shadow-floating: 0 8px 24px rgb(0 0 0 / 0.4), 0 24px 48px rgb(0 0 0 / 0.4);
 }
 .academy-ui .tabular, .academy-ui [data-figure] { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }

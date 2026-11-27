@@ -13,7 +13,7 @@ import {
   Loader2, ArrowLeft, CheckCircle2, PlayCircle, FileText, ChevronRight,
   ChevronLeft, ChevronDown, ChevronUp, StickyNote, X,
   AlertCircle, CheckCheck, Lightbulb, Menu, MessageCircle, Sun, Moon,
-  Maximize, Minimize, MonitorPlay, Timer, ListChecks
+  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
@@ -27,15 +27,15 @@ import { DiscussionPanel } from './DiscussionPanel';
 import { AIAssistantPanel } from './AIAssistantPanel';
 import { useTheme } from '../../hooks/useTheme';
 
-// A tool in the lesson's right-hand rail: an icon with its name written under it.
-function RailButton({ icon: Icon, label, active, onClick }: { icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; label: string; active: boolean; onClick: () => void }) {
+// A lesson tool in the header: an icon, with its name beside it on wide screens.
+function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { icon: React.ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>; label: string; active: boolean; onClick: () => void; className?: string }) {
   return (
     <button
-      onClick={onClick} aria-pressed={active} aria-label={label}
-      className={`flex flex-col items-center justify-center gap-1 w-16 min-h-[56px] rounded-control text-[11px] leading-none font-medium transition-colors ${active ? 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'}`}
+      onClick={onClick} aria-pressed={active} aria-label={label} title={label}
+      className={`inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2 xl:px-2.5 rounded-control text-[13px] font-medium transition-colors ${active ? 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
     >
-      <Icon className="w-[18px] h-[18px]" aria-hidden={true} />
-      {label}
+      <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden={true} />
+      <span className="hidden xl:inline">{label}</span>
     </button>
   );
 }
@@ -267,6 +267,8 @@ export function CoursePlayerComponent() {
   const currentIndex = allLessons.findIndex((l: any) => l.id === lessonId);
   const prevLessonInfo = currentIndex > 0 ? allLessons[currentIndex - 1] : null;
   const nextLessonInfo = currentIndex !== -1 && currentIndex < allLessons.length - 1 ? allLessons[currentIndex + 1] : null;
+  const curModuleIndex = modules.findIndex((m: any) => (m.lessons || []).some((l: any) => l.id === lessonId));
+  const curModule = curModuleIndex >= 0 ? modules[curModuleIndex] : null;
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -383,8 +385,8 @@ export function CoursePlayerComponent() {
             <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
           </button>
           <div className="flex-1 min-w-0">
-            <h3 className="font-medium text-sm text-slate-900 dark:text-white truncate">{course?.title}</h3>
-            <p className="text-xs text-slate-500">Curriculum</p>
+            <p className="text-xs font-semibold tracking-tight"><span className="text-indigo-600 dark:text-white">Spot</span><span className="text-indigo-500 dark:text-indigo-400">CLM</span> <span className="font-normal text-slate-500">Academy</span></p>
+            <h3 className="mt-0.5 font-medium text-sm text-slate-900 dark:text-white truncate">{course?.title}</h3>
           </div>
         </div>
         <div>
@@ -395,7 +397,7 @@ export function CoursePlayerComponent() {
           <LifecycleLine percent={progressPercent} label="Your progress in this course" />
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto pb-20">
+      <div className="flex-1 overflow-y-auto pb-4">
         {modules.map((mod: any, i: number) => {
           const modLessons = mod.lessons || [];
           const modCompleted = modLessons.filter((l: any) => l.completed).length;
@@ -404,7 +406,7 @@ export function CoursePlayerComponent() {
             <div key={mod.id} className="border-b border-slate-200 dark:border-slate-800 last:border-0">
               <button
                 onClick={() => toggleModule(mod.id)}
-                className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 transition-colors"
+                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 transition-colors"
               >
                 <div className="text-left">
                   <h4 className="font-mono text-[11px] text-slate-500 mb-0.5">Module {i + 1}</h4>
@@ -426,8 +428,8 @@ export function CoursePlayerComponent() {
                         <button
                           key={l.id}
                           onClick={() => { navigate(`/course-player/${courseId}/lesson/${l.id}`); setMobileMenuOpen(false); }}
-                          className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors border-l-2 ${
- isActive ? 'bg-slate-100 dark:bg-slate-800 border-indigo-600' : 'hover:bg-white/70 dark:hover:bg-slate-800/40 border-transparent'
+                          className={`w-full text-left px-4 py-2.5 flex items-start gap-3 transition-colors border-l-2 ${
+ isActive ? 'bg-white dark:bg-slate-800/70 border-indigo-600 dark:border-indigo-400' : 'hover:bg-white/70 dark:hover:bg-slate-800/40 border-transparent'
  }`}
                         >
                           <div className="mt-0.5 shrink-0">
@@ -458,38 +460,15 @@ export function CoursePlayerComponent() {
 
   return (
     <div 
-      className="flex h-[100dvh] bg-white dark:bg-slate-950 overflow-hidden pt-16 lg:pt-0"
+      className="flex h-[100dvh] bg-white dark:bg-slate-950 overflow-hidden"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
       <Helmet><title>{lesson?.title || 'Loading'} | SpotCLM Academy</title></Helmet>
 
-      {/* Mobile Header Nav (since main nav is hidden on player) */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 z-30 flex items-center justify-between px-2 sm:px-4">
-        <HapticButton onClick={() => setMobileMenuOpen(true)} aria-label="Open lesson list" className="p-2.5 text-slate-700 dark:text-slate-300 shrink-0">
-          <Menu className="w-6 h-6" />
-        </HapticButton>
-        <span className="font-medium text-sm truncate px-2 hidden sm:block text-slate-900 dark:text-white">{course?.title}</span>
-        <div className="flex items-center gap-1 sm:gap-2 ml-auto shrink-0">
-          <HapticButton onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} aria-label="AI tutor" title="AI tutor" className={`p-1.5 sm:p-2 rounded-lg transition-colors ${sidePanel === 'ai' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-            <Lightbulb className="w-5 h-5" />
-          </HapticButton>
-          <HapticButton onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} aria-label="Notes" title="Notes" className={`p-1.5 sm:p-2 rounded-lg transition-colors ${sidePanel === 'notes' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-            <StickyNote className="w-5 h-5" />
-          </HapticButton>
-          <HapticButton onClick={() => setSidePanel(sidePanel === 'discussion' ? 'none' : 'discussion')} aria-label="Q&A" title="Q&A" className={`p-1.5 sm:p-2 rounded-lg transition-colors ${sidePanel === 'discussion' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'}`}>
-            <MessageCircle className="w-5 h-5" />
-          </HapticButton>
-          <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
-          <HapticButton onClick={toggleTheme} aria-label="Toggle light or dark mode" title="Toggle light or dark mode" className="p-1.5 sm:p-2 min-h-[44px] min-w-[44px] text-slate-500 dark:text-slate-400">
-            {theme === 'dark' ? <Moon className="w-5 h-5 text-slate-400" strokeWidth={1.5} /> : <Sun className="w-5 h-5 text-slate-500" strokeWidth={1.5} />}
-          </HapticButton>
-        </div>
-      </div>
-
       {/* Desktop Sidebar */}
       {!theaterMode && (
-        <div className="hidden lg:flex w-80 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out">
+        <div className="hidden lg:flex w-[19rem] border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out">
           <CurriculumSidebar />
         </div>
       )}
@@ -511,10 +490,34 @@ export function CoursePlayerComponent() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-        {/* Progress Bar */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-slate-100 dark:bg-slate-800 z-20">
-          <div className={`h-full bg-indigo-600 dark:bg-indigo-400 transition-colors duration-700`} style={{ width: `${progressPercent}%` }} />
-        </div>
+        {/* Header: where you are, how far along, and the lesson tools */}
+        <header className="relative shrink-0 h-[52px] flex items-center gap-2 pl-2 pr-2 sm:pl-4 sm:pr-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+          <button onClick={() => setMobileMenuOpen(true)} aria-label="Open lesson list" className="lg:hidden inline-flex items-center justify-center h-10 w-10 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <Menu className="w-5 h-5" strokeWidth={1.5} />
+          </button>
+          <nav aria-label="Where you are" className="min-w-0 flex-1 flex items-center gap-2 text-sm">
+            <span className="hidden md:block truncate max-w-[16rem] text-slate-500">{course?.title}</span>
+            {curModule && <ChevronRight className="hidden md:block w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
+            {curModule && (
+              <span className="min-w-0 flex items-baseline gap-2">
+                <span className="shrink-0 font-mono text-xs text-slate-500">Module {curModuleIndex + 1}</span>
+                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{curModule.title}</span>
+              </span>
+            )}
+          </nav>
+          <p className="hidden sm:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span> complete</p>
+          <div role="toolbar" aria-label="Lesson tools" className="flex shrink-0 items-center gap-0.5">
+            <ToolButton icon={Lightbulb} label="AI tutor" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
+            <ToolButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
+            <ToolButton icon={MessageCircle} label="Q&A" active={sidePanel === 'discussion'} onClick={() => setSidePanel(sidePanel === 'discussion' ? 'none' : 'discussion')} />
+            <span className="hidden lg:block w-px h-5 mx-1 bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
+            <ToolButton className="hidden lg:inline-flex" icon={theaterMode ? Minimize : Maximize} label="Theater" active={theaterMode} onClick={() => setTheaterMode(!theaterMode)} />
+            <ToolButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light' : 'Dark'} active={false} onClick={toggleTheme} />
+          </div>
+          <div className="absolute inset-x-0 -bottom-px h-0.5" aria-hidden="true">
+            <div className="h-full bg-indigo-500 dark:bg-indigo-400 transition-[width] duration-700" style={{ width: `${progressPercent}%` }} />
+          </div>
+        </header>
 
         {lessonLoading ? (
           <div className="flex-1 flex justify-center items-center">
@@ -530,7 +533,7 @@ export function CoursePlayerComponent() {
         ) : (
           <>
             {/* Lesson Area */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto bg-white dark:bg-slate-950 pb-24 scroll-smooth lesson-scroll">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto bg-white dark:bg-slate-950 scroll-smooth lesson-scroll">
           {lesson.content_type === 'video' && videoSrc && (
             <div id="lesson-watch" className="scroll-mt-16 w-full bg-slate-900 aspect-video relative flex items-center justify-center border-b border-slate-800">
               {lesson.video_url.includes('youtube.com') || lesson.video_url.includes('youtu.be') || lesson.video_url.includes('cloudflarestream.com') ? (
@@ -581,9 +584,10 @@ export function CoursePlayerComponent() {
             </div>
           )}
           <div className="max-w-4xl xl:max-w-6xl 2xl:max-w-[88rem] mx-auto px-6 pt-6 pb-10 lg:px-12 2xl:px-16">
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h1 className="text-2xl lg:text-3xl font-medium text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
-              <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+            <div className="mb-4">
+              {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
+              <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
+              <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
                 {hasWatch ? <MonitorPlay className="w-4 h-4 self-center" aria-hidden="true" /> : <FileText className="w-4 h-4 self-center" aria-hidden="true" />}
                 <span>{hasWatch ? 'Video lesson' : 'Reading'}</span>
                 {lesson.video_duration_minutes ? <><span aria-hidden="true">·</span><span>{lesson.video_duration_minutes} min</span></> : null}
@@ -638,7 +642,7 @@ export function CoursePlayerComponent() {
                 ) : (
                   cleanContent && (
                     <div
-                      className="prose prose-slate dark:prose-invert prose-lg max-w-[75ch] text-slate-700 dark:text-slate-300 prose-headings:font-medium prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-img:rounded-control prose-img:shadow-raised"
+                      className="prose prose-slate dark:prose-invert prose-base sm:prose-lg max-w-[75ch] text-slate-700 dark:text-slate-300 prose-headings:font-medium prose-a:text-indigo-600 dark:prose-a:text-indigo-400 prose-img:rounded-control prose-img:shadow-raised"
                       dangerouslySetInnerHTML={{ __html: cleanContent }}
                     />
                   )
@@ -754,37 +758,44 @@ export function CoursePlayerComponent() {
           </div>
         </div>
 
-        {/* Bottom Nav */}
-        <div className="absolute bottom-0 left-0 right-0 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 px-6 flex items-center justify-between z-20">
-          <button
-            disabled={!prevLessonInfo}
-            onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}
-            aria-label="Previous lesson"
-            className={`flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] text-sm font-medium transition-colors ${prevLessonInfo ? 'text-slate-600 dark:text-slate-400 hover:text-indigo-600' : 'text-slate-300 dark:text-slate-700 cursor-not-allowed'}`}
-          >
-            <ChevronLeft className="w-5 h-5" strokeWidth={1.5} /> <span className="hidden sm:inline">Previous</span>
-          </button>
+        {/* Actions: one slim row. A locked "Mark complete" explains itself in the same row. */}
+        <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+          {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
+            <p aria-hidden="true" className="sm:hidden flex items-center gap-1.5 px-4 py-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />{markCompleteBlockedReason}</p>
+          )}
+          <div className="min-h-14 px-3 sm:px-6 flex items-center gap-2 sm:gap-3 pb-[env(safe-area-inset-bottom)]">
+            <button
+              disabled={!prevLessonInfo}
+              onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}
+              aria-label="Previous lesson"
+              className={`inline-flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-control text-sm font-medium transition-colors ${prevLessonInfo ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-slate-300 dark:text-slate-700 cursor-not-allowed'}`}
+            >
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} /> <span className="hidden sm:inline">Previous</span>
+            </button>
 
-          <div className="flex gap-3 ml-auto sm:ml-0">
+            <div className="min-w-0 flex-1 text-xs text-slate-500">
+              <p id="mark-complete-hint" className="sr-only">{!lesson.completed && !canMarkComplete ? markCompleteBlockedReason : ''}</p>
+              {!lesson.completed && !canMarkComplete && markCompleteBlockedReason ? (
+                <p aria-hidden="true" className="hidden sm:flex items-center gap-1.5 truncate"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} /><span className="truncate">{markCompleteBlockedReason}</span></p>
+              ) : currentIndex >= 0 ? (
+                <p className="hidden sm:block font-mono tabular">Lesson {currentIndex + 1} of {totalLessons}</p>
+              ) : null}
+            </div>
+
             {lesson.completed ? (
-              <div className="px-3 min-h-[44px] text-slate-600 dark:text-slate-400 font-medium flex items-center gap-2 text-sm">
-                <CheckCircle2 className="w-4 h-4 text-slate-500" strokeWidth={1.5} /> Completed
-              </div>
+              <span className="inline-flex items-center gap-1.5 px-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.5} /> Completed
+              </span>
             ) : (
-              <div className="flex flex-col items-end gap-1.5">
-                <HapticButton
-                  onClick={() => markCompleteMutation.mutate()}
-                  disabled={markCompleteMutation.isPending || !canMarkComplete}
-                  title={markCompleteBlockedReason || undefined}
-                  aria-describedby={!canMarkComplete ? 'mark-complete-hint' : undefined}
-                  className="min-h-[44px] px-5 rounded-control bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-medium flex items-center gap-2 transition-colors text-sm"
-                >
-                  {markCompleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> Mark complete</>}
-                </HapticButton>
-                {!canMarkComplete && (
-                  <p id="mark-complete-hint" className="text-xs leading-snug text-slate-500 dark:text-slate-400 text-right max-w-[13rem] sm:max-w-none">{markCompleteBlockedReason}</p>
-                )}
-              </div>
+              <HapticButton
+                onClick={() => markCompleteMutation.mutate()}
+                disabled={markCompleteMutation.isPending || !canMarkComplete}
+                title={markCompleteBlockedReason || undefined}
+                aria-describedby={!canMarkComplete ? 'mark-complete-hint' : undefined}
+                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:cursor-not-allowed"
+              >
+                {markCompleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> Mark complete</>}
+              </HapticButton>
             )}
 
             <HapticButton
@@ -793,9 +804,9 @@ export function CoursePlayerComponent() {
                 if (nextLessonInfo) navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
                 else navigate(`/courses/${courseId}`);
               }}
-              className={`min-h-[44px] px-5 rounded-control font-medium flex items-center gap-2 transition-colors text-sm whitespace-nowrap shrink-0 ${!(nextLessonInfo || lesson.completed) ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : lesson.completed ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${!(nextLessonInfo || lesson.completed) ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : lesson.completed ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
-              {nextLessonInfo ? 'Next lesson' : 'Finish course'} <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+              <span className="hidden sm:inline">{nextLessonInfo ? 'Next lesson' : 'Finish course'}</span><span className="sm:hidden">{nextLessonInfo ? 'Next' : 'Finish'}</span> <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
             </HapticButton>
           </div>
         </div>
@@ -805,18 +816,6 @@ export function CoursePlayerComponent() {
 
       {/* Side Panels */}
       <div className="flex shrink-0 z-40 lg:z-10 absolute lg:relative inset-0 lg:inset-auto pointer-events-none lg:pointer-events-auto">
-        <div role="toolbar" aria-label="Lesson tools" aria-orientation="vertical" className="hidden lg:flex w-[76px] border-l border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex-col items-center pt-4 gap-1 shrink-0 pointer-events-auto">
-          <RailButton icon={Lightbulb} label="AI tutor" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
-          <RailButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
-          <RailButton icon={MessageCircle} label="Q&A" active={sidePanel === 'discussion'} onClick={() => setSidePanel(sidePanel === 'discussion' ? 'none' : 'discussion')} />
-          <div className="w-10 h-px bg-slate-200 dark:bg-slate-800 my-1" aria-hidden="true" />
-          <RailButton icon={theaterMode ? Minimize : Maximize} label="Theater" active={theaterMode} onClick={() => setTheaterMode(!theaterMode)} />
-          <div className="flex-1" />
-          <div className="mb-4">
-            <RailButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light' : 'Dark'} active={false} onClick={toggleTheme} />
-          </div>
-        </div>
-
         {/* Mobile Backdrop */}
         <AnimatePresence>
           {sidePanel !== 'none' && (
