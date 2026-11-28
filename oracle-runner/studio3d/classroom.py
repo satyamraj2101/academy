@@ -295,7 +295,6 @@ def build_ship_room(tex):
     frame = mat("frame", NAVY, 0.3, coat=0.4)
     box((4.5, 0.12, 2.65), (0.9, 5.88, 1.72), frame, bevel=0.06)
     plane((4.2, 2.36), (0.9, 5.81, 1.72), tex_mat("screen", tex["screen"], 2.3, 0.25), rot=(math.pi / 2, 0, 0))
-    build_sign_3d(tex)
     # the big window onto space, left of the screen
     box((3.3, 0.12, 2.4), (-4.2, 5.95, 1.95), frame, bevel=0.05)
     plane((3.1, 2.2), (-4.2, 5.88, 1.95), tex_mat("space", tex["space"], 1.9, 0.4), rot=(math.pi / 2, 0, 0))
@@ -623,6 +622,8 @@ SHOTS = {
     "close": ((0.1, -1.9, 1.45), (0.2, 5.8, 1.6), 30, 5.0),
     "story": ((0.9, -1.6, 1.55), (0.9, 6.0, 1.7), 30, 5.6),
     "hero": ((0.9, -2.3, 1.2), (0.9, 6.0, 1.8), 27, 7.2),
+    "stage": ((0.9, -2.3, 1.5), (0.9, 6.0, 1.5), 27, 7.2),
+    "stage_empty": ((0.9, -2.3, 1.5), (0.9, 6.0, 1.5), 27, 7.2),
 }
 # who stands where in each shot: (x, y, rot_z, pose)
 CAST = {
@@ -630,6 +631,8 @@ CAST = {
     "close": dict(soomy=(-2.3, 3.0, 0.5, "point"), indoo=(-0.9, 2.3, 0.15), lily=None),
     "story": dict(soomy=(-2.2, 2.6, 0.3, "point"), indoo=(3.6, 2.0, -0.35), lily=None),
     "hero": dict(soomy=(-2.15, 2.6, 0.45, "point"), indoo=(2.3, 1.7, -0.35), lily=None),
+    "stage": dict(soomy=(-1.45, 2.6, 0.45, "point"), indoo=(2.8, 1.7, -0.35), lily=None, raw=True),
+    "stage_empty": dict(soomy=None, indoo=None, lily=None, raw=True),
 }
 
 
@@ -638,26 +641,34 @@ def render_shot(shot, out_png, tex, samples=48, width=1280, height=720, pose=Non
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     cast = dict(CAST[shot])
-    if theme == "ship":
+    if theme == "ship" and not cast.get("raw"):
         a = cast["soomy"]
         cast["soomy"] = (a[0] + 0.7, *a[1:])
         b = cast["indoo"]
         cast["indoo"] = (b[0] + 0.5, *b[1:])
     (build_ship_room if theme == "ship" else build_room)(tex)
-    sx, sy, sr, sp = cast["soomy"]
-    build_soomy(tex, loc=(sx, sy, 0), rot_z=sr, pose=pose or sp)
-    ix, iy, ir = cast["indoo"]
-    build_indoo(loc=(ix, iy, 0), rot_z=ir)
+    heads = {}
+    if cast["soomy"]:
+        sx, sy, sr, sp = cast["soomy"]
+        build_soomy(tex, loc=(sx, sy, 0), rot_z=sr, pose=pose or sp)
+        heads["soomy"] = (sx, sy, 2.2)
+    if cast["indoo"]:
+        ix, iy, ir = cast["indoo"]
+        build_indoo(loc=(ix, iy, 0), rot_z=ir)
+        heads["indoo"] = (ix, iy, 0.95)
     if cast["lily"]:
         lx, ly, lr = cast["lily"]
         build_lily(loc=(lx, ly, 0), rot_z=lr)
+        heads["lily"] = (lx, ly, 1.75)
     (build_ship_lights if theme == "ship" else build_lights)()
     if theme == "ship":
         ring = mat("ring", SKY, 0.3, emit=SKY, strength=4)
-        cyl(0.72, 0.012, (sx, sy, 0.03), ring)
-        cyl(0.66, 0.016, (sx, sy, 0.034), mat("ringin", "#0B2A63", 0.4))
-        cyl(0.5, 0.012, (ix, iy, 0.03), ring)
-        cyl(0.45, 0.016, (ix, iy, 0.034), mat("ringin2", "#0B2A63", 0.4))
+        if cast["soomy"]:
+            cyl(0.72, 0.012, (sx, sy, 0.03), ring)
+            cyl(0.66, 0.016, (sx, sy, 0.034), mat("ringin", "#0B2A63", 0.4))
+        if cast["indoo"]:
+            cyl(0.5, 0.012, (ix, iy, 0.03), ring)
+            cyl(0.45, 0.016, (ix, iy, 0.034), mat("ringin2", "#0B2A63", 0.4))
     sc = bpy.context.scene
     loc, target, lens, focus = SHOTS[shot]
     cam = bpy.data.cameras.new("cam")
@@ -688,12 +699,72 @@ def render_shot(shot, out_png, tex, samples=48, width=1280, height=720, pose=Non
     sc.render.image_settings.file_format = "PNG"
     sc.render.filepath = out_png
     bpy.context.view_layer.update()
-    heads = {"soomy": (sx, sy, 2.2), "indoo": (ix, iy, 0.95)}
-    if cast["lily"]:
-        heads["lily"] = (cast["lily"][0], cast["lily"][1], 1.75)
     anchors = {}
     for k, v in heads.items():
         c = world_to_camera_view(sc, co, Vector(v))
         anchors[k] = (round(c.x * width), round((1 - c.y) * height))
+    # the four corners of the big screen's picture, in pixels, so a lesson card can be placed exactly on it
+    corners = []
+    for dx, dz in ((-2.1, 1.18), (2.1, 1.18), (2.1, -1.18), (-2.1, -1.18)):
+        c = world_to_camera_view(sc, co, Vector((0.9 + dx, 5.81, 1.72 + dz)))
+        corners.append((round(c.x * width, 1), round((1 - c.y) * height, 1)))
+    anchors["screen"] = corners
     bpy.ops.render.render(write_still=True)
     return anchors
+
+
+def _aim(obj, target):
+    obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def render_sprite(who, out_png, tex, samples=96, width=1200, height=1600, pose="point"):
+    """One character on a transparent background, lit like a studio portrait, to be placed over lesson content."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if who == "soomy":
+        build_soomy(tex, loc=(0, 0, 0), rot_z=0.28, pose=pose)
+        target, dist = (0.0, 0.0, 1.12), 3.4
+    else:
+        build_indoo(loc=(0, 0, 0), rot_z=0.15)
+        target, dist = (0.0, 0.0, 0.46), 1.9
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new("w")
+    sc.world = w
+    w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs["Color"].default_value = srgb("#6FA0E8")
+    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.5
+    for name, en, size, loc, col in (("key", 520, 3.0, (-2.4, -2.6, 3.2), (1.0, 0.96, 0.9)), ("fill", 220, 3.0, (2.8, -2.2, 1.4), (0.7, 0.85, 1.0)), ("rim", 650, 2.5, (1.8, 2.4, 2.6), (0.5, 0.78, 1.0))):
+        ld = bpy.data.lights.new(name, "AREA")
+        ld.energy, ld.size, ld.color = en, size, col
+        lo = bpy.data.objects.new(name, ld)
+        bpy.context.collection.objects.link(lo)
+        lo.location = loc
+        _aim(lo, target)
+    # a soft contact shadow under the feet (it is kept in the picture's transparency)
+    bpy.ops.mesh.primitive_plane_add(size=8, location=(0, 0, 0))
+    sh = bpy.context.object
+    sh.is_shadow_catcher = True
+    cam = bpy.data.cameras.new("cam")
+    cam.lens = 50
+    cam.sensor_width = 36
+    co = bpy.data.objects.new("cam", cam)
+    bpy.context.collection.objects.link(co)
+    co.location = (0, -dist, target[2])
+    _aim(co, target)
+    sc.camera = co
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = samples
+    sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = width, height
+    sc.render.film_transparent = True
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGBA"
+    try:
+        sc.view_settings.view_transform = "AgX"
+        sc.view_settings.look = "AgX - Medium High Contrast"
+        sc.view_settings.exposure = -0.1
+    except Exception:
+        pass
+    sc.render.filepath = out_png
+    bpy.ops.render.render(write_still=True)
+    return {}

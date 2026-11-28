@@ -3,6 +3,7 @@
     modal run studio3d/render.py --shot wide --samples 96 --name hook
 Writes studio3d/out/<name>.png. Speech bubbles (Indoo, Lily) are drawn on top after the 3D render, at positions taken from the 3D scene.
 """
+import json
 import pathlib
 
 import modal
@@ -28,6 +29,8 @@ SHOTS = {
     "story": dict(card="lilystory", bubbles=[]),
     "timeline": dict(card="timeline", bubbles=[]),
     "hero": dict(card="lilystory", bubbles=[]),
+    "stage": dict(card="lilystory", bubbles=[]),
+    "stage_empty": dict(card="lilystory", bubbles=[]),
 }
 
 
@@ -187,6 +190,10 @@ def render(shot: str, samples: int, width: int, height: int, theme: str = "class
         import classroom
         from PIL import Image
 
+        if shot.startswith("sprite_"):
+            _, who, pose = shot.split("_")
+            classroom.render_sprite(who, "/tmp/out.png", make_textures("wide"), samples=samples, width=width, height=height, pose=pose)
+            return {"png": open("/tmp/out.png", "rb").read(), "error": None, "anchors": {}}
         tex = make_textures(shot)
         anchors = classroom.render_shot(shot, "/tmp/out.png", tex, samples=samples, width=width, height=height, theme=theme)
         img = finish(Image.open("/tmp/out.png").convert("RGB")).convert("RGBA")
@@ -209,4 +216,5 @@ def main(shot: str = "wide", samples: int = 48, width: int = 1280, height: int =
     out.mkdir(exist_ok=True)
     path = out / f"{name or shot}.png"
     path.write_bytes(r["png"])
+    (out / f"{name or shot}.json").write_text(json.dumps(r.get("anchors") or {}))
     print("wrote", path, r.get("anchors"))
