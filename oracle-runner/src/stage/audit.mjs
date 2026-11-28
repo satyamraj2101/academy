@@ -7,6 +7,7 @@
 // Problems are things to fix (the AI is asked to fix them); warnings are for the course team.
 import { splitSentences } from './text.mjs';
 import { itemIds } from './cards.mjs';
+import { spellProblems } from './spell.mjs';
 
 const STOP = new Set(('about above after again against also always another around because become before being below between both bring brings cannot could every first from give '
   + 'going great having here into just keep know learn learns least little look made make makes many might more most much must need never next often only other over really right same '
@@ -45,9 +46,11 @@ export function keyTerms(narration) {
 export const onScreen = (screen, t) => new RegExp(`(^|[^a-z])${String(t).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);
 export const REPEATS_WELCOME = /welcome|spot\s?clm|academy/i;
 
-export function auditScript(script) {
+export function auditScript(script, { firstLesson = false, sourceText } = {}) {
   const problems = [], warnings = [];
   const sc = script.scenes || [];
+  if (firstLesson && !sc.some(s => s.card?.type === 'cast')) problems.push('this is the first lesson of the course, so scene 2 must be a "cast" scene that introduces Soomy, Indoo (hint bubbles, the chirp, the Ask Indoo AI button) and Lily (the student\'s stand-in whose questions appear in a bubble)');
+  if (sc[0]?.card?.type === 'hook' && (sc[0].card.data?.learn || []).length < 2) problems.push('scene 1 (the hook card) needs a "learn" list of 2 or 3 short points saying what the student will learn, each shown as Soomy says it');
 
   // 1. the opening
   const first = sc[0];
@@ -76,6 +79,8 @@ export function auditScript(script) {
         if (w.length && !w.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card shows "${p.name}" but Soomy never talks about it; name it in the narration`);
       }
     }
+    if (s.card.type === 'cast') for (const p of (s.card.data?.people || [])) if (p.name && !narrLower.includes(String(p.name).toLowerCase())) problems.push(`${where}: the card shows ${p.name} but Soomy never names ${p.name} in the narration; introduce them by name`);
+    if (s.card.type === 'define' && s.card.data?.term && !narrLower.includes(String(s.card.data.term).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().split(' ')[0])) problems.push(`${where}: the card defines "${s.card.data.term}" but Soomy never says it; say the term while he defines it`);
     void order;
 
     // 4. overall: enough of what he says can be seen (a story scene is mostly Lily's panel, so it is judged on key terms only)
@@ -87,5 +92,6 @@ export function auditScript(script) {
       if (ratio < floor) problems.push(`${where}: only ${Math.round(ratio * 100)}% of the ideas Soomy talks about appear on the screen (the card shows "${strings(s.card.data).slice(0, 4).join(' / ').slice(0, 80)}"); make the card show what he is explaining`);
     }
   });
+  if (sourceText !== undefined) problems.push(...spellProblems(script, sourceText));
   return { problems, warnings };
 }

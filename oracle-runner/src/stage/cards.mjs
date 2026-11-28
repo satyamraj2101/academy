@@ -4,7 +4,7 @@
 //   st.focus   id of the item being talked about right now (highlighted)
 import { C, COLOR, T, R, glass, fx, ICONS, frame, esc } from './theme.mjs';
 import { lilyInner } from './lily.mjs';
-import { cometMark } from '../video/brand.mjs';
+import { lockup } from '../video/brand.mjs';
 
 const hook = (d, st) => {
   const lines = Array.from({ length: 9 }, (_, i) => R(1090, 330 + i * 52, [440, 480, 380, 470, 420, 480, 360, 450, 300][i], 14, 7, C.line)).join('');
@@ -16,12 +16,17 @@ const hook = (d, st) => {
     <circle cx="1528" cy="850" r="44" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1508 850 l14 15 l26 -30" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#0A255C', 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}
     ${T(866, 806, d.chip.label, 22, { w: 600, fill: C.sky })}${T(866, 856, d.chip.title, 46, { w: 700 })}${T(866, 896, d.chip.line, 28, { fill: C.soft })}</g>` : '';
-  const welcome = `${cometMark(128, 214, 32, { dark: true, id: 'cmWel' })}${T(184, 176, 'WELCOME TO', 26, { w: 700, fill: C.sky, ls: 6 })}${T(184, 250, 'SpotCLM Academy', 72, { w: 800 })}${T(100, 304, "I'm Soomy, your instructor", 34, { fill: C.soft })}`;
+  // the welcome: the SpotCLM logo, large, and who is speaking
+  const welcome = `${lockup(96, 132, 2.1, { dark: true, id: 'lkWel' })}${T(660, 236, 'Academy', 58, { w: 600, fill: C.sky })}${T(100, 318, "Hello, I'm Soomy, your instructor", 34, { fill: C.soft })}`;
+  const learn = (d.learn || []).slice(0, 3);
+  const learnSvg = learn.length ? T(100, 744, 'IN THIS LESSON', 24, { w: 700, fill: C.sky, ls: 4 }) + learn.map((t, i) => fx(st.r('l' + (i + 1)),
+    `<circle cx="120" cy="${796 + i * 58}" r="15" fill="${C.sky}" fill-opacity="0.22" stroke="${C.sky}" stroke-width="2"/><path d="M112 ${797 + i * 58} l6 7 l12 -14" fill="none" stroke="${C.sky}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>${T(152, 806 + i * 58, t, 38, { w: 600 })}`, { dx: -20 })).join('') : '';
   return frame(`
   <circle cx="1330" cy="560" r="400" fill="none" stroke="${C.sky}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 14"/>
   <circle cx="1330" cy="560" r="320" fill="none" stroke="${C.sky}" stroke-opacity="0.12" stroke-width="2"/>
   ${fx(st.r('welcome'), welcome, { dy: -16 })}
-  ${fx(st.r('title'), T(96, 440, d.title1, 148, { w: 800 }) + T(96, 600, d.title2, 176, { w: 800, fill: C.sky }) + T(100, 700, d.subtitle || '', 54, { fill: C.soft }) + R(100, 748, 160, 10, 5, C.blue, 'filter="url(#glow)"'), { dy: 30 })}
+  ${fx(st.r('title'), T(96, 470, d.title1, 118, { w: 800 }) + T(96, 590, d.title2, 140, { w: 800, fill: C.sky }) + (learn.length ? '' : T(100, 670, d.subtitle || '', 46, { fill: C.soft })), { dy: 30 })}
+  ${learnSvg}
   ${fx(st.r('paper'), paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
 };
 
@@ -136,13 +141,55 @@ const quiz = (d, st) => {
   ${rows}${timer}`, d);
 };
 
-export const CARDS = { hook, steps, anatomy, timeline, story, quiz };
+// A key idea: the term, its plain-words meaning, an example and why it matters. Used whenever Soomy defines something.
+const wrap = (text, cpl) => { const out = []; let cur = ''; for (const w of String(text || '').split(' ')) { if (cur && (cur + ' ' + w).length > cpl) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) out.push(cur); return out; };
+const define = (d, st) => {
+  const big = String(d.term || '').length <= 8 ? 190 : String(d.term || '').length <= 12 ? 140 : 100;
+  const mean = wrap(d.meaning, 34).slice(0, 4);
+  const box = (y, h, label, color, lines) => glass(1010, y, 814, h, 34, color, 0.4) + R(1010, y + 30, 8, h - 60, 4, color)
+    + T(1054, y + 56, label, 24, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => T(1054, y + 112 + i * 52, l, 40, { w: 500 })).join('');
+  const ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
+  const why = d.why ? wrap(d.why, 36).slice(0, 3) : [];
+  return frame(`
+  ${fx(st.r('term'), R(96, 140, 190, 50, 25, C.amber, 'fill-opacity="0.2" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"') + T(191, 174, 'KEY IDEA', 24, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 })
+    + T(96, 360, d.term, big, { w: 800, fill: C.sky }) + (d.full ? T(100, 430, d.full, 50, { w: 700 }) : ''), { dy: 24 })}
+  ${fx(st.r('meaning'), T(100, 540, 'IN PLAIN WORDS', 24, { w: 700, fill: C.mute, ls: 3 }) + mean.map((l, i) => T(100, 606 + i * 64, l, 52, { w: 500 })).join(''), { dy: 22 })}
+  ${ex.length ? fx(st.r('example'), box(150, 330, d.example.label || 'EXAMPLE', C.sky, ex), { dx: 40 }) : ''}
+  ${why.length ? fx(st.r('why'), box(ex.length ? 520 : 150, 330, 'WHY IT MATTERS', C.green, why), { dx: 40 }) : ''}`, d);
+};
+
+// The people of the classroom: who they are and how they help.
+const AVATAR = {
+  soomy: { crop: '380 90 880 880', key: 'rest' },
+  indoo: { crop: '40 250 960 960', key: 'indoo', w: 1200, h: 1600 },
+};
+const cast = (d, st) => {
+  const people = (d.people || []).slice(0, 3), n = Math.max(1, people.length), w = (1728 - (n - 1) * 28) / n;
+  const tiles = people.map((p, i) => {
+    const x = 96 + i * (w + 28), cx = x + w / 2, a = AVATAR[p.id];
+    let pic = '';
+    if (p.id === 'lily') pic = `<g transform="translate(${cx - 124} 300) scale(0.38)">${lilyInner(st.lilyFace || 'smile')}</g>`;
+    else if (a && st.sprites?.[a.key]) pic = `<svg x="${cx - 150}" y="290" width="300" height="300" viewBox="${a.crop}" overflow="hidden"><image href="${st.sprites[a.key]}" width="${a.w || 1600}" height="${a.h || 1600}"/></svg>`;
+    else pic = `<circle cx="${cx}" cy="440" r="120" fill="${C.sky}" fill-opacity="0.2"/>`;
+    const on = st.focus === p.id;
+    return fx(st.r(p.id), `${glass(x, 250, w, 700, 36, on ? C.sky : '#FFFFFF', on ? 0.9 : 0.18)}<circle cx="${cx}" cy="440" r="168" fill="${C.sky}" fill-opacity="0.10"/>${pic}
+      ${T(cx, 654, p.name, 60, { w: 800, anchor: 'middle' })}${T(cx, 702, p.role, 28, { w: 600, fill: C.sky, anchor: 'middle' })}
+      ${wrap(p.help, Math.floor(w / 19)).slice(0, 4).map((l, k) => T(cx, 766 + k * 44, l, 34, { fill: '#E8F0FF', anchor: 'middle' })).join('')}`, { dy: 26 });
+  }).join('');
+  return frame(`
+  ${fx(st.r('title'), T(96, 215, d.title || 'Meet your classroom', 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
+  ${tiles}`, d);
+};
+
+export const CARDS = { hook, steps, anatomy, timeline, story, quiz, define, cast };
 
 // The ids of every item a card type can reveal, in the order they would normally appear (the script's cues refer to these).
 export function itemIds(card) {
   const d = card.data || {};
   switch (card.type) {
-    case 'hook': return ['welcome', 'title', 'paper', 'chip'];
+    case 'hook': return ['welcome', 'title', ...(d.learn || []).slice(0, 3).map((_, i) => 'l' + (i + 1)), 'paper', 'chip'];
+    case 'define': return ['term', 'meaning', ...(d.example ? ['example'] : []), ...(d.why ? ['why'] : [])];
+    case 'cast': return ['title', ...(d.people || []).slice(0, 3).map(p => p.id)];
     case 'steps': return ['title', ...(d.panels || []).map(p => p.id)];
     case 'anatomy': return (d.blocks || []).map(b => b.id);
     case 'timeline': return ['title', ...(d.markers || []).map(m => m.id), 'bracket', ...(d.stats || []).map(s => s.id)];

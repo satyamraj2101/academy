@@ -3,8 +3,8 @@
 import { splitSentences } from './text.mjs';
 
 export const ZOOM = 2.0;       // seconds the camera takes to move between the room and the close teaching layout
-export const SENT_GAP = 0.22;  // silence between sentences
-export const TAIL = 0.45;      // quiet moment after the last word of a scene
+export const SENT_GAP = 0.5;   // silence between sentences: time to take each one in
+export const TAIL = 0.8;       // quiet moment after the last word of a scene
 export const THINK = 4.0;      // seconds the video waits for a student to think about a question
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

@@ -124,7 +124,7 @@ import { buildTimeline } from '../src/stage/timeline.mjs';
 
 const hookScene = (narration) => ({
   id: 's1', narration, mood: 'warm', soomy: { pose: 'wave' }, cues: [], camera: 'room>teach',
-  card: { type: 'hook', data: { title1: 'What is', title2: 'CLM?', subtitle: 'Contract Lifecycle Management', paper: { heading: 'Service Agreement' }, chip: { label: 'Everyday', title: 'Phone plan', line: '12 months' } } },
+  card: { type: 'hook', data: { title1: 'What is', title2: 'CLM?', subtitle: 'Contract Lifecycle Management', learn: ['What CLM is', 'Why it matters'], paper: { heading: 'Service Agreement' }, chip: { label: 'Everyday', title: 'Phone plan', line: '12 months' } } },
 });
 
 test('the opening: Soomy greets and welcomes the student in the first sentence, even if the AI put it at the end', () => {
@@ -144,7 +144,7 @@ test('the welcome banner is up during the greeting and the topic title follows',
 
 test('a hook card shows the welcome banner', () => {
   const svg = renderCard(hookScene('x').card, { r: () => 1, t: 1, unit: 'U', step: 1, total: 3 });
-  assert.ok(svg.includes('SpotCLM Academy') && svg.includes('WELCOME TO') && svg.includes('Soomy'));
+  assert.ok(svg.includes('Academy') && svg.includes("I'm Soomy") && svg.includes('<linearGradient id="lkWel"'), 'the logo lockup, the word Academy and who is speaking');
 });
 
 test('audit: a term Soomy says must be on that scene\'s screen', () => {
@@ -158,7 +158,7 @@ test('audit: a term Soomy says must be on that scene\'s screen', () => {
 
 test('audit: "CLM" is not found inside "SpotCLM", and the opening must be first', () => {
   const noClm = hookScene('This is CLM. Welcome to SpotCLM Academy!');
-  noClm.card.data = { title1: 'What is a', title2: 'contract?', subtitle: 'A written promise' };
+  noClm.card.data = { title1: 'What is a', title2: 'contract?', subtitle: 'A written promise', learn: ['One', 'Two'] };
   const r = auditScript({ title: 'T', scenes: [noClm] });
   assert.ok(r.problems.some(p => /FIRST sentence/.test(p)));
   assert.ok(r.problems.some(p => /says "CLM"/.test(p)), 'the banner says SpotCLM Academy, which is not CLM');
@@ -201,6 +201,7 @@ test('audit: the opening title must not repeat the welcome', () => {
 test('last resort: an acronym that is said is written on the card, and a welcome-repeating title is replaced', () => {
   const hook = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
   hook.card.data.title1 = 'Welcome to'; hook.card.data.title2 = 'SpotCLM Academy';
+  hook.card.data.learn = ['One', 'Two'];
   const plan = { id: 's2', narration: 'CLM courses have four parts. Part A builds foundations.', mood: 'warm', soomy: { pose: 'point' }, cues: [],
     card: { type: 'timeline', data: { title: 'The course plan', subtitle: 'Four parts', markers: [{ id: 'm1', x: 0.2, label: 'Part A' }] } } };
   const out = patchMismatches({ title: 'T', scenes: [hook, plan] });
@@ -208,4 +209,48 @@ test('last resort: an acronym that is said is written on the card, and a welcome
   assert.match(out.script.scenes[1].card.data.subtitle, /^CLM · /);
   assert.equal(auditScript(out.script).problems.length, 0);
   assert.equal(out.notes.length, 2, 'every change is reported');
+});
+
+// ---- the show: first lesson cast, spelling, cut text, define card ----
+import { findCuts } from '../src/stage/repair.mjs';
+import { misspelled, spellProblems } from '../src/stage/spell.mjs';
+
+test('audit: the first lesson of a course must have the cast scene; later lessons do not', () => {
+  const sc = [hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.")];
+  assert.ok(auditScript({ title: 'T', scenes: sc }, { firstLesson: true }).problems.some(p => /cast/.test(p)));
+  assert.ok(!auditScript({ title: 'T', scenes: sc }, { firstLesson: false }).problems.some(p => /cast/.test(p)));
+  sc.push({ id: 's2', narration: 'x', card: { type: 'cast', data: { title: 'Meet', people: [] } } });
+  assert.ok(!auditScript({ title: 'T', scenes: sc }, { firstLesson: true }).problems.some(p => /cast/.test(p)));
+});
+
+test('audit: the welcome card needs a learn list', () => {
+  const sc = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
+  sc.card.data.learn = [];
+  assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /learn/.test(p)));
+});
+
+test('spelling: misspelled and cut-off words are found, names and lesson words are not', () => {
+  assert.deepEqual(misspelled('Welcome to SpotCLM Academ. Contrct renewl.'), ['Academ', 'Contrct', 'renewl']);
+  assert.deepEqual(misspelled("Soomy, Indoo and Lily explain the counterparty's amendment to CLM users."), []);
+  assert.deepEqual(misspelled('The novation clause', new Set(['novation'])), []);
+  const sc = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
+  sc.card.data.title2 = 'Academ';
+  assert.ok(spellProblems({ title: 'T', scenes: [sc] }).some(p => /"Academ"/.test(p)));
+});
+
+test('texts that would be cut are reported before they are cut', () => {
+  const sc = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
+  sc.card.data.title2 = 'SpotCLM Academy';
+  const cuts = findCuts({ title: 'T', scenes: [sc] });
+  assert.ok(cuts.some(c => /SpotCLM Academy/.test(c) && /too long/.test(c)));
+  assert.deepEqual(findCuts({ title: 'T', scenes: [hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.")] }), []);
+});
+
+test('the define and cast cards draw their text', () => {
+  const def = { type: 'define', data: { term: 'CLM', full: 'Contract Lifecycle Management', meaning: 'Managing a contract from first request to its end.', example: { label: 'EXAMPLE', l1: 'A phone plan renews.', l2: 'CLM reminds you.' }, why: 'Missed dates cost money.' } };
+  const svg = renderCard(def, { r: () => 1, t: 1, unit: 'U', step: 1, total: 3 });
+  for (const w of ['CLM', 'Contract Lifecycle Management', 'A phone plan renews.', 'Missed dates cost money.']) assert.ok(svg.includes(w), w);
+  const cast = { type: 'cast', data: { title: 'Meet your classroom', people: [{ id: 'soomy', name: 'Soomy', role: 'Instructor', help: 'Explains.' }, { id: 'indoo', name: 'Indoo', role: 'Helper', help: 'Hints.' }, { id: 'lily', name: 'Lily', role: 'Analyst', help: 'Asks.' }] } };
+  const c = renderCard(cast, { r: () => 1, t: 1, unit: 'U', step: 1, total: 3, sprites: { rest: 'data:x', indoo: 'data:y' } });
+  for (const w of ['Soomy', 'Indoo', 'Lily', 'Meet your classroom']) assert.ok(c.includes(w), w);
 });

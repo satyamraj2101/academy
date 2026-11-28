@@ -45,9 +45,13 @@ export function lessonSource(lesson) {
 
 export async function fetchLesson(courseId, lessonId) {
   const r = await api(`/academy/courses/${encodeURIComponent(courseId)}/structure`);
+  const all = (r.structure || []).flatMap(m => m.lessons || []);
   for (const m of r.structure || []) {
     const lesson = (m.lessons || []).find(l => l.id === lessonId);
-    if (lesson) return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson };
+    if (lesson) {
+      const n = all.findIndex(l => l.id === lessonId) + 1;
+      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson, position: { n, total: all.length, first: n === 1 } };
+    }
   }
   throw new Error(`Lesson "${lessonId}" was not found in course "${courseId}"`);
 }

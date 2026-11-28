@@ -1,0 +1,47 @@
+// Spelling and cut-off words, checked offline against an English dictionary. A word cut in half on a card ("Academ") is not a word either,
+// so the same check catches text that was trimmed to fit. Words from the lesson text itself, names of the show and the usual CLM vocabulary are fine.
+import nspell from 'nspell';
+import dictionary from 'dictionary-en';
+
+let speller;
+const get = () => (speller ||= nspell(dictionary));
+
+const ALLOW = new Set(('clm spotclm soomy indoo lily ai okay ok yay hooray wow oops esign esignature esignatures redline redlines redlining playbook playbooks counterparty counterparties '
+  + 'stakeholder stakeholders signatory signatories onboarding offboarding workflow workflows repository repositories lifecycle metadata dashboard dashboards '
+  + 'procurement indemnity indemnities sla slas nda ndas msa msas sow sows kpi kpis saas api apis crm erp erps cpq vendor vendors upsell renewals autorenewal '
+  + 'unsigned preapproved intake templating templated clause clauses amendment amendments addendum addenda subcontract subcontractor subcontractors').split(/\s+/));
+
+const strings = (o, out = []) => {
+  if (typeof o === 'string') out.push(o);
+  else if (Array.isArray(o)) o.forEach(v => strings(v, out));
+  else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (!['id', 'icon', 'color', 'face', 'pose', 'mood', 'camera'].includes(k)) strings(v, out);
+  return out;
+};
+
+/** The words in `text` that are not English words, not in `known`, and not obvious names or acronyms. */
+export function misspelled(text, known = new Set()) {
+  const sp = get(), bad = new Set();
+  for (const raw of String(text).replace(/\*\*/g, '').match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/g) || []) {
+    const w = raw.replace(/['’]s$/i, '').replace(/['’]$/, '');
+    for (const part of w.split('-')) {
+      if (part.length <= 2 || /^[A-Z0-9]+$/.test(part) || /[a-z][A-Z]/.test(part)) continue;     // short, ACRONYM, or a joined name such as SpotCLM
+      const low = part.toLowerCase();
+      if (ALLOW.has(low) || known.has(low) || sp.correct(part) || sp.correct(low)) continue;
+      bad.add(part);
+    }
+  }
+  return [...bad];
+}
+
+export const wordsOfText = (t) => new Set((String(t).toLowerCase().match(/[a-z][a-z'-]*[a-z]/g) || []));
+
+/** Spelling problems in a script (narration, everything written on the cards, questions), a few per scene. */
+export function spellProblems(script, sourceText = '') {
+  const known = wordsOfText(sourceText), problems = [];
+  (script.scenes || []).forEach((sc, i) => {
+    const text = strings([sc.narration, sc.card?.data, sc.quiz, sc.lily?.say, sc.indoo?.say, sc.hint, sc.terms]).join(' \n ');
+    const bad = misspelled(text, known).slice(0, 4);
+    if (bad.length) problems.push(`scene ${i + 1} (${sc.id}): ${bad.map(w => `"${w}"`).join(', ')} ${bad.length > 1 ? 'look' : 'looks'} misspelled or cut off; fix the spelling or use a shorter text that fits`);
+  });
+  return problems;
+}

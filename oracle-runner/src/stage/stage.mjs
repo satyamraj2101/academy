@@ -54,7 +54,7 @@ export class Stage {
     const lilySpeak = ls ? ease(seg(t, ls.t0 - 0.1, ls.t0 + 0.2)) * (1 - ease(seg(t, ls.t1, ls.t1 + 0.4))) : 0;
     const la = ls?.silent ? 0.3 + 0.12 * Math.sin(t * 5) : this.tl.lilyAmp ? this.tl.lilyAmp[Math.min(this.tl.lilyAmp.length - 1, Math.floor(t * this.tl.fps))] || 0 : 0;
     const qz = sc.quiz ? { answer: sc.quiz.answer, think: seg(t, sc.quiz.t0, sc.quiz.t1), reveal: ease(seg(t, sc.quiz.t1, sc.quiz.t1 + 0.5)) } : null;
-    return { r, focus, quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, step: sc.index + 1, total: this.tl.total };
+    return { r, focus, sprites: this.sprites, quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, step: sc.index + 1, total: this.tl.total };
   }
 
   frameSvg(t, { burnCaptions = false } = {}) {

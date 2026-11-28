@@ -25,6 +25,15 @@ function fitCard(card) {
       if (x.example) { x.example.label = fit(x.example.label, 40); x.example.l1 = fit(x.example.l1, 46); x.example.l2 = fit(x.example.l2, 46); }
     }
   }
+  if (card.type === 'hook') { d.learn = (d.learn || []).slice(0, 3).map(x => fit(x, 38)).filter(Boolean); }
+  if (card.type === 'define') {
+    d.term = fit(d.term, 16); d.full = d.full ? fit(d.full, 36) : d.full; d.meaning = fit(d.meaning, 130); d.why = d.why ? fit(d.why, 100) : d.why;
+    if (d.example) { d.example.label = d.example.label ? fit(d.example.label, 24) : d.example.label; d.example.l1 = fit(d.example.l1, 46); d.example.l2 = d.example.l2 ? fit(d.example.l2, 46) : d.example.l2; }
+  }
+  if (card.type === 'cast') {
+    d.title = fit(d.title || 'Meet your classroom', 28);
+    d.people = (d.people || []).filter(p => ['soomy', 'indoo', 'lily'].includes(p?.id)).slice(0, 3).map(p => ({ id: p.id, name: fit(p.name, 12), role: fit(p.role, 30), help: fit(p.help, 130) }));
+  }
   if (card.type === 'anatomy') { d.heading = fit(d.heading, 28); d.blocks = (d.blocks || []).slice(0, 4).map((b, i) => ({ ...b, id: b.id || `b${i + 1}`, title: fit(b.title, 14), sub: fit(b.sub, 34), chip: b.chip ? fit(b.chip, 20) : b.chip, lines: (b.lines || []).slice(0, 2).map(l => fit(l, 38)) })); }
   if (card.type === 'timeline') {
     d.title = fit(d.title, 38); d.subtitle = d.subtitle ? fit(d.subtitle, 60) : d.subtitle;
@@ -43,11 +52,28 @@ const strings = (o, out = []) => { if (typeof o === 'string') out.push(o); else 
 function itemText(card, id) {
   const d = card.data || {};
   const pick = (list) => list.find(x => x.id === id);
+  if (card.type === 'cast') return strings((d.people || []).find(p => p.id === id)).join(' ');
+  if (card.type === 'define') return strings(id === 'term' ? [d.term, d.full] : d[id]).join(' ');
+  if (card.type === 'hook' && /^l\d$/.test(id)) return String((d.learn || [])[Number(id.slice(1)) - 1] || '');
   if (card.type === 'steps') return strings([pick(d.panels || []), d.details?.[id]]).join(' ');
   if (card.type === 'anatomy') return strings(pick(d.blocks || [])).join(' ');
   if (card.type === 'timeline') return strings([pick(d.markers || []), pick(d.stats || [])]).join(' ');
   if (card.type === 'story') return strings(pick(d.paper?.rows || [])).join(' ');
   return '';
+}
+
+/** Texts that are too long for their place on a card and would be cut off, so the writer can be asked for shorter ones. */
+export function findCuts(script) {
+  const out = [];
+  const diff = (a, b, hits) => { if (typeof a === 'string') { if (typeof b === 'string' && a.replace(/\s+/g, ' ').trim() !== b) hits.push(a); } else if (a && typeof a === 'object') for (const k of Object.keys(a)) diff(a[k], b?.[k], hits); };
+  (script.scenes || []).forEach((sc, i) => {
+    if (sc.quiz || !sc.card || !CARDS[sc.card.type]) return;
+    const before = JSON.parse(JSON.stringify(sc.card)), after = JSON.parse(JSON.stringify(sc.card));
+    fitCard(after);
+    const hits = []; diff(before.data, after.data, hits);
+    for (const h of hits.slice(0, 3)) out.push(`scene ${i + 1} (${sc.id}): the card text "${h.slice(0, 60)}${h.length > 60 ? '…' : ''}" is too long for its place on the card and would be cut off; write a shorter one (see the character limits)`);
+  });
+  return out;
 }
 
 /**

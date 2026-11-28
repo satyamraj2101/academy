@@ -13,12 +13,14 @@
     "video": "node src/video/make-video.mjs"
   },
   "dependencies": {
+    "@dicebear/core": "^9.4.3",
+    "@dicebear/open-peeps": "^9.4.2",
     "@resvg/resvg-js": "^2.6.2",
+    "dictionary-en": "^4.0.0",
     "jszip": "^3.10.1",
     "kokoro-js": "^1.2.1",
     "mammoth": "^1.8.0",
-    "pdf-parse": "^1.1.1",
-    "@dicebear/core": "^9.4.3",
-    "@dicebear/open-peeps": "^9.4.2"
+    "nspell": "^2.1.5",
+    "pdf-parse": "^1.1.1"
   }
 }

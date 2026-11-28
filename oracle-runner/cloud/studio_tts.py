@@ -37,7 +37,8 @@ TEMPERATURE = 0.68      # a little calmer than the default 0.8: steadier deliver
 ATTEMPTS = 4            # first try plus up to three more seeds for a line that fails the check
 PACE_TOLERANCE = 0.14   # how far a line's pace may be from the usual one before it is made again
 MIN_CHARS = 28          # shorter lines are too short to judge by pace
-TEMPO_LIMIT = 0.12      # the most a line is stretched to even out the pace
+TARGET_CPS = 12.5       # a teacher's pace for beginners: about 150 words a minute (the model's own pace is about 19, far too fast)
+TEMPO_MIN, TEMPO_MAX = 0.62, 1.15   # how far a line may be slowed or sped up to reach it
 
 
 def _seed(text: str, k: int) -> int:
@@ -123,13 +124,22 @@ def speak(items: list, refs: dict) -> list:
         buf = io.BytesIO()
         torchaudio.save(buf, wav.detach().cpu(), model.sr, format="wav")
         data = buf.getvalue()
-        stretched = 1.0
-        if judged and pace > 0:
-            factor = ref / pace  # above 1: this line is slower than usual, speed it up
-            if abs(factor - 1.0) > 0.04:
-                stretched = max(1 - TEMPO_LIMIT, min(1 + TEMPO_LIMIT, factor))
-                data = _stretch(data, stretched)
-        out.append({"id": it["id"], "wav": data, "sr": model.sr, "pace": round(pace, 2), "usual": round(ref, 2), "tries": tries, "stretch": round(stretched, 3)})
+        # every line is brought to the teaching pace; a line too short to judge by its own pace gets the voice's usual stretch
+        factor = TARGET_CPS / pace if (judged and pace > 0) else None
+        if factor is not None:
+            factor = max(TEMPO_MIN, min(TEMPO_MAX, factor))
+        out.append({"id": it["id"], "wav": data, "sr": model.sr, "pace": round(pace, 2), "usual": round(ref, 2), "tries": tries, "factor": factor, "voice": voice})
+
+    typical = {}
+    for voice in {o["voice"] for o in out}:
+        fs = sorted(o["factor"] for o in out if o["voice"] == voice and o["factor"])
+        typical[voice] = fs[len(fs) // 2] if fs else (TARGET_CPS / ref if (ref := usual.get(voice, 0)) else 1.0)
+    for o in out:
+        f = o["factor"] if o["factor"] else max(TEMPO_MIN, min(TEMPO_MAX, typical[o["voice"]]))
+        o["stretch"] = round(f, 3)
+        if abs(f - 1.0) > 0.03:
+            o["wav"] = _stretch(o["wav"], f)
+        o.pop("factor"); o.pop("voice")
     return out
 
 
