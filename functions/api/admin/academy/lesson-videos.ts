@@ -5,7 +5,7 @@ interface Env { DB?: D1Database }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
-// PATCH { lessonId, videoId, scriptSrc?, clearCaptions?, captionTracks? } attaches the saved script to a video that was made before scripts were kept, so it can be
+// PATCH { lessonId, videoId, scriptSrc?, clearCaptions?, captionTracks?, audioTracks? } attaches the saved script to a video that was made before scripts were kept, so it can be
 // edited scene by scene. Nothing else about the video changes.
 export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await verifyAdminRequest(request, env);
@@ -20,7 +20,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
   const row = ((results || []) as any[]).find(r => { try { return JSON.parse(r.content).videoId === videoId; } catch { return false; } });
   if (!row) return errorResponse('Video not found in this lesson', 404);
   // Attach a script, and/or drop the separate captions file (captions are part of the picture; students must not be able to fetch the lesson as text).
-  const built = buildVideoContent({ ...JSON.parse(row.content), ...(body?.scriptSrc !== undefined ? { scriptSrc: body.scriptSrc } : {}), ...(body?.clearCaptions === true ? { captionsSrc: null } : {}), ...(body?.captionTracks !== undefined ? { captionTracks: body.captionTracks } : {}), ...(body?.captionsLang !== undefined ? { captionsLang: body.captionsLang } : {}) }, videoId);
+  const built = buildVideoContent({ ...JSON.parse(row.content), ...(body?.scriptSrc !== undefined ? { scriptSrc: body.scriptSrc } : {}), ...(body?.clearCaptions === true ? { captionsSrc: null } : {}), ...(body?.captionTracks !== undefined ? { captionTracks: body.captionTracks } : {}), ...(body?.captionsLang !== undefined ? { captionsLang: body.captionsLang } : {}), ...(body?.audioTracks !== undefined ? { audioTracks: body.audioTracks } : {}), ...(body?.audioLang !== undefined ? { audioLang: body.audioLang } : {}) }, videoId);
   if (!built.content) return errorResponse(built.error || 'Invalid script address', 400);
   await db.prepare('UPDATE academy_lesson_sections SET content = ? WHERE id = ?').bind(JSON.stringify(built.content), row.id).run();
   await logAdminAction(db, admin.email, 'academy.lesson_video.attach_script', 'lesson', lessonId, { videoId }, request);

@@ -10,8 +10,9 @@ export const DEFAULT_TEXT_STEP = 2;
 export const CAPTION_STEPS = [0.8, 1, 1.25, 1.5, 1.8] as const;
 export const DEFAULT_CAPTION_STEP = 1;
 
-export interface ReadingPrefs { textStep: number; captionStep: number; /** A language code, or null for the video's own default track. */ captionLang: string | null }
-export const DEFAULT_PREFS: ReadingPrefs = { textStep: DEFAULT_TEXT_STEP, captionStep: DEFAULT_CAPTION_STEP, captionLang: null };
+export interface ReadingPrefs { textStep: number; captionStep: number; /** A language code, or null for the video's own default track. */ captionLang: string | null; /** Spoken language, or null for the video's own sound. */ audioLang: string | null; /** Volume, 0 to 100. */ volume: number }
+export const DEFAULT_PREFS: ReadingPrefs = { textStep: DEFAULT_TEXT_STEP, captionStep: DEFAULT_CAPTION_STEP, captionLang: null, audioLang: null, volume: 100 };
+const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 export const clampStep = (n: unknown, length: number, fallback: number) => (Number.isInteger(n) ? Math.min(length - 1, Math.max(0, n as number)) : fallback);
 export const storageKey = (userId: string | null | undefined) => `spotclm:reading:${userId || 'anon'}`;
@@ -23,7 +24,9 @@ export function parsePrefs(raw: string | null): ReadingPrefs {
     return {
       textStep: clampStep(v?.textStep, TEXT_STEPS.length, DEFAULT_TEXT_STEP),
       captionStep: clampStep(v?.captionStep, CAPTION_STEPS.length, DEFAULT_CAPTION_STEP),
-      captionLang: typeof v?.captionLang === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(v.captionLang) ? v.captionLang : null,
+      captionLang: typeof v?.captionLang === 'string' && LANG.test(v.captionLang) ? v.captionLang : null,
+      audioLang: typeof v?.audioLang === 'string' && LANG.test(v.audioLang) ? v.audioLang : null,
+      volume: Number.isFinite(v?.volume) ? Math.min(100, Math.max(0, Math.round(v.volume))) : 100,
     };
   } catch { return { ...DEFAULT_PREFS }; }
 }
@@ -43,7 +46,7 @@ export function setReadingUser(userId: string | null | undefined) {
 }
 
 export function updateReadingPrefs(patch: Partial<ReadingPrefs>) {
-  state = { ...state, ...patch, textStep: clampStep(patch.textStep ?? state.textStep, TEXT_STEPS.length, DEFAULT_TEXT_STEP), captionStep: clampStep(patch.captionStep ?? state.captionStep, CAPTION_STEPS.length, DEFAULT_CAPTION_STEP) };
+  state = { ...state, ...patch, textStep: clampStep(patch.textStep ?? state.textStep, TEXT_STEPS.length, DEFAULT_TEXT_STEP), captionStep: clampStep(patch.captionStep ?? state.captionStep, CAPTION_STEPS.length, DEFAULT_CAPTION_STEP), volume: Math.min(100, Math.max(0, Math.round(patch.volume ?? state.volume))) };
   try { localStorage.setItem(userKey, JSON.stringify(state)); } catch { /* private mode: it lasts for this visit only */ }
   emit();
 }

@@ -9,14 +9,14 @@ describe('reading preferences', () => {
   it('starts from the defaults and ignores junk', () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('{bad')).toEqual(DEFAULT_PREFS);
-    expect(parsePrefs(JSON.stringify({ textStep: 99, captionStep: -4, captionLang: '<script>' }))).toEqual({ textStep: TEXT_STEPS.length - 1, captionStep: 0, captionLang: null });
+    expect(parsePrefs(JSON.stringify({ textStep: 99, captionStep: -4, captionLang: '<script>' }))).toEqual({ textStep: TEXT_STEPS.length - 1, captionStep: 0, captionLang: null, audioLang: null, volume: 100 });
     expect(parsePrefs(JSON.stringify({ textStep: 'big' })).textStep).toBe(DEFAULT_PREFS.textStep);
     expect(clampStep(2.5, 5, 1)).toBe(1);
   });
   it('keeps what a learner chose, and keeps each learner separate', () => {
     setReadingUser('ann');
     updateReadingPrefs({ textStep: 4, captionStep: 3, captionLang: 'hi' });
-    expect(JSON.parse(localStorage.getItem(storageKey('ann'))!)).toEqual({ textStep: 4, captionStep: 3, captionLang: 'hi' });
+    expect(JSON.parse(localStorage.getItem(storageKey('ann'))!)).toEqual({ textStep: 4, captionStep: 3, captionLang: 'hi', audioLang: null, volume: 100 });
     setReadingUser('bob');
     expect(JSON.parse(localStorage.getItem(storageKey('bob')) || 'null')).toBeNull(); // nothing leaks across
     updateReadingPrefs({ textStep: 0 });
@@ -30,6 +30,19 @@ describe('reading preferences', () => {
     expect(JSON.parse(localStorage.getItem(storageKey('cy'))!)).toMatchObject({ textStep: TEXT_STEPS.length - 1, captionStep: CAPTION_STEPS.length - 1 });
     updateReadingPrefs({ textStep: -5 });
     expect(JSON.parse(localStorage.getItem(storageKey('cy'))!).textStep).toBe(0);
+  });
+});
+
+describe('audio preferences', () => {
+  it('keeps the spoken language and volume, within range', () => {
+    setReadingUser('dee');
+    updateReadingPrefs({ audioLang: 'es', volume: 40 });
+    expect(JSON.parse(localStorage.getItem(storageKey('dee'))!)).toMatchObject({ audioLang: 'es', volume: 40 });
+    updateReadingPrefs({ volume: 250 });
+    expect(JSON.parse(localStorage.getItem(storageKey('dee'))!).volume).toBe(100);
+    updateReadingPrefs({ volume: -3 });
+    expect(JSON.parse(localStorage.getItem(storageKey('dee'))!).volume).toBe(0);
+    expect(parsePrefs(JSON.stringify({ audioLang: 'not a code', volume: 'loud' }))).toMatchObject({ audioLang: null, volume: 100 });
   });
 });
 
@@ -64,6 +77,21 @@ describe('caption tracks', () => {
   it('names a language, falling back to its code', () => {
     expect(languageName('en')).toMatch(/English/i);
     expect(languageName('zz-not-real-code-xyz')).toBeTruthy();
+  });
+});
+
+describe('audio tracks in published video content', () => {
+  const base = { src: '/api/assets/a.mp4', title: 'T', duration: 100, chapters: [{ id: 'a', title: 'A', start: 0, end: 100 }], checkpoints: [] };
+  it('keeps valid audio tracks and the language of the original sound', () => {
+    const { content } = buildVideoContent({ ...base, audioLang: 'en', audioTracks: [{ lang: 'hi', label: 'Hindi', src: '/api/assets/hi.mp3' }] }, 'v1');
+    expect(content?.audioTracks).toEqual([{ lang: 'hi', label: 'Hindi', src: '/api/assets/hi.mp3' }]);
+    expect(content?.audioLang).toBe('en');
+    expect(buildVideoContent(base, 'v1').content?.audioTracks).toBeUndefined();
+  });
+  it('refuses a bad code, an unsafe address or a repeated language', () => {
+    expect(buildVideoContent({ ...base, audioTracks: [{ lang: '??', src: '/api/assets/a.mp3' }] }, 'v').error).toMatch(/language code/);
+    expect(buildVideoContent({ ...base, audioTracks: [{ lang: 'hi', src: 'file:///c/x.mp3' }] }, 'v').error).toMatch(/src must be/);
+    expect(buildVideoContent({ ...base, audioTracks: [{ lang: 'hi', src: '/api/assets/a.mp3' }, { lang: 'HI', src: '/api/assets/b.mp3' }] }, 'v').error).toMatch(/repeats/);
   });
 });
 

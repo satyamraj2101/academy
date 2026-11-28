@@ -26,6 +26,8 @@ export interface VideoChapter {
 export interface VideoCaption { start: number; end: number; text: string; who?: 'lily' }
 /** Another caption language: a caption file (JSON cues or WebVTT) added after the video was made. The video's own `captions` stay the default. */
 export interface VideoCaptionTrack { lang: string; label: string; src: string }
+/** Another spoken language: an audio file as long as the video, played in step with it in place of the video's own sound. */
+export type VideoAudioTrack = VideoCaptionTrack;
 export interface VideoContent {
   v: 1;
   videoId: string;
@@ -38,6 +40,10 @@ export interface VideoContent {
   captions?: VideoCaption[];
   /** More caption languages, each an uploaded caption file. The learner picks one in the player; the default `captions` are the fallback. */
   captionTracks?: VideoCaptionTrack[];
+  /** More spoken languages (dubbed audio files). The video's own sound is the default and the fallback. */
+  audioTracks?: VideoAudioTrack[];
+  /** What language the video's own sound is in. */
+  audioLang?: string;
   /** What language the default `captions` are in (a code like "en"), so the picker can name it. */
   captionsLang?: string;
   /** The script this video was rendered from (Soomy/Indoo scenes). Lets the AI edit the video scene by scene instead of starting over. */
@@ -103,9 +109,20 @@ export function buildVideoContent(input: any, videoId: string): { content?: Vide
     seenLang.add(lang.toLowerCase());
     captionTracks.push({ lang, label: str(t?.label, 40).trim() || lang, src });
   }
+  const seenAudio = new Set<string>();
+  const audioTracks: VideoAudioTrack[] = [];
+  for (const [i, t] of (Array.isArray(input.audioTracks) ? input.audioTracks : []).slice(0, 20).entries()) {
+    const lang = str(t?.lang, 20).trim(), src = str(t?.src, 500);
+    if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lang)) return { error: `audio track ${i + 1} needs a language code like "en" or "hi"` };
+    if (!safeSrc(src)) return { error: `audio track ${i + 1} src must be an /api/assets/ path or an https URL` };
+    if (seenAudio.has(lang.toLowerCase())) return { error: `audio track ${i + 1} repeats the language ${lang}` };
+    seenAudio.add(lang.toLowerCase());
+    audioTracks.push({ lang, label: str(t?.label, 40).trim() || lang, src });
+  }
+  const audioLang = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(str(input.audioLang, 20)) ? str(input.audioLang, 20) : undefined;
   const captionsLang = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(str(input.captionsLang, 20)) ? str(input.captionsLang, 20) : undefined;
   const stations = (Array.isArray(input.stations) ? input.stations : []).slice(0, 20).map((s: any) => ({ id: str(s?.id, 40), name: str(s?.name, 60) })).filter((s: any) => s.id && s.name);
-  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(captions.length ? { captions } : {}), ...(captionTracks.length ? { captionTracks } : {}), ...(captionsLang ? { captionsLang } : {}), ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints } };
+  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(captions.length ? { captions } : {}), ...(captionTracks.length ? { captionTracks } : {}), ...(audioTracks.length ? { audioTracks } : {}), ...(audioLang ? { audioLang } : {}), ...(captionsLang ? { captionsLang } : {}), ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints } };
 }
 
 export function parseVideoContent(json: string): VideoContent | null {

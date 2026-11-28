@@ -102,9 +102,11 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const [fullscreen, setFullscreen] = useState(false);
   const [resumedAt, setResumedAt] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [userMuted, setUserMuted] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const [rate, setRate] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ccOpen, setCcOpen] = useState(false);
   // Captions are drawn into the picture. The button switches to a copy of the same video without them, and back, at the same moment.
   // Captions: new videos carry what is said as timed text and the player draws it (one video file, the button shows or hides it).
   // Older videos made a second copy without captions in the picture; the button still swaps to that copy for them.
@@ -128,6 +130,16 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     }).catch(() => { if (alive) setTrackFailed(track.lang); });
     return () => { alive = false; };
   }, [track.lang, track.src, track.isDefault]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Spoken language: another audio file can replace the video's own sound. It plays in step with the picture (see the tick below).
+  const audioChoices = useMemo(() => trackChoices(languageName(content.audioLang || 'en'), content.audioTracks), [content.audioTracks, content.audioLang]);
+  const audioTrack = pickTrack(audioChoices, prefs.audioLang);
+  const altAudio = audioTrack.isDefault ? null : audioTrack;
+  const muted = userMuted || prefs.volume === 0;
+  useEffect(() => {
+    const v = videoRef.current, a = audioRef.current;
+    if (v) { v.volume = prefs.volume / 100; v.muted = userMuted || !!altAudio; }
+    if (a) { a.volume = prefs.volume / 100; a.muted = userMuted; }
+  }, [prefs.volume, userMuted, altAudio?.lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeCaptions = track.isDefault ? content.captions : loadedTracks[track.lang!] || content.captions;
   const captionScale = CAPTION_STEPS[prefs.captionStep] ?? 1;
   const activeSrc = !overlayCaptions && canToggleCaptions && !captionsOn ? content.srcPlain! : content.src;
@@ -187,6 +199,13 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
       const t = v.currentTime, isPlaying = !v.paused && !v.seeking && !v.ended;
       tracker.current.tick(t, isPlaying);
       setNow(t);
+      const a = audioRef.current;
+      if (a) { // the other language follows the picture
+        if (a.playbackRate !== v.playbackRate) a.playbackRate = v.playbackRate;
+        if (Math.abs(a.currentTime - t) > 0.35) a.currentTime = t;
+        if (isPlaying && a.paused) void a.play().catch(() => undefined);
+        else if (!isPlaying && !a.paused) a.pause();
+      }
       if (isPlaying && !quiz) {
         for (const cp of content.checkpoints) {
           if (!answersRef.current[cp.sceneId] && lastT.current < cp.pauseAt && t >= cp.pauseAt && t - cp.pauseAt < 1.5) { v.pause(); setQuiz({ cp, resume: true }); break; }
@@ -209,12 +228,13 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
 
   // The settings panel closes on any press outside it, and on Escape.
   useEffect(() => {
-    if (!settingsOpen) return;
-    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.('[data-iv-menu]')) setSettingsOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(false); };
+    if (!settingsOpen && !ccOpen) return;
+    const closeAll = () => { setSettingsOpen(false); setCcOpen(false); };
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.('[data-iv-menu]')) closeAll(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAll(); };
     document.addEventListener('pointerdown', close); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
-  }, [settingsOpen]);
+  }, [settingsOpen, ccOpen]);
 
   // The chapters and key terms sidebar: it slides in when the pointer touches the right edge, and stays when it is opened on purpose.
   const peekSide = () => { window.clearTimeout(closeTimer.current); setSide(s => (s.open ? s : { ...s, open: true })); };
@@ -222,11 +242,11 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const toggleSide = (tab?: Side['tab']) => setSide(s => (s.open && s.pinned && (!tab || tab === s.tab) ? { ...s, open: false, pinned: false } : { open: true, pinned: true, tab: tab && (tab !== 'terms' || allTerms.length) ? tab : s.tab }));
   const closeSide = () => { window.clearTimeout(closeTimer.current); setSide(s => ({ ...s, open: false, pinned: false })); };
 
-  const jump = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = t; setNow(t); setHint(null); setEnded(false); setSettingsOpen(false); void v.play().catch(() => undefined); };
+  const jump = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = t; setNow(t); setHint(null); setEnded(false); setSettingsOpen(false); setCcOpen(false); void v.play().catch(() => undefined); };
   const seek = (t: number) => { const v = videoRef.current; if (!v) return; v.currentTime = clamp(t, 0, dur); setNow(v.currentTime); if (t < dur - 0.5) setEnded(false); };
   const skip = (d: number) => seek(skipTo(videoRef.current?.currentTime ?? now, d, dur));
   const togglePlay = () => { const v = videoRef.current; if (!v) return; if (v.paused || v.ended) void v.play().catch(() => undefined); else v.pause(); };
-  const toggleMute = () => { const v = videoRef.current; if (v) v.muted = !v.muted; };
+  const toggleMute = () => setUserMuted(m => !m);
   const toggleCaptions = () => {
     const v = videoRef.current;
     if (!v || !canToggleCaptions) return;
@@ -333,7 +353,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   useEffect(() => {
     if (!playing || !here || shownChapter.current === here.id) return;
     shownChapter.current = here.id;
-    setChapterNote({ title: here.title, terms: (here.terms || []).length });
+    setChapterNote({ title: `${content.chapters.indexOf(here) + 1}. ${here.title}`, terms: (here.terms || []).length });
     const t = window.setTimeout(() => setChapterNote(null), 5000);
     return () => clearTimeout(t);
   }, [playing, here?.id]);
@@ -377,9 +397,9 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
             ref={videoRef} src={activeSrc} playsInline preload="metadata" className="w-full h-full object-contain"
             onLoadedMetadata={onLoaded} aria-label={content.title} onClick={togglePlay}
             onPlay={() => { setPlaying(true); setEnded(false); }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setEnded(true); }}
-            onVolumeChange={e => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
             onRateChange={e => setRate(e.currentTarget.playbackRate)}
           />
+          {altAudio && <audio ref={audioRef} key={altAudio.lang} src={altAudio.src} preload="auto" onLoadedMetadata={e => { const v = videoRef.current; if (v) e.currentTarget.currentTime = v.currentTime; }} />}
           {overlayCaptions && captionsOn && !quiz && !ended && (() => {
             const cue = captionAt(activeCaptions, now);
             return cue ? (
@@ -471,11 +491,9 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                       <Fragment key={c.id}>
                         {stop && <li role="presentation" className="px-4 pb-1 pt-3 text-[11px] text-white/40">{stop}</li>}
                         <li>
-                          <button onClick={() => jump(c.start)} aria-current={on ? 'step' : undefined} aria-label={`Jump to ${c.title}${done && !on ? ', watched' : ''}`}
+                          <button onClick={() => jump(c.start)} aria-current={on ? 'step' : undefined} aria-label={`Jump to chapter ${i + 1}: ${c.title}${done && !on ? ', watched' : ''}`}
                             className={`flex h-10 w-full items-center gap-3 px-4 text-left text-sm transition-colors hover:bg-white/10 focus-visible:outline-sky-400 ${on ? 'bg-white/10 text-white' : 'text-white/80'}`}>
-                            <span className="flex w-4 shrink-0 justify-center" aria-hidden="true">
-                              {done && !on ? <Check className="h-4 w-4 text-indigo-400" strokeWidth={1.5} /> : <span className={`h-2 w-2 rounded-full ${on ? 'bg-indigo-400' : 'ring-1 ring-inset ring-white/40'}`} />}
-                            </span>
+                            <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-xs tabular-nums ${on ? 'bg-sky-300 text-slate-950' : done ? 'bg-sky-300/20 text-sky-200' : 'text-white/70 ring-1 ring-inset ring-white/30'}`}>{i + 1}</span>
                             <span className="flex-1 truncate">{c.title}</span>
                             <span className="font-mono text-xs tabular-nums text-white/50">{formatTime(c.start)}</span>
                           </button>
@@ -490,7 +508,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                     const reached = now >= c.start - 0.25, on = here?.id === c.id;
                     return (
                       <Fragment key={c.id}>
-                        <li role="presentation" className="px-2.5 pb-1 pt-3 text-[11px] text-white/40">{c.title}</li>
+                        <li role="presentation" className="px-2.5 pb-1 pt-3 text-[11px] text-white/40"><span className="font-mono tabular-nums">{content.chapters.indexOf(c) + 1}.</span> {c.title}</li>
                         {(c.terms || []).map(t => (
                           <li key={t.term}>
                             <button onClick={() => jump(c.start)} aria-label={`${t.term}. ${t.meaning}. Jump to where it is explained.`}
@@ -518,7 +536,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
               <p className="mt-1 text-[17px] font-medium leading-snug">{content.title}</p>
               <ul className="mt-3 space-y-1.5 text-sm text-white/80 @2xl:mt-4" aria-label="Covered in this video">
                 {content.chapters.slice(0, 6).map(c => (
-                  <li key={c.id} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" strokeWidth={1.5} aria-hidden="true" /><span>{c.title}</span></li>
+                  <li key={c.id} className="flex items-start gap-3"><span aria-hidden="true" className="mt-px w-5 shrink-0 text-right font-mono text-xs tabular-nums text-sky-300">{content.chapters.indexOf(c) + 1}</span><span>{c.title}</span></li>
                 ))}
               </ul>
               {allTerms.length > 0 && <p className="mt-3 text-xs text-white/50">{allTerms.length} key term{allTerms.length === 1 ? '' : 's'} in this video: {allTerms.slice(0, 4).map(t => t.term).join(', ')}{allTerms.length > 4 ? ' and more' : ''}</p>}
@@ -649,7 +667,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
             {progress?.completed && <span className="hidden sm:inline-flex items-center gap-1 pl-1 text-xs text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" /> Complete</span>}
             {content.chapters.length > 1 && (
               <button onClick={() => toggleSide('chapters')} aria-expanded={side.open && side.pinned} aria-controls="iv-side" className={`${BAR_BTN} ml-1 max-w-[16rem] text-[13px] max-md:hidden`}>
-                <span className="truncate">{here?.title ?? 'Chapters'}</span>
+                <span className="truncate">{here ? `${content.chapters.indexOf(here) + 1}. ${here.title}` : 'Chapters'}</span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-white/50" strokeWidth={1.5} aria-hidden="true" />
               </button>
             )}
@@ -664,14 +682,72 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                 {muted ? <VolumeX className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /> : <Volume2 className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />}
               </button>
 
-              {canToggleCaptions && (
-                <button onClick={toggleCaptions} aria-pressed={captionsOn} aria-label={captionsOn ? 'Turn captions off' : 'Turn captions on'} title={captionsOn ? 'Captions on (C)' : 'Captions off (C)'} className={`${BAR_BTN} relative`}>
-                  <Captions className={`w-5 h-5 ${captionsOn ? '' : 'opacity-60'}`} strokeWidth={1.5} aria-hidden="true" />
-                  {captionsOn && <span aria-hidden="true" className="absolute bottom-2 left-1/2 h-0.5 w-4 -translate-x-1/2 rounded-full bg-sky-400" />}
-                </button>
-              )}
               <div className="relative" data-iv-menu>
-                <button onClick={() => setSettingsOpen(o => !o)} aria-haspopup="menu" aria-expanded={settingsOpen} aria-label={`Settings. Speed ${formatSpeed(rate)}`} className={`${BAR_BTN} text-[13px] tabular-nums`}>
+                <button onClick={() => { setCcOpen(o => !o); setSettingsOpen(false); }} aria-haspopup="menu" aria-expanded={ccOpen} aria-label={`Captions and audio. Captions ${captionsOn && canToggleCaptions ? 'on' : 'off'}`} title="Captions and audio (C turns captions on or off)" className={`${BAR_BTN} relative`}>
+                  <Captions className={`w-5 h-5 ${captionsOn && canToggleCaptions ? '' : 'opacity-60'}`} strokeWidth={1.5} aria-hidden="true" />
+                  {captionsOn && canToggleCaptions && <span aria-hidden="true" className="absolute bottom-2 left-1/2 h-0.5 w-4 -translate-x-1/2 rounded-full bg-sky-400" />}
+                </button>
+                {ccOpen && (
+                  <div role="menu" aria-label="Captions and audio" className={MENU_PANEL}>
+                    <p className="px-3 pt-1.5 pb-1 text-xs text-white/50">Captions</p>
+                    {canToggleCaptions && (
+                      <button role="switch" aria-checked={captionsOn} onClick={toggleCaptions} className="flex h-10 w-full items-center gap-3 rounded-control px-3 text-left text-sm text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-sky-400">
+                        <Captions className="h-4 w-4 shrink-0 text-white/60" strokeWidth={1.5} aria-hidden="true" />
+                        <span className="flex-1">Show captions</span>
+                        <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${captionsOn ? 'bg-indigo-500' : 'bg-white/20'}`}><span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${captionsOn ? 'translate-x-4' : ''}`} /></span>
+                      </button>
+                    )}
+                    {overlayCaptions && (
+                      <div className="px-1.5 pt-1">
+                        <div className="flex items-center justify-between gap-2 px-1.5 pb-2">
+                          <span className="text-sm text-white/90">Size</span>
+                          <span className="flex items-center gap-1" role="group" aria-label="Caption size">
+                            <button onClick={() => updateReadingPrefs({ captionStep: prefs.captionStep - 1 })} disabled={prefs.captionStep <= 0} aria-label="Smaller captions" className="inline-flex h-9 w-9 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400 disabled:opacity-35"><Minus className="h-4 w-4" aria-hidden="true" /></button>
+                            <span className="w-12 text-center font-mono text-xs tabular-nums text-white/70" aria-live="polite">{Math.round(captionScale * 100)}%</span>
+                            <button onClick={() => updateReadingPrefs({ captionStep: prefs.captionStep + 1 })} disabled={prefs.captionStep >= CAPTION_STEPS.length - 1} aria-label="Larger captions" className="inline-flex h-9 w-9 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400 disabled:opacity-35"><Plus className="h-4 w-4" aria-hidden="true" /></button>
+                          </span>
+                        </div>
+                        <div role="radiogroup" aria-label="Caption language">
+                          <p className="flex items-center gap-1.5 px-1.5 pb-1 text-sm text-white/90"><Languages className="h-4 w-4 text-white/60" strokeWidth={1.5} aria-hidden="true" />Caption language</p>
+                          {choices.map(c => (
+                            <button key={c.lang || 'default'} role="radio" aria-checked={c === track} onClick={() => updateReadingPrefs({ captionLang: c.isDefault ? null : c.lang })}
+                              className={`flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm transition-colors focus-visible:outline-sky-400 ${c === track ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/10'}`}>
+                              <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">{c === track && <Check className="h-4 w-4 text-sky-300" strokeWidth={2} />}</span>
+                              <span className="flex-1 truncate">{c.label}{c.isDefault ? ' (original)' : ''}</span>
+                            </button>
+                          ))}
+                          {choices.length === 1 && <p className="px-3 pt-1 text-xs text-white/45">More caption languages can be added to this video.</p>}
+                          {trackFailed && track.lang === trackFailed && <p role="status" className="px-3 pt-1 text-xs text-amber-200">That language could not be loaded, so the original captions are shown.</p>}
+                        </div>
+                      </div>
+                    )}
+                    <div className="mt-2 border-t border-white/10 px-1.5 pb-2 pt-2.5">
+                      <p className="px-1.5 pb-1.5 text-xs text-white/50">Audio</p>
+                      <div className="flex items-center gap-3 px-1.5 pb-2">
+                        <button onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} aria-pressed={muted} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400">
+                          {muted ? <VolumeX className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> : <Volume2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+                        </button>
+                        <input type="range" min={0} max={100} step={5} value={userMuted ? 0 : prefs.volume} aria-label="Volume" aria-valuetext={`${userMuted ? 0 : prefs.volume}%`}
+                          onChange={e => { const n = Number(e.target.value); setUserMuted(false); updateReadingPrefs({ volume: n }); }} className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-400" />
+                        <span className="w-9 text-right font-mono text-xs tabular-nums text-white/70">{userMuted ? 0 : prefs.volume}%</span>
+                      </div>
+                      <div role="radiogroup" aria-label="Spoken language">
+                        <p className="flex items-center gap-1.5 px-1.5 pb-1 text-sm text-white/90"><Languages className="h-4 w-4 text-white/60" strokeWidth={1.5} aria-hidden="true" />Spoken language</p>
+                        {audioChoices.map(c => (
+                          <button key={c.lang || 'default'} role="radio" aria-checked={c === audioTrack} onClick={() => updateReadingPrefs({ audioLang: c.isDefault ? null : c.lang })}
+                            className={`flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm transition-colors focus-visible:outline-sky-400 ${c === audioTrack ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/10'}`}>
+                            <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">{c === audioTrack && <Check className="h-4 w-4 text-sky-300" strokeWidth={2} />}</span>
+                            <span className="flex-1 truncate">{c.label}{c.isDefault ? ' (original)' : ''}</span>
+                          </button>
+                        ))}
+                        {audioChoices.length === 1 && <p className="px-3 pt-1 text-xs text-white/45">More spoken languages can be added to this video.</p>}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="relative" data-iv-menu>
+                <button onClick={() => { setSettingsOpen(o => !o); setCcOpen(false); }} aria-haspopup="menu" aria-expanded={settingsOpen} aria-label={`Settings. Speed ${formatSpeed(rate)}`} className={`${BAR_BTN} text-[13px] tabular-nums`}>
                   <Settings className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
                   {rate !== 1 && <span className="font-mono text-indigo-400">{formatSpeed(rate)}</span>}
                 </button>
@@ -685,31 +761,6 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                         </button>
                       ))}
                     </div>
-                    {overlayCaptions && (
-                      <div className="border-t border-white/10 px-1.5 pb-2 pt-2">
-                        <p className="px-1.5 pb-1.5 text-xs text-white/50">Captions</p>
-                        <div className="flex items-center justify-between gap-2 px-1.5 pb-2">
-                          <span className="text-sm text-white/90">Size</span>
-                          <span className="flex items-center gap-1" role="group" aria-label="Caption size">
-                            <button onClick={() => updateReadingPrefs({ captionStep: prefs.captionStep - 1 })} disabled={prefs.captionStep <= 0} aria-label="Smaller captions" className="inline-flex h-9 w-9 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400 disabled:opacity-35"><Minus className="h-4 w-4" aria-hidden="true" /></button>
-                            <span className="w-12 text-center font-mono text-xs tabular-nums text-white/70" aria-live="polite">{Math.round(captionScale * 100)}%</span>
-                            <button onClick={() => updateReadingPrefs({ captionStep: prefs.captionStep + 1 })} disabled={prefs.captionStep >= CAPTION_STEPS.length - 1} aria-label="Larger captions" className="inline-flex h-9 w-9 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400 disabled:opacity-35"><Plus className="h-4 w-4" aria-hidden="true" /></button>
-                          </span>
-                        </div>
-                        <div role="radiogroup" aria-label="Caption language">
-                          <p className="flex items-center gap-1.5 px-1.5 pb-1 text-sm text-white/90"><Languages className="h-4 w-4 text-white/60" strokeWidth={1.5} aria-hidden="true" />Language</p>
-                          {choices.map(c => (
-                            <button key={c.lang || 'default'} role="radio" aria-checked={c === track} onClick={() => updateReadingPrefs({ captionLang: c.isDefault ? null : c.lang })}
-                              className={`flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm transition-colors focus-visible:outline-sky-400 ${c === track ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/10'}`}>
-                              <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">{c === track && <Check className="h-4 w-4 text-sky-300" strokeWidth={2} />}</span>
-                              <span className="flex-1 truncate">{c.label}{c.isDefault ? ' (original)' : ''}</span>
-                            </button>
-                          ))}
-                          {choices.length === 1 && <p className="px-3 pt-1 text-xs text-white/45">More languages can be added to this video.</p>}
-                          {trackFailed && track.lang === trackFailed && <p role="status" className="px-3 pt-1 text-xs text-amber-200">That language could not be loaded, so the original captions are shown.</p>}
-                        </div>
-                      </div>
-                    )}
                     <div className="border-t border-white/10 pt-1.5">
                       <button role="switch" aria-checked={soundsOn} onClick={toggleSounds} className="w-full h-10 px-3 rounded-control flex items-center gap-3 text-left text-sm text-white/90 hover:bg-white/10 focus-visible:outline-sky-400 transition-colors">
                         <Bird className="w-4 h-4 shrink-0 text-white/60" strokeWidth={1.5} aria-hidden="true" />
