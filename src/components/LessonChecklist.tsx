@@ -40,7 +40,7 @@ export function LessonChecklist({ percent, rows, completed, ready, canClick, che
   const heading = completed ? 'Lesson complete' : ready ? 'Everything is done' : open === 1 ? 'One thing left' : `${open || 'A few'} things left`;
   const sub = completed ? (next ? 'The next lesson is open.' : 'You have finished every lesson in this course.') : ready ? 'Mark the lesson complete to open the next one.' : 'Finish these to complete the lesson and open the next one.';
   return (
-    <section id="lesson-progress" aria-labelledby="lesson-progress-h" className="scroll-mt-16 rounded-card border border-slate-200 bg-white p-4 shadow-rest dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+    <section id="lesson-progress" aria-labelledby="lesson-progress-h" className="scroll-mt-16 rounded-card border border-slate-200 bg-white p-5 shadow-rest dark:border-slate-800 dark:bg-slate-900 sm:p-8">
       <div className="flex items-center gap-4">
         <ProgressRing percent={percent} size={52} stroke={4} showValue label="Lesson progress" />
         <div className="min-w-0 flex-1">
@@ -55,9 +55,9 @@ export function LessonChecklist({ percent, rows, completed, ready, canClick, che
       </div>
 
       {!completed && rows.length > 0 && (
-        <ul className="mt-4 divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+        <ul className="mt-6 divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-800">
           {rows.map(r => (
-            <li key={r.key} className="flex items-center gap-3 py-2.5">
+            <li key={r.key} className="flex items-center gap-4 py-3">
               <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${r.done ? 'bg-emerald-500 text-white dark:bg-emerald-400 dark:text-slate-950' : 'border border-slate-300 dark:border-slate-600'}`}>
                 {r.done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : r.fraction > 0 ? <span className="h-2 w-2 rounded-full bg-indigo-500 dark:bg-indigo-400" /> : null}
               </span>
@@ -79,7 +79,7 @@ export function LessonChecklist({ percent, rows, completed, ready, canClick, che
       )}
 
       {!completed && ready && (
-        <div className="mt-4 flex justify-end">
+        <div className="mt-6 flex justify-end">
           <button onClick={onComplete} disabled={completing || !canClick} className="inline-flex h-11 items-center gap-2 rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-60">
             {completing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" strokeWidth={2} aria-hidden="true" />}Mark lesson complete
           </button>

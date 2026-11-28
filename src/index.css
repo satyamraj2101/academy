@@ -308,7 +308,7 @@ body {
 }
 
 /* The lesson's scroll area: a visible, themed scrollbar so students can tell there is more below. */
-.lesson-scroll { scrollbar-width: thin; scrollbar-color: rgb(94 111 140 / 0.5) transparent; }
+.lesson-scroll { scrollbar-gutter: stable both-edges; scrollbar-width: thin; scrollbar-color: rgb(94 111 140 / 0.5) transparent; }
 .lesson-scroll::-webkit-scrollbar { width: 10px; }
 .lesson-scroll::-webkit-scrollbar-track { background: transparent; }
 .lesson-scroll::-webkit-scrollbar-thumb { background-color: rgb(94 111 140 / 0.4); border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
@@ -382,10 +382,10 @@ body {
 .academy-ui .tabular, .academy-ui [data-figure] { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 
 /* ── Lesson reading area ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-   A comfortable measure (about 68 characters), a lead-in paragraph, numbered steps drawn as stops, key-term cards, ruled tables.
+   A comfortable measure (a card-wide column, capped at 52rem), a lead-in paragraph, numbered steps drawn as stops, key-term cards, ruled tables.
    Callouts are drawn by the Callout component; these rules cover everything else inside a chapter. */
 .academy-ui .reader-prose { font-size: 1.0625rem; line-height: 1.75; }
-.academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 68ch; }
+.academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 52rem; }
 .academy-ui .reader-prose > p:first-child { font-size: 1.1875rem; line-height: 1.7; color: var(--color-slate-900); }
 .dark .academy-ui .reader-prose > p:first-child { color: #fff; }
 .academy-ui .reader-prose > :first-child { margin-top: 0; }

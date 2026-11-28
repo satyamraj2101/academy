@@ -157,7 +157,7 @@ export function QuizSection({ content }: { content: string }) {
   const bestAttempt = attempts.find((a: any) => a.passed) || attempts[0];
 
   return (
-    <div className="rounded-card border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 md:p-8">
+    <div className="rounded-card border border-slate-200 dark:border-slate-800 bg-slate-50 shadow-rest dark:bg-slate-900 p-5 sm:p-8">
       <div className="flex items-start gap-4">
         <div className="p-3 rounded-control bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 shrink-0"><ClipboardCheck className="w-6 h-6" /></div>
         <div className="flex-1 min-w-0">
@@ -221,7 +221,7 @@ export function AssignmentSection({ content }: { content: string }) {
   const needsFile = assignment?.submission_type === 'file' || assignment?.submission_type === 'both';
 
   return (
-    <div className="rounded-card border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 md:p-8">
+    <div className="rounded-card border border-slate-200 dark:border-slate-800 bg-slate-50 shadow-rest dark:bg-slate-900 p-5 sm:p-8">
       <div className="flex items-start gap-4 mb-5">
         <div className="p-3 rounded-control bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 shrink-0"><ClipboardCheck className="w-6 h-6" /></div>
         <div>

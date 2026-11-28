@@ -22,7 +22,7 @@ export function ExerciseFrame({ kind, title, prompt, required, completed, attemp
   kind: ExerciseKind; title: string; prompt: string; required: boolean; completed: boolean; attempts: number; children: ReactNode;
 }) {
   return (
-    <section aria-label={`${KIND_LABEL[kind]}: ${title}`} className="rounded-card border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-5 md:p-7">
+    <section aria-label={`${KIND_LABEL[kind]}: ${title}`} className="rounded-card border border-slate-200 dark:border-slate-800 bg-slate-50 shadow-rest dark:bg-slate-900 p-5 sm:p-8">
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <p className="text-xs text-slate-500">{KIND_LABEL[kind]}{required ? ' · needed to finish this lesson' : ' · practice'}</p>
         {completed && (
@@ -32,7 +32,7 @@ export function ExerciseFrame({ kind, title, prompt, required, completed, attemp
         )}
       </header>
       <h3 className="mt-1 text-xl font-semibold text-slate-900 dark:text-white">{title}</h3>
-      <p className="mt-2 text-slate-700 dark:text-slate-300 leading-relaxed max-w-[65ch]">{prompt}</p>
+      <p className="mt-2 text-slate-700 dark:text-slate-300 leading-relaxed max-w-[52rem]">{prompt}</p>
       <div className="mt-5">{children}</div>
     </section>
   );

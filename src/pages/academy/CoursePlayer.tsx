@@ -567,7 +567,7 @@ export function CoursePlayerComponent() {
               <span className="hidden md:block"><span className="tabular text-slate-900 dark:text-white">{lessonPct}%</span> of this lesson</span>
             </button>
           )}
-          <p className="hidden xl:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span> of the course</p>
+          <p className="hidden 2xl:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span> of the course</p>
           <div role="toolbar" aria-label="Lesson tools" className="flex shrink-0 items-center gap-0.5">
             <ToolButton icon={Lightbulb} label="AI tutor" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
             <ToolButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
@@ -656,8 +656,8 @@ export function CoursePlayerComponent() {
               </AnimatePresence>
             </div>
           )}
-          <div className="mx-auto w-full px-4 pb-14 pt-6 sm:px-6 sm:pt-8" style={{ maxWidth: '112rem' }}>
-            <div className="mb-4">
+          <div className="mx-auto w-full max-w-[76rem] px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+            <div className="mb-6">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
               <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
@@ -680,7 +680,7 @@ export function CoursePlayerComponent() {
 
             {/* 2. What is left in this lesson, and how far along it is. */}
             {(checklistRows.length > 0 || lesson.completed) && (
-              <div className={hasWatch ? 'mt-6' : 'mt-2'}>
+              <div className={hasWatch ? 'mt-8' : ''}>
                 <LessonChecklist
                   percent={lessonPct} rows={checklistRows} completed={!!lesson.completed} checking={checkingProgress}
                   ready={!checkingProgress && blockers.length === 0} canClick={canMarkComplete}
@@ -713,12 +713,12 @@ export function CoursePlayerComponent() {
 
             {/* 4. Check: the video's questions and the lesson's Knowledge Check, in one place. */}
             {hasCheck && (
-              <section id="lesson-check" aria-label="Check your understanding" className="mt-8 scroll-mt-16 overflow-hidden rounded-feature border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-                <header className="flex items-center gap-2.5 border-b border-slate-200 px-6 py-4 dark:border-slate-800 sm:px-10">
+              <section id="lesson-check" aria-label="Check your understanding" className="mt-8 scroll-mt-16 overflow-hidden rounded-card border border-slate-200 bg-white shadow-rest dark:border-slate-800 dark:bg-slate-900">
+                <header className="flex items-center gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-8">
                   <ListChecks className="h-[18px] w-[18px] text-indigo-500 dark:text-indigo-400" strokeWidth={1.5} aria-hidden="true" />
                   <h2 className="text-base font-medium text-slate-900 dark:text-white">Check your understanding</h2>
                 </header>
-                <div className="space-y-4 px-6 py-8 sm:px-10">
+                <div className="space-y-4 px-5 py-6 sm:px-8">
 
                 {totalCheckpoints > 0 && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-slate-200 dark:border-slate-800 p-4">
@@ -814,7 +814,7 @@ export function CoursePlayerComponent() {
           {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
             <p aria-hidden="true" className="sm:hidden flex items-center gap-1.5 px-4 py-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />{markCompleteBlockedReason}</p>
           )}
-          <div className="min-h-14 px-3 sm:px-6 flex items-center gap-2 sm:gap-3 pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto flex min-h-14 w-full max-w-[76rem] items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)] sm:gap-3 sm:px-6">
             <button
               disabled={!prevLessonInfo}
               onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}

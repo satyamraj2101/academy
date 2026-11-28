@@ -124,11 +124,11 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
         )}
       </header>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_15rem] xl:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="min-w-0 space-y-5">
+      <div className="mt-6 grid gap-8 min-[1440px]:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="min-w-0 space-y-6">
           {/* On a phone the rail is gone, so a slim strip keeps the chapter and the progress in view. */}
           {stops.length > 0 && (
-            <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:-mx-6 sm:px-6 lg:hidden">
+            <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:-mx-6 sm:px-6 min-[1440px]:hidden">
               <div className="flex items-center justify-between gap-3 text-xs">
                 <p className="min-w-0 truncate text-slate-700 dark:text-slate-300">{currentStop ? <><span className="font-mono tabular-nums text-slate-500">Chapter {currentStop} of {stops.length}</span> · {currentCard?.title}</> : 'Lesson notes'}</p>
                 <p className="shrink-0 font-mono tabular-nums text-slate-500">{pct}%</p>
@@ -162,8 +162,8 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
 
         {/* On a wide screen: the chapters stay beside the text, with what has been read. */}
         {stops.length > 0 && (
-          <aside className="hidden lg:block">
-            <nav aria-label="In these notes" className="sticky top-4 rounded-card border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <aside className="hidden min-[1440px]:block">
+            <nav aria-label="In these notes" className="sticky top-4 rounded-card border border-slate-200 bg-white p-5 shadow-rest dark:border-slate-800 dark:bg-slate-900">
               <p className="mb-3 flex items-center justify-between text-sm font-medium text-slate-900 dark:text-white">
                 In these notes <span className="font-mono text-xs font-normal tabular-nums text-slate-500">{readCount}/{cards.length} read</span>
               </p>
@@ -173,7 +173,7 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
                   return (
                     <li key={s.id}>
                       <button onClick={() => jump(s.id)} aria-current={on ? 'step' : undefined}
-                        className={`flex w-full items-start gap-2.5 rounded-control px-2 py-2 text-left text-sm leading-snug transition-colors ${on ? 'bg-indigo-50 font-medium text-slate-900 dark:bg-indigo-400/10 dark:text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60'}`}>
+                        className={`flex w-full items-start gap-3 rounded-control px-3 py-2 text-left text-sm leading-snug transition-colors ${on ? 'bg-indigo-50 font-medium text-slate-900 dark:bg-indigo-400/10 dark:text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60'}`}>
                         <span aria-hidden="true" className={`mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] tabular-nums ${done ? 'bg-emerald-500 text-white dark:bg-emerald-400 dark:text-slate-950' : on ? 'bg-indigo-500 text-white dark:bg-indigo-400 dark:text-slate-950' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'}`}>
                           {done ? <Check className="h-3 w-3" strokeWidth={3} /> : s.number}
                         </span>
