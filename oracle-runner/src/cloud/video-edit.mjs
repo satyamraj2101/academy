@@ -70,7 +70,7 @@ export async function buildStageScript(job, onProgress) {
   const found = await fetchLesson(courseId, lessonId);
   let base = null;
   // A request that starts with REWRITE writes the whole script again from the lesson notes instead of revising the saved one.
-  const fresh = /^\s*rewrite/i.test(String(instruction || ''));
+  const fresh = /^\s*rewrite\b/i.test(String(instruction || ''));
   if (!create && videoId && !fresh) {
     const video = findVideo(found.lesson, videoId);
     const saved = video ? await fetchBaseScript(video) : null;
