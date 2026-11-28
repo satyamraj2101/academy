@@ -213,6 +213,11 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     with open(script_file, "w") as f:
         f.write(script_text)
     plan = json.loads(_node(["src/stage/steps.mjs", "plan", script_file, out]).strip().splitlines()[-1])
+    step("Making the pictures")
+    try:
+        _node(["src/stage/steps.mjs", "images", out])
+    except Exception:
+        pass  # a missing picture is never an error: the cards lay themselves out without one
     step("Speaking the lines")
     with open(os.path.join(out, "voice", "items.json")) as f:
         req = json.load(f)

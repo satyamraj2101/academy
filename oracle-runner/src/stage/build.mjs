@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { validateScript } from './schema.mjs';
 import { recordVoice } from './voice.mjs';
 import { assemble } from './assemble.mjs';
+import { makeSceneImages } from './images.mjs';
 
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? (args[i + 1]?.startsWith('--') || args[i + 1] === undefined ? true : args[i + 1]) : d; };
@@ -24,6 +25,8 @@ writeFileSync(join(outDir, 'script.json'), JSON.stringify({ ...script, engine: '
 console.log(`script ok: ${script.scenes.length} scenes`);
 
 const t0 = Date.now();
+const pictures = await makeSceneImages(script, outDir, process.env, (m) => console.log(m));
+console.log(`pictures: ${Object.keys(pictures).length}`);
 const voice = await recordVoice(script, outDir, { engine: flag('voice', 'chatterbox') });
 console.log(`voice ready (${voice.engine}) in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 

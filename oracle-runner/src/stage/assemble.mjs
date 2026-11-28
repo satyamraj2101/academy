@@ -2,10 +2,12 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildTimeline } from './timeline.mjs';
+import { imageUri } from './images.mjs';
 import { readWav, writeWav, envelope } from './wav.mjs';
 
 export function assemble(script, voice, outDir) {
   const tl = buildTimeline(script, voice);
+  for (const sc of tl.scenes) { const uri = imageUri(outDir, sc.id); if (uri && sc.card) sc.card = { ...sc.card, data: { ...sc.card.data, imageUri: uri } }; }   // the pictures made for this video
   const rate = Object.values(voice.scenes)[0].sentences[0].rate;
   const mk = () => new Float32Array(Math.ceil(tl.duration * rate));
   const master = mk(), soomyOnly = mk(), lilyOnly = mk();

@@ -25,6 +25,15 @@ async function pool(items, limit, fn) {
   return out;
 }
 
+// where this lesson sits in the course: every lesson connects to the one before it and points to the next
+function threadText(position) {
+  if (!position) return '';
+  const p = position, bits = [`This is lesson ${p.n} of ${p.total} in the course.`];
+  bits.push(p.prev ? `The PREVIOUS lesson was "${p.prev}".` : 'This is the very first lesson of the course.');
+  bits.push(p.next ? `The NEXT lesson is "${p.next}".` : 'This is the last lesson of the course.');
+  return bits.join(' ');
+}
+
 // ---------------------------------------------------------------- 1. the plan
 function planPrompt({ course, module, lesson, source, position, instruction, feedback }) {
   return `You plan ONE lesson video of SpotCLM Academy.
@@ -42,6 +51,7 @@ ${instruction ? `\nREQUEST FROM THE COURSE TEAM (follow it): ${instruction}\n` :
 COURSE: ${course.title}
 MODULE: ${module.title}
 LESSON: ${lesson.title}
+WHERE IT SITS: ${threadText(position)}
 LESSON TEXT:
 ${source.text}`;
 }
@@ -63,18 +73,18 @@ function planProblems(plan) {
 }
 
 // ---------------------------------------------------------------- 2. one scene
-function scenePrompt({ spec, n, total, plan, prevText, source, feedback }) {
+function scenePrompt({ spec, n, total, plan, prevText, source, feedback, position }) {
   const kind = spec.kind;
   const outline = plan.scenes.map((s, i) => `${i + 1}. [${s.kind}] ${s.topic}`).join('\n');
   const kindRules = {
-    hook: `The FIRST sentence is exactly the greeting: "Hello, I'm Soomy, and welcome to SpotCLM Academy." Then 2 or 3 calm sentences on what this lesson is about and why it matters for the student's career. Then say what the student will learn ("First you will see ..., then ..., and finally ...") and put each point in the card's "learn" list, with a cue for each. NEVER open with a question. The card title1/title2 name the topic of this lesson, never the welcome or "SpotCLM Academy".`,
+    hook: `${position?.prev ? `After the greeting, ONE sentence connects to the previous lesson ("${position.prev}"): what we saw there, and that today builds on it. ` : ''}The FIRST sentence is exactly the greeting: "Hello, I'm Soomy, and welcome to SpotCLM Academy." Then 2 or 3 calm sentences on what this lesson is about and why it matters for the student's career. Then say what the student will learn ("First you will see ..., then ..., and finally ...") and put each point in the card's "learn" list, with a cue for each. NEVER open with a question. The card title1/title2 name the topic of this lesson, never the welcome or "SpotCLM Academy".`,
     define: `Soomy names the term, says what it stands for or means in plain words, gives a familiar everyday example, and says why it matters. The SAME meaning is written on the card. The term is on the screen before he finishes the first sentence.`,
     steps: `Soomy introduces the topic in one sentence, then walks through the panels IN ORDER, naming each panel (use each panel's own name) in its own sentence or two, with a cue for each panel and for its focus. Every panel has a details entry.`,
     anatomy: `Soomy introduces the document in one sentence, then walks through its blocks IN ORDER, naming each block, with a cue for each block and for its focus.`,
     timeline: `Soomy walks along the line from left to right: each marker is named in the narration in order, then the bracket, then the stats.`,
     story: `Soomy explains the idea first. Then Lily, a beginner, asks ONE short question about what he just explained (put the exact words in the card "line" and in lily.say, at most 150 characters). Her question is NOT in the narration: lily.before is the phrase where Soomy starts ANSWERING (start the answer with a short warm "Good question."). Soomy never reads her question and never says "Lily asks".`,
     bridge: `No card (use "card": null). Soomy talks warmly to the student: where we are, why it is going well, what comes next. No new facts.`,
-    recap: `The card is a steps card titled "What to remember" with 2 to 4 panels (the big ideas of this lesson). Soomy walks through them in order, then says a friendly goodbye and what comes next.`,
+    recap: `The card is a steps card titled "What to remember" with 2 to 4 panels (the big ideas of this lesson). Soomy walks through them in order. The LAST sentence is a friendly goodbye that points to the next lesson ${position?.next ? `("${position.next}"): say in plain words what it will add` : '(there is none: congratulate the student on finishing the course)'}.`,
   }[kind];
   const gold = GOLD[kind] || GOLD.steps;
   const spec_ = kind === 'bridge' ? 'NO card: set "card": null.' : CARD_SPECS[CARD_OF[kind]];
@@ -93,7 +103,7 @@ mood: ${spec.mood || 'warm'}.${prevText ? `\nThe scene before it ends with: "${p
 SCENE RULES: ${kindRules}
 NARRATION: ${WORDS[kind]} words, spoken slowly and clearly. Never shorter.
 CARD: ${spec_}
-Also give: "cues" (each {"item":"id","at":"a phrase COPIED EXACTLY from your narration, 2 to 6 words"}; also {"focus":"id","at":"..."} for steps and anatomy), "indoo" (a short bubble line of at most 70 characters tied to a phrase with "at", never repeating the narration; or null), "terms" (1 to 3 of {"term","meaning in plain words, at most 140 characters"} for words a beginner may not know), "hint" (one friendly nudge, never the answer), "mood", "soomy":{"pose":"point|rest|wave"}${kind === 'story' ? ', "lily"' : ''}.
+Also give: "cues" (each {"item":"id","at":"a phrase COPIED EXACTLY from your narration, 2 to 6 words"}; also {"focus":"id","at":"..."} for steps and anatomy), "indoo" (a short bubble line of at most 70 characters tied to a phrase with "at", never repeating the narration; or null), "terms" (1 to 3 of {"term","meaning in plain words, at most 140 characters"} for words a beginner may not know), "hint" (one friendly nudge, never the answer), "mood", "soomy":{"pose":"point|rest|wave"}${kind === 'story' ? ', "lily"' : ''}${['hook', 'define', 'story'].includes(kind) ? ', "image": {"prompt": "a picture that shows the idea of this scene at a glance for a beginner: people and objects in an everyday setting, one clear idea, 1 or 2 sentences, no writing anywhere in it", "alt": "short description of the picture, at most 90 characters"}' : ''}.
 
 REPLY with ONLY one JSON object: {"narration":"...","mood":"...","soomy":{"pose":"..."},"card":{...},"cues":[...],"indoo":{...},"lily":null,"terms":[...],"hint":"..."}
 A WORKED EXAMPLE for style and length (its card type may differ from yours: use YOUR card spec above):
@@ -133,14 +143,14 @@ async function writeScene(spec, n, total, plan, prevText, ctx) {
     onProgress?.(attempt === 1 ? `Writing scene ${n} of ${total}` : `Fixing scene ${n} (try ${attempt})`);
     let raw;
     try {
-      const prompt = spec.kind === 'quiz' ? quizPrompt({ spec, n, total, plan, source, feedback }) : scenePrompt({ spec, n, total, plan, prevText, source, feedback });
+      const prompt = spec.kind === 'quiz' ? quizPrompt({ spec, n, total, plan, source, feedback }) : scenePrompt({ spec, n, total, plan, prevText, source, feedback, position: ctx.position });
       const r = await complete('script', prompt, { json: true, env, maxOut: spec.kind === 'quiz' ? 1500 : 4000 });
       raw = JSON.parse(r.text); ctx.ai = { provider: r.provider, model: r.model };
     } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; feedback = `- the reply could not be used: ${e.message}`; continue; }
     const id = `s${n}`;
     let sc = spec.kind === 'quiz'
       ? { id, mood: 'curious', soomy: { pose: 'rest' }, quiz: raw.quiz, terms: raw.terms || [], hint: raw.hint || '' }
-      : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
+      : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), image: ['hook', 'define', 'story'].includes(spec.kind) && raw.image?.prompt ? { prompt: String(raw.image.prompt).slice(0, 240), alt: String(raw.image.alt || '').slice(0, 90) } : null, card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
     // a story scene whose question is on the card but not in lily: Lily asks exactly what the card says, just before the second half of the narration
     if (spec.kind === 'story' && sc.card?.data?.line && !sc.lily?.say) {
       const sents = sc.narration.split(/(?<=[.!?])\s+/);
@@ -182,7 +192,7 @@ async function writeScene(spec, n, total, plan, prevText, ctx) {
 export async function writeChunkedScript({ course, module, lesson, position }, { instruction = '', env = process.env, onProgress } = {}) {
   const source = lessonSource(lesson);
   if (source.text.length < 120) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from. Write the lesson first.`);
-  const ctx = { source, env, onProgress, ai: null, sourceText: source.text };
+  const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position };
 
   // 1. plan
   let plan = null, feedback = '';
@@ -211,7 +221,7 @@ export async function writeChunkedScript({ course, module, lesson, position }, {
   onProgress?.('Checking the whole script');
   const all = scenes.map((s, i) => ({ ...s, id: `s${i + 1}` }));
   if (position?.first) all.splice(1, 0, castScene());
-  const drafted = { title: plan.title || lesson.title, unit: unitLabel(module.title), scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
+  const drafted = { title: plan.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
   const { script, notes } = repairScript(drafted);
   let v = validateScript(script);
   let problems = v.ok ? [] : v.errors;

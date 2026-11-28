@@ -50,7 +50,7 @@ export async function fetchLesson(courseId, lessonId) {
     const lesson = (m.lessons || []).find(l => l.id === lessonId);
     if (lesson) {
       const n = all.findIndex(l => l.id === lessonId) + 1;
-      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson, position: { n, total: all.length, first: n === 1 } };
+      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson, position: { n, total: all.length, first: n === 1, prev: all[n - 2]?.title || '', next: all[n]?.title || '' } };
     }
   }
   throw new Error(`Lesson "${lessonId}" was not found in course "${courseId}"`);

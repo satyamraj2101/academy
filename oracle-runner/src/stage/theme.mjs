@@ -32,7 +32,7 @@ export const ICONS = {
 };
 
 // The common frame of every card: backdrop, light grid, unit chip, brand mark and a progress line.
-export function frame(inner, { unit = '', step = 1, total = 8 } = {}) {
+export function frame(inner, { unit = '', step = 1, total = 8, pill = '' } = {}) {
   const grid = Array.from({ length: 16 }, (_, i) => `<line x1="${i * 128}" y1="0" x2="${i * 128}" y2="1080" stroke="#5BC8F5" stroke-opacity="0.045"/>`).join('') +
     Array.from({ length: 9 }, (_, i) => `<line x1="0" y1="${i * 128}" x2="1920" y2="${i * 128}" stroke="#5BC8F5" stroke-opacity="0.045"/>`).join('');
   return `<defs>
@@ -50,6 +50,7 @@ export function frame(inner, { unit = '', step = 1, total = 8 } = {}) {
   ${grid}
   ${unit ? R(96, 54, 60 + unit.length * 12.5, 46, 23, 'url(#glass)', 'stroke="#5BC8F5" stroke-opacity="0.4" stroke-width="1.5"') + `<circle cx="125" cy="77" r="6" fill="${C.sky}" filter="url(#glow)"/>` + T(146, 85, unit, 22, { w: 600, fill: C.soft }) : ''}
   ${lockup(1478, 50, 0.9, { dark: true, id: 'lkTop' })}${T(1722, 92, 'Academy', 26, { w: 600, fill: C.sky })}
+  ${pill ? (() => { const w = Math.min(900, 70 + pill.length * 14.2); return `<g>${R(1824 - w, 118, w, 52, 26, 'url(#glass)', 'stroke="#5BC8F5" stroke-opacity="0.45" stroke-width="2"')}${T(1824 - w / 2, 153, pill, 26, { w: 600, anchor: 'middle', fill: '#E4EEFF' })}</g>`; })() : ''}
   ${inner}
   ${R(96, 1030, 1728, 6, 3, '#FFFFFF', 'fill-opacity="0.12"')}${R(96, 1030, 1728 * Math.max(0, Math.min(1, step / total)), 6, 3, C.sky, 'filter="url(#glow)"')}`;
 }

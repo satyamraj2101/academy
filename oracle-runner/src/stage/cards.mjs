@@ -16,6 +16,8 @@ const hook = (d, st) => {
     <circle cx="1528" cy="850" r="44" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1508 850 l14 15 l26 -30" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#0A255C', 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}
     ${T(866, 806, d.chip.label, 22, { w: 600, fill: C.sky })}${T(866, 856, d.chip.title, 46, { w: 700 })}${T(866, 896, d.chip.line, 28, { fill: C.soft })}</g>` : '';
+  // a picture of the idea, in a white photo frame, in place of the paper
+  const photo = d.imageUri ? `<g transform="rotate(-4 1330 560)" filter="url(#shadow)">${R(1050, 180, 580, 730, 30, '#FFFFFF')}<clipPath id="phclip"><rect x="1072" y="202" width="536" height="686" rx="20"/></clipPath><image href="${d.imageUri}" x="1072" y="202" width="536" height="686" preserveAspectRatio="xMidYMid slice" clip-path="url(#phclip)"/></g>` : '';
   // the welcome: the SpotCLM logo, large, and who is speaking
   const welcome = `${lockup(96, 132, 2.1, { dark: true, id: 'lkWel' })}${T(660, 236, 'Academy', 58, { w: 600, fill: C.sky })}${T(100, 318, "Hello, I'm Soomy, your instructor", 34, { fill: C.soft })}`;
   const learn = (d.learn || []).slice(0, 3);
@@ -27,7 +29,7 @@ const hook = (d, st) => {
   ${fx(st.r('welcome'), welcome, { dy: -16 })}
   ${fx(st.r('title'), T(96, 470, d.title1, 118, { w: 800 }) + T(96, 590, d.title2, 140, { w: 800, fill: C.sky }) + (d.subtitle ? T(100, 668, d.subtitle, learn.length ? 38 : 46, { fill: C.soft }) : ''), { dy: 30 })}
   ${learnSvg}
-  ${fx(st.r('paper'), paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
+  ${fx(st.r('paper'), d.imageUri ? photo : paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
 };
 
 const steps = (d, st) => {
@@ -41,7 +43,7 @@ const steps = (d, st) => {
       <circle cx="${x + 78}" cy="${y + 86}" r="46" fill="${C.sky}" fill-opacity="${on ? 0.28 : 0.14}" stroke="${C.sky}" stroke-opacity="0.6" stroke-width="2"/>${(ICONS[p.icon] || ICONS.doc)(x + 78, y + 86)}
       ${T(x + pw - 36, y + 62, '0' + (i + 1), 24, { w: 700, fill: on ? '#FFFFFF' : C.mute, anchor: 'end', op: 0.8 })}
       ${T(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700 })}
-      ${T(x + 36, y + 254, p.l1 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}${T(x + 36, y + 290, p.l2 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}</g>`, { dy: 26 });
+      ${T(x + 36, y + 256, p.l1 || '', 30, { fill: on ? '#E4EEFF' : C.mute })}${T(x + 36, y + 296, p.l2 || '', 30, { fill: on ? '#E4EEFF' : C.mute })}</g>`, { dy: 26 });
   }).join('');
   const nodes = panels.map((p, i) => { const on = p.id === focusId; return `<circle cx="${96 + i * (pw + 32) + pw / 2}" cy="690" r="${on ? 15 : 11}" fill="${on ? C.sky : '#0A255C'}" stroke="${C.sky}" stroke-width="3" ${on ? 'filter="url(#glow)"' : ''}/>`; }).join('');
   const dt = d.details?.[focusId];
@@ -139,14 +141,16 @@ const define = (d, st) => {
   const mean = wrap(d.meaning, 34).slice(0, 4);
   const box = (y, h, label, color, lines) => glass(1010, y, 814, h, 34, color, 0.4) + R(1010, y + 30, 8, h - 60, 4, color)
     + T(1054, y + 56, label, 24, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => T(1054, y + 112 + i * 52, l, 40, { w: 500 })).join('');
-  const ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
-  const why = d.why ? wrap(d.why, 36).slice(0, 3) : [];
+  const img = d.imageUri, ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
+  const why = d.why ? wrap(d.why, 36).slice(0, img ? 2 : 3) : [];
+  const picture = img ? `${R(1010, 150, 814, 330, 34, '#FFFFFF', 'fill-opacity="0.06"')}<clipPath id="dclip"><rect x="1012" y="152" width="810" height="326" rx="32"/></clipPath><image href="${img}" x="1012" y="152" width="810" height="326" preserveAspectRatio="xMidYMid slice" clip-path="url(#dclip)"/>${R(1010, 150, 814, 330, 34, 'none', 'stroke="#5BC8F5" stroke-opacity="0.5" stroke-width="2"')}` : '';
   return frame(`
   ${fx(st.r('term'), R(96, 140, 190, 50, 25, C.amber, 'fill-opacity="0.2" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"') + T(191, 174, 'KEY IDEA', 24, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 })
     + T(96, 360, d.term, big, { w: 800, fill: C.sky }) + (d.full ? T(100, 430, d.full, 50, { w: 700 }) : ''), { dy: 24 })}
   ${fx(st.r('meaning'), T(100, 540, 'IN PLAIN WORDS', 24, { w: 700, fill: C.mute, ls: 3 }) + mean.map((l, i) => T(100, 606 + i * 64, l, 52, { w: 500 })).join(''), { dy: 22 })}
-  ${ex.length ? fx(st.r('example'), box(150, 330, d.example.label || 'EXAMPLE', C.sky, ex), { dx: 40 }) : ''}
-  ${why.length ? fx(st.r('why'), box(ex.length ? 520 : 150, 330, 'WHY IT MATTERS', C.green, why), { dx: 40 }) : ''}`, d);
+  ${img ? fx(st.r('term'), picture, { dx: 40 }) : ''}
+  ${ex.length ? fx(st.r('example'), box(img ? 500 : 150, img ? 222 : 330, d.example.label || 'EXAMPLE', C.sky, ex), { dx: 40 }) : ''}
+  ${why.length ? fx(st.r('why'), box(img ? 744 : (ex.length ? 520 : 150), img ? 222 : 330, 'WHY IT MATTERS', C.green, why), { dx: 40 }) : ''}`, d);
 };
 
 // The people of the classroom: who they are and how they help.
@@ -198,7 +202,7 @@ export function renderCard(card, st) {
   const fn = CARDS[card.type];
   if (!fn) throw new Error(`Unknown card type "${card.type}"`);
   // frame() takes (inner, meta); cards pass their data object so unit and step can come with it
-  const data = { unit: st.unit, step: st.step, total: st.total, ...(card.data || {}) };
+  const data = { unit: st.unit, step: st.step, total: st.total, pill: st.pill || '', ...(card.data || {}) };
   return fn(data, st);
 }
 export { esc };

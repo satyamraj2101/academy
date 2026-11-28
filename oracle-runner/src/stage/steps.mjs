@@ -9,6 +9,7 @@ import { validateScript } from './schema.mjs';
 import { planVoice, finishVoice } from './voice.mjs';
 import { assemble } from './assemble.mjs';
 import { Stage } from './stage.mjs';
+import { makeSceneImages } from './images.mjs';
 
 const [cmd, ...a] = process.argv.slice(2);
 try {
@@ -20,6 +21,12 @@ try {
     writeFileSync(join(outDir, 'script.json'), JSON.stringify({ ...checked.script, engine: 'stage' }));
     const plan = planVoice(checked.script, outDir, 'chatterbox');
     console.log(JSON.stringify({ total: plan.items.length, todo: plan.todo.length }));
+  } else if (cmd === 'images') {
+    // the pictures of the scenes that ask for one (Cloudflare Workers AI); a missing picture is never an error
+    const outDir = resolve(a[0]);
+    const script = JSON.parse(readFileSync(join(outDir, 'script.json'), 'utf8'));
+    const made = await makeSceneImages(script, outDir, process.env, (m) => console.error(m));
+    console.log(JSON.stringify({ pictures: Object.keys(made).length }));
   } else if (cmd === 'assemble') {
     const outDir = resolve(a[0]);
     const script = JSON.parse(readFileSync(join(outDir, 'script.json'), 'utf8'));

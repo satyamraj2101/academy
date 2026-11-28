@@ -99,7 +99,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
   });
 
   const duration = cursor + 0.6;
-  return { fps, duration, frames: Math.ceil(duration * fps), unit: script.unit, title: script.title, total: script.scenes.length, camera: cam, scenes, captions, chapters, checkpoints, audio };
+  return { fps, duration, frames: Math.ceil(duration * fps), unit: script.unit, prev: script.prev || '', next: script.next || '', title: script.title, total: script.scenes.length, camera: cam, scenes, captions, chapters, checkpoints, audio };
 }
 
 // camera state at time t: 0 = the whole room, 1 = the close teaching layout (eased between keyframes)

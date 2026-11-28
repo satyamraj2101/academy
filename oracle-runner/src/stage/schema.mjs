@@ -43,7 +43,8 @@ export function validateScript(input) {
     const sc = { id: String(raw?.id || `s${i + 1}`), focus, title: raw?.title ? String(raw.title).slice(0, 120) : '', camera: raw?.camera || (i === 0 ? 'room>teach' : focus === 'screen' ? 'teach' : 'room'), narration: String(raw?.narration || '').trim(), mood: raw?.mood || 'warm',
       card: raw?.card || null, soomy: { pose: raw?.soomy?.pose || 'rest' }, indoo: raw?.indoo || null, lily: raw?.lily || null, cues: Array.isArray(raw?.cues) ? raw.cues : [], pause: Number.isFinite(raw?.pause) ? raw.pause : 0.5,
       terms: Array.isArray(raw?.terms) ? raw.terms.slice(0, 3).map(t => ({ term: String(t?.term || '').slice(0, LIMITS.term).trim(), meaning: String(t?.meaning || '').slice(0, LIMITS.meaning).trim() })).filter(t => t.term && t.meaning) : [],
-      hint: raw?.hint ? String(raw.hint).slice(0, LIMITS.hint) : '', quiz: null };
+      hint: raw?.hint ? String(raw.hint).slice(0, LIMITS.hint) : '', quiz: null,
+      image: raw?.image?.prompt ? { prompt: String(raw.image.prompt).trim().slice(0, 240), alt: String(raw.image.alt || '').trim().slice(0, 90) } : null };
     if (ids.has(sc.id)) err(w, 'two scenes share the same id'); ids.add(sc.id);
 
     if (q) { // a question scene: Soomy reads the question, the video waits, then he gives the answer
@@ -94,5 +95,5 @@ export function validateScript(input) {
     return sc;
   });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), scenes } };
+  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), scenes } };
 }
