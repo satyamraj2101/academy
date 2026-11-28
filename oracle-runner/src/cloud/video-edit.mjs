@@ -69,7 +69,9 @@ export async function buildStageScript(job, onProgress) {
   if (!courseId || !lessonId) throw new Error('The job is missing the course or lesson.');
   const found = await fetchLesson(courseId, lessonId);
   let base = null;
-  if (!create && videoId) {
+  // A request that starts with REWRITE writes the whole script again from the lesson notes instead of revising the saved one.
+  const fresh = /^\s*rewrite/i.test(String(instruction || ''));
+  if (!create && videoId && !fresh) {
     const video = findVideo(found.lesson, videoId);
     const saved = video ? await fetchBaseScript(video) : null;
     if (saved?.engine === 'stage') base = { title: saved.title, unit: saved.unit, scenes: saved.scenes };
