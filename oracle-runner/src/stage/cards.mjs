@@ -35,6 +35,7 @@ const steps = (d, st) => {
       ${T(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700 })}
       ${T(x + 36, y + 254, p.l1 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}${T(x + 36, y + 290, p.l2 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}</g>`, { dy: 26 });
   }).join('');
+  const ghosts = panels.map((p, i) => `<g opacity="${(1 - st.r(p.id)).toFixed(2)}">${R(96 + i * (pw + 32), 310, pw, 330, 34, '#FFFFFF', 'fill-opacity="0.035" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2" stroke-dasharray="10 12"')}${T(96 + i * (pw + 32) + pw - 36, 372, '0' + (i + 1), 24, { w: 700, fill: C.mute, anchor: 'end', op: 0.35 })}</g>`).join('');
   const nodes = panels.map((p, i) => { const on = p.id === focusId; return `<circle cx="${96 + i * (pw + 32) + pw / 2}" cy="690" r="${on ? 15 : 11}" fill="${on ? C.sky : '#0A255C'}" stroke="${C.sky}" stroke-width="3" ${on ? 'filter="url(#glow)"' : ''}/>`; }).join('');
   const dt = d.details?.[focusId];
   const detail = dt ? `${glass(96, 744, 1728, 236, 38, C.sky, 0.3)}
@@ -42,7 +43,7 @@ const steps = (d, st) => {
     ${dt.example ? R(960, 774, 810, 196, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + T(996, 816, dt.example.label, 22, { w: 600, fill: C.mute }) + T(996, 868, dt.example.l1, 31, { fill: '#E8F0FF' }) + T(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF' }) + (dt.tip ? T(996, 950, dt.tip, 24, { w: 600, fill: C.sky }) : '') : ''}` : '';
   return frame(`
   ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
-  ${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
+  ${ghosts}${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
 };
 
 const anatomy = (d, st) => {
@@ -51,6 +52,7 @@ const anatomy = (d, st) => {
   const lay = blocks.map(b => { const h = 36 + 40 * (b.lines?.length || 1) + 16; const o = { ...b, y, h }; y += h + 22; return o; });
   const paper = lay.map(b => fx(st.r(b.id), `${R(124, b.y, 672, b.h, 14, COLOR[b.color] || C.sky, 'fill-opacity="0.3"')}${R(124, b.y, 8, b.h, 4, COLOR[b.color] || C.sky)}` +
     (b.lines || []).map((ln, i) => T(150, b.y + 46 + i * 40, ln, 25, { w: 600, fill: C.navy })).join(''), { dy: 14 })).join('');
+  const slots = lay.map((b, i) => `<g opacity="${(1 - st.r(b.id)).toFixed(2)}">${R(124, b.y, 672, b.h, 14, '#CFDBEE', 'fill-opacity="0.55"')}${R(1010, 192 + i * 190, 814, 156, 30, '#FFFFFF', 'fill-opacity="0.03" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2" stroke-dasharray="10 12"')}</g>`).join('');
   const calls = lay.map((b, i) => {
     const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, mid = b.y + b.h / 2;
     return fx(st.r(b.id), `<path d="M804 ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="804" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
@@ -60,7 +62,7 @@ const anatomy = (d, st) => {
   }).join('');
   return frame(`
   <g filter="url(#shadow)">${R(96, 168, 720, 800, 30, C.paper)}${R(96, 168, 720, 100, 30, C.navy)}${R(96, 228, 720, 40, 0, C.navy)}
-    ${T(136, 232, d.heading || 'Service Agreement', 38, { w: 700 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${calls}`, d);
+    ${T(136, 232, d.heading || 'Service Agreement', 38, { w: 700 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${slots}${calls}`, d);
 };
 
 const timeline = (d, st) => {
@@ -90,21 +92,21 @@ const story = (d, st) => {
   const rows = d.paper?.rows || [];
   const rowSvg = rows.map((r, i) => {
     const y = 552 + i * 182, col = COLOR[r.color] || C.sky;
-    return fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${T(910, y + 52, r.text, 29, { w: 600, fill: C.navy })}
+    return `<g opacity="${(1 - st.r(r.id)).toFixed(2)}">${R(878, y, 918, 86, 14, '#CFDBEE', 'fill-opacity="0.55"')}</g>` + fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${T(910, y + 52, r.text, 29, { w: 600, fill: C.navy })}
       ${R(878, y + 114, 700, 12, 6, C.line)}${R(878, y + 140, 520, 12, 6, C.line)}${r.chip ? R(1650, y + 20, 130, 46, 23, col, 'fill-opacity="0.95"') + T(1715, y + 51, r.chip, 22, { w: 700, fill: C.navy, anchor: 'middle' }) : ''}`, { dy: 14 });
   }).join('');
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
   const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
   const ring = sp > 0.02 ? `<rect x="88" y="142" width="716" height="836" rx="46" fill="none" stroke="${C.sky}" stroke-width="${(4 + 5 * la).toFixed(1)}" stroke-opacity="${(0.35 + 0.65 * sp).toFixed(2)}" filter="url(#glow)"/>` : '';
-  const bubbleGlow = sp > 0.02 ? `<rect x="850" y="170" width="974" height="210" rx="40" fill="none" stroke="${C.sky}" stroke-width="7" stroke-opacity="${sp.toFixed(2)}" filter="url(#glow)"/>` : '';
-  const words = String(d.line || '').split(' '), half = Math.ceil(words.length / 2);
-  const l1 = words.slice(0, half).join(' '), l2 = words.slice(half).join(' ');
+  const bl = []; { let cur = ''; for (const w of String(d.line || '').split(' ')) { if (cur && (cur + ' ' + w).length > 31) { bl.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) bl.push(cur); }
+  const bh = 74 + (bl.length - 1) * 62 + 48;
+  const bubbleGlow = sp > 0.02 ? `<rect x="850" y="170" width="974" height="${bh}" rx="40" fill="none" stroke="${C.sky}" stroke-width="7" stroke-opacity="${sp.toFixed(2)}" filter="url(#glow)"/>` : '';
   return frame(`
   <circle cx="446" cy="560" r="340" fill="${C.sky}" fill-opacity="0.10"/>
   ${glass(96, 150, 700, 820, 40, C.sky, 0.35)}
   ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile')}</g></g>
   ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}${bars}
-  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, 210, 40, '#FFFFFF')}</g>${T(900, 262, l1, 52, { w: 700, fill: C.navy })}${T(900, 332, l2, 52, { w: 700, fill: C.navy })}${bubbleGlow}`, { dx: -30, dy: 0 })}
+  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 244 + i * 62, l, 46, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
   <g filter="url(#shadow)">${R(850, 430, 974, 540, 30, C.paper)}${R(850, 430, 974, 90, 30, C.navy)}${R(850, 480, 974, 40, 0, C.navy)}
     ${T(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
 };

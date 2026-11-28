@@ -77,9 +77,10 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
       if (c.item) reveals[c.item] = tt;
       if (c.focus) focus.push({ id: c.focus, t: tt });
     }
+    if (lilySay && sc.card?.type === 'story') reveals.bubble = lilySay.t0;
     focus.sort((a, b) => a.t - b.t);
     let indoo = null;
-    if (sc.indoo) { const t0 = sc.indoo.at ? phraseTime(sc.indoo.at) + 0.35 : narrStart + voiceDur * 0.6; indoo = { say: sc.indoo.say, t0, t1: Math.min(t0 + 3.6, end - 0.1) }; }
+    if (sc.indoo) { const t0 = sc.indoo.at ? phraseTime(sc.indoo.at) + 0.35 : narrStart + voiceDur * 0.6; indoo = { say: sc.indoo.say, t0, t1: Math.min(t0 + Math.max(3.4, 1.2 + sc.indoo.say.length / 13), end - 0.1) }; }
 
     // captions: each sentence on screen while it is spoken (Lily's with her name), long ones in two parts
     const addCaption = (text, a0, dur, who) => { const ps = parts(text), total = ps.reduce((n, p) => n + p.length, 0); let a = a0; ps.forEach(p => { const d = dur * (p.length / total); captions.push({ start: +a.toFixed(2), end: +(a + d).toFixed(2), text: p, who }); a += d; }); };

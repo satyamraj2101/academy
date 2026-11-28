@@ -19,7 +19,8 @@
 import { CARDS, itemIds } from './cards.mjs';
 
 export const POSES = ['point', 'rest', 'wave'];
-export const MOODS = { warm: [0.55, 0.4], excited: [0.8, 0.3], worried: [0.65, 0.4], calm: [0.4, 0.5], curious: [0.6, 0.4], delighted: [0.85, 0.3] };
+// How much feeling Soomy puts in, [exaggeration, cfg]. Kept in a narrow band on purpose: wide swings make the same voice sound like different people from line to line.
+export const MOODS = { warm: [0.5, 0.45], excited: [0.65, 0.4], worried: [0.55, 0.45], calm: [0.42, 0.5], curious: [0.55, 0.45], delighted: [0.65, 0.4] };
 export const LILY_FACES = ['smile', 'smileBig', 'concerned', 'awe', 'explaining', 'calm', 'cute', 'driven', 'fear', 'serious', 'cheeky'];
 export const LIMITS = { scenes: 24, narration: 900, indoo: 90, cues: 14, lily: 220, term: 40, meaning: 140, hint: 200, question: 200, option: 80, explanation: 260 };
 

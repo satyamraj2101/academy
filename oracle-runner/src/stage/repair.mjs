@@ -71,14 +71,15 @@ export function repairScript(script) {
       const given = new Map(kept.filter(c => c.item).map(c => [c.item, sentOf(c.at)]));
       const cues = [];
       let prev = 0;
+      const first = order.findIndex(x => x !== 'title');     // never leave the card empty for long: its first item is on screen by the second sentence
       order.forEach((id, k) => {
         let si;
         if (id === 'title') si = 0;                                               // a title is on screen from the start
-        else if (given.has(id) && given.get(id) >= prev) si = given.get(id);      // the AI's own timing, when it follows the order of the card
+        else if (given.has(id) && given.get(id) >= prev && !(k === first && given.get(id) > 1)) si = given.get(id);      // the AI's own timing, when it follows the order of the card
         else {
           // otherwise: the sentence that talks about this item (most words in common), never before the previous item
           const share = (sents.length) / order.length, fair = Math.floor(k * share);
-          const lo = Math.min(sents.length - 1, Math.max(prev, fair - 2)), hi = Math.max(lo, Math.min(sents.length - 1, Math.floor((k + 1) * share) + 1));
+          const lo = Math.min(sents.length - 1, Math.max(prev, fair - 2)), hi = Math.max(lo, Math.min(sents.length - 1, k === first ? Math.min(1, sents.length - 1) : Math.floor((k + 1) * share) + 1));
           const mine = wordsOf(itemText(card, id));
           let best = -1, bestScore = 1;     // a match needs at least two words in common
           for (let j = lo; j <= hi; j++) { const sc2 = overlap(mine, wordsOf(sents[j].text)); if (sc2 > bestScore) { bestScore = sc2; best = j; } }

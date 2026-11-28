@@ -4,13 +4,23 @@
 items.json: {"items": [{"id", "text", "exaggeration", "cfg", "voice"?}], "refs": {"lily": "<base64 wav of a reference voice>"}}
 Soomy is Chatterbox's own default voice. An item with "voice": "lily" is spoken in the voice of the reference clip (a synthetic voice, not a real person).
 Writes <id>.wav for each item.
+
+A voice model gives a slightly different reading every time, so the same voice can come out a little fast, slow or odd from one line to the next.
+To keep Soomy (and Lily) the same person all through a lesson:
+  - every line is made with a fixed seed (the same text always sounds the same) and a calm sampling temperature;
+  - each line is checked: its speaking pace (characters per second of real speech) must be close to the lesson's usual pace for that voice,
+    and not a glitch (a stumble, a long silence, a loop). A line that fails is made again with another seed, and the best attempt is kept;
+  - a line that is still a little fast or slow is gently stretched (pitch kept) so the pace is even.
 """
 import base64
+import hashlib
 import io
-import json
 import os
-import pathlib
+import statistics
+import subprocess
 import tempfile
+import pathlib
+import json
 
 import modal
 
@@ -23,10 +33,44 @@ image = (
     .env({"HF_HOME": "/cache/hf", "TRANSFORMERS_CACHE": "/cache/hf"})
 )
 
+TEMPERATURE = 0.68      # a little calmer than the default 0.8: steadier delivery
+ATTEMPTS = 4            # first try plus up to three more seeds for a line that fails the check
+PACE_TOLERANCE = 0.14   # how far a line's pace may be from the usual one before it is made again
+MIN_CHARS = 28          # shorter lines are too short to judge by pace
+TEMPO_LIMIT = 0.12      # the most a line is stretched to even out the pace
+
+
+def _seed(text: str, k: int) -> int:
+    return int(hashlib.sha1(f"{text}|{k}".encode()).hexdigest()[:8], 16)
+
+
+def _speech_seconds(wav, sr: int) -> float:
+    """How long the real speech is: the stretch between the first and the last moment the sound is clearly above the background."""
+    x = wav.detach().cpu().abs().flatten()
+    if x.numel() == 0:
+        return 0.0
+    gate = 0.04 * float(x.max())
+    idx = (x > gate).nonzero()
+    if idx.numel() == 0:
+        return 0.0
+    return (int(idx[-1]) - int(idx[0])) / sr
+
+
+def _stretch(wav_bytes: bytes, factor: float) -> bytes:
+    """Change the speed by `factor` (above 1 is faster) keeping the pitch."""
+    d = tempfile.mkdtemp()
+    a, b = os.path.join(d, "a.wav"), os.path.join(d, "b.wav")
+    with open(a, "wb") as f:
+        f.write(wav_bytes)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", a, "-filter:a", f"atempo={factor:.4f}", "-c:a", "pcm_s16le", b], check=True)
+    with open(b, "rb") as f:
+        return f.read()
+
 
 # Any of these will do: the model fits all of them, and a shortage of one type must not stall a video. They are tried in this order.
-@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=1800, volumes={"/cache": cache})
+@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=2400, volumes={"/cache": cache})
 def speak(items: list, refs: dict) -> list:
+    import torch
     import torchaudio
     from chatterbox.tts import ChatterboxTTS
 
@@ -37,15 +81,55 @@ def speak(items: list, refs: dict) -> list:
         paths[name] = os.path.join(tmp, f"{name}.wav")
         with open(paths[name], "wb") as f:
             f.write(base64.b64decode(b64))
-    out = []
-    for it in items:
-        kw = dict(exaggeration=float(it.get("exaggeration", 0.55)), cfg_weight=float(it.get("cfg", 0.4)))
+
+    def make(it, k):
+        seed = _seed(it["text"], k)
+        torch.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
+        kw = dict(exaggeration=float(it.get("exaggeration", 0.5)), cfg_weight=float(it.get("cfg", 0.45)), temperature=TEMPERATURE)
         if it.get("voice") in paths:
             kw["audio_prompt_path"] = paths[it["voice"]]
         wav = model.generate(it["text"], **kw)
+        dur = _speech_seconds(wav, model.sr)
+        return wav, (len(it["text"]) / dur if dur > 0.2 else 0.0), seed
+
+    # 1. every line once
+    first = {}
+    for it in items:
+        first[it["id"]] = make(it, 0)
+
+    # 2. the usual pace of each voice in this lesson (the middle one of its longer lines)
+    usual = {}
+    for voice in {it.get("voice") or "soomy" for it in items}:
+        paces = [first[it["id"]][1] for it in items if (it.get("voice") or "soomy") == voice and len(it["text"]) >= MIN_CHARS and first[it["id"]][1] > 0]
+        usual[voice] = statistics.median(paces) if paces else 0.0
+
+    # 3. lines that fail the check are made again; the closest to the usual pace is kept
+    out = []
+    for it in items:
+        voice = it.get("voice") or "soomy"
+        ref = usual.get(voice) or 0.0
+        best = first[it["id"]]
+        judged = ref > 0 and len(it["text"]) >= MIN_CHARS
+        def off(p):  # how far a pace is from the usual one (a glitch counts as far)
+            return 9.0 if p <= 0 else abs(p / ref - 1.0)
+        tries = 1
+        while judged and off(best[1]) > PACE_TOLERANCE and tries < ATTEMPTS:
+            cand = make(it, tries)
+            tries += 1
+            if off(cand[1]) < off(best[1]):
+                best = cand
+        wav, pace, seed = best
         buf = io.BytesIO()
         torchaudio.save(buf, wav.detach().cpu(), model.sr, format="wav")
-        out.append({"id": it["id"], "wav": buf.getvalue(), "sr": model.sr})
+        data = buf.getvalue()
+        stretched = 1.0
+        if judged and pace > 0:
+            factor = ref / pace  # above 1: this line is slower than usual, speed it up
+            if abs(factor - 1.0) > 0.04:
+                stretched = max(1 - TEMPO_LIMIT, min(1 + TEMPO_LIMIT, factor))
+                data = _stretch(data, stretched)
+        out.append({"id": it["id"], "wav": data, "sr": model.sr, "pace": round(pace, 2), "usual": round(ref, 2), "tries": tries, "stretch": round(stretched, 3)})
     return out
 
 
@@ -57,4 +141,5 @@ def main(input: str, outdir: str):
     out.mkdir(parents=True, exist_ok=True)
     for r in res:
         (out / f"{r['id']}.wav").write_bytes(r["wav"])
+        print(f"{r['id']}: pace {r['pace']} (usual {r['usual']}), {r['tries']} tries, stretch {r['stretch']}")
     print(f"spoke {len(res)} lines")
