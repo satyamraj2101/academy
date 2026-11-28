@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
@@ -292,8 +292,10 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const quizNumber = quiz ? content.checkpoints.findIndex(c => c.sceneId === quiz.cp.sceneId) + 1 : 0;
   const quizRef = useRef<HTMLButtonElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
+  const rewatchRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (quiz) { quizRef.current?.focus(); closeSide(); } }, [quiz]); // a question has the picture to itself
-  useEffect(() => { if (quizAnswer) continueRef.current?.focus(); }, [quizAnswer]);
+  // After a right answer the next step is Continue; after a wrong one it is to watch that part again.
+  useEffect(() => { if (quizAnswer) (quizAnswer.correct ? continueRef : rewatchRef).current?.focus(); }, [quizAnswer]);
   // A to F, or 1 to 6, picks an option: the question can be answered without leaving the keyboard.
   const onQuizKey = (e: React.KeyboardEvent) => {
     if (!quiz || quizAnswer || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -337,6 +339,9 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   // On a wide picture a panel (the question, the end card) floats over it. On a phone the picture is too short for that, so the
   // same panel sits just under the picture instead, where nothing is cut off and every button can be reached.
   const PANEL_WRAP = 'bg-slate-900 max-h-[70%] overflow-auto border-t border-white/10 p-3 @2xl:absolute @2xl:inset-x-0 @2xl:top-0 @2xl:bottom-16 @2xl:max-h-none @2xl:flex @2xl:border-0 @2xl:bg-slate-950/80 @2xl:p-6';
+  // The quiz card is larger than the end card and lets the picture show through, so the learner keeps the scene in mind while they think.
+  const QUIZ_WRAP = 'bg-slate-900 max-h-[85%] overflow-auto border-t border-white/10 p-3 @2xl:absolute @2xl:inset-x-0 @2xl:top-0 @2xl:bottom-16 @2xl:max-h-none @2xl:flex @2xl:border-0 @2xl:bg-slate-950/40 @2xl:p-6';
+  const QUIZ_CARD = 'w-full text-white @2xl:m-auto @2xl:max-w-2xl @2xl:rounded-card @2xl:bg-slate-900/90 @2xl:p-7 @2xl:shadow-floating @2xl:ring-1 @2xl:ring-white/15 @2xl:backdrop-blur-md';
   const PANEL_CARD = 'w-full text-white @2xl:m-auto @2xl:max-w-md @2xl:rounded-card @2xl:bg-slate-900 @2xl:p-5 @2xl:shadow-floating @2xl:ring-1 @2xl:ring-white/10';
 
   return (
@@ -518,45 +523,65 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
           </div>
         )}
 
-        {/* The question: the video waits, and the card speaks the same navy language as the player, so it feels like part of the lesson. */}
+        {/* Quiz time. The video only says it is quiz time and waits; the question, the options and what to say about the answer all come from the
+            checkpoint data, so they can be edited later without making the video again. A right answer and a wrong one are handled differently:
+            praise and carry on, or show the right option, explain, and invite the learner to watch that part again. */}
         {quiz && (
-          <div className={`z-30 ${PANEL_WRAP}`} role="dialog" aria-modal="true" aria-labelledby="iv-q" onKeyDown={onQuizKey}>
-            <div className={PANEL_CARD}>
-              <div className="flex items-center justify-between text-xs text-white/50">
+          <div className={`z-30 ${QUIZ_WRAP}`} role="dialog" aria-modal="true" aria-labelledby="iv-q" onKeyDown={onQuizKey}>
+            <div className={QUIZ_CARD}>
+              <div className="flex items-center justify-between gap-3 text-xs text-white/60">
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-white"><HelpCircle className="h-4 w-4 text-sky-300" strokeWidth={1.75} aria-hidden="true" />Quiz time</span>
                 <span className="font-mono tabular-nums">Question {quizNumber} of {content.checkpoints.length}</span>
-                <span>Video paused at <span className="font-mono tabular-nums">{formatTime(quiz.cp.pauseAt)}</span></span>
               </div>
-              <p id="iv-q" className="mt-3 text-[17px] font-medium leading-snug">{quiz.cp.question}</p>
-              <div className="mt-4 space-y-2" role="group" aria-label="Answer options">
+              <p id="iv-q" className="mt-3 text-xl font-medium leading-snug @2xl:mt-4 @2xl:text-2xl">{quiz.cp.question}</p>
+              <div className="mt-4 space-y-2.5 @2xl:mt-5" role="group" aria-label="Answer options">
                 {quiz.cp.options.map((opt, i) => {
                   const picked = quizAnswer?.choice === i, right = !!quizAnswer && i === quiz.cp.answer;
-                  const state = !quizAnswer ? 'ring-white/15 hover:bg-white/10' : right ? 'ring-emerald-400/70 bg-emerald-400/10' : picked ? 'ring-rose-400/70 bg-rose-400/10' : 'ring-white/10 opacity-50';
+                  const state = !quizAnswer ? 'ring-white/20 hover:bg-white/10 hover:ring-white/40' : right ? 'ring-emerald-400/80 bg-emerald-400/15' : picked ? 'ring-rose-400/80 bg-rose-400/15' : 'ring-white/10 opacity-45';
                   const key = right ? 'bg-emerald-400 text-slate-950' : picked ? 'bg-rose-400 text-slate-950' : 'bg-white/10 text-white/80';
                   return (
                     <button key={i} ref={i === 0 ? quizRef : undefined} disabled={!!quizAnswer} onClick={() => answer(quiz.cp, i)}
-                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm ring-1 ring-inset transition-colors focus-visible:outline-sky-400 ${state}`}>
-                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs ${key}`}>{right ? <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" /> : 'ABCDEF'[i]}</span>
-                      <span className="text-white/95">{opt}</span>
+                      className={`flex min-h-[52px] w-full items-center gap-3.5 rounded-control px-3.5 py-2.5 text-left text-base ring-1 ring-inset transition-colors focus-visible:outline-sky-400 ${state}`}>
+                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-mono text-sm ${key}`}>{right ? <Check className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" /> : picked ? <X className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" /> : 'ABCDEF'[i]}</span>
+                      <span className="text-white">{opt}</span>
                     </button>
                   );
                 })}
               </div>
-              {quizAnswer ? (
-                <p aria-live="polite" className="mt-4 text-sm leading-relaxed">
-                  <span className={`font-medium ${quizAnswer.correct ? 'text-emerald-300' : 'text-rose-300'}`}>{quizAnswer.correct ? 'Correct. ' : 'Not quite. The right answer is marked. '}</span>
-                  {quiz.cp.explanation && <span className="text-white/70">{quiz.cp.explanation}</span>}
-                </p>
-              ) : (
-                <p className="mt-4 text-xs text-white/50">Take your time. The video waits. Press A, B or C to answer.</p>
+
+              {!quizAnswer && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-white/55">Take your time. The video waits.<span className="@max-2xl:hidden"> Press A, B or C to answer.</span></p>
+                  <button onClick={rewatch} className="inline-flex h-10 items-center gap-1.5 rounded-control px-2 text-sm text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-sky-400">
+                    <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch this part again
+                  </button>
+                </div>
               )}
-              <div className="mt-4 flex items-center justify-between gap-3">
-                <button onClick={rewatch} className="inline-flex h-10 items-center gap-1.5 rounded-control px-2 text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">
-                  <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch this part again
-                </button>
-                {quizAnswer && (
-                  <button ref={continueRef} onClick={closeQuiz} className="h-10 rounded-control bg-white px-5 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue</button>
-                )}
-              </div>
+
+              {quizAnswer?.correct && (
+                <div aria-live="polite" className="mt-4 rounded-control bg-emerald-400/10 p-4 ring-1 ring-inset ring-emerald-400/40">
+                  <p className="flex items-center gap-2 text-base font-medium text-emerald-300"><CheckCircle2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />Correct. Well done.</p>
+                  {quiz.cp.explanation && <p className="mt-1.5 leading-relaxed text-white/85">{quiz.cp.explanation}</p>}
+                  <div className="mt-4 flex justify-end">
+                    <button ref={continueRef} onClick={closeQuiz} className="h-11 rounded-control bg-white px-6 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 focus-visible:outline-sky-400 @max-2xl:w-full">Continue</button>
+                  </div>
+                </div>
+              )}
+
+              {quizAnswer && !quizAnswer.correct && (
+                <div aria-live="polite" className="mt-4 rounded-control bg-amber-300/10 p-4 ring-1 ring-inset ring-amber-300/40">
+                  <p className="text-base font-medium text-amber-200">Not quite.</p>
+                  <p className="mt-1 leading-relaxed text-white/90">The right answer is <b className="font-semibold text-white">{'ABCDEF'[quiz.cp.answer]}: {quiz.cp.options[quiz.cp.answer]}</b>.</p>
+                  {quiz.cp.explanation && <p className="mt-1.5 leading-relaxed text-white/80">{quiz.cp.explanation}</p>}
+                  <p className="mt-3 text-sm text-white/70">This one is worth another look. Watch the part again, then carry on.</p>
+                  <div className="mt-3 flex flex-col gap-2 @2xl:flex-row-reverse @2xl:justify-start">
+                    <button ref={rewatchRef} onClick={rewatch} className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 focus-visible:outline-sky-400">
+                      <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />Watch this part again
+                    </button>
+                    <button ref={continueRef} onClick={closeQuiz} className="h-11 rounded-control px-4 text-sm text-white/80 ring-1 ring-inset ring-white/25 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-sky-400">Continue anyway</button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
