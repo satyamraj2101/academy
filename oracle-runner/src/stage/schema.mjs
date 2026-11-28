@@ -80,6 +80,8 @@ export function validateScript(input) {
     }
     if (sc.lily?.face && !LILY_FACES.includes(sc.lily.face)) err(w, `Lily's face must be one of ${LILY_FACES.join(', ')}`);
     if (sc.lily?.say) {
+      // The one fixed rule of the show: Soomy explains everything; Lily only ever asks, and only in a scene that shows her face while she speaks.
+      if (sc.card?.type !== 'story') err(w, `Lily can only speak in a "story" scene, where her face is on screen (this scene shows a ${sc.card?.type || 'quiz'} card)`);
       if (sc.lily.say.length > LIMITS.lily) err(w, `Lily's spoken line is too long (at most ${LIMITS.lily} characters)`);
       if (sc.lily.before && !has(sc.narration, sc.lily.before)) err(w, `Lily's "before" phrase "${sc.lily.before}" is not in the narration`);
     }

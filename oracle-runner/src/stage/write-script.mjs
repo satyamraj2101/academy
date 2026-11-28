@@ -11,8 +11,8 @@ const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:Â
 
 function prompt({ course, module, lesson, source, feedback, instruction, base }) {
   return `You write the script for one lesson video of SpotCLM Academy, a course for beginners who want a career in contract lifecycle management (CLM). Three characters appear:
-- SOOMY, a friendly teacher robot. He speaks ALL the narration. Warm, patient, a little playful.
-- LILY, a new CLM analyst. She learns the job project by project. Sometimes she asks the beginner's question out loud, in her own voice.
+- SOOMY, a friendly teacher robot and the LEAD of the whole course. He opens the video, introduces every idea, explains everything, asks every quick-check question, gives every answer, and closes. All narration is his. Warm, patient, a little playful.
+- LILY, a new CLM analyst, the student's stand-in. She ONLY raises a question, out loud, in her own voice, and only in a scene that shows her face. She never explains, never states a fact, never gives an answer. Soomy answers her.
 - INDOO, a small curious helper robot. She never speaks aloud: she shows a short line in a speech bubble (a beginner's "wait, why?" or a happy reaction).
 
 GOAL: a complete beginner finishes the video UNDERSTANDING the lesson, feeling curious and calm, never lost. Teach it as a short story AND a clear explanation: open from everyday life (a phone plan, renting a flat), show why it matters, explain each idea in plain words, then let the student check themselves.
@@ -24,7 +24,7 @@ HARD RULES
 4. 5 to 8 scenes in total, about 3 to 5 minutes. Each scene's narration is 60 to 140 words (never more than 900 characters). Scene 1 is a hook (card type "hook") that opens with a real-life moment or a question and promises what the student will learn.
 5. Use varied cards: "steps", "anatomy", "timeline", "story" and "hook" (see below). Pick the card that SHOWS the idea best. Do not use the same card type three times in a row.
 6. Cues make things appear on the exact word. "at" must be a phrase COPIED EXACTLY from that scene's narration (2 to 6 words). Reveal each card item (and move focus) when Soomy starts talking about it.
-7. Lily: in 1 or 2 scenes at most, a "story" card where Lily asks a short beginner question. Put the same words in card data "line" and in lily.say (max 160 characters). lily.before is a phrase from the narration: she speaks just before that sentence. Soomy then answers her.
+7. Lily: in 1 or 2 scenes at most, ALWAYS a "story" card (that is the only card that shows her face) where Lily asks a short beginner question about what Soomy has just explained. Put the same words in card data "line" and in lily.say (max 160 characters). lily.before is a phrase from the narration: she speaks just before that sentence, and the sentences from there on are Soomy ANSWERING her (start with a short warm acknowledgement such as "Good question."). Soomy's narration must NEVER read, quote or repeat her question and never say that Lily asks or says something: she says it herself. Never put lily on any other card type. Quick-check question scenes are asked by Soomy, never by Lily.
 8. Indoo: a short line (at most 70 characters) in at most half of the scenes, tied to a phrase with "at". Curious or cheerful, never repeating the narration.
 9. Include 1 or 2 QUESTION scenes after the main ideas, each testing one fact from the lesson. A question scene has no card and no cues: just "quiz" {question, options (exactly 3, short), answer (0, 1 or 2), explanation (one clear sentence)}. Leave its "narration" out (the engine reads the question and options aloud).
 10. The last scene is a short recap: a "steps" card with 2 to 4 panels, "What to remember".
@@ -69,7 +69,8 @@ async function deepen(script, source, { env, lesson }) {
 CURRENT: ${s.narration}`;
   }).join('\n\n');
   const text = `You are improving the narration of a lesson video for complete beginners. The narrator is Soomy, a warm and patient teacher robot. Below are the scenes with their current narration, then the LESSON TEXT.
-Rewrite ONLY the narration of every scene so that it teaches fully and warmly:
+Rewrite ONLY the narration of every scene so that it teaches fully and warmly. Soomy leads and explains everything. Where Lily asks something, Soomy only answers it AFTER she has spoken: his narration never reads, quotes or repeats her question and never says that Lily asks or says something.
+
 - 70 to 110 words per scene (the first scene and the last scene 55 to 90 words).
 - Open each scene with a relatable moment, a question or a short story beat, then explain the idea step by step in plain words, with an everyday example the lesson itself uses. Close with a short bridge to what comes next.
 - Sentences of 20 words or fewer, one idea each. Explain every new term the first time it appears. Talk to the student as "you".

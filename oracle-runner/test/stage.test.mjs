@@ -68,3 +68,41 @@ test("Lily's question wraps inside her bubble however long it is", () => {
   assert.ok(wrapped.length >= 2, 'long questions use more than one line');
   assert.ok(wrapped.every(t => t.length <= 36), 'no line is wider than the bubble');
 });
+
+// ---- the fixed rule of the show: Soomy explains everything, Lily only asks, and only where her face is on screen ----
+const story = (narration, lily) => ({
+  id: 's2', narration, mood: 'curious', soomy: { pose: 'rest' }, cues: [], lily,
+  card: { type: 'story', data: { line: lily?.say || 'Question?', paper: { heading: 'Service Agreement', rows: [{ id: 'r1', color: 'green', text: 'Row', chip: 'Work' }] } } },
+});
+const ASK = 'So what do I do when a client asks for a reminder before renewal?';
+
+test('Lily cannot speak on a card that does not show her face', () => {
+  const sc = steps(NARRATION, []);
+  sc.lily = { face: 'concerned', say: ASK };
+  assert.equal(validateScript({ title: 'T', scenes: [sc] }).ok, false);
+  const r = repairScript({ title: 'T', scenes: [sc] });
+  assert.equal(r.script.scenes[0].lily, null);
+  assert.equal(validateScript(r.script).ok, true);
+});
+
+test('Lily can speak in a story scene', () => {
+  const sc = story('A renewal date matters. Clients often ask for a reminder. You set the alert early. Then nobody is surprised.', { face: 'concerned', say: ASK, before: 'You set the alert' });
+  assert.equal(validateScript({ title: 'T', scenes: [sc] }).ok, true);
+});
+
+test("Soomy never reads Lily's question aloud or announces it", () => {
+  const sc = story(`A renewal date matters. Lily might ask: "${ASK}" You set the alert early. Lily asks a good question here. Then nobody is surprised.`, { face: 'concerned', say: ASK, before: 'You set the alert' });
+  const r = repairScript({ title: 'T', scenes: [sc] });
+  const out = r.script.scenes[0];
+  assert.ok(!/lily/i.test(out.narration), 'no sentence announces Lily');
+  assert.ok(!out.narration.includes('reminder before renewal'), 'her question is not repeated');
+  assert.ok(out.narration.includes('You set the alert early.'));
+  assert.equal(out.lily.before, 'You set the alert');
+});
+
+test("when the sentence Lily speaks before is removed, she speaks before the next one", () => {
+  const sc = story(`A renewal date matters. Clients ask for reminders. Lily asks: "${ASK}" You set the alert early. Then nobody is surprised.`, { face: 'concerned', say: ASK, before: 'Lily asks' });
+  const r = repairScript({ title: 'T', scenes: [sc] });
+  const out = r.script.scenes[0];
+  assert.ok(out.narration.toLowerCase().includes(out.lily.before.toLowerCase()), 'the before phrase is still in the narration');
+});

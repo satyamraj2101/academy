@@ -54,6 +54,26 @@ export function repairScript(script) {
   const scenes = (script.scenes || []).map((sc, i) => {
     sc = { ...sc };
     const where = `scene ${i + 1}`;
+    // Lily only speaks where her face is on screen (a story scene) and only to ask: her line is dropped anywhere else.
+    if (sc.lily?.say && sc.card?.type !== 'story') { notes.push(`${where}: Lily can only speak in a story scene, so her line was removed`); sc.lily = null; }
+    // Soomy answers her question, he never reads it out or announces it: take those sentences out of his narration.
+    if (sc.lily?.say && sc.narration) {
+      sc.lily = { ...sc.lily };
+      const sents = splitSentences(String(sc.narration)), lw = wordsOf(sc.lily.say);
+      const repeats = (t) => lw.size >= 3 && overlap(lw, wordsOf(t)) / lw.size >= 0.6;
+      const announces = (t) => /\blily\b[^.?!]{0,40}\b(ask|asks|asked|say|says|said|wonder|wonders|wondered|question)\b/i.test(t);
+      const keep = sents.filter(x => !repeats(x.text) && !announces(x.text));
+      if (keep.length < sents.length && keep.length >= 3) {
+        notes.push(`${where}: ${sents.length - keep.length} sentence(s) that read Lily's question aloud were removed from Soomy's narration`);
+        sc.narration = keep.map(x => x.text).join(' ');
+        if (sc.lily.before && !sc.narration.toLowerCase().includes(String(sc.lily.before).toLowerCase())) {
+          // her "before" sentence was one of those: she now speaks before the sentence that followed it
+          const gone = sents.findIndex(x => x.text.toLowerCase().includes(String(sc.lily.before).toLowerCase()));
+          const next = sents.slice(gone + 1).find(x => keep.includes(x));
+          if (next) sc.lily.before = next.text.split(/\s+/).slice(0, 4).join(' '); else delete sc.lily.before;
+        }
+      }
+    }
     const narration = String(sc.narration || '');
     const lower = narration.toLowerCase();
     const has = (p) => p && lower.includes(String(p).toLowerCase());
