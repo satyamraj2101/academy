@@ -98,15 +98,17 @@ const story = (d, st) => {
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
   const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
   const ring = sp > 0.02 ? `<rect x="88" y="142" width="716" height="836" rx="46" fill="none" stroke="${C.sky}" stroke-width="${(4 + 5 * la).toFixed(1)}" stroke-opacity="${(0.35 + 0.65 * sp).toFixed(2)}" filter="url(#glow)"/>` : '';
-  const bl = []; { let cur = ''; for (const w of String(d.line || '').split(' ')) { if (cur && (cur + ' ' + w).length > 31) { bl.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) bl.push(cur); }
-  const bh = 74 + (bl.length - 1) * 62 + 48;
+  const text = String(d.line || ''), n0 = text.length;
+  const fs = n0 <= 84 ? 46 : n0 <= 120 ? 38 : 32, cpl = n0 <= 84 ? 31 : n0 <= 120 ? 38 : 45, lh = Math.round(fs * 1.35);   // longer questions use smaller text so none of it is cut
+  const bl = []; { let cur = ''; for (const w of text.split(' ')) { if (cur && (cur + ' ' + w).length > cpl) { bl.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) bl.push(cur); }
+  const bh = Math.round(fs * 1.6) + (bl.length - 1) * lh + 48;
   const bubbleGlow = sp > 0.02 ? `<rect x="850" y="170" width="974" height="${bh}" rx="40" fill="none" stroke="${C.sky}" stroke-width="7" stroke-opacity="${sp.toFixed(2)}" filter="url(#glow)"/>` : '';
   return frame(`
   <circle cx="446" cy="560" r="340" fill="${C.sky}" fill-opacity="0.10"/>
   ${glass(96, 150, 700, 820, 40, C.sky, 0.35)}
   ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile')}</g></g>
   ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}${bars}
-  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 244 + i * 62, l, 46, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
+  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
   <g filter="url(#shadow)">${R(850, 430, 974, 540, 30, C.paper)}${R(850, 430, 974, 90, 30, C.navy)}${R(850, 480, 974, 40, 0, C.navy)}
     ${T(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
 };

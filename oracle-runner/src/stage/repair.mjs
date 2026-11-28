@@ -32,7 +32,7 @@ function fitCard(card) {
     if (d.bracket) d.bracket.label = fit(d.bracket.label, 36);
     (d.zones || []).forEach(z => { z.label = fit(z.label, 30); });
   }
-  if (card.type === 'story') { d.line = fit(d.line, 84); if (d.paper) { d.paper.heading = fit(d.paper.heading, 28); d.paper.rows = (d.paper.rows || []).slice(0, 2).map((r, i) => ({ ...r, id: r.id || `r${i + 1}`, text: fit(r.text, 50), chip: r.chip ? fit(r.chip, 8) : r.chip })); } }
+  if (card.type === 'story') { d.line = fit(d.line, 170); if (d.paper) { d.paper.heading = fit(d.paper.heading, 28); d.paper.rows = (d.paper.rows || []).slice(0, 2).map((r, i) => ({ ...r, id: r.id || `r${i + 1}`, text: fit(r.text, 50), chip: r.chip ? fit(r.chip, 8) : r.chip })); } }
 }
 
 // words of four letters or more, to find which sentence talks about which card item
@@ -115,6 +115,7 @@ export function repairScript(script) {
       kept.push(...cues);
     }
     sc.cues = kept;
+    if (card?.type === 'story' && sc.lily?.say) card.data.line = fit(sc.lily.say, 170);     // what is written in her bubble is exactly what she says
     if (sc.indoo) { sc.indoo = { ...sc.indoo, say: fit(sc.indoo.say, 70) }; if (sc.indoo.at && !has(sc.indoo.at)) delete sc.indoo.at; if (!sc.indoo.say) sc.indoo = null; }
     if (sc.lily) { sc.lily = { ...sc.lily }; if (sc.lily.before && !has(sc.lily.before)) { notes.push(`${where}: Lily's "before" phrase was not in the narration; she speaks first`); delete sc.lily.before; } if (sc.lily.say) sc.lily.say = fit(sc.lily.say, 200); }
     if (Array.isArray(sc.terms)) sc.terms = sc.terms.slice(0, 3);

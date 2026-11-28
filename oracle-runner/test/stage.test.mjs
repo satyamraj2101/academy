@@ -66,7 +66,7 @@ test("Lily's question wraps inside her bubble however long it is", () => {
   const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]);
   const wrapped = texts.filter(t => line.includes(t.trim()) && t.trim().length > 4);
   assert.ok(wrapped.length >= 2, 'long questions use more than one line');
-  assert.ok(wrapped.every(t => t.length <= 36), 'no line is wider than the bubble');
+  assert.ok(wrapped.every(t => t.length <= 46), 'no line is wider than the bubble');
 });
 
 // ---- the fixed rule of the show: Soomy explains everything, Lily only asks, and only where her face is on screen ----
@@ -105,4 +105,15 @@ test("when the sentence Lily speaks before is removed, she speaks before the nex
   const r = repairScript({ title: 'T', scenes: [sc] });
   const out = r.script.scenes[0];
   assert.ok(out.narration.toLowerCase().includes(out.lily.before.toLowerCase()), 'the before phrase is still in the narration');
+});
+
+test("the bubble shows all of Lily's words, even a long question", () => {
+  const ask = "Soomy, why do we need so many internal checks for approval? Isn't it enough if both sides agree?";
+  const sc = story('A renewal date matters. Soomy explains. Good question. You set the alert early. Then nobody is surprised.', { face: 'concerned', say: ask, before: 'Good question' });
+  sc.card.data.line = 'Soomy, why do we need so many internal checks for approval? Isn\'t it enough if both';   // an older, trimmed copy
+  const out = repairScript({ title: 'T', scenes: [sc] }).script.scenes[0];
+  assert.equal(out.card.data.line, ask, 'the bubble text is what she says');
+  const svg = renderCard(out.card, { r: () => 1, lilySpeak: 0, t: 1, unit: 'U', step: 1, total: 3 });
+  const shown = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]).join(' ').replace(/&#39;|&apos;/g, "'");
+  for (const w of ['sides', 'agree?']) assert.ok(shown.includes(w), `"${w}" is on screen`);
 });
