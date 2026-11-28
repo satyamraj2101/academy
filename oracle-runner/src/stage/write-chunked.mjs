@@ -6,7 +6,7 @@
 //   3. ASSEMBLE: the fixed classroom introduction goes in for a course's first lesson, the opening is made right, and the whole script is checked once more.
 import { complete } from '../ai.mjs';
 import { lessonSource } from '../video/lesson-to-script.mjs';
-import { validateScript } from './schema.mjs';
+import { validateScript, MOODS, POSES } from './schema.mjs';
 import { repairScript, cutsOfScene, applyShortened, patchMismatches } from './repair.mjs';
 import { auditScript } from './audit.mjs';
 import { SHOW, WRITING_RULES, CARD_SPECS, GOLD, castScene } from './show.mjs';
@@ -141,6 +141,9 @@ async function writeScene(spec, n, total, plan, prevText, ctx) {
     let sc = spec.kind === 'quiz'
       ? { id, mood: 'curious', soomy: { pose: 'rest' }, quiz: raw.quiz, terms: raw.terms || [], hint: raw.hint || '' }
       : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
+    // small slips in plain fields are put right, not sent back: an unknown mood or pose becomes a safe one
+    if (!MOODS[sc.mood]) sc.mood = MOODS[spec.mood] ? spec.mood : 'warm';
+    if (!POSES.includes(sc.soomy?.pose)) sc.soomy = { pose: 'rest' };
     last = sc;
     const problems = [];
     if (spec.kind === 'quiz') {
