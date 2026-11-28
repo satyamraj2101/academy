@@ -61,9 +61,11 @@ describe('validateExercise', () => {
     if (e.kind !== 'leak' || e.setup.mode !== 'renewal') throw new Error('shape');
     expect([e.setup.annualValue, e.setup.termMonths, e.setup.upliftPct]).toEqual([1, 120, 100]);
   });
-  it('only a literal true makes an exercise required', () => {
-    expect(ok(order({ required: 'yes' })).required).toBe(false);
+  it('every exercise is required, whatever was stored', () => {
+    expect(ok(order({ required: 'yes' })).required).toBe(true);
     expect(ok(order({ required: true })).required).toBe(true);
+    expect(ok(order({ required: false })).required).toBe(true);
+    expect(ok(order({})).required).toBe(true);
   });
   it('parseExercise returns null for junk and the exercise for good content', () => {
     expect(parseExercise('')).toBeNull();

@@ -1,6 +1,7 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { issueCertificateIfEligible } from '../../utils/certificates';
 import { onLessonCompleted, onCourseCompleted, onCertificateIssued } from '../_gamification';
+import { lessonGate } from '../_lessonGate';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -43,6 +44,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // to an already-complete lesson), so check prior state first.
   const priorProgress = await db.prepare('SELECT completed FROM academy_lesson_progress WHERE user_id = ? AND lesson_id = ?').bind(user.id, lessonId).first() as any;
   const wasAlreadyCompleted = !!priorProgress?.completed;
+
+  // A lesson is completed only by doing its work: every video question answered, every exercise, quiz and assignment done.
+  // The player already keeps "Mark complete" locked, but the server is the one that decides.
+  if (!wasAlreadyCompleted) {
+    const gate = await lessonGate(db, user.id, lessonId);
+    if (gate.blockers.length) {
+      return new Response(JSON.stringify({ error: `This lesson is not finished yet. ${gate.blockers.map(b => b.message).join(' ')}`, blockers: gate.blockers }), { status: 409, headers: CORS_HEADERS });
+    }
+  }
 
   // Upsert progress
   await db.prepare(`

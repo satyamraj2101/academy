@@ -1,4 +1,5 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
+import { lessonIsOpenFor } from '../_lessonGate';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -41,6 +42,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     const unlockDates = [lesson.module_unlock_date, lesson.lesson_unlock_date].filter(Boolean);
     if (unlockDates.some((d: string) => new Date(d) > new Date())) {
       return errorResponse('This lesson is not yet available', 403);
+    }
+    // Lessons open in order: this one stays closed until every lesson before it is complete.
+    if (!(await lessonIsOpenFor(db, user.id, lesson.course_id, lesson.id))) {
+      return errorResponse('Finish the earlier lessons first. This one opens when they are complete.', 423);
     }
     const dripDays = Math.max(lesson.module_drip_days || 0, lesson.lesson_drip_days || 0);
     if (dripDays > 0) {

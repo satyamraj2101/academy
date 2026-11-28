@@ -86,7 +86,7 @@ export function validateExercise(raw: unknown): Validation {
     title: str(x.title, LIMITS.title),
     prompt: str(x.prompt, LIMITS.prompt),
     explanation: str(x.explanation, LIMITS.explanation),
-    required: x.required === true,
+    required: true, // every exercise must be completed before the lesson can be (a stored false is ignored on purpose)
   };
   if (!base.exerciseId) errors.push('The exercise has no id.');
   if (!base.title) errors.push('Give the exercise a title.');
@@ -141,7 +141,7 @@ export function parseExercise(content: string | null | undefined): Exercise | nu
 }
 
 export const newExercise = (kind: ExerciseKind): Exercise => {
-  const base = { v: 1 as const, exerciseId: crypto.randomUUID(), title: '', prompt: '', explanation: '', required: false };
+  const base = { v: 1 as const, exerciseId: crypto.randomUUID(), title: '', prompt: '', explanation: '', required: true };
   if (kind === 'order') return { ...base, kind, items: [{ id: 'i1', text: '' }, { id: 'i2', text: '' }, { id: 'i3', text: '' }] };
   if (kind === 'redflag') return { ...base, kind, source: '' };
   if (kind === 'match') return { ...base, kind, pairs: [{ id: 'p1', situation: '', answer: '' }, { id: 'p2', situation: '', answer: '' }], distractors: [] };

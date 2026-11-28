@@ -49,10 +49,7 @@ export function ExerciseBlockEditor({ value, onChange, lessonId }: { value: stri
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium text-slate-800">{KIND_LABEL[kind] ?? 'Exercise'}</p>
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-          <input type="checkbox" checked={draft.required === true} onChange={e => patch({ required: e.target.checked })} />
-          Learners must finish this to complete the lesson
-        </label>
+        <p className="text-xs text-slate-500">Learners must finish every exercise to complete the lesson.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
