@@ -42,6 +42,16 @@ export function trim(samples, rate, { thresh = 0.012, margin = 0.06 } = {}) {
   return samples.slice(Math.max(0, a - m), Math.min(samples.length, z + m + 1));
 }
 
+// bring a clip to a steady loudness (measured only where someone is speaking), so a calm line is as clear as an excited one
+export function level(samples, target = 0.125, { maxGain = 6 } = {}) {
+  let sum = 0, n = 0, peak = 0;
+  for (const v of samples) { const a = Math.abs(v); if (a > peak) peak = a; if (a > 0.02) { sum += v * v; n++; } }
+  if (!n || !peak) return samples;
+  const rms = Math.sqrt(sum / n);
+  const gain = Math.min(target / rms, 0.92 / peak, maxGain);
+  return samples.map(v => v * gain);
+}
+
 // how loud the voice is during each video frame, from 0 to 1 (smoothed), used to move Soomy's face
 export function envelope(samples, rate, fps, frames) {
   const win = Math.round(rate / fps), out = new Array(frames).fill(0);

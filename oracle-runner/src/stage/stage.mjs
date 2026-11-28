@@ -99,7 +99,7 @@ export class Stage {
       const words = ind.say.split(' '), lines = []; let cur = '';
       for (const w of words) { if (cur && (cur + ' ' + w).length > 30) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
       lines.push(cur);
-      const bw = Math.min(640, 70 + Math.max(...lines.map(l => l.length)) * 17), bh = 56 + lines.length * 42, bx = 1440 - bw, by = 1000 - bh;
+      const bw = Math.min(640, 70 + Math.max(...lines.map(l => l.length)) * 17), bh = 56 + lines.length * 42, bx = 1440 - bw, by = 950 - bh;
       bubble = `<g opacity="${bin.toFixed(3)}" transform="translate(0 ${((1 - bin) * 16).toFixed(1)})">
         <g filter="url(#bsh)"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="30" fill="#E6F6FF" stroke="#7CD0F7" stroke-width="3"/><path d="M${bx + bw - 6} ${by + bh - 44} l64 30 l-72 -6 z" fill="#E6F6FF" stroke="#7CD0F7" stroke-width="3"/><rect x="${bx + bw - 12}" y="${by + bh - 54}" width="20" height="30" fill="#E6F6FF"/></g>
         <rect x="${bx + 24}" y="${by - 20}" width="132" height="34" rx="17" fill="#0284C7"/><text x="${bx + 90}" y="${by + 4}" font-family="Inter" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle">Indoo AI</text>

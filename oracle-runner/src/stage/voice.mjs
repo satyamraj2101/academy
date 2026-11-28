@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MOODS } from './schema.mjs';
 import { splitSentences } from './text.mjs';
-import { readWav, writeWav, trim } from './wav.mjs';
+import { readWav, writeWav, trim, level } from './wav.mjs';
 import { createHash } from 'node:crypto';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -43,7 +43,7 @@ export async function recordVoice(script, outDir, { engine = 'chatterbox' } = {}
 
   const clip = (it) => {
     const { samples, rate } = readWav(join(raw, `${it.id}.wav`));
-    const t = trim(samples, rate);
+    const t = level(trim(samples, rate), it.kind === 'lily' ? 0.115 : 0.125);
     const file = join(vdir, `${it.id}.wav`);
     writeWav(file, t, rate);
     return { text: it.text, file, dur: t.length / rate, rate };
