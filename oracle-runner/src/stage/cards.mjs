@@ -1,0 +1,130 @@
+// Lesson cards for the big screen, as templates. A script gives each card its data; the engine fills the template and reveals parts on cue.
+//   renderCard(card, st) -> SVG content for one 1920x1080 screen
+//   st.r(id)   progress 0..1 of an item's appearance (items without their own cue appear with the card)
+//   st.focus   id of the item being talked about right now (highlighted)
+import { C, COLOR, T, R, glass, fx, ICONS, frame, esc } from './theme.mjs';
+import { lilyInner } from './lily.mjs';
+
+const hook = (d, st) => {
+  const lines = Array.from({ length: 9 }, (_, i) => R(1090, 330 + i * 52, [440, 480, 380, 470, 420, 480, 360, 450, 300][i], 14, 7, C.line)).join('');
+  const paper = `<g transform="rotate(-5 1330 560)" filter="url(#shadow)">
+    ${R(1050, 180, 560, 760, 30, C.paper)}${R(1050, 180, 560, 110, 30, C.navy)}${R(1050, 240, 560, 50, 0, C.navy)}
+    ${T(1090, 252, d.paper?.heading || 'Service Agreement', 38, { w: 700 })}
+    ${R(1076, 436, 508, 92, 12, C.amber, 'fill-opacity="0.38"')}${R(1076, 592, 508, 60, 12, C.sky, 'fill-opacity="0.35"')}${lines}
+    <path d="M1096 880 q26 -62 46 -6 t52 -8 t60 2 t52 -10" fill="none" stroke="${C.navy}" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="1528" cy="850" r="44" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1508 850 l14 15 l26 -30" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#0A255C', 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}
+    ${T(866, 806, d.chip.label, 22, { w: 600, fill: C.sky })}${T(866, 856, d.chip.title, 46, { w: 700 })}${T(866, 896, d.chip.line, 28, { fill: C.soft })}</g>` : '';
+  return frame(`
+  <circle cx="1330" cy="560" r="400" fill="none" stroke="${C.sky}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 14"/>
+  <circle cx="1330" cy="560" r="320" fill="none" stroke="${C.sky}" stroke-opacity="0.12" stroke-width="2"/>
+  ${fx(st.r('title'), T(96, 440, d.title1, 148, { w: 800 }) + T(96, 600, d.title2, 176, { w: 800, fill: C.sky }) + T(100, 700, d.subtitle || '', 54, { fill: C.soft }) + R(100, 748, 160, 10, 5, C.blue, 'filter="url(#glow)"'), { dy: 30 })}
+  ${fx(st.r('paper'), paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
+};
+
+const steps = (d, st) => {
+  const panels = d.panels || [];
+  const focusId = st.focus || panels[0]?.id;
+  const pw = (1728 - (panels.length - 1) * 32) / panels.length;
+  const cards = panels.map((p, i) => {
+    const x = 96 + i * (pw + 32), on = p.id === focusId, y = on ? 290 : 310;
+    return fx(st.r(p.id), `<g ${on ? 'filter="url(#shadow)"' : ''}>
+      ${R(x, y, pw, 330, 34, on ? 'url(#active)' : 'url(#glass)', `stroke="${on ? C.sky : '#FFFFFF'}" stroke-opacity="${on ? 0.95 : 0.16}" stroke-width="${on ? 3 : 2}"`)}
+      <circle cx="${x + 78}" cy="${y + 86}" r="46" fill="${C.sky}" fill-opacity="${on ? 0.28 : 0.14}" stroke="${C.sky}" stroke-opacity="0.6" stroke-width="2"/>${(ICONS[p.icon] || ICONS.doc)(x + 78, y + 86)}
+      ${T(x + pw - 36, y + 62, '0' + (i + 1), 24, { w: 700, fill: on ? '#FFFFFF' : C.mute, anchor: 'end', op: 0.8 })}
+      ${T(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700 })}
+      ${T(x + 36, y + 254, p.l1 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}${T(x + 36, y + 290, p.l2 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}</g>`, { dy: 26 });
+  }).join('');
+  const nodes = panels.map((p, i) => { const on = p.id === focusId; return `<circle cx="${96 + i * (pw + 32) + pw / 2}" cy="690" r="${on ? 15 : 11}" fill="${on ? C.sky : '#0A255C'}" stroke="${C.sky}" stroke-width="3" ${on ? 'filter="url(#glow)"' : ''}/>`; }).join('');
+  const dt = d.details?.[focusId];
+  const detail = dt ? `${glass(96, 744, 1728, 236, 38, C.sky, 0.3)}
+    ${T(150, 806, dt.label, 26, { w: 700, fill: C.sky })}${T(150, 872, dt.h1, 52, { w: 700 })}${T(150, 932, dt.h2 || '', 52, { w: 700 })}
+    ${dt.example ? R(960, 774, 810, 176, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + T(996, 816, dt.example.label, 22, { w: 600, fill: C.mute }) + T(996, 868, dt.example.l1, 31, { fill: '#E8F0FF' }) + T(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF' }) + (dt.tip ? T(996, 950, dt.tip, 24, { w: 600, fill: C.sky }) : '') : ''}` : '';
+  return frame(`
+  ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
+  ${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
+};
+
+const anatomy = (d, st) => {
+  const blocks = d.blocks || [];
+  let y = 316;
+  const lay = blocks.map(b => { const h = 36 + 40 * (b.lines?.length || 1) + 16; const o = { ...b, y, h }; y += h + 22; return o; });
+  const paper = lay.map(b => fx(st.r(b.id), `${R(124, b.y, 672, b.h, 14, COLOR[b.color] || C.sky, 'fill-opacity="0.3"')}${R(124, b.y, 8, b.h, 4, COLOR[b.color] || C.sky)}` +
+    (b.lines || []).map((ln, i) => T(150, b.y + 46 + i * 40, ln, 25, { w: 600, fill: C.navy })).join(''), { dy: 14 })).join('');
+  const calls = lay.map((b, i) => {
+    const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, mid = b.y + b.h / 2;
+    return fx(st.r(b.id), `<path d="M804 ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="804" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
+      ${glass(1010, cy, 814, 156, 30, col, st.focus === b.id ? 0.95 : 0.55)}${R(1010, cy + 28, 8, 100, 4, col)}
+      ${T(1052, cy + 66, b.title, 46, { w: 700 })}${T(1052, cy + 110, b.sub, 29, { fill: C.soft })}
+      ${b.chip ? R(1500, cy + 54, 290, 48, 24, col, 'fill-opacity="0.2" stroke-opacity="0.7" stroke-width="2"') + T(1645, cy + 86, b.chip, 22, { w: 600, anchor: 'middle' }) : ''}`, { dx: 40, dy: 0 });
+  }).join('');
+  return frame(`
+  <g filter="url(#shadow)">${R(96, 168, 720, 800, 30, C.paper)}${R(96, 168, 720, 100, 30, C.navy)}${R(96, 228, 720, 40, 0, C.navy)}
+    ${T(136, 232, d.heading || 'Service Agreement', 38, { w: 700 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${calls}`, d);
+};
+
+const timeline = (d, st) => {
+  const X = (f) => 160 + f * 1600;
+  const zones = (d.zones || []).map(z => R(X(z.from), 380, X(z.to) - X(z.from), 260, 30, COLOR[z.color] || C.sky, 'fill-opacity="0.14"') + T((X(z.from) + X(z.to)) / 2, 612, z.label, 28, { w: 600, fill: COLOR[z.color] || C.sky, anchor: 'middle' })).join('');
+  const marks = (d.markers || []).map(m => {
+    const x = X(m.x), col = COLOR[m.color] || C.sky;
+    const flag = m.flag ? `<path d="M${x} 510 v-96" stroke="${col}" stroke-width="4"/><path d="M${x} 414 h88 l-18 24 l18 24 h-88z" fill="${col}"/>` : '';
+    const lock = m.lock ? `<rect x="${x - 14}" y="496" width="28" height="22" rx="5" fill="#FFFFFF"/><path d="M${x - 8} 496 v-7 a8 8 0 0 1 16 0 v7" fill="none" stroke="#FFFFFF" stroke-width="4"/>` : '';
+    const above = !m.below;
+    return fx(st.r(m.id), `${flag}<circle cx="${x}" cy="510" r="16" fill="${col}" filter="url(#glow)"/>${lock}
+      ${above ? T(x, 458, m.label, 26, { w: 700, anchor: 'middle', fill: m.flag ? C.amber : '#FFFFFF' }) + T(x, 424, m.date || '', 24, { fill: C.mute, anchor: 'middle' }) : T(x, 560, m.label, 26, { w: 700, fill: col, anchor: 'middle' }) + T(x, 596, m.date || '', 24, { fill: C.mute, anchor: 'middle' })}`, { dy: 12 });
+  }).join('');
+  const br = d.bracket ? fx(st.r('bracket'), `<path d="M${X(d.bracket.from) + 6} 662 h${X(d.bracket.to) - X(d.bracket.from) - 12}" stroke="${C.amber}" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>${T((X(d.bracket.from) + X(d.bracket.to)) / 2, 700, d.bracket.label, 26, { w: 600, fill: C.amber, anchor: 'middle' })}`) : '';
+  const n = (d.stats || []).length || 1, sw = (1728 - (n - 1) * 24) / n;
+  const stats = (d.stats || []).map((s, i) => {
+    const x = 96 + i * (sw + 24), col = COLOR[s.color] || '#FFFFFF';
+    return fx(st.r(s.id), `<g ${s.hot ? 'filter="url(#shadow)"' : ''}>${glass(x, 760, sw, 220, 34, col, s.hot ? 0.9 : 0.35)}${s.hot ? R(x, 760, sw, 220, 34, col, 'fill-opacity="0.12"') : ''}
+      ${T(x + 40, 872, s.big, n > 3 ? 84 : 100, { w: 800, fill: s.hot ? col : '#FFFFFF' })}${T(x + 42, 930, s.label, 30, { fill: C.soft })}</g>`, { dy: 24 });
+  }).join('');
+  return frame(`
+  ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"') + (d.subtitle ? T(100, 300, d.subtitle, 34, { fill: C.soft }) : ''))}
+  ${zones}<line x1="160" y1="510" x2="1760" y2="510" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="6" stroke-linecap="round"/>${marks}${br}${stats}`, d);
+};
+
+const story = (d, st) => {
+  const rows = d.paper?.rows || [];
+  const rowSvg = rows.map((r, i) => {
+    const y = 552 + i * 182, col = COLOR[r.color] || C.sky;
+    return fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${T(910, y + 52, r.text, 29, { w: 600, fill: C.navy })}
+      ${R(878, y + 114, 700, 12, 6, C.line)}${R(878, y + 140, 520, 12, 6, C.line)}${r.chip ? R(1650, y + 20, 130, 46, 23, col, 'fill-opacity="0.95"') + T(1715, y + 51, r.chip, 22, { w: 700, fill: C.navy, anchor: 'middle' }) : ''}`, { dy: 14 });
+  }).join('');
+  const words = String(d.line || '').split(' '), half = Math.ceil(words.length / 2);
+  const l1 = words.slice(0, half).join(' '), l2 = words.slice(half).join(' ');
+  return frame(`
+  <circle cx="446" cy="560" r="340" fill="${C.sky}" fill-opacity="0.10"/>
+  ${glass(96, 150, 700, 820, 40, C.sky, 0.35)}
+  <g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile')}</g>
+  ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}
+  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, 210, 40, '#FFFFFF')}</g>${T(900, 262, l1, 52, { w: 700, fill: C.navy })}${T(900, 332, l2, 52, { w: 700, fill: C.navy })}`, { dx: -30, dy: 0 })}
+  <g filter="url(#shadow)">${R(850, 430, 974, 540, 30, C.paper)}${R(850, 430, 974, 90, 30, C.navy)}${R(850, 480, 974, 40, 0, C.navy)}
+    ${T(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
+};
+
+export const CARDS = { hook, steps, anatomy, timeline, story };
+
+// The ids of every item a card type can reveal, in the order they would normally appear (the script's cues refer to these).
+export function itemIds(card) {
+  const d = card.data || {};
+  switch (card.type) {
+    case 'hook': return ['title', 'paper', 'chip'];
+    case 'steps': return ['title', ...(d.panels || []).map(p => p.id)];
+    case 'anatomy': return (d.blocks || []).map(b => b.id);
+    case 'timeline': return ['title', ...(d.markers || []).map(m => m.id), 'bracket', ...(d.stats || []).map(s => s.id)];
+    case 'story': return ['bubble', ...((d.paper?.rows || []).map(r => r.id))];
+    default: return [];
+  }
+}
+
+export function renderCard(card, st) {
+  const fn = CARDS[card.type];
+  if (!fn) throw new Error(`Unknown card type "${card.type}"`);
+  // frame() takes (inner, meta); cards pass their data object so unit and step can come with it
+  const data = { unit: st.unit, step: st.step, total: st.total, ...(card.data || {}) };
+  return fn(data, st);
+}
+export { esc };

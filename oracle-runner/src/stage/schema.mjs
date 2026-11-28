@@ -1,0 +1,64 @@
+// The studio script: what an AI (or a person) writes for a lesson video. validateScript() checks it and explains every problem in plain words,
+// so a wrong script is caught before any rendering starts.
+//
+// {
+//   "title": "What a contract is", "unit": "Unit 1 · What a contract is",
+//   "scenes": [{
+//     "id": "intro", "camera": "room" | "teach" | "room>teach",   // the first scene starts in the room and zooms in; the rest default to the close teaching layout
+//     "narration": "What Soomy says.", "mood": "warm",   // warm, excited, worried, calm, curious, delighted
+//     "card": { "type": "hook" | "steps" | "anatomy" | "timeline" | "story", "data": { ... } },
+//     "soomy": { "pose": "point" | "rest" | "wave" },
+//     "indoo": { "say": "A short line", "at": "phrase in the narration" },
+//     "lily":  { "face": "smile" | "awe" | "concerned" | ... },
+//     "cues": [ { "item": "p1", "at": "phrase" }, { "focus": "p2", "at": "phrase" } ]
+//   }]
+// }
+import { CARDS, itemIds } from './cards.mjs';
+
+export const POSES = ['point', 'rest', 'wave'];
+export const MOODS = { warm: [0.55, 0.4], excited: [0.8, 0.3], worried: [0.65, 0.4], calm: [0.4, 0.5], curious: [0.6, 0.4], delighted: [0.85, 0.3] };
+export const LILY_FACES = ['smile', 'smileBig', 'concerned', 'awe', 'explaining', 'calm', 'cute', 'driven', 'fear', 'serious', 'cheeky'];
+export const LIMITS = { scenes: 24, narration: 900, indoo: 90, cues: 14 };
+
+const has = (text, phrase) => String(text).toLowerCase().includes(String(phrase).toLowerCase());
+
+export function validateScript(input) {
+  const errors = [];
+  const err = (where, msg) => errors.push(`${where}: ${msg}`);
+  const s = input && typeof input === 'object' ? input : {};
+  if (!Array.isArray(s.scenes) || s.scenes.length < 1) return { ok: false, errors: ['The script needs at least one scene.'] };
+  if (s.scenes.length > LIMITS.scenes) err('script', `use at most ${LIMITS.scenes} scenes`);
+  const ids = new Set();
+  const scenes = s.scenes.map((raw, i) => {
+    const w = `scene ${i + 1}${raw?.id ? ` (${raw.id})` : ''}`;
+    const sc = { id: String(raw?.id || `s${i + 1}`), camera: raw?.camera || (i === 0 ? 'room>teach' : 'teach'), narration: String(raw?.narration || '').trim(), mood: raw?.mood || 'warm',
+      card: raw?.card || null, soomy: { pose: raw?.soomy?.pose || 'rest' }, indoo: raw?.indoo || null, lily: raw?.lily || null, cues: Array.isArray(raw?.cues) ? raw.cues : [], pause: Number.isFinite(raw?.pause) ? raw.pause : 0.5 };
+    if (ids.has(sc.id)) err(w, 'two scenes share the same id'); ids.add(sc.id);
+    if (!sc.narration) err(w, 'has no narration, so there is nothing for Soomy to say');
+    if (sc.narration.length > LIMITS.narration) err(w, `narration is longer than ${LIMITS.narration} characters; split it into two scenes`);
+    if (!['room', 'teach', 'room>teach'].includes(sc.camera)) err(w, 'camera must be "room", "teach" or "room>teach" (starts in the room, then zooms in)');
+    if (!MOODS[sc.mood]) err(w, `mood must be one of ${Object.keys(MOODS).join(', ')}`);
+    if (!POSES.includes(sc.soomy.pose)) err(w, `soomy pose must be one of ${POSES.join(', ')}`);
+    if (sc.card) {
+      if (!CARDS[sc.card.type]) err(w, `unknown card type "${sc.card.type}" (use ${Object.keys(CARDS).join(', ')})`);
+      else if (!sc.card.data || typeof sc.card.data !== 'object') err(w, 'the card has no data');
+    } else if (sc.camera !== 'room') err(w, 'a scene that zooms in needs a card to show');
+    const valid = sc.card && CARDS[sc.card.type] ? new Set(itemIds(sc.card)) : new Set();
+    if (sc.cues.length > LIMITS.cues) err(w, `use at most ${LIMITS.cues} cues`);
+    sc.cues.forEach((c, k) => {
+      const cw = `${w}, cue ${k + 1}`;
+      if (!c.at || !has(sc.narration, c.at)) err(cw, `the phrase "${c.at ?? ''}" is not in the narration, so it cannot trigger anything`);
+      const target = c.item ?? c.focus;
+      if (!target) err(cw, 'needs "item" (something to reveal) or "focus" (something to highlight)');
+      else if (valid.size && !valid.has(target)) err(cw, `"${target}" is not part of this card (it has: ${[...valid].join(', ')})`);
+    });
+    if (sc.indoo) {
+      if (!sc.indoo.say || sc.indoo.say.length > LIMITS.indoo) err(w, `Indoo needs a line of at most ${LIMITS.indoo} characters`);
+      if (sc.indoo.at && !has(sc.narration, sc.indoo.at)) err(w, `Indoo's cue phrase "${sc.indoo.at}" is not in the narration`);
+    }
+    if (sc.lily?.face && !LILY_FACES.includes(sc.lily.face)) err(w, `Lily's face must be one of ${LILY_FACES.join(', ')}`);
+    return sc;
+  });
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), scenes } };
+}

@@ -192,8 +192,8 @@ def render(shot: str, samples: int, width: int, height: int, theme: str = "class
 
         if shot.startswith("sprite_"):
             _, who, pose = shot.split("_")
-            classroom.render_sprite(who, "/tmp/out.png", make_textures("wide"), samples=samples, width=width, height=height, pose=pose)
-            return {"png": open("/tmp/out.png", "rb").read(), "error": None, "anchors": {}}
+            info = classroom.render_sprite(who, "/tmp/out.png", make_textures("wide"), samples=samples, width=width, height=height, pose=pose)
+            return {"png": open("/tmp/out.png", "rb").read(), "error": None, "anchors": info}
         tex = make_textures(shot)
         anchors = classroom.render_shot(shot, "/tmp/out.png", tex, samples=samples, width=width, height=height, theme=theme)
         img = finish(Image.open("/tmp/out.png").convert("RGB")).convert("RGBA")

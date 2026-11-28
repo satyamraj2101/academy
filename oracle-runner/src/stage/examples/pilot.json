@@ -1,0 +1,60 @@
+{
+  "title": "What a contract is",
+  "unit": "Unit 1 · What a contract is",
+  "scenes": [
+    {
+      "id": "hook",
+      "camera": "room>teach",
+      "mood": "excited",
+      "soomy": { "pose": "wave" },
+      "narration": "Quick question. Have you ever signed up for a phone plan? You chose a plan, you paid, and the company promised to keep you connected. Congratulations! You have already made a contract.",
+      "card": { "type": "hook", "data": { "title1": "What is a", "title2": "contract?", "subtitle": "Join Lily on her first day", "paper": { "heading": "Service Agreement" }, "chip": { "label": "Everyday contract", "title": "Phone plan", "line": "12 months · 20 a month" } } },
+      "cues": [ { "item": "paper", "at": "You chose a plan" }, { "item": "chip", "at": "promised to keep you connected" } ]
+    },
+    {
+      "id": "lily",
+      "mood": "warm",
+      "soomy": { "pose": "rest" },
+      "lily": { "face": "awe" },
+      "narration": "Meet Lily. Today is her first day at a company that manages contracts. Her lead gives her one to read, and she asks a very good question. Yes, Lily. A contract is a promise, written down. The price and the dates are two of its most important parts.",
+      "indoo": { "say": "So a contract is a promise?", "at": "A contract is a promise" },
+      "card": { "type": "story", "data": { "line": "So the price and the dates are right here on the page?", "paper": { "heading": "Service Agreement", "date": "1 March 2026", "rows": [ { "id": "r1", "color": "green", "text": "Price: 2,400 per quarter, paid within 30 days", "chip": "Money" }, { "id": "r2", "color": "blue", "text": "Lasts 12 months and renews every year", "chip": "Term" } ] } } },
+      "cues": [ { "item": "bubble", "at": "she asks a very good question" }, { "item": "r1", "at": "The price" }, { "item": "r2", "at": "the dates" } ]
+    },
+    {
+      "id": "four",
+      "mood": "calm",
+      "soomy": { "pose": "point" },
+      "narration": "A promise only becomes a contract when four things are true. First, there is an offer: one side proposes something specific. Second, there is acceptance: the other side agrees. Third, each side gives something in return, which lawyers call consideration. Fourth, both sides intend to be bound by the promise.",
+      "indoo": { "say": "Only four? That sounds simple!", "at": "Fourth" },
+      "card": { "type": "steps", "data": { "title": "Four things every contract needs",
+        "panels": [
+          { "id": "p1", "name": "Offer", "l1": "One side proposes", "l2": "something specific", "icon": "gift" },
+          { "id": "p2", "name": "Acceptance", "l1": "The other side", "l2": "agrees to it", "icon": "check" },
+          { "id": "p3", "name": "Consideration", "l1": "Each side gives", "l2": "something in return", "icon": "coins" },
+          { "id": "p4", "name": "Intent", "l1": "Both mean to be", "l2": "bound by the promise", "icon": "target" } ],
+        "details": {
+          "p1": { "label": "Offer", "h1": "One side proposes", "h2": "something specific.", "example": { "label": "Example: a phone plan", "l1": "“We will keep you connected for 12 months,", "l2": "for 20 a month.”" }, "tip": "A clear offer says what, how much and for how long." },
+          "p2": { "label": "Acceptance", "h1": "The other side", "h2": "agrees to it.", "example": { "label": "Example: a phone plan", "l1": "“Yes, I will take that plan.”", "l2": "You tap the button, or you sign." }, "tip": "Without a yes, there is only an offer." },
+          "p3": { "label": "Consideration", "h1": "Each side gives", "h2": "something in return.", "example": { "label": "Example: a phone plan", "l1": "You give a monthly payment.", "l2": "The company gives a connection." }, "tip": "Lawyers call this exchange consideration." },
+          "p4": { "label": "Intent", "h1": "Both mean to be", "h2": "bound by the promise.", "example": { "label": "Example: a joke between friends", "l1": "“I will give you my car!”", "l2": "Said as a joke, it is not a contract." }, "tip": "Both sides must really mean it." } } } },
+      "cues": [ { "item": "title", "at": "A promise only becomes" }, { "item": "p1", "at": "First, there is an offer" }, { "focus": "p1", "at": "First, there is an offer" },
+        { "item": "p2", "at": "Second, there is acceptance" }, { "focus": "p2", "at": "Second, there is acceptance" },
+        { "item": "p3", "at": "Third, each side" }, { "focus": "p3", "at": "Third, each side" },
+        { "item": "p4", "at": "Fourth, both sides" }, { "focus": "p4", "at": "Fourth, both sides" } ]
+    },
+    {
+      "id": "page",
+      "mood": "warm",
+      "soomy": { "pose": "point" },
+      "narration": "Now look at a real contract. Near the top you find the parties: the two sides who made the promise. Then the money: the price, and when it is paid. Then the term: how long it lasts. And at the end, the signatures, which show who agreed.",
+      "card": { "type": "anatomy", "data": { "heading": "Service Agreement", "date": "1 March 2026", "blocks": [
+        { "id": "parties", "color": "amber", "title": "Parties", "sub": "Who is making the promise", "chip": "Names and roles", "lines": [ "Between Harbor Print Ltd (the Supplier)", "and Crumb & Co. (the Customer)" ] },
+        { "id": "money", "color": "green", "title": "Money", "sub": "The price, and when it is paid", "chip": "Amount, dates", "lines": [ "Price: 2,400 per quarter,", "paid within 30 days" ] },
+        { "id": "term", "color": "blue", "title": "Term", "sub": "How long it lasts", "chip": "Start, end, renewal", "lines": [ "Lasts 12 months and renews every year" ] },
+        { "id": "sign", "color": "rose", "title": "Signatures", "sub": "Who agreed, and when", "chip": "Signers and dates", "lines": [ "Signed for the Supplier", "Signed for the Customer" ] } ] } },
+      "cues": [ { "item": "parties", "at": "you find the parties" }, { "focus": "parties", "at": "you find the parties" }, { "item": "money", "at": "Then the money" }, { "focus": "money", "at": "Then the money" },
+        { "item": "term", "at": "Then the term" }, { "focus": "term", "at": "Then the term" }, { "item": "sign", "at": "the signatures" }, { "focus": "sign", "at": "the signatures" } ]
+    }
+  ]
+}

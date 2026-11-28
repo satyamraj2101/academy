@@ -751,11 +751,25 @@ def render_sprite(who, out_png, tex, samples=96, width=1200, height=1600, pose="
     co.location = (0, -dist, target[2])
     _aim(co, target)
     sc.camera = co
+    sc.render.resolution_x, sc.render.resolution_y = width, height
+    bpy.context.view_layer.update()
+    info = {}
+    if who == "soomy":
+        from bpy_extras.object_utils import world_to_camera_view
+
+        rz = 0.28
+        corners = []
+        for lx, lz in ((-0.28, 1.78), (0.28, 1.78), (0.28, 1.46), (-0.28, 1.46)):
+            wx = lx * math.cos(rz) - (-0.278) * math.sin(rz)
+            wy = lx * math.sin(rz) + (-0.278) * math.cos(rz)
+            c = world_to_camera_view(sc, co, Vector((wx, wy, lz)))
+            corners.append((round(c.x * width, 1), round((1 - c.y) * height, 1)))
+        info["face"] = corners
+        info["size"] = [width, height]
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
-    sc.render.resolution_x, sc.render.resolution_y = width, height
     sc.render.film_transparent = True
     sc.render.image_settings.file_format = "PNG"
     sc.render.image_settings.color_mode = "RGBA"
@@ -767,4 +781,4 @@ def render_sprite(who, out_png, tex, samples=96, width=1200, height=1600, pose="
         pass
     sc.render.filepath = out_png
     bpy.ops.render.render(write_still=True)
-    return {}
+    return info
