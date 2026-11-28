@@ -85,7 +85,7 @@ export function findCuts(script) {
 export function patchMismatches(script) {
   const notes = [];
   const scenes = (script.scenes || []).map((sc, i) => {
-    if (sc.quiz || !sc.card) return sc;
+    if (sc.quiz || !sc.card || sc.card.type === 'cast') return sc;      // the cast card introduces people; a term in a person's role is not a lesson term
     const card = { ...sc.card, data: { ...(sc.card.data || {}) } }, d = card.data;
     if (card.type === 'hook' && REPEATS_WELCOME.test(`${d.title1 || ''} ${d.title2 || ''}`)) {
       d.title1 = "Today's"; d.title2 = 'lesson';

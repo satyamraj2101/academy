@@ -66,7 +66,7 @@ export function auditScript(script, { firstLesson = false, sourceText } = {}) {
     const narrLower = narr.toLowerCase();
 
     // 2. key terms that are said must be seen
-    const missing = keyTerms(narr).filter(t => !onScreen(screen, t));
+    const missing = s.card.type === 'cast' ? [] : keyTerms(narr).filter(t => !onScreen(screen, t));
     if (missing.length) problems.push(`${where}: Soomy says ${missing.slice(0, 3).map(t => `"${t}"`).join(', ')} but nothing on that scene's screen shows ${missing.length > 1 ? 'them' : 'it'}; put ${missing.length > 1 ? 'them' : 'it'} on the card (a title, a panel or a detail line) or stop saying ${missing.length > 1 ? 'them' : 'it'} there`);
 
     // 3. every part of the card is talked about
