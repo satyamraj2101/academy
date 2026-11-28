@@ -36,7 +36,7 @@ export function MatchExercise({ ex, saved, check }: ExerciseKindProps<Ex>) {
                 {choices.map(c => {
                   const on = (given[p.id] || '').toLowerCase() === c.toLowerCase();
                   return (
-                    <label key={c} className={`relative min-h-[44px] inline-flex items-center px-3 rounded-control border text-sm cursor-pointer transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-indigo-600 ${on ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950 text-indigo-900 dark:text-indigo-200 font-medium' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900'}`}>
+                    <label key={c} className={`relative min-h-[44px] inline-flex items-center px-3 rounded-control border text-sm cursor-pointer transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-indigo-600 ${on ? 'border-indigo-600 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-400/20 text-indigo-900 dark:text-white font-medium ring-1 ring-indigo-600 dark:ring-indigo-400' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900'}`}>
                       <input type="radio" name={`${uid}-${p.id}`} value={c} checked={on} onChange={() => pick(p.id, c)} className="sr-only" />
                       {c}
                     </label>

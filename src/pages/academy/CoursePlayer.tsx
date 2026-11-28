@@ -132,8 +132,9 @@ export function CoursePlayerComponent() {
         toast.success('Course complete: certificate earned', res.credentialId);
       }
       
-      if (nextLessonInfo) {
-        // Trigger Autoplay Countdown
+      // The countdown (and the "Up next" card that shows it) lives on a plain video lesson. Elsewhere there is nothing on screen to
+      // explain a sudden jump, so the student opens the next lesson themselves from the checklist or the bar below.
+      if (nextLessonInfo && lessonData?.lesson?.content_type === 'video' && lessonData?.lesson?.video_url) {
         setAutoplayCountdown(5);
       }
     },

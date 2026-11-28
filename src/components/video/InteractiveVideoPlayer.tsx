@@ -322,12 +322,15 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const [hasNotes, setHasNotes] = useState(false);
   useEffect(() => { if (ended) setHasNotes(!!notesTarget()); }, [ended]);
   const goToNotes = () => {
-    const target = notesTarget();
     setEnded(false);
-    if (!target) return;
-    const box = target.closest('.lesson-scroll') as HTMLElement | null;
-    if (box) box.scrollTo({ top: box.scrollTop + target.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: 'smooth' });
-    else target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // The end card sits in the page on a phone, so closing it moves everything below the picture. Measure after it has gone.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = notesTarget();
+      if (!target) return;
+      const box = target.closest('.lesson-scroll') as HTMLElement | null;
+      if (box) box.scrollTo({ top: box.scrollTop + target.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: 'smooth' });
+      else target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
   };
   const primaryBtn = 'inline-flex h-11 items-center justify-center rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400 @max-2xl:w-full';
   const quietBtn = 'inline-flex h-11 items-center justify-center gap-1.5 rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400 @max-2xl:w-full @max-2xl:ring-1 @max-2xl:ring-inset @max-2xl:ring-white/15';
