@@ -53,7 +53,9 @@ ${source.text}`;
 // numbers the video says or shows that the lesson text never mentions (a warning for the course team, not a failure)
 function ungrounded(script, sourceText) {
   const txt = sourceText.replace(/[,\s]/g, '');
-  const hay = JSON.stringify(script.scenes.map(s => [s.narration, s.card?.data, s.quiz, s.lily?.say, s.indoo?.say])).replace(/[,\s]/g, '');
+  // only the words a student reads or hears: positions on a card (a marker at 0.25 of the line) are numbers too, but not claims
+  const words = (o, out = []) => { if (typeof o === 'string') out.push(o); else if (o && typeof o === 'object') for (const v of Object.values(o)) words(v, out); return out; };
+  const hay = words(script.scenes.map(s => [s.narration, s.card?.data, s.quiz, s.lily?.say, s.indoo?.say])).join(' ').replace(/[,\s]/g, '');
   const nums = new Set((hay.match(/\d[\d.]*/g) || []).filter(n => n.length >= 2));
   return [...nums].filter(n => !txt.includes(n));
 }
