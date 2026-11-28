@@ -315,3 +315,9 @@ test('no empty slots: a card draws nothing for an item before it appears, and it
   assert.ok(sc0.reveals.p1 <= sc0.narrStart + 0.5 + 1e-6, 'the first panel is on screen right away');
   assert.ok(sc0.reveals.p3 > sc0.reveals.p1, 'the others still follow Soomy');
 });
+
+test('audit: sales language is an error', () => {
+  const sc = steps('Sign up today for a special offer. Identify the duplicates. Agree the name. Merge the records.', []);
+  assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /sales or promotion/.test(p)));
+  assert.ok(!auditScript({ title: 'T', scenes: [steps(NARRATION, [])] }).problems.some(p => /sales or promotion/.test(p)));
+});

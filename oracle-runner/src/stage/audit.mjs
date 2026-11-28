@@ -59,6 +59,9 @@ export function auditScript(script, { firstLesson = false, sourceText } = {}) {
     if (!GREETING.test(s0) || !/soomy/i.test(s0)) problems.push(`scene 1 must open with Soomy greeting the student and welcoming them to SpotCLM Academy in the FIRST sentence (for example "Hello, I'm Soomy, and welcome to SpotCLM Academy."), not later`);
   }
 
+  // lessons teach, they never sell: sales and promotion are separate free videos
+  const SALES = /(buy now|purchase|enrol(?:l)? now|sign up|subscribe|discount|special offer|limited offer|pricing|best price|money-back|upgrade to|our other courses|join our|refer a friend)/i;
+  sc.forEach((s, i) => { if (!s.quiz && SALES.test(`${s.narration || ''} ${JSON.stringify(s.card?.data || {})}`)) problems.push(`scene ${i + 1} (${s.id}): this reads like sales or promotion ("${(`${s.narration || ''}`.match(SALES) || JSON.stringify(s.card?.data || {}).match(SALES) || [''])[0]}"); lessons only teach, so remove it`); });
   sc.forEach((s, i) => {
     if (s.quiz || !s.card) return;
     const n = i + 1, where = `scene ${n} (${s.id})`, screen = screenText(s), narr = s.narration;
