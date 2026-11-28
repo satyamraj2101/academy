@@ -165,11 +165,14 @@ export function shuffled<T>(items: T[], seed: string): T[] {
   }
   return items.slice(1).concat(items[0]); // rotation, always different
 }
-/** The choices shown for a match exercise: every real answer once, plus the extra wrong ones, in a stable shuffled order. */
+/**
+ * The choices shown for a match exercise: every real answer once, plus the extra wrong ones. They are always listed in letter order
+ * (A, B, C, D...), so the lettering a learner sees never jumps around, and the same on every visit.
+ */
 export function matchChoices(ex: Extract<Exercise, { kind: 'match' }>): string[] {
   const seen = new Set<string>(), all: string[] = [];
   for (const t of [...ex.pairs.map(p => p.answer), ...ex.distractors]) { const k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); all.push(t); } }
-  return shuffled(all, ex.exerciseId + ':choices');
+  return all.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
 // ---- grading -----------------------------------------------------------------------------------------------------------
@@ -250,3 +253,6 @@ export interface ExerciseProgress { exerciseId: string; attempts: number; bestSc
 export function exercisesSatisfied(required: { exerciseId: string }[], progress: { exerciseId: string; completed: boolean }[]): boolean {
   return required.every(r => progress.find(p => p.exerciseId === r.exerciseId)?.completed === true);
 }
+
+/** The letter shown beside the nth choice: A, B, C... */
+export const choiceLetter = (n: number) => String.fromCharCode(65 + (n % 26));

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { matchChoices, type Exercise } from '../../../functions/api/academy/_exercises';
+import { matchChoices, choiceLetter, type Exercise } from '../../../functions/api/academy/_exercises';
 import { Verdict, btnPrimary, btnQuiet, type ExerciseKindProps } from './ExerciseFrame';
 
 type Ex = Extract<Exercise, { kind: 'match' }>;
@@ -33,11 +33,12 @@ export function MatchExercise({ ex, saved, check }: ExerciseKindProps<Ex>) {
             <fieldset key={p.id} className={`rounded-control border bg-white dark:bg-slate-950 p-3 md:p-4 ${state === 'ok' ? 'border-emerald-600' : state === 'bad' ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'}`}>
               <legend className="px-1 text-sm font-medium text-slate-900 dark:text-white"><span className="font-mono text-xs text-slate-500 mr-2">{n + 1}</span>{p.situation}</legend>
               <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={p.situation}>
-                {choices.map(c => {
+                {choices.map((c, ci) => {
                   const on = (given[p.id] || '').toLowerCase() === c.toLowerCase();
                   return (
                     <label key={c} className={`relative min-h-[44px] inline-flex items-center px-3 rounded-control border text-sm cursor-pointer transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-indigo-600 ${on ? 'border-indigo-600 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-400/20 text-indigo-900 dark:text-white font-medium ring-1 ring-indigo-600 dark:ring-indigo-400' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900'}`}>
                       <input type="radio" name={`${uid}-${p.id}`} value={c} checked={on} onChange={() => pick(p.id, c)} className="sr-only" />
+                      <span aria-hidden="true" className={`mr-2.5 inline-flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs ${on ? 'bg-indigo-600 text-white dark:bg-indigo-400 dark:text-slate-950' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{choiceLetter(ci)}</span>
                       {c}
                     </label>
                   );

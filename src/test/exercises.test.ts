@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  parseRedFlag, validateExercise, parseExercise, newExercise, shuffled, matchChoices, gradeExercise,
+  parseRedFlag, validateExercise, parseExercise, newExercise, shuffled, matchChoices, choiceLetter, gradeExercise,
   calcRenewal, calcDiscount, addDays, exercisesSatisfied, LIMITS, type Exercise,
 } from '../../functions/api/academy/_exercises';
 
@@ -76,6 +76,22 @@ describe('validateExercise', () => {
     expect(newExercise('order').kind).toBe('order');
     expect(newExercise('match').exerciseId).not.toBe(newExercise('match').exerciseId);
     expect(newExercise('leak').kind).toBe('leak');
+  });
+});
+
+describe('match choices are in letter order', () => {
+  it('lists the choices alphabetically, the same every time, whatever order they were written in', () => {
+    const ex = ok({ ...base, kind: 'match', pairs: [{ id: 'p1', situation: 's1', answer: 'Sign' }, { id: 'p2', situation: 's2', answer: 'Draft' }, { id: 'p3', situation: 's3', answer: 'Review' }], distractors: ['Archive', 'Approve'] });
+    if (ex.kind !== 'match') throw new Error('shape');
+    expect(matchChoices(ex)).toEqual(['Approve', 'Archive', 'Draft', 'Review', 'Sign']);
+    expect(matchChoices(ex)).toEqual(matchChoices(ex));
+    expect(choiceLetter(0)).toBe('A');
+    expect(choiceLetter(3)).toBe('D');
+  });
+  it('puts numbered and lettered options in natural order', () => {
+    const ex = ok({ ...base, kind: 'match', pairs: [{ id: 'p1', situation: 's1', answer: 'Option 10' }, { id: 'p2', situation: 's2', answer: 'Option 2' }], distractors: ['Option 1'] });
+    if (ex.kind !== 'match') throw new Error('shape');
+    expect(matchChoices(ex)).toEqual(['Option 1', 'Option 2', 'Option 10']);
   });
 });
 
