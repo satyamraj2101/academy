@@ -37,9 +37,10 @@ HARD RULES
 6. Cues make things appear on the exact word. "at" must be a phrase COPIED EXACTLY from that scene's narration (2 to 6 words). Reveal each card item (and move focus) when Soomy starts talking about it.
 7. Lily: in 1 or 2 scenes at most, ALWAYS a "story" card (that is the only card that shows her face) where Lily asks a short beginner question about what Soomy has just explained. Put the same words in card data "line" and in lily.say (max 160 characters). Her question appears in her bubble while Soomy pauses; nobody reads it aloud. lily.before is a phrase from the narration: her question appears just before that sentence, and the sentences from there on are Soomy ANSWERING her (start with a short warm acknowledgement such as "Good question."). Soomy's narration must NEVER read, quote or repeat her question and never say that Lily asks or says something: she says it herself. Never put lily on any other card type. Quick-check question scenes are asked by Soomy, never by Lily.
 8. Indoo: a short line (at most 70 characters) in at most half of the scenes, tied to a phrase with "at". Curious or cheerful, never repeating the narration.
-9. Include 1 or 2 QUESTION scenes after the main ideas, each testing one fact from the lesson. A question scene has no card and no cues: just "quiz" {question, options (exactly 3, short), answer (0, 1 or 2), explanation (one clear sentence)}. Leave its "narration" out (the engine reads the question and options aloud).
+9. Include 1 or 2 QUESTION scenes after the main ideas, each testing one fact from the lesson. A question scene has no card and no cues: just "quiz" {question, options (exactly 3, short), answer (0, 1 or 2), explanation (one clear sentence)}. Leave its "narration" out: in the video Soomy only says "Quiz time!" and the screen waits. The student's player draws the question and options from this data and shows the explanation afterwards, so write them so they stand on their own, and never rely on the video to say them.
 10. The last scene is a short recap: a "steps" card with 2 to 4 panels, "What to remember".
 11. For each scene give 1 to 3 "terms" ONLY for words the student will meet in the lesson and might not know: {term, meaning in plain words, at most 140 characters}. Also a short "hint": one friendly nudge (never the full answer).
+12b. "focus" says what the camera looks at in a scene: "screen" (the default: zoom in so the card fills the frame, when the card carries the explanation), "soomy" (zoom out to the classroom when Soomy talks to the student: a warm bridge, encouragement, the goodbye; the card may be left out) or "indoo" (zoom out when introducing Indoo). Use "soomy" or "indoo" in at most 2 scenes of a video; teaching scenes use "screen".
 12. mood is one of warm, excited, worried, calm, curious, delighted: pick what fits the moment (a risk or a mistake is "worried", a reveal is "excited"). soomy.pose is point, rest or wave: use "point" when he shows something on the card, "wave" at the start, "rest" when he talks to the student.
 13. THE OPENING IS FIXED. The FIRST sentence of scene 1 is Soomy greeting the student, introducing himself and welcoming them to SpotCLM Academy, for example "Hello, I'm Soomy, and welcome to SpotCLM Academy." Never put the welcome later or at the end. Then he tells the student what THIS lesson is about. The hook card's title1/title2 name the topic of THIS lesson (for example "What is" / "CLM?"), not a side example, and never the welcome or the words "SpotCLM Academy" (a welcome banner on the card already says it; each title line is at most 14 characters).
 13b. WHAT HE SAYS MUST BE ON THE SCREEN. Every acronym, name or term Soomy stresses in a scene (CLM, Counterparty, a **bold** term) must be written on that scene's card (a title, a panel, a detail line). Every part the card shows must be named in the narration. If he defines something, the definition is on the card. Do not say a term on a scene whose card does not show it.
@@ -114,7 +115,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
   const source = lessonSource(lesson);
   if (source.text.length < 120) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from. Write the lesson first.`);
   let feedback = '', last = null, lastRaw = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
     onProgress?.(attempt === 1 ? 'Writing the script' : `Fixing the script (try ${attempt}): ${feedback.split('\n')[0].replace(/^- /, '').slice(0, 110)}`);
     let raw;
     try {
@@ -125,7 +126,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
       feedback = `- The reply could not be used: ${e.message}`; continue;
     }
     const drafted = { title: raw.title || lesson.title, unit: unitLabel(module.title), scenes: (raw.scenes || []).map((sc, i) => ({ ...sc, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
-    const cuts = attempt < 3 ? findCuts(drafted) : [];          // texts too long for their place on a card: ask for shorter ones instead of cutting them
+    const cuts = attempt < 4 ? findCuts(drafted) : [];          // texts too long for their place on a card: ask for shorter ones instead of cutting them
     const { script, notes } = repairScript(drafted);
     let v = validateScript(script);
     let problems = [...(v.ok ? [] : v.errors), ...cuts];
@@ -151,17 +152,15 @@ export async function writeStageScript({ course, module, lesson, position }, { i
       if (words < 700) problems.push(`the narration is only ${words} words in total; teach the lesson fully and slowly (900 to 1,100 words, about 6 to 8 minutes)`);
       sc.forEach((s, i) => { const n = s.quiz ? 99 : s.narration.split(/\s+/).length; if (n < (i === sc.length - 1 ? 35 : 45)) problems.push(`scene ${i + 1} (${s.id}) has only ${n} words of narration; write at least 50 (a short story or example, then the explanation)`); });
       if (!sc.some(s => s.lily?.say)) problems.push('add one story scene where Lily asks a beginner question (lily.say, shown in her bubble) and Soomy answers her');
-      // the screen must show what Soomy says (strict on the first two tries; on the last it is reported to the course team instead of failing the video)
+      // the screen must show what Soomy says, and Soomy must say what the screen shows. Any mismatch is an ERROR: the AI is asked to fix it, and a video with a
+      // mismatch is never published (the live video stays as it is). On the last try only what can be fixed safely is patched.
       let audit = auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text });
-      if (attempt < 3) problems.push(...audit.problems);
+      if (attempt < 4) problems.push(...audit.problems);
       else if (audit.problems.length) {
-        // the AI had its chances: patch what can be patched safely, and report whatever is left for a person to check
         const patched = patchMismatches(v.script), again = validateScript(patched.script);
         if (again.ok) { v = again; extra.push(...patched.notes); audit = auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }); }
-        extra.push(...audit.problems.map(p => `MISMATCH (check by hand): ${p}`));
+        problems.push(...audit.problems);
       }
-      for (let i = 1; i < sc.length; i++) if (sc[i].quiz && sc[i - 1].quiz) problems.push('do not put two question scenes next to each other; teach something between them');
-      if (sc.slice(0, 2).some(s => s.quiz)) problems.push('the first two scenes must teach, not ask questions');
     }
     if (!problems.length) {
       const warnings = [...extra, ...ungrounded(v.script, source.text).map(n => `the number "${n}" is not in the lesson text: check it`)];
@@ -169,7 +168,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
     }
     feedback = problems.map(p => `- ${p}`).join('\n');
   }
-  const err = new Error(`The AI could not produce a valid script after 3 tries. Last problems:
+  const err = new Error(`The AI could not produce a script without mismatches after 4 tries. Last problems:
 ${feedback}`);
   err.raw = lastRaw;
   throw err;

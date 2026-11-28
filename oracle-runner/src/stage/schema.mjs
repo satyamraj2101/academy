@@ -26,6 +26,7 @@ export const LIMITS = { scenes: 24, narration: 900, indoo: 90, cues: 14, lily: 2
 
 const has = (text, phrase) => String(text).toLowerCase().includes(String(phrase).toLowerCase());
 const LETTER = 'ABC';
+export const FOCUS = ['screen', 'soomy', 'indoo'];   // what the camera looks at: the big screen (zoom in), or Soomy / Indoo (zoom out to the room)
 
 export function validateScript(input) {
   const errors = [];
@@ -37,7 +38,9 @@ export function validateScript(input) {
   const scenes = s.scenes.map((raw, i) => {
     const w = `scene ${i + 1}${raw?.id ? ` (${raw.id})` : ''}`;
     const q = raw?.quiz || null;
-    const sc = { id: String(raw?.id || `s${i + 1}`), title: raw?.title ? String(raw.title).slice(0, 120) : '', camera: raw?.camera || (i === 0 ? 'room>teach' : 'teach'), narration: String(raw?.narration || '').trim(), mood: raw?.mood || 'warm',
+    const focus = FOCUS.includes(raw?.focus) ? raw.focus : 'screen';
+    if (raw?.focus != null && !FOCUS.includes(raw.focus)) err(w, `focus must be one of ${FOCUS.join(', ')}`);
+    const sc = { id: String(raw?.id || `s${i + 1}`), focus, title: raw?.title ? String(raw.title).slice(0, 120) : '', camera: raw?.camera || (i === 0 ? 'room>teach' : focus === 'screen' ? 'teach' : 'room'), narration: String(raw?.narration || '').trim(), mood: raw?.mood || 'warm',
       card: raw?.card || null, soomy: { pose: raw?.soomy?.pose || 'rest' }, indoo: raw?.indoo || null, lily: raw?.lily || null, cues: Array.isArray(raw?.cues) ? raw.cues : [], pause: Number.isFinite(raw?.pause) ? raw.pause : 0.5,
       terms: Array.isArray(raw?.terms) ? raw.terms.slice(0, 3).map(t => ({ term: String(t?.term || '').slice(0, LIMITS.term).trim(), meaning: String(t?.meaning || '').slice(0, LIMITS.meaning).trim() })).filter(t => t.term && t.meaning) : [],
       hint: raw?.hint ? String(raw.hint).slice(0, LIMITS.hint) : '', quiz: null };
@@ -51,10 +54,13 @@ export function validateScript(input) {
       if (!q.explanation || String(q.explanation).length > LIMITS.explanation) err(w, `the explanation needs text of at most ${LIMITS.explanation} characters`);
       if (i === 0) err(w, 'the first scene cannot be a question');
       const question = String(q.question || '').trim(), explanation = String(q.explanation || '').trim();
-      sc.quiz = { question, options, answer: q.answer, explanation, answerNarration: `The answer is ${LETTER[q.answer] || 'B'}. ${explanation}` };
-      sc.card = { type: 'quiz', data: { question, options } };
-      if (!sc.narration) sc.narration = `${question} Is it A, ${options[0]}? Is it B, ${options[1]}? Or is it C, ${options[2]}? Think about it.`;
-      if (raw?.camera == null) sc.camera = 'teach';
+      // The video itself says only "Quiz time" and then holds still. The question, the options and the answer live in the data (checkpoints) and the player draws them,
+      // so they can be edited later without making the video again, and what plays after the hold is the same whatever the student answers.
+      sc.quiz = { question, options, answer: q.answer, explanation, answerNarration: '' };
+      sc.card = { type: 'quiz', data: {} };
+      sc.narration = 'Quiz time!';
+      sc.focus = 'screen';
+      sc.camera = 'teach';
     }
     if (!sc.narration) err(w, 'has no narration, so there is nothing for Soomy to say');
     if (sc.narration.length > LIMITS.narration) err(w, `narration is longer than ${LIMITS.narration} characters; split it into two scenes`);
@@ -62,7 +68,7 @@ export function validateScript(input) {
     if (!MOODS[sc.mood]) err(w, `mood must be one of ${Object.keys(MOODS).join(', ')}`);
     if (!POSES.includes(sc.soomy.pose)) err(w, `soomy pose must be one of ${POSES.join(', ')}`);
     if (sc.card && sc.card.type !== 'quiz') {
-      if (!CARDS[sc.card.type]) err(w, `unknown card type "${sc.card.type}" (use ${Object.keys(CARDS).filter(k => k !== 'quiz').join(', ')})`);
+      if (!CARDS[sc.card.type]) err(w, `unknown card type "${sc.card.type}" (use ${Object.keys(CARDS).filter(k => k !== 'quiz' && k !== 'idle').join(', ')})`);
       else if (!sc.card.data || typeof sc.card.data !== 'object') err(w, 'the card has no data');
     } else if (!sc.card && sc.camera !== 'room') err(w, 'a scene that zooms in needs a card to show');
     const valid = sc.card && CARDS[sc.card.type] ? new Set(itemIds(sc.card)) : new Set();

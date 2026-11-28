@@ -240,7 +240,7 @@ def build_room(tex):
     # plants
     pot = mat("pot", "#C8643C", 0.7)
     g1, g2 = mat("leaf1", "#2E9E6A", 0.6), mat("leaf2", "#5BC27F", 0.6)
-    for px, py, s in ((-6.2, 5.2, 1.0), (6.1, 4.6, 0.9), (-2.4, 5.55, 0.7), (2.9, 5.6, 0.6)):
+    for px, py, s in ():   # no plants: a pot on the floor sits under the player's side tab and the question card, so the set has none
         cyl(0.26 * s, 0.42 * s, (px, py, 0.21 * s), pot, bevel=0.02)
         for k in range(9):
             a = k / 9 * math.tau
@@ -371,7 +371,7 @@ def build_ship_room(tex):
     # plants
     pot = mat("pot", "#C8643C", 0.7)
     g1, g2 = mat("leaf1", "#2E9E6A", 0.6), mat("leaf2", "#5BC27F", 0.6)
-    for px, py, s in ((-6.2, 5.2, 1.0), (6.1, 4.6, 0.9), (-2.4, 5.55, 0.7), (2.9, 5.6, 0.6)):
+    for px, py, s in ():   # no plants: a pot on the floor sits under the player's side tab and the question card, so the set has none
         cyl(0.26 * s, 0.42 * s, (px, py, 0.21 * s), pot, bevel=0.02)
         for k in range(9):
             a = k / 9 * math.tau
@@ -709,6 +709,16 @@ def render_shot(shot, out_png, tex, samples=48, width=1280, height=720, pose=Non
         c = world_to_camera_view(sc, co, Vector((0.9 + dx, 5.81, 1.72 + dz)))
         corners.append((round(c.x * width, 1), round((1 - c.y) * height, 1)))
     anchors["screen"] = corners
+    if cast["soomy"]:
+        # where Soomy's face is in this picture, so the lesson video can keep it moving with his voice in the wide shot too
+        fx0, fy0, frz, _p = cast["soomy"]
+        face = []
+        for lx, lz in ((-0.28, 1.78), (0.28, 1.78), (0.28, 1.46), (-0.28, 1.46)):
+            wx = fx0 + lx * math.cos(frz) - (-0.278) * math.sin(frz)
+            wy = fy0 + lx * math.sin(frz) + (-0.278) * math.cos(frz)
+            c = world_to_camera_view(sc, co, Vector((wx, wy, lz)))
+            face.append((round(c.x * width, 1), round((1 - c.y) * height, 1)))
+        anchors["soomyFace"] = face
     bpy.ops.render.render(write_still=True)
     return anchors
 

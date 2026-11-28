@@ -43,7 +43,6 @@ const steps = (d, st) => {
       ${T(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700 })}
       ${T(x + 36, y + 254, p.l1 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}${T(x + 36, y + 290, p.l2 || '', 27, { fill: on ? '#E4EEFF' : C.mute })}</g>`, { dy: 26 });
   }).join('');
-  const ghosts = panels.map((p, i) => `<g opacity="${(1 - st.r(p.id)).toFixed(2)}">${R(96 + i * (pw + 32), 310, pw, 330, 34, '#FFFFFF', 'fill-opacity="0.035" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2" stroke-dasharray="10 12"')}${T(96 + i * (pw + 32) + pw - 36, 372, '0' + (i + 1), 24, { w: 700, fill: C.mute, anchor: 'end', op: 0.35 })}</g>`).join('');
   const nodes = panels.map((p, i) => { const on = p.id === focusId; return `<circle cx="${96 + i * (pw + 32) + pw / 2}" cy="690" r="${on ? 15 : 11}" fill="${on ? C.sky : '#0A255C'}" stroke="${C.sky}" stroke-width="3" ${on ? 'filter="url(#glow)"' : ''}/>`; }).join('');
   const dt = d.details?.[focusId];
   const detail = dt ? `${glass(96, 744, 1728, 236, 38, C.sky, 0.3)}
@@ -51,7 +50,7 @@ const steps = (d, st) => {
     ${dt.example ? R(960, 774, 810, 196, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + T(996, 816, dt.example.label, 22, { w: 600, fill: C.mute }) + T(996, 868, dt.example.l1, 31, { fill: '#E8F0FF' }) + T(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF' }) + (dt.tip ? T(996, 950, dt.tip, 24, { w: 600, fill: C.sky }) : '') : ''}` : '';
   return frame(`
   ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
-  ${ghosts}${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
+  ${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
 };
 
 const anatomy = (d, st) => {
@@ -60,7 +59,6 @@ const anatomy = (d, st) => {
   const lay = blocks.map(b => { const h = 36 + 40 * (b.lines?.length || 1) + 16; const o = { ...b, y, h }; y += h + 22; return o; });
   const paper = lay.map(b => fx(st.r(b.id), `${R(124, b.y, 672, b.h, 14, COLOR[b.color] || C.sky, 'fill-opacity="0.3"')}${R(124, b.y, 8, b.h, 4, COLOR[b.color] || C.sky)}` +
     (b.lines || []).map((ln, i) => T(150, b.y + 46 + i * 40, ln, 25, { w: 600, fill: C.navy })).join(''), { dy: 14 })).join('');
-  const slots = lay.map((b, i) => `<g opacity="${(1 - st.r(b.id)).toFixed(2)}">${R(124, b.y, 672, b.h, 14, '#CFDBEE', 'fill-opacity="0.55"')}${R(1010, 192 + i * 190, 814, 156, 30, '#FFFFFF', 'fill-opacity="0.03" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2" stroke-dasharray="10 12"')}</g>`).join('');
   const calls = lay.map((b, i) => {
     const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, mid = b.y + b.h / 2;
     return fx(st.r(b.id), `<path d="M804 ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="804" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
@@ -70,7 +68,7 @@ const anatomy = (d, st) => {
   }).join('');
   return frame(`
   <g filter="url(#shadow)">${R(96, 168, 720, 800, 30, C.paper)}${R(96, 168, 720, 100, 30, C.navy)}${R(96, 228, 720, 40, 0, C.navy)}
-    ${T(136, 232, d.heading || 'Service Agreement', 38, { w: 700 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${slots}${calls}`, d);
+    ${T(136, 232, d.heading || 'Service Agreement', 38, { w: 700 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${calls}`, d);
 };
 
 const timeline = (d, st) => {
@@ -100,7 +98,7 @@ const story = (d, st) => {
   const rows = d.paper?.rows || [];
   const rowSvg = rows.map((r, i) => {
     const y = 552 + i * 182, col = COLOR[r.color] || C.sky;
-    return `<g opacity="${(1 - st.r(r.id)).toFixed(2)}">${R(878, y, 918, 86, 14, '#CFDBEE', 'fill-opacity="0.55"')}</g>` + fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${T(910, y + 52, r.text, 29, { w: 600, fill: C.navy })}
+    return fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${T(910, y + 52, r.text, 29, { w: 600, fill: C.navy })}
       ${R(878, y + 114, 700, 12, 6, C.line)}${R(878, y + 140, 520, 12, 6, C.line)}${r.chip ? R(1650, y + 20, 130, 46, 23, col, 'fill-opacity="0.95"') + T(1715, y + 51, r.chip, 22, { w: 700, fill: C.navy, anchor: 'middle' }) : ''}`, { dy: 14 });
   }).join('');
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
@@ -121,24 +119,17 @@ const story = (d, st) => {
     ${T(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
 };
 
+// A question scene. The video says only "Quiz time" and waits; the question, the options and the answer are drawn by the player from the lesson's data
+// (so they can be edited later without making the video again). Nothing here depends on, or gives away, the answer.
 const quiz = (d, st) => {
-  const q = st.quiz || { think: 0, reveal: 0, answer: -1 };
-  const words = String(d.question || '').split(' '), lines = []; let cur = '';
-  for (const w of words) { if (cur && (cur + ' ' + w).length > 44) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
-  if (cur) lines.push(cur);
-  const qh = lines.length * 76, top = 190;
-  const rows = (d.options || []).map((o, i) => {
-    const y = top + qh + 70 + i * 132, right = q.reveal > 0.01 && i === q.answer, wrong = q.reveal > 0.01 && i !== q.answer;
-    const col = right ? C.green : C.sky;
-    return fx(st.r('o' + i), `<g opacity="${wrong ? (1 - 0.55 * q.reveal).toFixed(2) : 1}">${R(96, y, 1728, 108, 30, right ? C.green : 'url(#glass)', right ? `fill-opacity="${(0.16 + 0.1 * q.reveal).toFixed(2)}" stroke="${C.green}" stroke-width="3"` : 'stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"')}
-      <circle cx="170" cy="${y + 54}" r="34" fill="${right ? C.green : C.sky}" fill-opacity="${right ? 1 : 0.2}" stroke="${col}" stroke-width="2"/>${right ? `<path d="M154 ${y + 56} l12 13 l22 -26" fill="none" stroke="${C.navy}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>` : T(170, y + 66, 'ABC'[i], 34, { w: 700, anchor: 'middle' })}
-      ${T(240, y + 70, o, o.length > 48 ? 34 : 40, { w: right ? 700 : 600 })}</g>`, { dy: 18 });
-  }).join('');
-  const barY = top + qh + 70 + 3 * 132 + 8;
-  const timer = q.reveal < 0.01 ? R(96, barY, 1728, 8, 4, '#FFFFFF', 'fill-opacity="0.12"') + R(96, barY, 1728 * Math.max(0.02, 1 - q.think), 8, 4, C.amber, 'filter="url(#glow)"') + T(96, barY + 44, 'Take your time and think it through', 26, { fill: C.mute }) : '';
+  const left = 1 - (st.quiz?.think || 0), C0 = 2 * Math.PI * 150;
   return frame(`
-  ${fx(st.r('title'), R(96, 130, 214, 48, 24, C.amber, 'fill-opacity="0.2" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"') + T(203, 163, 'Quick check', 25, { w: 700, fill: C.amber, anchor: 'middle' }) + lines.map((l, i) => T(96, top + 62 + i * 76, l, 64, { w: 800 })).join(''))}
-  ${rows}${timer}`, d);
+  ${fx(st.r('title'), `<circle cx="960" cy="470" r="230" fill="${C.sky}" fill-opacity="0.07"/>
+    <circle cx="960" cy="470" r="150" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="14"/>
+    <circle cx="960" cy="470" r="150" fill="none" stroke="${C.amber}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C0 * Math.max(0.02, left)).toFixed(1)} ${C0.toFixed(1)}" transform="rotate(-90 960 470)" filter="url(#glow)"/>
+    ${T(960, 520, '?', 150, { w: 800, fill: C.amber, anchor: 'middle' })}
+    ${T(960, 800, 'Quiz time', 120, { w: 800, anchor: 'middle' })}
+    ${T(960, 884, 'Think about it, then answer on your screen.', 44, { fill: C.soft, anchor: 'middle' })}`, { dy: 20 })}`, d);
 };
 
 // A key idea: the term, its plain-words meaning, an example and why it matters. Used whenever Soomy defines something.
@@ -181,7 +172,11 @@ const cast = (d, st) => {
   ${tiles}`, d);
 };
 
-export const CARDS = { hook, steps, anatomy, timeline, story, quiz, define, cast };
+// What the big screen shows when a scene has no card of its own (Soomy talking to the student): the SpotCLM logo, calm and still.
+const idle = (d, st) => frame(`${lockup(567, 380, 3.0, { dark: true, id: 'lkIdle' })}${T(960, 690, 'Academy', 64, { w: 600, fill: C.sky, anchor: 'middle' })}`, d);
+
+export const CARDS = { hook, steps, anatomy, timeline, story, quiz, define, cast, idle };
+export const IDLE_CARD = { type: 'idle', data: {} };
 
 // The ids of every item a card type can reveal, in the order they would normally appear (the script's cues refer to these).
 export function itemIds(card) {
@@ -194,7 +189,7 @@ export function itemIds(card) {
     case 'anatomy': return (d.blocks || []).map(b => b.id);
     case 'timeline': return ['title', ...(d.markers || []).map(m => m.id), 'bracket', ...(d.stats || []).map(s => s.id)];
     case 'story': return ['bubble', ...((d.paper?.rows || []).map(r => r.id))];
-    case 'quiz': return ['title', 'o0', 'o1', 'o2'];
+    case 'quiz': return [];
     default: return [];
   }
 }

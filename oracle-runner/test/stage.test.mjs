@@ -198,16 +198,14 @@ test('audit: the opening title must not repeat the welcome', () => {
   assert.ok(!auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /repeats the welcome/.test(p)));
 });
 
-test('last resort: an acronym that is said is written on the card, and a welcome-repeating title is replaced', () => {
+test('last resort: a welcome-repeating title is replaced and a panel Soomy never names is taken off; nothing is written into titles', () => {
   const hook = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
   hook.card.data.title1 = 'Welcome to'; hook.card.data.title2 = 'SpotCLM Academy';
-  hook.card.data.learn = ['One', 'Two'];
-  const plan = { id: 's2', narration: 'CLM courses have four parts. Part A builds foundations.', mood: 'warm', soomy: { pose: 'point' }, cues: [],
-    card: { type: 'timeline', data: { title: 'The course plan', subtitle: 'Four parts', markers: [{ id: 'm1', x: 0.2, label: 'Part A' }] } } };
+  const plan = steps('Imagine looking for every contract with one supplier. Keeping party records clean makes it easy. First you identify duplicates or errors. Then you merge the records.', []);
   const out = patchMismatches({ title: 'T', scenes: [hook, plan] });
   assert.equal(out.script.scenes[0].card.data.title2, 'lesson');
-  assert.match(out.script.scenes[1].card.data.subtitle, /^CLM · /);
-  assert.equal(auditScript(out.script).problems.length, 0);
+  assert.deepEqual(out.script.scenes[1].card.data.panels.map(p => p.name), ['Identify', 'Merge'], '"Agree name" was never named, so it is off the card');
+  assert.equal(out.script.scenes[1].card.data.title, 'Keeping records clean', 'titles are never rewritten');
   assert.equal(out.notes.length, 2, 'every change is reported');
 });
 
@@ -253,4 +251,67 @@ test('the define and cast cards draw their text', () => {
   const cast = { type: 'cast', data: { title: 'Meet your classroom', people: [{ id: 'soomy', name: 'Soomy', role: 'Instructor', help: 'Explains.' }, { id: 'indoo', name: 'Indoo', role: 'Helper', help: 'Hints.' }, { id: 'lily', name: 'Lily', role: 'Analyst', help: 'Asks.' }] } };
   const c = renderCard(cast, { r: () => 1, t: 1, unit: 'U', step: 1, total: 3, sprites: { rest: 'data:x', indoo: 'data:y' } });
   for (const w of ['Soomy', 'Indoo', 'Lily', 'Meet your classroom']) assert.ok(c.includes(w), w);
+});
+
+
+// ---- the owner's engine requirements: neutral questions, camera focus, no empty slots, no stray prefixes ----
+import { FOCUS } from '../src/stage/schema.mjs';
+
+test('a question scene says only "Quiz time!" and holds; the question lives in the checkpoint data, never in the audio, captions or frames', () => {
+  const raw = { title: 'T', unit: 'U', scenes: [
+    hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin."),
+    { id: 'q1', mood: 'curious', soomy: { pose: 'rest' }, quiz: { question: 'Which of these defines CLM?', options: ['A law course', 'Managing a contract from start to end', 'A court'], answer: 1, explanation: 'CLM covers the whole life of a contract.' } },
+  ] };
+  const v = validateScript(raw); assert.equal(v.ok, true, JSON.stringify(v.errors));
+  const q = v.script.scenes[1];
+  assert.equal(q.narration, 'Quiz time!');
+  assert.deepEqual(q.card, { type: 'quiz', data: {} });
+  const sent = (text) => ({ text, file: `/x/${text}.wav`, dur: 1.2, rate: 24000 });
+  const voice = { engine: 'chatterbox', scenes: { s1: { sentences: ["Hello, I'm Soomy, and welcome to SpotCLM Academy.", 'Let us begin.'].map(sent) }, q1: { sentences: [sent('Quiz time!')] } } };
+  const tl = buildTimeline(v.script, voice);
+  const cp = tl.checkpoints[0];
+  assert.equal(cp.question, 'Which of these defines CLM?');
+  assert.ok(cp.revealAt > cp.pauseAt, 'the silent hold sits between pauseAt and revealAt');
+  const all = JSON.stringify([tl.captions, tl.audio.map(a => a.file)]);
+  assert.ok(!/defines CLM|A law course|whole life/.test(all), 'no question, option or explanation in captions or audio');
+  assert.ok(tl.audio.filter(a => a.start > cp.pauseAt).length === 0, 'nothing is spoken after the hold in this scene');
+  const svg = renderCard(q.card, { r: () => 1, quiz: { think: 0.5 }, t: 1, unit: 'U', step: 2, total: 2 });
+  assert.ok(svg.includes('Quiz time') && !/defines CLM|A law course/.test(svg), 'the frame says Quiz time and nothing else');
+});
+
+test('focus picks the camera: screen zooms in, soomy and indoo zoom out; a bad value is rejected', () => {
+  const mk = (focus) => ({ title: 'T', unit: 'U', scenes: [hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin."), { ...steps(NARRATION, []), id: 's2', focus }] });
+  assert.equal(validateScript(mk('screen')).script.scenes[1].camera, 'teach');
+  assert.equal(validateScript(mk('soomy')).script.scenes[1].camera, 'room');
+  assert.equal(validateScript(mk('indoo')).script.scenes[1].camera, 'room');
+  assert.equal(validateScript(mk(undefined)).script.scenes[1].camera, 'teach');
+  assert.equal(validateScript(mk('moon')).ok, false);
+  assert.deepEqual(FOCUS, ['screen', 'soomy', 'indoo']);
+});
+
+test('audit: a stray prefix in a card title is an error', () => {
+  const sc = steps(NARRATION, []); sc.card.data.title = 'CLM · Keeping records clean';
+  assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /stray prefix/.test(p)));
+  sc.card.data.title = 'Keeping records clean';
+  assert.ok(!auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /stray prefix/.test(p)));
+});
+
+test('audit: the timeline markers Soomy never names are an error', () => {
+  const sc = { id: 's3', narration: 'The course has four parts. Part A builds foundations.', mood: 'warm', soomy: { pose: 'point' }, cues: [],
+    card: { type: 'timeline', data: { title: 'The course plan', markers: [{ id: 'm1', x: 0.2, label: 'Foundations' }, { id: 'm2', x: 0.6, label: 'Deliver projects' }] } } };
+  assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /"Deliver projects" but Soomy never talks about it/.test(p)));
+});
+
+test('no empty slots: a card draws nothing for an item before it appears, and its first item appears at once', () => {
+  const card = steps(NARRATION, []).card;
+  const svg = renderCard(card, { r: () => 0, focus: null, t: 0, unit: 'U', step: 1, total: 3 });
+  assert.ok(!svg.includes('stroke-dasharray="10 12"'), 'no dashed empty slots');
+  const sc = { ...steps(NARRATION, []), id: 's2' };
+  const rep = repairScript({ title: 'T', scenes: [sc] }).script.scenes[0];
+  const sent = (text) => ({ text, file: `/x/${text}.wav`, dur: 3, rate: 24000 });
+  const sentences = NARRATION.split(/(?<=[.!?])\s+/);
+  const tl = buildTimeline({ title: 'T', unit: 'U', scenes: [{ ...rep, camera: 'teach', pause: 0.5 }] }, { engine: 'chatterbox', scenes: { s2: { sentences: sentences.map(sent) } } });
+  const sc0 = tl.scenes[0];
+  assert.ok(sc0.reveals.p1 <= sc0.narrStart + 0.5 + 1e-6, 'the first panel is on screen right away');
+  assert.ok(sc0.reveals.p3 > sc0.reveals.p1, 'the others still follow Soomy');
 });

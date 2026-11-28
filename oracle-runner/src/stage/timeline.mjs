@@ -1,10 +1,11 @@
 // Turns a validated script plus the recorded voices into one timeline: when each scene starts, when the camera moves, when each item appears
 // (at the very word that triggers it), when Lily and Indoo speak, and the captions and chapters. Everything the renderer needs is in the result.
+import { itemIds } from './cards.mjs';
 import { splitSentences } from './text.mjs';
 
 export const ZOOM = 2.0;       // seconds the camera takes to move between the room and the close teaching layout
-export const SENT_GAP = 0.5;   // silence between sentences: time to take each one in
-export const TAIL = 0.8;       // quiet moment after the last word of a scene
+export const SENT_GAP = 0.36;  // silence between sentences: time to take each one in
+export const TAIL = 0.6;       // quiet moment after the last word of a scene
 export const THINK = 4.0;      // seconds the video waits for a student to think about a question
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,7 +29,6 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     if (!vs?.length) throw new Error(`No voice for scene "${sc.id}"`);
     const sents = splitSentences(sc.narration);
     const va = voice.scenes[sc.id]?.answer || [];
-    if ((sc.quiz ? splitSentences(sc.quiz.answerNarration).length : 0) !== va.length) throw new Error(`Scene "${sc.id}": the spoken answer does not match the script`);
     if (sents.length !== vs.length) throw new Error(`Scene "${sc.id}": the voice has ${vs.length} sentences but the text has ${sents.length}`);
     // where Lily's spoken line goes: just before the sentence that contains her "before" phrase (or at the very start)
     let j0 = -1;
@@ -37,7 +37,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
       j0 = Math.max(0, sents.findIndex(s => idx >= s.start && idx < s.end + 1));
     }
     const voiceDur = vs.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (vs.length - 1) + (lily ? lily.dur + SENT_GAP : 0)
-      + (va.length ? THINK + SENT_GAP + va.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (va.length - 1) : 0);
+      + (sc.quiz ? THINK + SENT_GAP : 0);
     const start = cursor;
     let changes = false;
     if (sc.camera === 'room') { if (cur !== 0) { goTo(start, 0); changes = true; } }
@@ -53,14 +53,13 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
       if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text, silent: !!lily.silent }; if (lily.file) audio.push({ file: lily.file, start: t, dur: lily.dur, who: 'lily' }); t += lily.dur + SENT_GAP; }
       sentStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP;
     });
-    // a question scene: the video waits (THINK seconds) after the question, then the answer is spoken
+    // a question scene: Soomy says "Quiz time!", then the video holds still for THINK seconds. The player pauses here and draws the question from the checkpoint data.
     let quiz = null;
     const ansStart = [];
-    if (va.length) {
+    if (sc.quiz) {
       const qEnd = t - SENT_GAP, pauseAt = qEnd + 0.7, revealAt = qEnd + THINK + SENT_GAP;
       t = revealAt;
-      va.forEach((s, j) => { ansStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP; });
-      quiz = { answer: sc.quiz.answer, t0: pauseAt, t1: revealAt };
+      quiz = { t0: pauseAt, t1: revealAt };
       checkpoints.push({ sceneId: sc.id, question: sc.quiz.question, options: sc.quiz.options, answer: sc.quiz.answer, explanation: sc.quiz.explanation, pauseAt: +pauseAt.toFixed(2), revealAt: +revealAt.toFixed(2) });
     }
     const phraseTime = (phrase) => {
@@ -78,6 +77,11 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
       if (c.focus) focus.push({ id: c.focus, t: tt });
     }
     if (lilySay && sc.card?.type === 'story') reveals.bubble = lilySay.t0;
+    // a card is never shown empty: the first thing on it appears right away, the rest as Soomy gets to them
+    if (sc.card && ['steps', 'anatomy', 'define', 'cast', 'timeline'].includes(sc.card.type)) {
+      const first = itemIds(sc.card).find(id => id !== 'title' && id !== 'welcome' && id !== 'bubble');
+      if (first && reveals[first] !== undefined && reveals[first] > narrStart + 0.5) reveals[first] = narrStart + 0.5;
+    }
     focus.sort((a, b) => a.t - b.t);
     let indoo = null;
     if (sc.indoo) { const t0 = sc.indoo.at ? phraseTime(sc.indoo.at) + 0.35 : narrStart + voiceDur * 0.6; indoo = { say: sc.indoo.say, t0, t1: Math.min(t0 + Math.max(3.4, 1.2 + sc.indoo.say.length / 13), end - 0.1) }; }

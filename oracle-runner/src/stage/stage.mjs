@@ -6,7 +6,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderCard } from './cards.mjs';
+import { renderCard, IDLE_CARD } from './cards.mjs';
 import { cameraAt } from './timeline.mjs';
 import { esc } from './theme.mjs';
 
@@ -14,7 +14,7 @@ const DIR = fileURLToPath(new URL('../../assets/studio/', import.meta.url));
 const FONT_DIR = fileURLToPath(new URL('../../assets/fonts/', import.meta.url));
 const FONTS = ['400Regular', '600SemiBold', '700Bold', '800ExtraBold'].map(w => join(FONT_DIR, `Inter_${w}.ttf`));
 export const W = 1920, H = 1080;
-const WIN = { x: 500, y: 60, w: 1360 };               // where the lesson card sits in the teaching layout
+const WIN = { x: 340, y: 50, w: 1560 };               // where the lesson card sits in the teaching layout
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const seg = (t, a, b) => clamp((t - a) / (b - a));
@@ -39,6 +39,8 @@ export class Stage {
     this.plateBlur = uri(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${man.plate.w}" height="${PH}"><defs><filter id="b" x="-2%" y="-2%" width="104%" height="104%"><feGaussianBlur stdDeviation="10"/></filter></defs><image href="${this.plateE}" width="${man.plate.w}" height="${PH}" filter="url(#b)"/></svg>`, man.plate.w));
     this.teachBg = uri(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#050F2B"/><g transform="translate(${this.tx1} ${this.ty1}) scale(${this.m1})"><image href="${this.plateBlur}" width="${man.plate.w}" height="${PH}"/></g><rect width="${W}" height="${H}" fill="#050F2B" opacity="0.34"/></svg>`));
     const fc = man.soomyFace;
+    const pj = JSON.parse(readFileSync(join(DIR, 'plate_with.json'), 'utf8')), pf = pj.soomyFace;   // Soomy's face in the room picture, to animate it too
+    this.plateFaceM = pf ? [(pf[1][0] - pf[0][0]) / 560, (pf[1][1] - pf[0][1]) / 560, (pf[3][0] - pf[0][0]) / 320, (pf[3][1] - pf[0][1]) / 320, pf[0][0], pf[0][1]] : null;
     this.faceM = [(fc[1][0] - fc[0][0]) / 560, (fc[1][1] - fc[0][1]) / 560, (fc[3][0] - fc[0][0]) / 320, (fc[3][1] - fc[0][1]) / 320, fc[0][0], fc[0][1]];
   }
 
@@ -57,6 +59,10 @@ export class Stage {
     return { r, focus, sprites: this.sprites, quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, step: sc.index + 1, total: this.tl.total };
   }
 
+  wavePoints(t, amp) {
+    return Array.from({ length: 66 }, (_, k) => { const x = 22 + k * 8.2; const env = Math.sin((k / 65) * Math.PI); const y = 160 + Math.sin(k * 0.55 + t * 9) * (2 + 104 * amp) * env + Math.sin(k * 0.21 - t * 5) * (1 + 7 * amp) * env; return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(' ');
+  }
+
   frameSvg(t, { burnCaptions = false } = {}) {
     const tl = this.tl, sc = this.sceneAt(t), prev = tl.scenes[sc.index - 1];
     const u = cameraAt(tl, t);
@@ -72,12 +78,13 @@ export class Stage {
     else bg = `<rect width="${W}" height="${H}" fill="#050F2B"/><g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${m.toFixed(5)})">
       <image href="${this.plateW}" width="${P.w}" height="${P.h}" opacity="${(1 - swap).toFixed(3)}"/>
       <image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(swap * (1 - blur)).toFixed(3)}"/>
-      <image href="${this.plateBlur}" width="${P.w}" height="${P.h}" opacity="${(swap * blur).toFixed(3)}"/></g>
+      <image href="${this.plateBlur}" width="${P.w}" height="${P.h}" opacity="${(swap * blur).toFixed(3)}"/>
+      ${this.plateFaceM && swap < 0.999 ? `<g opacity="${(1 - swap).toFixed(3)}"><g transform="matrix(${this.plateFaceM.map(v => v.toFixed(4)).join(' ')})"><rect x="0" y="0" width="560" height="320" rx="14" fill="#07163A"/><polyline points="${this.wavePoints(t, this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0)}" fill="none" stroke="#5BC8F5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g>` : ''}</g>
       <rect width="${W}" height="${H}" fill="#050F2B" opacity="${(0.34 * seg(u, 0.3, 1)).toFixed(3)}"/>`;
 
     // lesson cards (this scene's, and the previous one fading out)
     const place = `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${m.toFixed(5)}) translate(${(this.q.x0 - 1.5).toFixed(1)} ${(this.q.y0 - 1.5).toFixed(1)}) scale(${((this.qw + 3) / W).toFixed(5)} ${((this.qh + 3) / H).toFixed(5)})`;
-    const cardLayer = (scene, op) => (scene?.card && op > 0.003 ? `<g transform="${place}" opacity="${op.toFixed(3)}">${renderCard(scene.card, this.cardState(scene, t))}</g>` : '');
+    const cardLayer = (scene, op) => (scene && op > 0.003 ? `<g transform="${place}" opacity="${op.toFixed(3)}">${renderCard(scene.card || IDLE_CARD, this.cardState(scene, t))}</g>` : '');
     const swapIn = ease(seg(t, sc.start, sc.start + 0.45));
     const cards = (prev && swapIn < 1 ? cardLayer(prev, 1 - swapIn) : '') + cardLayer(sc, prev && swapIn < 1 ? swapIn : 1);
 
@@ -86,21 +93,21 @@ export class Stage {
     const bob = Math.sin(t * 2.2) * 6, amp = this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0;
     const poseMix = prev && prev.soomy.pose !== sc.soomy.pose ? ease(seg(t, sc.start, sc.start + 0.35)) : 1;
     const spr = (key, op) => (op > 0.003 ? `<image href="${this.sprites[key]}" width="1600" height="1600" opacity="${op.toFixed(3)}"/>` : '');
-    const sk = 820 / 1600;
-    const wave = Array.from({ length: 66 }, (_, k) => { const x = 22 + k * 8.2; const env = Math.sin((k / 65) * Math.PI); const y = 160 + Math.sin(k * 0.55 + t * 9) * (2 + 104 * amp) * env + Math.sin(k * 0.21 - t * 5) * (1 + 7 * amp) * env; return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(' ');
-    const soomy = present > 0.003 ? `<g transform="translate(${(-150 - (1 - present) * 120).toFixed(1)} ${(260 + bob).toFixed(1)}) scale(${sk.toFixed(5)})" opacity="${present.toFixed(3)}">
+    const sk = 0.364;
+    const wave = this.wavePoints(t, amp);
+    const soomy = present > 0.003 ? `<g transform="translate(${(-142 - (1 - present) * 120).toFixed(1)} ${(483 + bob).toFixed(1)}) scale(${sk.toFixed(5)})" opacity="${present.toFixed(3)}">
       ${prev && poseMix < 1 ? spr(prev.soomy.pose, 1 - poseMix) : ''}${spr(sc.soomy.pose, poseMix)}
       <g transform="matrix(${this.faceM.map(v => v.toFixed(4)).join(' ')})"><rect x="0" y="0" width="560" height="320" rx="14" fill="#07163A"/><polyline points="${wave}" fill="none" stroke="#5BC8F5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g>` : '';
     const ind = sc.indoo, showB = ind && t >= ind.t0 && t <= ind.t1;
     const bin = showB ? ease(seg(t, ind.t0, ind.t0 + 0.3)) * (1 - ease(seg(t, ind.t1 - 0.3, ind.t1))) : 0;
     const hop = showB ? -Math.abs(Math.sin(seg(t, ind.t0, ind.t0 + 0.5) * Math.PI)) * 26 : 0;
-    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><image href="${this.sprites.indoo}" x="1596" y="669" width="331" height="442"/></g>` : '';
+    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><image href="${this.sprites.indoo}" x="1688" y="783" width="250" height="333"/></g>` : '';
     let bubble = '';
     if (bin > 0.003 && present > 0.9) {
       const words = ind.say.split(' '), lines = []; let cur = '';
       for (const w of words) { if (cur && (cur + ' ' + w).length > 28) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
       lines.push(cur);
-      const bw = Math.min(640, 70 + Math.max(...lines.map(l => l.length)) * 18.5), bh = 60 + lines.length * 46, bx = 1600 - bw, by = 985 - bh;
+      const bw = Math.min(640, 70 + Math.max(...lines.map(l => l.length)) * 18.5), bh = 60 + lines.length * 46, bx = 1700 - bw, by = 1030 - bh;
       bubble = `<g opacity="${bin.toFixed(3)}" transform="translate(0 ${((1 - bin) * 16).toFixed(1)})">
         <g filter="url(#bsh)"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="30" fill="#E6F6FF" stroke="#7CD0F7" stroke-width="3"/><path d="M${bx + bw - 6} ${by + bh - 44} l64 30 l-72 -6 z" fill="#E6F6FF" stroke="#7CD0F7" stroke-width="3"/><rect x="${bx + bw - 12}" y="${by + bh - 54}" width="20" height="30" fill="#E6F6FF"/></g>
         <rect x="${bx + 24}" y="${by - 20}" width="132" height="34" rx="17" fill="#0284C7"/><text x="${bx + 90}" y="${by + 4}" font-family="Inter" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle">Indoo AI</text>

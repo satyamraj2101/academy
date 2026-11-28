@@ -13,7 +13,7 @@ import { readWav, writeWav, trim, level } from './wav.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const LILY_REF = fileURLToPath(new URL('../../assets/studio/lily_ref.wav', import.meta.url));
-const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts4', engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
+const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts5', engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
 
 /** Every line to be spoken, which of them still need speaking, and the request for the speaking service. */
 export function planVoice(script, outDir, engine = 'chatterbox') {
@@ -23,7 +23,6 @@ export function planVoice(script, outDir, engine = 'chatterbox') {
   for (const sc of script.scenes) {
     const [ex, cfg] = MOODS[sc.mood];
     splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, exaggeration: ex, cfg }));
-    if (sc.quiz) splitSentences(sc.quiz.answerNarration).forEach((s, j) => items.push({ id: `${sc.id}__a${j}`, scene: sc.id, kind: 'answer', text: s.text, exaggeration: ex, cfg }));
   }
   for (const it of items) it.key = key(engine, it);
   const manifestPath = join(vdir, `keys-${engine}.json`);

@@ -37,7 +37,7 @@ TEMPERATURE = 0.68      # a little calmer than the default 0.8: steadier deliver
 ATTEMPTS = 4            # first try plus up to three more seeds for a line that fails the check
 PACE_TOLERANCE = 0.14   # how far a line's pace may be from the usual one before it is made again
 MIN_CHARS = 28          # shorter lines are too short to judge by pace
-TARGET_CPS = 12.5       # a teacher's pace for beginners: about 150 words a minute (the model's own pace is about 19, far too fast)
+TARGET_CPS = 14.0       # a teacher's pace for beginners: about 150 words a minute (the model's own pace is about 19, far too fast)
 TEMPO_MIN, TEMPO_MAX = 0.62, 1.15   # how far a line may be slowed or sped up to reach it
 
 

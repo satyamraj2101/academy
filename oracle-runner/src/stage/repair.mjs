@@ -78,7 +78,7 @@ export function findCuts(script) {
 
 /**
  * Last resort, used only when the AI could not fix a mismatch itself: make the screen show what is said.
- *  - an acronym Soomy says (CLM) that the scene's card does not show is written on the card (subtitle, else title);
+ *  - a panel or block that Soomy never names is taken off the card;
  *  - an opening title that repeats the welcome becomes a plain one.
  * Returns the patched script and what was changed, so the course team can see it.
  */
@@ -92,14 +92,17 @@ export function patchMismatches(script) {
       notes.push(`scene ${i + 1}: the opening title repeated the welcome, so it was set to a plain "Today's lesson" (set a real topic by hand)`);
     }
     const next = { ...sc, card };
-    const screen = screenText(next);
-    const missing = keyTerms(sc.narration).filter(t => /^[A-Z]{2,6}$/.test(t) && !onScreen(screen, t));
-    if (missing.length) {
-      const tag = missing.join(' · ');
-      if (d.subtitle !== undefined || card.type === 'hook' || card.type === 'timeline') d.subtitle = [tag, d.subtitle].filter(Boolean).join(' · ');
-      else if (d.title) d.title = `${tag} · ${d.title}`.slice(0, 38);
-      else if (d.heading) d.heading = `${tag} · ${d.heading}`.slice(0, 28);
-      notes.push(`scene ${i + 1}: Soomy says ${missing.join(', ')}, so it was written on the card (check the wording by hand)`);
+    // nothing on the screen that the narration never mentions: a panel or block Soomy never names is taken off the card (while 2 or more remain)
+    if (card.type === 'steps' || card.type === 'anatomy') {
+      const nl = String(sc.narration).toLowerCase();
+      const named = (name) => { const w = wordsOf(String(name)); const w4 = (String(name).toLowerCase().match(/[a-z]{4,}/g) || []); return !w4.length || w4.some(x => nl.includes(x.slice(0, Math.max(4, x.length - 2)))) || void w; };
+      const key = card.type === 'steps' ? 'panels' : 'blocks', nameOf = card.type === 'steps' ? (p) => p.name : (p) => p.title;
+      const keep = (d[key] || []).filter(p => named(nameOf(p)));
+      if (keep.length >= 2 && keep.length < (d[key] || []).length) {
+        const gone = (d[key] || []).filter(p => !keep.includes(p)).map(nameOf);
+        d[key] = keep;
+        notes.push(`scene ${i + 1}: ${gone.map(g => `"${g}"`).join(', ')} ${gone.length > 1 ? 'were' : 'was'} on the card but never named by Soomy, so ${gone.length > 1 ? 'they were' : 'it was'} taken off`);
+      }
     }
     return next;
   });

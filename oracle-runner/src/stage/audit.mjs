@@ -69,6 +69,8 @@ export function auditScript(script, { firstLesson = false, sourceText } = {}) {
     const missing = s.card.type === 'cast' ? [] : keyTerms(narr).filter(t => !onScreen(screen, t));
     if (missing.length) problems.push(`${where}: Soomy says ${missing.slice(0, 3).map(t => `"${t}"`).join(', ')} but nothing on that scene's screen shows ${missing.length > 1 ? 'them' : 'it'}; put ${missing.length > 1 ? 'them' : 'it'} on the card (a title, a panel or a detail line) or stop saying ${missing.length > 1 ? 'them' : 'it'} there`);
 
+    // a stray prefix in a card title ("CLM · Meet your classroom") is never right: titles are written whole
+    for (const [k, v] of Object.entries(s.card.data || {})) if (['title', 'heading', 'subtitle'].includes(k) && /^[A-Z]{2,6}\s[·|:\-–]\s/.test(String(v))) problems.push(`${where}: the card ${k} "${String(v).slice(0, 50)}" starts with a stray prefix; write the ${k} as one clean phrase`);
     // 3. every part of the card is talked about
     const order = itemIds(s.card).filter(id => id !== 'title' && id !== 'bubble' && id !== 'welcome');
     if (s.card.type === 'steps' || s.card.type === 'anatomy') {
@@ -81,6 +83,10 @@ export function auditScript(script, { firstLesson = false, sourceText } = {}) {
     }
     if (s.card.type === 'cast') for (const p of (s.card.data?.people || [])) if (p.name && !narrLower.includes(String(p.name).toLowerCase())) problems.push(`${where}: the card shows ${p.name} but Soomy never names ${p.name} in the narration; introduce them by name`);
     if (s.card.type === 'define' && s.card.data?.term && !narrLower.includes(String(s.card.data.term).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().split(' ')[0])) problems.push(`${where}: the card defines "${s.card.data.term}" but Soomy never says it; say the term while he defines it`);
+    if (s.card.type === 'timeline') for (const m of (s.card.data?.markers || [])) {
+      const w4 = (String(m.label || '').toLowerCase().match(/[a-z]{4,}/g) || []);
+      if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the timeline shows "${m.label}" but Soomy never talks about it; name it in the narration`);
+    }
     void order;
 
     // 4. overall: enough of what he says can be seen (a story scene is mostly Lily's panel, so it is judged on key terms only)
