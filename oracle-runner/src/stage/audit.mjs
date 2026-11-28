@@ -60,7 +60,7 @@ export function auditScript(script, { firstLesson = false, sourceText } = {}) {
   }
 
   // lessons teach, they never sell: sales and promotion are separate free videos
-  const SALES = /(buy now|purchase|enrol(?:l)? now|sign up|subscribe|discount|special offer|limited offer|pricing|best price|money-back|upgrade to|our other courses|join our|refer a friend)/i;
+  const SALES = /\b(buy now|purchase|enrol(?:l)? now|sign up|subscribe|discount|special offer|limited offer|pricing|best price|money-back|upgrade to|our other courses|join our|refer a friend)\b/i;
   sc.forEach((s, i) => { if (!s.quiz && SALES.test(`${s.narration || ''} ${JSON.stringify(s.card?.data || {})}`)) problems.push(`scene ${i + 1} (${s.id}): this reads like sales or promotion ("${(`${s.narration || ''}`.match(SALES) || JSON.stringify(s.card?.data || {}).match(SALES) || [''])[0]}"); lessons only teach, so remove it`); });
   sc.forEach((s, i) => {
     if (s.quiz || !s.card) return;
