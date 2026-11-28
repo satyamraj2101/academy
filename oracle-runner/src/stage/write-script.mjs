@@ -44,6 +44,7 @@ HARD RULES
 12. mood is one of warm, excited, worried, calm, curious, delighted: pick what fits the moment (a risk or a mistake is "worried", a reveal is "excited"). soomy.pose is point, rest or wave: use "point" when he shows something on the card, "wave" at the start, "rest" when he talks to the student.
 13. THE OPENING IS FIXED. The FIRST sentence of scene 1 is Soomy greeting the student, introducing himself and welcoming them to SpotCLM Academy, for example "Hello, I'm Soomy, and welcome to SpotCLM Academy." Never put the welcome later or at the end. Then he tells the student what THIS lesson is about. The hook card's title1/title2 name the topic of THIS lesson (for example "What is" / "CLM?"), not a side example, and never the welcome or the words "SpotCLM Academy" (a welcome banner on the card already says it; each title line is at most 14 characters).
 13b. WHAT HE SAYS MUST BE ON THE SCREEN. Every acronym, name or term Soomy stresses in a scene (CLM, Counterparty, a **bold** term) must be written on that scene's card (a title, a panel, a detail line). Every part the card shows must be named in the narration. If he defines something, the definition is on the card. Do not say a term on a scene whose card does not show it.
+13f. NO SALES. The video teaches; it never sells. Do not advertise the course, prices, certificates, discounts or other courses, and never tell the student to buy, enrol, sign up or share. Sales and promotion are separate free videos.
 13d. SPELLING AND FIT. Every word on the screen and in the narration is spelled correctly (US English). Every text on a card fits its limit below: never write a longer text hoping it will fit, because it would be cut off.
 13e. When Soomy defines a term, the SAME words of that definition are on the card (a "define" card), and the term is on screen before he finishes the sentence.
 13c. In a steps, anatomy or timeline scene the narration walks through the card's items IN ORDER: first a sentence that introduces the topic (the title), then one or two sentences for p1 that use p1's own name or words, then p2, and so on. Never talk about p3 before p2. Every panel must be spoken about.
@@ -93,7 +94,7 @@ CURRENT: ${s.narration}`;
   const text = `You are improving the narration of a lesson video for complete beginners. The narrator is Soomy, a warm and patient teacher robot. Below are the scenes with their current narration, then the LESSON TEXT.
 Rewrite ONLY the narration of every scene so that it teaches fully and warmly. Soomy leads and explains everything. Where Lily asks something, Soomy only answers it AFTER she has spoken: his narration never reads, quotes or repeats her question and never says that Lily asks or says something.
 
-- 55 to 85 words per scene, spoken slowly and clearly (the first scene and the last scene 45 to 80 words).
+- 70 to 90 words per scene, spoken slowly and clearly (the first scene and the last scene 60 to 85 words). Add the missing explanation: an everyday example, why it matters, a plain-words restatement. Never repeat a sentence.
 - Open each scene with a relatable moment, a question or a short story beat, then explain the idea step by step in plain words, with an everyday example the lesson itself uses. Close with a short bridge to what comes next.
 - Sentences of 20 words or fewer, one idea each. Explain every new term the first time it appears. Talk to the student as "you".
 - Use ONLY facts, names and numbers from the LESSON TEXT. Do not invent anything. Keep every phrase you were told to keep, word for word.
@@ -133,14 +134,15 @@ export async function writeStageScript({ course, module, lesson, position }, { i
     let extra = notes;
     if (v.ok) {
       const thin = (x) => x.script.scenes.reduce((n, sc) => n + (sc.quiz ? 0 : sc.narration.split(/\s+/).length), 0) < 700;
-      if (thin(v)) {
+      // a small model writes thin narration: the "fuller and warmer" pass is repeated (up to three times) until the video is long enough
+      for (let pass = 1; pass <= 3 && thin(v); pass++) {
         try {
-          onProgress?.('Making the narration fuller and warmer');
+          onProgress?.(pass === 1 ? 'Making the narration fuller and warmer' : `Making the narration fuller (pass ${pass})`);
           const d = await deepen(v.script, source, { env, lesson });
           const r2 = repairScript(d.script);
           const v2 = validateScript(r2.script);
-          if (v2.ok) { v = v2; extra = [...notes, ...r2.notes]; }
-        } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; /* keep the first draft and report it below */ }
+          if (v2.ok) { v = v2; extra = [...notes, ...r2.notes]; } else break;
+        } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; break; /* keep what we have and report it below */ }
       }
     }
     if (v.ok) {
