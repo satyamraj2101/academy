@@ -186,3 +186,26 @@ test("Lily's question is silent: no second voice, Soomy pauses while it is read"
   const soomyDuring = tl.audio.filter(a => a.start < ls.t1 && a.start + a.dur > ls.t0);
   assert.equal(soomyDuring.length, 0, 'Soomy is quiet while her question is on screen');
 });
+
+// ---- last-resort patches and the opening title ----
+import { patchMismatches } from '../src/stage/repair.mjs';
+
+test('audit: the opening title must not repeat the welcome', () => {
+  const sc = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Today we learn CLM.");
+  sc.card.data.title1 = 'Welcome to'; sc.card.data.title2 = 'SpotCLM Academy';
+  assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /repeats the welcome/.test(p)));
+  sc.card.data.title1 = 'What is'; sc.card.data.title2 = 'CLM?';
+  assert.ok(!auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /repeats the welcome/.test(p)));
+});
+
+test('last resort: an acronym that is said is written on the card, and a welcome-repeating title is replaced', () => {
+  const hook = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
+  hook.card.data.title1 = 'Welcome to'; hook.card.data.title2 = 'SpotCLM Academy';
+  const plan = { id: 's2', narration: 'CLM courses have four parts. Part A builds foundations.', mood: 'warm', soomy: { pose: 'point' }, cues: [],
+    card: { type: 'timeline', data: { title: 'The course plan', subtitle: 'Four parts', markers: [{ id: 'm1', x: 0.2, label: 'Part A' }] } } };
+  const out = patchMismatches({ title: 'T', scenes: [hook, plan] });
+  assert.equal(out.script.scenes[0].card.data.title2, 'lesson');
+  assert.match(out.script.scenes[1].card.data.subtitle, /^CLM · /);
+  assert.equal(auditScript(out.script).problems.length, 0);
+  assert.equal(out.notes.length, 2, 'every change is reported');
+});

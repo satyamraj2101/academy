@@ -2,6 +2,7 @@
 // not in the narration, a card item with no cue, text a little too long for the screen) does not throw away a whole script, and reports what it changed.
 import { CARDS, itemIds } from './cards.mjs';
 import { splitSentences } from './text.mjs';
+import { keyTerms, screenText, onScreen, REPEATS_WELCOME } from './audit.mjs';
 
 // shorten to fit on screen, cutting at a word boundary
 const fit = (s, n) => {
@@ -47,6 +48,36 @@ function itemText(card, id) {
   if (card.type === 'timeline') return strings([pick(d.markers || []), pick(d.stats || [])]).join(' ');
   if (card.type === 'story') return strings(pick(d.paper?.rows || [])).join(' ');
   return '';
+}
+
+/**
+ * Last resort, used only when the AI could not fix a mismatch itself: make the screen show what is said.
+ *  - an acronym Soomy says (CLM) that the scene's card does not show is written on the card (subtitle, else title);
+ *  - an opening title that repeats the welcome becomes a plain one.
+ * Returns the patched script and what was changed, so the course team can see it.
+ */
+export function patchMismatches(script) {
+  const notes = [];
+  const scenes = (script.scenes || []).map((sc, i) => {
+    if (sc.quiz || !sc.card) return sc;
+    const card = { ...sc.card, data: { ...(sc.card.data || {}) } }, d = card.data;
+    if (card.type === 'hook' && REPEATS_WELCOME.test(`${d.title1 || ''} ${d.title2 || ''}`)) {
+      d.title1 = "Today's"; d.title2 = 'lesson';
+      notes.push(`scene ${i + 1}: the opening title repeated the welcome, so it was set to a plain "Today's lesson" (set a real topic by hand)`);
+    }
+    const next = { ...sc, card };
+    const screen = screenText(next);
+    const missing = keyTerms(sc.narration).filter(t => /^[A-Z]{2,6}$/.test(t) && !onScreen(screen, t));
+    if (missing.length) {
+      const tag = missing.join(' · ');
+      if (d.subtitle !== undefined || card.type === 'hook' || card.type === 'timeline') d.subtitle = [tag, d.subtitle].filter(Boolean).join(' · ');
+      else if (d.title) d.title = `${tag} · ${d.title}`.slice(0, 38);
+      else if (d.heading) d.heading = `${tag} · ${d.heading}`.slice(0, 28);
+      notes.push(`scene ${i + 1}: Soomy says ${missing.join(', ')}, so it was written on the card (check the wording by hand)`);
+    }
+    return next;
+  });
+  return { script: { ...script, scenes }, notes };
 }
 
 export function repairScript(script) {

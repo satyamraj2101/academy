@@ -41,6 +41,10 @@ export function keyTerms(narration) {
   return [...out];
 }
 
+/** Is this whole word or acronym written on the scene's screen? ("CLM" is not found inside "SpotCLM".) */
+export const onScreen = (screen, t) => new RegExp(`(^|[^a-z])${String(t).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);
+export const REPEATS_WELCOME = /welcome|spot\s?clm|academy/i;
+
 export function auditScript(script) {
   const problems = [], warnings = [];
   const sc = script.scenes || [];
@@ -55,11 +59,11 @@ export function auditScript(script) {
   sc.forEach((s, i) => {
     if (s.quiz || !s.card) return;
     const n = i + 1, where = `scene ${n} (${s.id})`, screen = screenText(s), narr = s.narration;
+    if (s.card.type === 'hook' && REPEATS_WELCOME.test(`${s.card.data?.title1 || ''} ${s.card.data?.title2 || ''}`)) problems.push(`${where}: the opening card's title repeats the welcome (the welcome banner already says "Welcome to SpotCLM Academy" and long words get cut off); make title1/title2 name what THIS lesson is about, for example "What is" / "CLM?"`);
     const narrLower = narr.toLowerCase();
 
     // 2. key terms that are said must be seen
-    const onScreen = (t) => new RegExp(`(^|[^a-z])${t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);   // whole words: "CLM" is not found inside "SpotCLM"
-    const missing = keyTerms(narr).filter(t => !onScreen(t));
+    const missing = keyTerms(narr).filter(t => !onScreen(screen, t));
     if (missing.length) problems.push(`${where}: Soomy says ${missing.slice(0, 3).map(t => `"${t}"`).join(', ')} but nothing on that scene's screen shows ${missing.length > 1 ? 'them' : 'it'}; put ${missing.length > 1 ? 'them' : 'it'} on the card (a title, a panel or a detail line) or stop saying ${missing.length > 1 ? 'them' : 'it'} there`);
 
     // 3. every part of the card is talked about

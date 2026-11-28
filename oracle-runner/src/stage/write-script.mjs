@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { complete } from '../ai.mjs';
 import { fetchLesson, lessonSource } from '../video/lesson-to-script.mjs';
 import { validateScript } from './schema.mjs';
-import { repairScript } from './repair.mjs';
+import { repairScript, patchMismatches } from './repair.mjs';
 import { auditScript } from './audit.mjs';
 
 const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:·-]\s*/i, '$1 · ');
@@ -31,7 +31,7 @@ HARD RULES
 10. The last scene is a short recap: a "steps" card with 2 to 4 panels, "What to remember".
 11. For each scene give 1 to 3 "terms" ONLY for words the student will meet in the lesson and might not know: {term, meaning in plain words, at most 140 characters}. Also a short "hint": one friendly nudge (never the full answer).
 12. mood is one of warm, excited, worried, calm, curious, delighted: pick what fits the moment (a risk or a mistake is "worried", a reveal is "excited"). soomy.pose is point, rest or wave: use "point" when he shows something on the card, "wave" at the start, "rest" when he talks to the student.
-13. THE OPENING IS FIXED. The FIRST sentence of scene 1 is Soomy greeting the student, introducing himself and welcoming them to SpotCLM Academy, for example "Hello, I'm Soomy, and welcome to SpotCLM Academy." Never put the welcome later or at the end. Then he tells the student what THIS lesson is about. The hook card's title1/title2 name the topic of THIS lesson (for example "What is" / "CLM?"), not a side example.
+13. THE OPENING IS FIXED. The FIRST sentence of scene 1 is Soomy greeting the student, introducing himself and welcoming them to SpotCLM Academy, for example "Hello, I'm Soomy, and welcome to SpotCLM Academy." Never put the welcome later or at the end. Then he tells the student what THIS lesson is about. The hook card's title1/title2 name the topic of THIS lesson (for example "What is" / "CLM?"), not a side example, and never the welcome or the words "SpotCLM Academy" (a welcome banner on the card already says it; each title line is at most 14 characters).
 13b. WHAT HE SAYS MUST BE ON THE SCREEN. Every acronym, name or term Soomy stresses in a scene (CLM, Counterparty, a **bold** term) must be written on that scene's card (a title, a panel, a detail line). Every part the card shows must be named in the narration. If he defines something, the definition is on the card. Do not say a term on a scene whose card does not show it.
 13c. In a steps, anatomy or timeline scene the narration walks through the card's items IN ORDER: first a sentence that introduces the topic (the title), then one or two sentences for p1 that use p1's own name or words, then p2, and so on. Never talk about p3 before p2. Every panel must be spoken about.
 14. Keep every text field SHORT so it fits on screen (limits below).
@@ -135,8 +135,14 @@ export async function writeStageScript({ course, module, lesson }, { instruction
       sc.forEach((s, i) => { const n = s.quiz ? 99 : s.narration.split(/\s+/).length; if (n < (i === sc.length - 1 ? 40 : 50)) problems.push(`scene ${i + 1} (${s.id}) has only ${n} words of narration; write at least 50 (a short story or example, then the explanation)`); });
       if (!sc.some(s => s.lily?.say)) problems.push('add one story scene where Lily asks a beginner question (lily.say, shown in her bubble) and Soomy answers her');
       // the screen must show what Soomy says (strict on the first two tries; on the last it is reported to the course team instead of failing the video)
-      const audit = auditScript(v.script);
-      if (attempt < 3) problems.push(...audit.problems); else extra.push(...audit.problems.map(p => `MISMATCH (check by hand): ${p}`));
+      let audit = auditScript(v.script);
+      if (attempt < 3) problems.push(...audit.problems);
+      else if (audit.problems.length) {
+        // the AI had its chances: patch what can be patched safely, and report whatever is left for a person to check
+        const patched = patchMismatches(v.script), again = validateScript(patched.script);
+        if (again.ok) { v = again; extra.push(...patched.notes); audit = auditScript(v.script); }
+        extra.push(...audit.problems.map(p => `MISMATCH (check by hand): ${p}`));
+      }
       for (let i = 1; i < sc.length; i++) if (sc[i].quiz && sc[i - 1].quiz) problems.push('do not put two question scenes next to each other; teach something between them');
       if (sc.slice(0, 2).some(s => s.quiz)) problems.push('the first two scenes must teach, not ask questions');
     }
