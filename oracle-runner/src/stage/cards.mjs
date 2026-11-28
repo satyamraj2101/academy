@@ -25,7 +25,7 @@ const hook = (d, st) => {
   <circle cx="1330" cy="560" r="400" fill="none" stroke="${C.sky}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 14"/>
   <circle cx="1330" cy="560" r="320" fill="none" stroke="${C.sky}" stroke-opacity="0.12" stroke-width="2"/>
   ${fx(st.r('welcome'), welcome, { dy: -16 })}
-  ${fx(st.r('title'), T(96, 470, d.title1, 118, { w: 800 }) + T(96, 590, d.title2, 140, { w: 800, fill: C.sky }) + (learn.length ? '' : T(100, 670, d.subtitle || '', 46, { fill: C.soft })), { dy: 30 })}
+  ${fx(st.r('title'), T(96, 470, d.title1, 118, { w: 800 }) + T(96, 590, d.title2, 140, { w: 800, fill: C.sky }) + (d.subtitle ? T(100, 668, d.subtitle, learn.length ? 38 : 46, { fill: C.soft }) : ''), { dy: 30 })}
   ${learnSvg}
   ${fx(st.r('paper'), paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
 };

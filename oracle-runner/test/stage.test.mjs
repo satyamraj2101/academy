@@ -321,3 +321,16 @@ test('audit: sales language is an error', () => {
   assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /sales or promotion/.test(p)));
   assert.ok(!auditScript({ title: 'T', scenes: [steps(NARRATION, [])] }).problems.some(p => /sales or promotion/.test(p)));
 });
+
+test('last resort: removing an unnamed panel also removes its cues, and a missing acronym is handled', () => {
+  const sc = steps('Imagine a supplier. Records matter. First you identify duplicates. Then you merge them. CLM helps with that.', [{ item: 'p2', at: 'Then you merge' }, { focus: 'p2', at: 'Then you merge' }, { item: 'p3', at: 'xx' }]);
+  sc.cues = [{ item: 'p1', at: 'First you identify' }, { item: 'p2', at: 'Agree the spelling' }, { item: 'p3', at: 'Then you merge' }];
+  const hook = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. Let us begin.");
+  const out = patchMismatches({ title: 'T', scenes: [hook, sc] }).script.scenes[1];
+  assert.deepEqual(out.card.data.panels.map(p => p.id), ['p1', 'p3']);
+  assert.ok(!out.cues.some(c => c.item === 'p2'), 'the cue of the removed panel is gone');
+  assert.ok(/contract lifecycle management/.test(out.narration) && !/\bCLM\b/.test(out.narration), 'CLM is said in full when the card does not show it');
+  const h = hookScene("Hello, I'm Soomy, and welcome to SpotCLM Academy. A CLM career starts here.");
+  h.card.data = { title1: 'Your first', title2: 'lesson', learn: ['One', 'Two'] };
+  assert.equal(patchMismatches({ title: 'T', scenes: [h] }).script.scenes[0].card.data.subtitle, 'Your CLM lesson');
+});

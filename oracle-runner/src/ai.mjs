@@ -19,7 +19,9 @@ const ROLE_DEFAULTS = {
   draft: 'gemini:gemini-2.5-flash',
   review: '',
   // lesson video scripts need the strongest writer available: a fuller, warmer script is worth the extra wait
-  script: 'gemini:gemini-2.5-flash,groq:openai/gpt-oss-120b,mistral:mistral-large-latest,gemini:gemini-3.5-flash-lite',
+  // our own model on Modal (gpt-oss-120b): no daily quota and no per-minute token limit, so scripts are written the same way every time.
+  // More providers can be added later with AI_SCRIPT="modal:llm,gemini:gemini-2.5-flash".
+  script: 'modal:llm',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash',
 };
 
@@ -30,6 +32,7 @@ export const DEFAULT_LIMITS = {
   groq: { rpm: 25, rpd: 900, tpm: 7500, concurrency: 2 },
   mistral: { rpm: 30, tpm: 400000, concurrency: 2 },
   cloudflare: { rpm: 30, concurrency: 3 },
+  modal: { rpm: 120, concurrency: 4 },
   anthropic: { rpm: 40, concurrency: 4 },
   openai: { rpm: 40, concurrency: 4 },
 };
@@ -47,6 +50,7 @@ export function isConfigured(provider, env = process.env) {
     case 'gemini': return !!env.GEMINI_API_KEY;
     case 'anthropic': return !!env.ANTHROPIC_API_KEY;
     case 'openai': return !!env.OPENAI_API_KEY; // also any OpenAI-compatible host via OPENAI_BASE_URL
+    case 'modal': return !!(env.MODAL_LLM_URL && env.MODAL_LLM_KEY);   // the model we host ourselves (cloud/llm.py)
     case 'groq': return !!env.GROQ_API_KEY;
     case 'mistral': return !!env.MISTRAL_API_KEY;
     case 'cloudflare': return !!(env.CF_ACCOUNT_ID && env.CF_API_TOKEN);
@@ -99,7 +103,32 @@ async function chatCompletions({ base, key, model, prompt, json, env, name }) {
   return (await ok(res, name))?.choices?.[0]?.message?.content;
 }
 
+// Our model on Modal starts on demand (a GPU, a few minutes the first time in a while). Wait for it to be ready before the real request.
+const warmed = new Map();
+async function warmModal(base, env) {
+  if ((warmed.get(base) || 0) > Date.now() - 5 * 60_000) return;
+  const deadline = Date.now() + (Number(env.AI_MODAL_WARM_MS) || 25 * 60_000);
+  for (;;) {
+    try { const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(120_000) }); if (r.ok) { warmed.set(base, Date.now()); return; } } catch { /* still starting */ }
+    if (Date.now() > deadline) throw new AiError('the Modal model did not start in time', { status: 503 });
+    await sleep(10_000);
+  }
+}
+
 const adapters = {
+  async modal({ model, prompt, maxOut }, env) {
+    const base = String(env.MODAL_LLM_URL).replace(/\/$/, '');
+    await warmModal(base, env);
+    // the model's window is 32k tokens: the reply (which includes its thinking) gets what the prompt leaves
+    const room = 32768 - Math.ceil(prompt.length / 3) - 300;
+    const max_tokens = Math.max(2000, Math.min(room, (maxOut || 8000) + 8000, 26000));
+    const res = await fetch(`${base}/v1/chat/completions`, {
+      method: 'POST', signal: AbortSignal.timeout(Number(env.AI_MODAL_TIMEOUT_MS) || 15 * 60_000),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MODAL_LLM_KEY}` },
+      body: JSON.stringify({ model: 'llm', max_tokens, temperature: 0.6, messages: [{ role: 'system', content: `Reasoning: ${env.MODAL_LLM_REASONING || 'medium'}` }, { role: 'user', content: prompt }] }),
+    });
+    return (await ok(res, 'modal'))?.choices?.[0]?.message?.content;
+  },
   async gemini({ model, prompt, json }, env) {
     const base = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
     const res = await fetch(`${base}/models/${model}:generateContent`, {
@@ -238,7 +267,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
       if (r.skip) { errors.push(`${key} — ${r.why}`); failed.add(key); continue; }
       if (!r.ok) { if (r.waitMs < soonest) { soonest = r.waitMs; soonestWhy = `${key}: ${r.why}`; } continue; }
       try {
-        let text = await attempt(entry, { prompt, json }, env, est, 4);
+        let text = await attempt(entry, { prompt, json, maxOut }, env, est, 4);
         if (json) {
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }

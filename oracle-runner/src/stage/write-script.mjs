@@ -7,6 +7,7 @@ import { fetchLesson, lessonSource } from '../video/lesson-to-script.mjs';
 import { validateScript } from './schema.mjs';
 import { repairScript, patchMismatches, findCuts } from './repair.mjs';
 import { auditScript } from './audit.mjs';
+import { writeChunkedScript } from './write-chunked.mjs';
 
 const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:·-]\s*/i, '$1 · ');
 
@@ -113,6 +114,8 @@ ${source.text}`;
 }
 
 export async function writeStageScript({ course, module, lesson, position }, { instruction = '', base = null, env = process.env, onProgress } = {}) {
+  // A new video (or a full rewrite) is written scene by scene: a plan, then one focused request per scene. Changes to an existing script keep the one-request path below.
+  if (!base && env.AI_WRITER !== 'oneshot') return writeChunkedScript({ course, module, lesson, position }, { instruction, env, onProgress });
   const source = lessonSource(lesson);
   if (source.text.length < 120) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from. Write the lesson first.`);
   let feedback = '', last = null, lastRaw = null;

@@ -2,15 +2,32 @@
 // not in the narration, a card item with no cue, text a little too long for the screen) does not throw away a whole script, and reports what it changed.
 import { CARDS, itemIds } from './cards.mjs';
 import { splitSentences } from './text.mjs';
+import { LILY_FACES } from './schema.mjs';
 import { keyTerms, screenText, onScreen, REPEATS_WELCOME } from './audit.mjs';
 
 // shorten to fit on screen, cutting at a word boundary
+let cutLog = null;     // while set, every text that has to be cut is noted with its limit (see cutsOfScene)
 const fit = (s, n) => {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
   if (s.length <= n) return s;
+  if (cutLog) cutLog.push({ text: s, max: n });
   const cut = s.slice(0, n + 1), sp = cut.lastIndexOf(' ');
   return (sp > n * 0.6 ? cut.slice(0, sp) : s.slice(0, n)).replace(/[,;:\s]+$/, '');
 };
+
+/** The texts of a scene's card that are longer than their place allows: [{ text, max }]. */
+export function cutsOfScene(sc) {
+  if (sc?.quiz || !sc?.card || !CARDS[sc.card.type]) return [];
+  cutLog = [];
+  try { fitCard(JSON.parse(JSON.stringify(sc.card))); return cutLog.slice(); } finally { cutLog = null; }
+}
+
+/** Replaces card texts by shorter ones: map is { "<long text>": "<short text>" }. */
+export function applyShortened(sc, map) {
+  const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
+  const walk = (o) => { for (const k of Object.keys(o || {})) { if (typeof o[k] === 'string') { const r = map[norm(o[k])]; if (r) o[k] = r; } else if (o[k] && typeof o[k] === 'object') walk(o[k]); } };
+  if (sc?.card?.data) walk(sc.card.data);
+}
 
 function fitCard(card) {
   const d = card.data || (card.data = {});
@@ -100,8 +117,28 @@ export function patchMismatches(script) {
       const keep = (d[key] || []).filter(p => named(nameOf(p)));
       if (keep.length >= 2 && keep.length < (d[key] || []).length) {
         const gone = (d[key] || []).filter(p => !keep.includes(p)).map(nameOf);
+        const goneIds = (d[key] || []).filter(p => !keep.includes(p)).map(p => p.id);
         d[key] = keep;
+        next.cues = (sc.cues || []).filter(c => !goneIds.includes(c.item ?? c.focus));     // cues and details of the removed parts go too
+        if (d.details) { d.details = { ...d.details }; goneIds.forEach(id => delete d.details[id]); }
         notes.push(`scene ${i + 1}: ${gone.map(g => `"${g}"`).join(', ')} ${gone.length > 1 ? 'were' : 'was'} on the card but never named by Soomy, so ${gone.length > 1 ? 'they were' : 'it was'} taken off`);
+      }
+    }
+    // a term Soomy says that the card does not show: on the opening card it goes into the line under the title; elsewhere, as a last resort, the narration
+    // says the words instead of the letters (CLM becomes contract lifecycle management), so nothing is said that the screen does not support
+    const missing = keyTerms(next.narration).filter(t => /^[A-Z]{2,6}$/.test(t) && !onScreen(screenText(next), t));
+    if (missing.length) {
+      const EXP = { CLM: 'contract lifecycle management', AI: 'artificial intelligence' };
+      if (card.type === 'hook') {
+        d.subtitle = `Your ${missing.join(' and ')} lesson`;
+        notes.push(`scene ${i + 1}: Soomy says ${missing.join(', ')}, so the line under the title now shows it`);
+      } else if (missing.every(t => EXP[t])) {
+        const swap = (t) => String(t).replace(new RegExp('\\b(' + missing.join('|') + ')\\b', 'g'), (m) => EXP[m]);
+        next.narration = swap(next.narration);
+        next.cues = (next.cues || []).map(c => (c.at ? { ...c, at: swap(c.at) } : c));
+        if (next.indoo?.at) next.indoo = { ...next.indoo, at: swap(next.indoo.at) };
+        if (next.lily?.before) next.lily = { ...next.lily, before: swap(next.lily.before) };
+        notes.push(`scene ${i + 1}: Soomy said ${missing.join(', ')} but the card did not show it, so he now says the full words`);
       }
     }
     return next;
@@ -189,7 +226,7 @@ export function repairScript(script) {
     sc.cues = kept;
     if (card?.type === 'story' && sc.lily?.say) card.data.line = fit(sc.lily.say, 170);     // what is written in her bubble is exactly what she says
     if (sc.indoo) { sc.indoo = { ...sc.indoo, say: fit(sc.indoo.say, 70) }; if (sc.indoo.at && !has(sc.indoo.at)) delete sc.indoo.at; if (!sc.indoo.say) sc.indoo = null; }
-    if (sc.lily) { sc.lily = { ...sc.lily }; if (sc.lily.before && !has(sc.lily.before)) { notes.push(`${where}: Lily's "before" phrase was not in the narration; she speaks first`); delete sc.lily.before; } if (sc.lily.say) sc.lily.say = fit(sc.lily.say, 200); }
+    if (sc.lily) { sc.lily = { ...sc.lily }; if (sc.lily.face && !LILY_FACES.includes(sc.lily.face)) sc.lily.face = 'smile'; if (sc.lily.before && !has(sc.lily.before)) { notes.push(`${where}: Lily's "before" phrase was not in the narration; she speaks first`); delete sc.lily.before; } if (sc.lily.say) sc.lily.say = fit(sc.lily.say, 200); }
     if (Array.isArray(sc.terms)) sc.terms = sc.terms.slice(0, 3);
     return sc;
   });

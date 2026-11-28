@@ -46,17 +46,19 @@ export function keyTerms(narration) {
 export const onScreen = (screen, t) => new RegExp(`(^|[^a-z])${String(t).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);
 export const REPEATS_WELCOME = /welcome|spot\s?clm|academy/i;
 
-export function auditScript(script, { firstLesson = false, sourceText } = {}) {
+export function auditScript(script, { firstLesson = false, sourceText, scenesOnly = false } = {}) {
   const problems = [], warnings = [];
   const sc = script.scenes || [];
-  if (firstLesson && !sc.some(s => s.card?.type === 'cast')) problems.push('this is the first lesson of the course, so scene 2 must be a "cast" scene that introduces Soomy, Indoo (hint bubbles, the chirp, the Ask Indoo AI button) and Lily (the student\'s stand-in whose questions appear in a bubble)');
-  if (sc[0]?.card?.type === 'hook' && (sc[0].card.data?.learn || []).length < 2) problems.push('scene 1 (the hook card) needs a "learn" list of 2 or 3 short points saying what the student will learn, each shown as Soomy says it');
+  if (!scenesOnly) {
+    if (firstLesson && !sc.some(s => s.card?.type === 'cast')) problems.push('this is the first lesson of the course, so scene 2 must be a "cast" scene that introduces Soomy, Indoo (hint bubbles, the chirp, the Ask Indoo AI button) and Lily (the student\'s stand-in whose questions appear in a bubble)');
+    if (sc[0]?.card?.type === 'hook' && (sc[0].card.data?.learn || []).length < 2) problems.push('scene 1 (the hook card) needs a "learn" list of 2 or 3 short points saying what the student will learn, each shown as Soomy says it');
 
-  // 1. the opening
-  const first = sc[0];
-  if (first && !first.quiz) {
-    const s0 = splitSentences(first.narration)[0]?.text || '';
-    if (!GREETING.test(s0) || !/soomy/i.test(s0)) problems.push(`scene 1 must open with Soomy greeting the student and welcoming them to SpotCLM Academy in the FIRST sentence (for example "Hello, I'm Soomy, and welcome to SpotCLM Academy."), not later`);
+    // 1. the opening
+    const first = sc[0];
+    if (first && !first.quiz) {
+      const s0 = splitSentences(first.narration)[0]?.text || '';
+      if (!GREETING.test(s0) || !/soomy/i.test(s0)) problems.push(`scene 1 must open with Soomy greeting the student and welcoming them to SpotCLM Academy in the FIRST sentence (for example "Hello, I'm Soomy, and welcome to SpotCLM Academy."), not later`);
+    }
   }
 
   // lessons teach, they never sell: sales and promotion are separate free videos
@@ -70,7 +72,11 @@ export function auditScript(script, { firstLesson = false, sourceText } = {}) {
 
     // 2. key terms that are said must be seen
     const missing = s.card.type === 'cast' ? [] : keyTerms(narr).filter(t => !onScreen(screen, t));
-    if (missing.length) problems.push(`${where}: Soomy says ${missing.slice(0, 3).map(t => `"${t}"`).join(', ')} but nothing on that scene's screen shows ${missing.length > 1 ? 'them' : 'it'}; put ${missing.length > 1 ? 'them' : 'it'} on the card (a title, a panel or a detail line) or stop saying ${missing.length > 1 ? 'them' : 'it'} there`);
+    if (missing.length) {
+      const place = { hook: 'in one of the "learn" points (for example "What CLM is") or in title1/title2', story: 'in the text of a row of the paper (for example "CLM: read the contract")', define: 'in the term, the full name or the meaning', steps: 'in a panel name, a panel line or a details line', anatomy: 'in a block title or a block line', timeline: 'in the title, the subtitle or a marker label' }[s.card.type] || 'on the card';
+      const them = missing.length > 1 ? 'them' : 'it';
+      problems.push(`${where}: Soomy says ${missing.slice(0, 3).map(t => `"${t}"`).join(', ')} but nothing on that scene's screen shows ${them}; write ${them} ${place}, or stop saying ${them} in the narration`);
+    }
 
     // a stray prefix in a card title ("CLM · Meet your classroom") is never right: titles are written whole
     for (const [k, v] of Object.entries(s.card.data || {})) if (['title', 'heading', 'subtitle'].includes(k) && /^[A-Z]{2,6}\s[·|:\-–]\s/.test(String(v))) problems.push(`${where}: the card ${k} "${String(v).slice(0, 50)}" starts with a stray prefix; write the ${k} as one clean phrase`);
