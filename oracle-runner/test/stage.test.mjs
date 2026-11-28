@@ -317,7 +317,7 @@ test('no empty slots: a card draws nothing for an item before it appears, and it
 });
 
 test('audit: sales language is an error', () => {
-  const sc = steps('Sign up today for a special offer. Identify the duplicates. Agree the name. Merge the records.', []);
+  const sc = steps('Sign up for a special offer. Identify the duplicates. Agree the name. Merge the records.', []);
   assert.ok(auditScript({ title: 'T', scenes: [sc] }).problems.some(p => /sales or promotion/.test(p)));
   assert.ok(!auditScript({ title: 'T', scenes: [steps(NARRATION, [])] }).problems.some(p => /sales or promotion/.test(p)));
 });

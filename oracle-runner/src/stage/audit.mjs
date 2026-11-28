@@ -26,7 +26,7 @@ const words = (s, min = 5) => [...new Set((String(s).toLowerCase().match(new Reg
 /** Everything written on a scene's screen, lower case. The opening card always carries the welcome banner. */
 export function screenText(sc) {
   const t = strings(sc.card?.data || {}).join(' ');
-  return (t + (sc.card?.type === 'hook' ? ' welcome to spotclm academy soomy your instructor' : '')).toLowerCase();
+  return (t + ' spotclm academy' + (sc.card?.type === 'hook' ? ' welcome to spotclm academy soomy your instructor' : '')).toLowerCase();   // the logo is on every card
 }
 
 const stem = (w) => w.slice(0, Math.max(4, w.length - 2));
@@ -62,7 +62,7 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
   }
 
   // lessons teach, they never sell: sales and promotion are separate free videos
-  const SALES = /\b(buy now|purchase|enrol(?:l)? now|sign up|subscribe|discount|special offer|limited offer|pricing|best price|money-back|upgrade to|our other courses|join our|refer a friend)\b/i;
+  const SALES = /\b(buy now|enrol(?:l)? now|sign up for|subscribe to|special offer|limited offer|best price|money-back|upgrade to|our other courses|our paid courses|join our|refer a friend)\b/i;
   sc.forEach((s, i) => { if (!s.quiz && SALES.test(`${s.narration || ''} ${JSON.stringify(s.card?.data || {})}`)) problems.push(`scene ${i + 1} (${s.id}): this reads like sales or promotion ("${(`${s.narration || ''}`.match(SALES) || JSON.stringify(s.card?.data || {}).match(SALES) || [''])[0]}"); lessons only teach, so remove it`); });
   sc.forEach((s, i) => {
     if (s.quiz || !s.card) return;

@@ -27,6 +27,8 @@ export function misspelled(text, known = new Set()) {
       if (part.length <= 2 || /^[A-Z0-9]+$/.test(part) || /[a-z][A-Z]/.test(part)) continue;     // short, ACRONYM, or a joined name such as SpotCLM
       const low = part.toLowerCase();
       if (ALLOW.has(low) || known.has(low) || sp.correct(part) || sp.correct(low)) continue;
+      // ordinary words with a prefix the dictionary lacks (untracked, rebuild, nonbinding, prepaid)
+      if (['un', 're', 'non', 'pre', 'multi', 'over', 'under', 'dis', 'mis', 'semi', 'co', 'sub', 'inter'].some(p => low.startsWith(p) && low.length > p.length + 3 && sp.correct(low.slice(p.length)))) continue;
       bad.add(part);
     }
   }

@@ -50,7 +50,7 @@ image = (
 work = modal.Volume.from_name("academy-work", create_if_missing=True)  # scripts persist here, so a paused run resumes later
 # Every finished scene is kept here under a hash of its content, so changing one scene of a video only draws that scene again.
 scene_cache = modal.Volume.from_name("academy-scene-cache", create_if_missing=True)
-app = modal.App("academy-video", image=image, secrets=[modal.Secret.from_name("academy-cloud")])
+app = modal.App("academy-video", image=image, secrets=[modal.Secret.from_name("academy-cloud"), modal.Secret.from_name("academy-llm")])
 
 
 def _node(args, cwd="/app", check=True, stream=False, env=None):

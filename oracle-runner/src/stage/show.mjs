@@ -13,6 +13,7 @@ export const WRITING_RULES = `WRITING RULES
 - Plain words. Sentences of 18 words or fewer, one idea each. Explain every new term in simple words the first time. No idioms or slang.
 - Write for the ear: natural speech, "you", short sentences, a little warmth. Never read a list like a slide.
 - Every word is spelled correctly (US English).
+- Vary how scenes open. Do not start with "Now", "Welcome back" or "Let us" more than rarely; start with the idea itself, a short everyday picture, or a plain statement of what this part is about.
 - WHAT HE SAYS IS ON THE SCREEN: every acronym, name or term Soomy stresses (for example CLM or AI) must be WRITTEN on this scene's card (in a title, a learn point, a panel, a row or a line); if you say "CLM" or "AI" in the narration, those letters must appear in the card's text. Every part the card shows must be named in the narration, in the order the card shows it.
 - Keep every card text within its character limit. Never write a longer text hoping it fits: it would be cut off.`;
 
