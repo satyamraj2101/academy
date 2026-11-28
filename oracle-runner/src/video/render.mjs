@@ -17,7 +17,7 @@ import { stationName, STATIONS } from './stations.mjs';
 import { highlights } from './scene.mjs';
 import { captionCues } from './captions.mjs';
 
-export const RENDER_VERSION = 18; // bump when visuals or audio processing change, so stale cache is not reused
+export const RENDER_VERSION = 19; // bump when visuals or audio processing change, so stale cache is not reused
 export const GAP = 0.5; // seconds of silence after each scene
 const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'fonts');
 const FONT_FILES = ['400Regular', '600SemiBold', '700Bold', '800ExtraBold'].map(w => join(FONT_DIR, `Inter_${w}.ttf`));
@@ -51,7 +51,7 @@ export async function renderScene(scene, { cacheRoot, voice, fx, fps }) {
   const key = sceneKey(scene, { voice, fx, fps });
   const dir = join(cacheRoot, key);
   const metaPath = join(dir, 'meta.json');
-  if (existsSync(metaPath) && existsSync(join(dir, 'segment.mp4'))) return { ...JSON.parse(readFileSync(metaPath, 'utf8')), dir, key, cached: true };
+  if (existsSync(metaPath) && existsSync(join(dir, 'segment.mp4')) && existsSync(join(dir, 'segment_plain.mp4'))) return { ...JSON.parse(readFileSync(metaPath, 'utf8')), dir, key, cached: true };
   mkdirSync(join(dir, 'frames'), { recursive: true });
   const stats = {};
   let t0 = Date.now();
@@ -102,10 +102,13 @@ export async function renderScene(scene, { cacheRoot, voice, fx, fps }) {
 
   // Encode with identical settings for every segment so they can be joined without re-encoding the picture.
   t0 = Date.now();
-  ff(['-framerate', String(fps), '-i', 'frames/%05d.png', '-i', 'audio.wav',
-    '-vf', `subtitles=captions.srt:fontsdir='${fontsDir(dir)}':force_style='${CAPTION_STYLE}'`,
+  // Two versions of every scene: with the captions in the picture, and without, so the player's captions button can switch between them.
+  const encode = (vf, out) => ff(['-framerate', String(fps), '-i', 'frames/%05d.png', '-i', 'audio.wav',
+    ...(vf ? ['-vf', vf] : []),
     '-af', voiceFilter(fx, rate), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(fps),
-    '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-ac', '1', '-shortest', 'segment.mp4'], dir);
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-ac', '1', '-shortest', out], dir);
+  encode(`subtitles=captions.srt:fontsdir='${fontsDir(dir)}':force_style='${CAPTION_STYLE}'`, 'segment.mp4');
+  encode(null, 'segment_plain.mp4');
   stats.encodeSeconds = (Date.now() - t0) / 1000;
   rmSync(join(dir, 'frames'), { recursive: true, force: true });
 
@@ -212,6 +215,10 @@ export async function buildVideo(script, outDir, { cacheRoot = join(outDir, '..'
   const list = rendered.map(r => `file '${relative(outDir, join(r.dir, 'segment.mp4')).split('\\').join('/')}'`).join('\n');
   writeFileSync(join(outDir, 'segments.txt'), list);
   ff(['-f', 'concat', '-safe', '0', '-i', 'segments.txt', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', 'video.mp4'], outDir);
+  // The same video without captions in the picture. Ship rides carry no captions, so they are shared.
+  const plainList = rendered.map(r => { const f = existsSync(join(r.dir, 'segment_plain.mp4')) ? 'segment_plain.mp4' : 'segment.mp4'; return `file '${relative(outDir, join(r.dir, f)).split('\\').join('/')}'`; }).join('\n');
+  writeFileSync(join(outDir, 'segments_plain.txt'), plainList);
+  ff(['-f', 'concat', '-safe', '0', '-i', 'segments_plain.txt', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', 'video_plain.mp4'], outDir);
 
   writeFileSync(join(outDir, 'captions.srt'), cues.map((c, i) => `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${c.text}\n`).join('\n'));
   writeFileSync(join(outDir, 'captions.vtt'), 'WEBVTT\n\n' + cues.map(c => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${c.text}\n`).join('\n'));

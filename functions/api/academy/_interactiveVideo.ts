@@ -28,6 +28,8 @@ export interface VideoContent {
   videoId: string;
   title: string;
   src: string;
+  /** The same video without captions in the picture, for the captions button. */
+  srcPlain?: string | null;
   captionsSrc?: string | null;
   /** The script this video was rendered from (Soomy/Indoo scenes). Lets the AI edit the video scene by scene instead of starting over. */
   scriptSrc?: string | null;
@@ -52,6 +54,8 @@ export function buildVideoContent(input: any, videoId: string): { content?: Vide
   if (!input || typeof input !== 'object') return { error: 'video payload is required' };
   const src = str(input.src, 500);
   if (!safeSrc(src)) return { error: 'src must be an /api/assets/ path or an https URL' };
+  const srcPlain = input.srcPlain ? str(input.srcPlain, 500) : null;
+  if (srcPlain && !safeSrc(srcPlain)) return { error: 'srcPlain must be an /api/assets/ path or an https URL' };
   const captionsSrc = input.captionsSrc ? str(input.captionsSrc, 500) : null;
   if (captionsSrc && !safeSrc(captionsSrc)) return { error: 'captionsSrc must be an /api/assets/ path or an https URL' };
   const scriptSrc = input.scriptSrc ? str(input.scriptSrc, 500) : null;
@@ -78,7 +82,7 @@ export function buildVideoContent(input: any, videoId: string): { content?: Vide
   }
   if (new Set(checkpoints.map(c => c.sceneId)).size !== checkpoints.length) return { error: 'checkpoint sceneIds must be unique' };
   const stations = (Array.isArray(input.stations) ? input.stations : []).slice(0, 20).map((s: any) => ({ id: str(s?.id, 40), name: str(s?.name, 60) })).filter((s: any) => s.id && s.name);
-  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, captionsSrc, ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints } };
+  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints } };
 }
 
 export function parseVideoContent(json: string): VideoContent | null {

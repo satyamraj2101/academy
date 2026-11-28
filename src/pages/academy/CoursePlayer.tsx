@@ -584,7 +584,7 @@ export function CoursePlayerComponent() {
               </AnimatePresence>
             </div>
           )}
-          <div className="mx-auto w-full px-4 pb-14 pt-6 sm:px-6 sm:pt-8" style={{ maxWidth: ivSections.length > 0 ? 'calc(min(72rem, max(36rem, (100dvh - 19rem) * 16 / 9)) + 3rem)' : 'calc(80rem + 3rem)' }}>
+          <div className="mx-auto w-full px-4 pb-14 pt-6 sm:px-6 sm:pt-8" style={{ maxWidth: '112rem' }}>
             <div className="mb-4">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
@@ -599,8 +599,8 @@ export function CoursePlayerComponent() {
             {ivSections.length > 0 && (
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
                 {ivSections.map((section: any) => (
-                  <div key={section.id} className="w-full">
-                    <InteractiveVideoSection content={section.content} lessonId={lessonId!} />
+                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'max(36rem, calc((100dvh - 19rem) * 16 / 9))' }}>
+                    <InteractiveVideoSection content={section.content} lessonId={lessonId!} onNext={nextLessonInfo ? () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) : undefined} />
                   </div>
                 ))}
               </section>
@@ -674,7 +674,7 @@ export function CoursePlayerComponent() {
                 <div className="space-y-4 px-6 py-8 sm:px-10">
 
                 {totalCheckpoints > 0 && (
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-slate-200 dark:border-slate-800 p-4 max-w-3xl">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-slate-200 dark:border-slate-800 p-4">
                     <div className="flex items-center gap-3">
                       {answeredCheckpoints >= totalCheckpoints
                         ? <CheckCircle2 className="w-6 h-6 text-slate-500 shrink-0" strokeWidth={1.5} aria-hidden="true" />
@@ -699,7 +699,7 @@ export function CoursePlayerComponent() {
                 )}
 
                 {knowledgeCheck && (
-                  <div className="rounded-control border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 max-w-3xl">
+                  <div className="rounded-control border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6">
                     <p className="font-medium text-slate-900 dark:text-white mb-5 text-lg leading-snug">{knowledgeCheck.question_text}</p>
                     <div className="space-y-3 mb-6">
                       {(knowledgeCheck.options || []).map((option: string) => {

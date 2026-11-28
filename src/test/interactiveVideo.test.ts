@@ -17,6 +17,12 @@ describe('buildVideoContent', () => {
     expect(content?.chapters).toHaveLength(2);
     expect(parseVideoContent(JSON.stringify(content))?.title).toBe('What is CLM?');
   });
+  it('keeps the captions-off copy of the video, and checks its address like the main one', () => {
+    expect(build({ srcPlain: '/api/assets/abc-plain.mp4' }).content?.srcPlain).toBe('/api/assets/abc-plain.mp4');
+    expect(build().content?.srcPlain).toBeUndefined();
+    expect(build({ srcPlain: 'javascript:alert(1)' }).error).toMatch(/srcPlain/);
+    expect(build({ srcPlain: '/api/assets/../secret.mp4' }).error).toMatch(/srcPlain/);
+  });
   it('only allows our asset path or https for the video source', () => {
     for (const src of ['javascript:alert(1)', 'http://insecure.example/v.mp4', '//evil.example/v.mp4', '/etc/passwd', '/api/assets/../secret', 'https://x.example/../a']) {
       expect(build({ src }).error, src).toMatch(/src must be/);

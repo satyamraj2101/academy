@@ -83,8 +83,10 @@ def render_item(payload: dict) -> dict:
             json.dump(payload, f)
         info = json.loads(_node(["src/cloud/scene.mjs", item_file, "/cache"]).strip().splitlines()[-1])
         d = os.path.join("/cache", info["key"])
+        plain_path = os.path.join(d, "segment_plain.mp4")
+        plain = open(plain_path, "rb").read() if os.path.exists(plain_path) else None  # ship rides have no captions, so no second version
         with open(os.path.join(d, "meta.json")) as m, open(os.path.join(d, "segment.mp4"), "rb") as s:
-            out = {"key": info["key"], "meta": m.read(), "segment": s.read(), "stats": info.get("stats"), "cached": bool(info.get("cached"))}
+            out = {"key": info["key"], "meta": m.read(), "segment": s.read(), "segment_plain": plain, "stats": info.get("stats"), "cached": bool(info.get("cached"))}
         try:
             if out["cached"]:
                 os.utime(os.path.join(d, "meta.json"), None)  # a scene still in use must not look old to the weekly clean-up
@@ -109,6 +111,9 @@ def _build_from_script(script_text: str, lesson_id: str, publish: bool, replace_
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "segment.mp4"), "wb") as f:
             f.write(r["segment"])
+        if r.get("segment_plain"):
+            with open(os.path.join(d, "segment_plain.mp4"), "wb") as f:
+                f.write(r["segment_plain"])
         with open(os.path.join(d, "meta.json"), "w") as f:
             f.write(r["meta"])
 

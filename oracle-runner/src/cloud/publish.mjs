@@ -27,8 +27,10 @@ if (!existsSync(join(dir, 'video.mp4'))) throw new Error('video.mp4 is missing: 
 const src = await uploadAsset(join(dir, 'video.mp4'), `${name}.mp4`, 'video/mp4');
 // The captions are inside the picture. No separate captions or transcript file is uploaded: students must not be able to download the lesson as text.
 const captionsSrc = null;
+// The same video without the captions drawn in, for the player's captions button.
+const srcPlain = existsSync(join(dir, 'video_plain.mp4')) ? await uploadAsset(join(dir, 'video_plain.mp4'), `${name}.nocaptions.mp4`, 'video/mp4') : null;
 // The script the video was rendered from, kept next to it so the AI can later change single scenes instead of starting over.
 const scriptPath = process.env.VIDEO_SCRIPT_FILE;
 const scriptSrc = scriptPath && existsSync(scriptPath) ? await uploadAsset(scriptPath, `${name}.script.json`, 'application/json') : null;
-const result = await api('/academy/lesson-videos', { method: 'POST', body: { lessonId, replaceVideoId: replaceVideoId || undefined, video: { src, captionsSrc, scriptSrc, title: chapters.title || name, duration: chapters.duration, stations: chapters.stations || [], chapters: chapters.chapters, checkpoints: chapters.checkpoints } } });
+const result = await api('/academy/lesson-videos', { method: 'POST', body: { lessonId, replaceVideoId: replaceVideoId || undefined, video: { src, srcPlain, captionsSrc, scriptSrc, title: chapters.title || name, duration: chapters.duration, stations: chapters.stations || [], chapters: chapters.chapters, checkpoints: chapters.checkpoints } } });
 console.log(JSON.stringify({ ...result, src }));

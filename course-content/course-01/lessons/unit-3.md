@@ -153,7 +153,7 @@ minutes: 14
 
 ## Lesson text
 
-Lesson 3 gave you the journey in a story. Now we name each stage properly, and look at where CLM helps. We also draw one line that matters: the **signature line**.
+The welcome unit told the journey of one contract as a story. Now we name each stage properly, and look at where CLM helps. We also draw one line that matters: the **signature line**.
 
 ### The eight stages
 

@@ -1,4 +1,136 @@
-# Lesson 03: One contract's life in five minutes
+# Lesson 01: Welcome, and the plan for this course
+minutes: 12
+
+## Lesson text
+
+Welcome. Before we start, one promise: **you will never be asked to just know something we have not explained.** Every word is explained the first time you meet it.
+
+This lesson tells you what the course is, what you will learn, in what order, and how to get the most from it. It is the only lesson that talks about the course itself. Everything after it teaches the subject.
+
+### What this course is
+
+A **contract** is a written promise between two or more sides, which the law can enforce. **Contract Lifecycle Management**, or **CLM**, is the way a company manages those promises from the first request until the day they end, and the software that helps it do that.
+
+This is a **CLM career course**. It is not a law course. You will learn legal ideas, but only the ones you will actually meet when you work with CLM: in the tools, and in what clients ask for. You do not need to be a lawyer. You do not need to write code.
+
+### Who it is for
+
+- **A consultant or analyst** who sets up CLM tools for clients.
+- **An administrator or legal operations person** who runs a CLM tool after it goes live.
+- **A business user** in sales, procurement or finance who works with contracts every week.
+- **Someone starting a new career** with no background at all.
+
+Many lessons have short notes written for each of these readers. Read the ones that fit you.
+
+### What you will be able to do at the end
+
+1. Read a contract and say what each part is for.
+2. Explain why contracts need managing, and where companies lose money without it.
+3. Explain the eight stages of a contract's life, and what a CLM tool does at each.
+4. Describe the data a CLM tool keeps about every contract.
+5. See how contracts and work differ between industries, such as software, healthcare and manufacturing.
+6. Turn a business need into a clear requirement a team can build.
+7. Talk with lawyers, business teams and clients using the right words.
+8. Describe how a CLM project runs, and write the main documents it needs.
+9. Understand what kinds of CLM tools exist, and what AI can and cannot do inside them.
+
+### The plan: four parts, eleven units
+
+The course is released in four parts. You can finish one part and rest before the next.
+
+| Part | Unit | What it teaches |
+|---|---|---|
+| **A. Foundations** | 0. Start here | This welcome, and the journey of one contract in five minutes |
+| | 1. Contracts through a CLM lens | What a contract is, who is in it, how it is built, and how to read legal wording |
+| | 2. Why contracts need managing | Contracts in every industry, the five things that break without CLM, and how money leaks away |
+| | 3. What CLM is | The vocabulary, the definition, the eight stages, the contract record, and what CLM is not |
+| **B. Lifecycle and clauses** | 4. Before signature | Request, drafting, negotiation, approval, and signing |
+| | 5. After signature | Storing contracts, tracking promises, renewal, change and ending |
+| | 6. The clause field guide | The clauses you will meet most, grouped by what they do |
+| **C. Industries and people** | 7. Contract types and industries | How contract types and priorities differ across industries |
+| | 8. People and tools | Who uses CLM, CLM careers, the kinds of CLM product, and AI |
+| **D. Delivering CLM projects** | 9. How a CLM project runs | Discovery, process flows, requirements, design workbook, configuration, data migration, testing and go-live |
+| | 10. Finale | Why projects fail, a capstone project, and a final exam |
+
+### How every lesson works
+
+Each lesson has a short video, notes you can read at your own pace, key terms with plain meanings, practice, and a short check with an explanation for every answer.
+
+Every new term is taught in four steps. Here is one example, **notice period**.
+
+1. **What it means.** The number of days you must tell the other side before a contract ends or renews.
+2. **Where you see it in a tool.** A field called "notice period" on the contract's page, and an alert that counts down to the date.
+3. **How a client asks for it.** "Remind us 60 days before any contract renews."
+4. **What you do about it.** Ask when the count starts, then set the alert for the day before the last date to act.
+
+Clients rarely use the exact word. They describe a need. Turning that need into a setting in a tool is a big part of the job, so the course practises it from the start.
+
+### Practice, projects and the certificate
+
+- **Exercises** let you try an idea at once: put steps in order, match situations to answers, spot risky wording, or change numbers in a calculator.
+- **Mini projects** are small, realistic tasks, taught as their own lessons. You get a task, a checklist to judge your own work, and a model answer to compare with. Twelve are planned across the course. What you make can go into your own portfolio.
+- At the end there is a **final exam** and a **capstone project**. Passing earns a SpotCLM Academy certificate. It shows you completed this course. It is not a certification on any vendor's product.
+
+### Time
+
+A lesson takes about 15 to 20 minutes, including the video, the notes and the check. A mini project takes about 30. If you study two hours a week, expect about six lessons a week. Pick an amount you can keep. A little every day works better than one long evening.
+
+### Learning with other people
+
+Every lesson has a **Q&A**. Ask when you are unsure. Answer when you can, in plain words, and say where you are from, because contracts are handled differently in different countries. Some tasks are **peer reviewed**, which means you read a classmate's work and write helpful feedback. Three rules keep this a good place to learn:
+
+1. Be kind and respectful.
+2. Never post a real contract, a real client name or anything confidential.
+3. Do not give legal advice. Share what you learned, and say it is not advice.
+
+### A word about law
+
+This course is **educational, not legal advice**. Laws differ between countries, so we say so whenever it matters. When you need advice about a real contract, ask a qualified lawyer.
+
+### Your guide
+
+You will meet **Lily**, a new CLM analyst who learns the job one project at a time, in different industries. The companies in her stories are made up. Two friendly robots, **Soomy** and **Indoo AI**, explain things on screen.
+
+The next lesson shows the whole story of one contract in five minutes, before we slow down and look at each step.
+
+## Key terms
+- **Contract**: a written promise between two or more sides, which the law can enforce.
+- **CLM**: contract lifecycle management, managing every contract from the first request to its end, with software to help.
+- **Mini project**: a small realistic task where you make something and compare it with a model answer.
+- **Portfolio**: a collection of your own work that you can show to others.
+- **Peer review**: written feedback on a classmate's work.
+- **Educational, not legal advice**: the course teaches how things work. It does not tell you what to do about your own contract.
+
+## Exercise
+```json
+{"kind":"match","title":"Which part would teach this?","prompt":"Match each question to the part of the course that answers it.","explanation":"Knowing the plan helps you find your way, and lets you skip to what you need after you have finished Part A.","required":false,"pairs":[
+{"id":"p1","situation":"What is a party, and who signs a contract?","answer":"A. Foundations","why":"Part A teaches what a contract is and who is in it."},
+{"id":"p2","situation":"How does an approval step route a contract to the right person?","answer":"B. Lifecycle and clauses","why":"Part B follows a contract through its stages and clauses."},
+{"id":"p3","situation":"How do healthcare contracts differ from software contracts?","answer":"C. Industries and people","why":"Part C compares industries and roles."},
+{"id":"p4","situation":"How do you plan discovery and write a test pack for a CLM project?","answer":"D. Delivering CLM projects","why":"Part D covers how a project runs and its documents."},
+{"id":"p5","situation":"What does an indemnity clause do?","answer":"B. Lifecycle and clauses","why":"Clauses are in Part B, in the clause field guide."}]}
+```
+
+## Check
+Q: Do you need to be a lawyer to take this course?
+- Yes, a law degree is required
+- No, every term is explained as you meet it *
+- Only to pass the final exam
+Why: The course is built for beginners, and says so on day one.
+
+Q: How is every new term taught?
+- What it means, where you see it in a tool, how a client asks for it, and what you do about it *
+- By a definition only
+- By a list at the end of the course
+Why: That is how people use these words at work, so that is how you learn them.
+
+Q: Is this course legal advice?
+- Yes, you can use it instead of a lawyer
+- No, it is educational and you should ask a lawyer about real contracts *
+- Only in some countries
+Why: The course explains ideas. Advice depends on your facts and your country.
+
+# Lesson 02: One contract's life in five minutes
 minutes: 5
 
 ## Lesson text
@@ -73,249 +205,3 @@ Q: Why does CLM matter?
 - It removes the need for contracts
 - It only helps with the signature
 Why: Most problems happen in the steps around the signature, so CLM watches the whole journey.
-
-# Lesson 04: How this course works, and your plan
-minutes: 4
-
-## Lesson text
-
-A good plan makes a long course feel short. This lesson shows how the course is built and how to plan your time.
-
-### The shape of the course
-
-The course has four **parts**. You can finish one part and take a break before the next.
-
-| Part | What it covers |
-|---|---|
-| A. Foundations | What a contract is, why it needs managing, and what CLM is |
-| B. The lifecycle and clauses | The eight stages, and the clauses you will meet |
-| C. Industries and people | How different industries work, and who uses CLM |
-| D. Delivering CLM projects | How a CLM project runs, and the documents it needs |
-
-You are in Part A. It has **17 lessons and 3 mini projects**.
-
-### How long it takes
-
-Each lesson takes about 15 minutes in total. That includes the video, the notes, the practice and the check. Each mini project takes about 30 minutes. So Part A takes about **6 hours**.
-
-| Hours you can give each week | Weeks to finish Part A |
-|---|---|
-| 2 | 3 |
-| 3 | 2 |
-| 6 | 1 |
-
-Pick a number you can keep. A small amount every day works better than one long evening.
-
-### How every term is taught
-
-Every new word is taught in four steps. Here is an example with a real term, **notice period**.
-
-1. **What it means.** The number of days you must tell the other side before a contract ends or renews.
-2. **Where you see it in a tool.** A field called "notice period" on the contract's page, and an alert that counts down to the date.
-3. **How a client asks for it.** "Remind us 60 days before any contract renews."
-4. **What you do about it.** Ask when the notice period starts counting, then set the alert for the day before the last date to act.
-
-Notice step 3. Clients rarely use the exact word. They describe a need. Learning to turn that need into a setting in a tool is a big part of the job.
-
-### Practice that counts
-
-Many lessons have an exercise. Others end with a **mini project**, a small realistic task. You get a template to fill in, a checklist for judging your own work, and a model answer to compare. The things you make can go into your own portfolio.
-
-### Your best study habits
-
-- Watch the video first, then read the notes.
-- Try the exercise before you check the answer.
-- If a word is new, find it in the **Key terms** at the end of the lesson.
-- If you are stuck, use **Ask Indoo AI** for a hint, or ask in the lesson's Q&A.
-
-## Key terms
-- **Part**: one of the four big sections of the course. You can finish a part and then rest.
-- **Notice period**: the number of days you must tell the other side before a contract ends or renews.
-- **Mini project**: a small realistic task at the end of a unit. You make something real and compare it with a model answer.
-- **Portfolio**: a collection of your own work that you can show to others.
-
-## Check
-Q: How many parts does the course have?
-- Two
-- Four *
-- Seventeen
-Why: The course has four parts, from Foundations to Delivering CLM projects.
-
-Q: A client says, "Remind us 60 days before any contract renews." Which term does this describe?
-- Notice period *
-- Repository
-- Lifecycle
-Why: The client is describing an alert that works from the notice period.
-
-Q: What is a mini project?
-- A short video
-- A small realistic task where you make something and compare it with a model answer *
-- A final exam
-Why: Mini projects give you practice with real work.
-
-# Lesson 05: Your part in the course
-minutes: 3
-
-## Lesson text
-
-A course is better when the people in it help each other. You do not have to do anything extra. But if you want to, here is how.
-
-### Ask a question
-
-Every lesson has a **Q&A** (look for it at the top right of the lesson). Ask what you are unsure about. Someone else is probably wondering the same. Questions with no answer are read by the team, too.
-
-### Answer a question
-
-Explaining something to another person is one of the best ways to learn it. If you can answer a question, do. Use plain words. If you come from another country, say so: the way contracts are handled can differ, and that helps everyone.
-
-A useful answer can be given an **upvote**. The best one can be marked as the **best answer**.
-
-### Review someone's work
-
-Some tasks are **peer reviewed**: you read a classmate's work and write helpful feedback. Here is a simple recipe for feedback that helps:
-
-1. Say one thing that works well.
-2. Say one thing to improve, and **how**.
-3. Be kind and specific. "Add the renewal date" is better than "this is incomplete".
-
-### Tell us what to fix
-
-If something is wrong, unclear or out of date, tell us. Use the lesson's Q&A, or the Support page. Every fix helps the next learner.
-
-### Rate the course
-
-When you finish, give the course an honest rating. It helps others decide, and it tells us what to improve.
-
-### Three simple rules
-
-1. **Be kind and respectful.** Everyone here is learning.
-2. **Never share confidential information.** Do not post real contracts, real client names or anything your employer would want private. The exercises use made-up examples for this reason.
-3. **Do not give legal advice.** Share what you have learned, and say that it is not advice. For a real contract, ask a qualified lawyer.
-
-## Key terms
-- **Q&A**: the question and answer area under each lesson.
-- **Upvote**: a click that says an answer helped.
-- **Best answer**: the answer marked as the most helpful.
-- **Peer review**: written feedback on a classmate's work.
-- **Confidential**: private information that should not be shared.
-
-## Check
-Q: What should you never post in the Q&A?
-- Your own questions
-- A real contract or private client information *
-- A short helpful answer
-Why: Confidential information must stay private. The course uses made-up examples.
-
-Q: Which feedback is most helpful?
-- "This is bad."
-- "The structure is clear. Add the renewal date, because the alert depends on it." *
-- "Fine."
-Why: Helpful feedback says what works and what to improve, and is specific.
-
-Q: If you answer a question about a real legal situation, what should you do?
-- Say it is not legal advice and suggest asking a qualified lawyer *
-- Promise the outcome
-- Tell them what to sign
-Why: The course is educational. Real contracts need real legal advice.
-
-# Lesson 06: Where you start
-minutes: 8
-
-## Lesson text
-
-Not everyone starts from the same place. This short check helps you choose how to use the course. It is **not a test**. Nothing is locked, and your score is not saved as a grade. It is fine to guess.
-
-### How to use your result
-
-After the check, find your score below.
-
-| Your score | What it suggests |
-|---|---|
-| 0 to 4 | Start from zero. Do every lesson in order. You will be fine: every word is explained. |
-| 5 to 7 | You know some of it. Do all of Unit 0 and Unit 1, then move faster through lessons you find easy. |
-| 8 to 10 | You already know the basics. Skim Units 1 to 3, and do the mini projects, then continue to Part B. |
-
-You can always go back to a lesson you skipped.
-
-### Pick your lens
-
-Many lessons have short notes for different readers. Choose the one that fits you best, and read those notes closely.
-
-- **Consultant or analyst:** you turn client needs into settings in a tool.
-- **Administrator or legal operations:** you keep a live CLM running.
-- **Business user:** you work with contracts in sales, procurement or finance.
-- **Career changer:** you are new to all of this, and that is fine.
-
-### Set a goal
-
-Write down one sentence: "By the end of Part A, I want to be able to ______." Keep it somewhere you can see it. It is easier to continue when you know why you started.
-
-### Ready?
-
-The next lesson starts the real learning: what a contract is, and who is in it. Take the check below first.
-
-## Key terms
-- **Placement check**: a short quiz that helps you choose where to start. It is not a test.
-- **Role lens**: the notes in a lesson written for one kind of reader, such as a consultant or a business user.
-- **Fast track**: a way through the course that skips lessons you already know.
-
-## Check
-Q: What is a contract? (Guess if you are not sure.)
-- A written promise between two or more sides that the law can enforce *
-- A list of prices
-- An email
-Why: A contract is a written promise that the law will enforce.
-
-Q: What does CLM stand for?
-- Contract Lifecycle Management *
-- Central Legal Memory
-- Client List Manager
-Why: CLM is managing a contract across its whole life.
-
-Q: Which of these happens before a contract is signed?
-- Tracking its dates
-- Negotiation *
-- Renewal
-Why: Negotiation happens before the signature. Tracking and renewal come after.
-
-Q: What is a "counterparty"?
-- The other side in a contract *
-- A lawyer
-- A signature
-Why: From your point of view, the counterparty is the other party to the contract.
-
-Q: A contract renews automatically unless you tell the other side in time. What do you need to watch?
-- The notice period *
-- The logo
-- The font
-Why: The notice period decides how early you must act.
-
-Q: Where should signed contracts be kept?
-- On each person's own laptop
-- In one safe place everyone can find *
-- In email attachments
-Why: One shared repository means contracts can be found and managed.
-
-Q: What is a "redline" in a contract?
-- A marked-up change proposed to the wording *
-- A late payment
-- A signature
-Why: Redlines show exactly what changed during negotiation.
-
-Q: What does "metadata" mean?
-- The data about a contract, such as parties, dates and value *
-- A kind of font
-- A second signature
-Why: Metadata is the structured information a tool keeps about each contract.
-
-Q: What is an "obligation"?
-- Something a party has promised to do *
-- A discount
-- A new contract
-Why: Obligations are the duties in a contract, such as paying by a date.
-
-Q: Which is a way that contracts can lose value without anyone noticing?
-- A renewal date passing without action *
-- Printing in colour
-- Using a longer title
-Why: Missed renewal and notice dates are a common source of lost value.

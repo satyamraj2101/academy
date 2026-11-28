@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bird, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SPEEDS, WatchTracker, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
@@ -14,6 +14,8 @@ interface Props {
   /** false for previews / not enrolled: the video still plays, nothing is saved. */
   tracking: boolean;
   onSave: (payload: SavePayload) => Promise<IVProgress | void>;
+  /** Opens the next lesson. When given, the end card offers it. */
+  onNext?: () => void;
 }
 
 const SOUND_KEY = 'academy:video:sounds';
@@ -67,11 +69,11 @@ function SkipIcon({ dir }: { dir: -1 | 1 }) {
   );
 }
 
-const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], ['Seek 5 s', ['←', '→']], ['Full screen', ['F']], ['Seek 10 s', ['J', 'L']], ['Key terms', ['T']]];
+const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], ['Captions', ['C']], ['Seek 5 s', ['←', '→']], ['Full screen', ['F']], ['Seek 10 s', ['J', 'L']], ['Key terms', ['T']]];
 
 type Side = { open: boolean; pinned: boolean; tab: 'chapters' | 'terms' };
 
-export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave }: Props) {
+export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave, onNext }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,11 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Captions are drawn into the picture. The button switches to a copy of the same video without them, and back, at the same moment.
+  const canToggleCaptions = !!content.srcPlain;
+  const [captionsOn, setCaptionsOn] = useState(() => { try { return localStorage.getItem('iv-captions') !== 'off'; } catch { return true; } });
+  const swapRef = useRef<{ t: number; play: boolean } | null>(null);
+  const activeSrc = canToggleCaptions && !captionsOn ? content.srcPlain! : content.src;
   const [side, setSide] = useState<Side>({ open: false, pinned: false, tab: 'chapters' });
   const [ended, setEnded] = useState(false);
   const [chapterNote, setChapterNote] = useState<{ title: string; terms: number } | null>(null);
@@ -130,6 +137,11 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   // Resume where the student left off.
   const onLoaded = () => {
     const v = videoRef.current;
+    if (v && swapRef.current) { // the captions button swapped the file: carry on from the same moment, at the same speed
+      const { t, play } = swapRef.current; swapRef.current = null;
+      v.currentTime = t; if (play) void v.play().catch(() => undefined);
+      return;
+    }
     const p = initial?.position ?? 0;
     if (!v || resumedRef.current || p < 3 || p > content.duration - 4) return;
     resumedRef.current = true;
@@ -187,6 +199,14 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const skip = (d: number) => seek(skipTo(videoRef.current?.currentTime ?? now, d, dur));
   const togglePlay = () => { const v = videoRef.current; if (!v) return; if (v.paused || v.ended) void v.play().catch(() => undefined); else v.pause(); };
   const toggleMute = () => { const v = videoRef.current; if (v) v.muted = !v.muted; };
+  const toggleCaptions = () => {
+    const v = videoRef.current;
+    if (!v || !canToggleCaptions) return;
+    swapRef.current = { t: v.currentTime, play: !v.paused && !v.ended };
+    const next = !captionsOn;
+    setCaptionsOn(next);
+    try { localStorage.setItem('iv-captions', next ? 'on' : 'off'); } catch { /* the choice just is not remembered */ }
+  };
   const setSpeed = (r: number) => { const v = videoRef.current; if (v) v.playbackRate = r; };
   const toggleFullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void stageRef.current?.requestFullscreen(); };
   const askIndoo = () => { setHint(hintFor(chapterAt(content.chapters, videoRef.current?.currentTime ?? 0))); chirp('curious'); };
@@ -198,7 +218,14 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     chirp(a.correct ? 'happy' : 'oops');
     void save();
   };
-  const closeQuiz = () => { const resume = quiz?.resume; setQuiz(null); if (resume) void videoRef.current?.play().catch(() => undefined); };
+  // The video holds a few silent seconds for thinking. Once the student has answered there is nothing left to wait for, so playback goes straight to the answer.
+  const closeQuiz = () => {
+    const resume = quiz?.resume, cp = quiz?.cp, v = videoRef.current;
+    setQuiz(null);
+    if (!resume || !v) return;
+    if (cp && cp.revealAt > v.currentTime && cp.revealAt < dur) { v.currentTime = cp.revealAt; lastT.current = cp.revealAt; setNow(cp.revealAt); }
+    void v.play().catch(() => undefined);
+  };
   // "Watch this part again": back to the start of the chapter the question is about, and the question comes round again.
   const rewatch = () => { if (!quiz) return; const from = chapterAt(content.chapters, Math.max(0, quiz.cp.pauseAt - 0.5))?.start ?? 0; setQuiz(null); jump(from); };
   const openNextQuestion = useCallback(() => {
@@ -227,6 +254,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     else if (k === 'j') skip(-10);
     else if (k === 'l') skip(10);
     else if (k === 'm') toggleMute();
+    else if (k === 'c' && canToggleCaptions) toggleCaptions();
     else if (k === 'f') toggleFullscreen();
     else if (k === 't' && allTerms.length) toggleSide('terms');
     else handled = false;
@@ -282,7 +310,14 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
 
   // What the end card offers: answer what is left, or carry on to the lesson's notes.
   const unanswered = content.checkpoints.filter(cp => !answers[cp.sceneId]).length;
-  const goToNotes = () => (document.getElementById('lesson-read') || document.getElementById('lesson-check'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const goToNotes = () => {
+    const target = document.getElementById('lesson-read') || document.getElementById('lesson-check');
+    if (!target) return;
+    const box = target.closest('.lesson-scroll') as HTMLElement | null;
+    setEnded(false);
+    if (box) box.scrollTo({ top: box.scrollTop + target.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: 'smooth' });
+    else target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const canGoToNotes = typeof document !== 'undefined' && !!(document.getElementById('lesson-read') || document.getElementById('lesson-check'));
 
   return (
@@ -294,7 +329,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
       >
         <div className={`group/stage relative overflow-hidden bg-black ${fullscreen ? 'flex-1 min-h-0' : 'aspect-video'}`}>
           <video
-            ref={videoRef} src={content.src} playsInline preload="metadata" className="w-full h-full object-contain"
+            ref={videoRef} src={activeSrc} playsInline preload="metadata" className="w-full h-full object-contain"
             onLoadedMetadata={onLoaded} aria-label={content.title} onClick={togglePlay}
             onPlay={() => { setPlaying(true); setEnded(false); }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setEnded(true); }}
             onVolumeChange={e => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
@@ -361,9 +396,12 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                     <button onClick={() => { setEnded(false); openNextQuestion(); }} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Answer {unanswered === 1 ? 'the question' : `${unanswered} questions`}</button>
                   ) : canGoToNotes ? (
                     <button onClick={goToNotes} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue to the notes</button>
+                  ) : onNext ? (
+                    <button onClick={onNext} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Next lesson</button>
                   ) : null}
                   <button onClick={() => jump(0)} className="inline-flex h-10 items-center gap-1.5 rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400"><RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch again</button>
                   <button onClick={() => { setEnded(false); toggleSide('chapters'); }} className="inline-flex h-10 items-center rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">Review a chapter</button>
+                  {onNext && unanswered === 0 && canGoToNotes && <button onClick={onNext} className="inline-flex h-10 items-center rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">Next lesson</button>}
                 </div>
               </div>
             </div>
@@ -545,6 +583,12 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                 {muted ? <VolumeX className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /> : <Volume2 className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />}
               </button>
 
+              {canToggleCaptions && (
+                <button onClick={toggleCaptions} aria-pressed={captionsOn} aria-label={captionsOn ? 'Turn captions off' : 'Turn captions on'} title={captionsOn ? 'Captions on (C)' : 'Captions off (C)'} className={`${BAR_BTN} relative`}>
+                  <Captions className={`w-5 h-5 ${captionsOn ? '' : 'opacity-60'}`} strokeWidth={1.5} aria-hidden="true" />
+                  {captionsOn && <span aria-hidden="true" className="absolute bottom-2 left-1/2 h-0.5 w-4 -translate-x-1/2 rounded-full bg-sky-400" />}
+                </button>
+              )}
               <div className="relative" data-iv-menu>
                 <button onClick={() => setSettingsOpen(o => !o)} aria-haspopup="menu" aria-expanded={settingsOpen} aria-label={`Settings. Speed ${formatSpeed(rate)}`} className={`${BAR_BTN} text-[13px] tabular-nums`}>
                   <Settings className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
