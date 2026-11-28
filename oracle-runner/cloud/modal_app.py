@@ -225,7 +225,8 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     os.makedirs(raw, exist_ok=True)
     if req["items"]:
         speak = modal.Function.from_name("academy-studio-tts", "speak")
-        for r in speak.remote(req["items"], req["refs"]):
+        qa = {"account": os.environ.get("CF_ACCOUNT_ID"), "token": os.environ.get("CF_API_TOKEN")}   # lets the voice step listen to its own lines
+        for r in speak.remote(req["items"], req["refs"], qa):
             with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
                 f.write(r["wav"])
     asm = json.loads(_node(["src/stage/steps.mjs", "assemble", out]).strip().splitlines()[-1])

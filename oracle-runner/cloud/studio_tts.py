@@ -21,6 +21,8 @@ import subprocess
 import tempfile
 import pathlib
 import json
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import modal
 
@@ -36,6 +38,7 @@ image = (
 TEMPERATURE = 0.68      # a little calmer than the default 0.8: steadier delivery
 ATTEMPTS = 4            # first try plus up to three more seeds for a line that fails the check
 PACE_TOLERANCE = 0.14   # how far a line's pace may be from the usual one before it is made again
+PRONOUNCE_MIN = 0.88    # a line must be heard back at least this well (by words) or it is made again
 MIN_CHARS = 28          # shorter lines are too short to judge by pace
 TARGET_CPS = 14.0       # a teacher's pace for beginners: about 150 words a minute (the model's own pace is about 19, far too fast)
 TEMPO_MIN, TEMPO_MAX = 0.62, 1.15   # how far a line may be slowed or sped up to reach it
@@ -68,9 +71,30 @@ def _stretch(wav_bytes: bytes, factor: float) -> bytes:
         return f.read()
 
 
+def _transcribe(wav_bytes: bytes, qa: dict):
+    """What Cloudflare's speech-to-text hears in a line (None if it cannot be reached): used to catch a line that was spoken wrongly."""
+    try:
+        body = json.dumps({"audio": base64.b64encode(wav_bytes).decode(), "language": "en"}).encode()
+        req = urllib.request.Request(
+            f"https://api.cloudflare.com/client/v4/accounts/{qa['account']}/ai/run/@cf/openai/whisper-large-v3-turbo", data=body, method="POST",
+            headers={"Authorization": f"Bearer {qa['token']}", "Content-Type": "application/json"})
+        return json.loads(urllib.request.urlopen(req, timeout=60).read())["result"]["text"]
+    except Exception:
+        return None
+
+
+def _similarity(text: str, heard) -> float:
+    """How much of the written line was actually heard, 0 to 1, by words (numbers and punctuation do not matter)."""
+    import difflib
+    import re
+    a = re.findall(r"[a-z]+", text.lower())
+    b = re.findall(r"[a-z]+", (heard or "").lower())
+    return 1.0 if len(a) < 4 else difflib.SequenceMatcher(None, a, b).ratio()
+
+
 # Any of these will do: the model fits all of them, and a shortage of one type must not stall a video. They are tried in this order.
 @app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=2400, volumes={"/cache": cache})
-def speak(items: list, refs: dict) -> list:
+def speak(items: list, refs: dict, qa: dict = None) -> list:
     import torch
     import torchaudio
     from chatterbox.tts import ChatterboxTTS
@@ -140,6 +164,38 @@ def speak(items: list, refs: dict) -> list:
         if abs(f - 1.0) > 0.03:
             o["wav"] = _stretch(o["wav"], f)
         o.pop("factor"); o.pop("voice")
+
+    # Listen to every line with a speech-to-text model: a line that was spoken wrongly (a word skipped, garbled or invented) is made again.
+    if qa and qa.get("account") and qa.get("token"):
+        by_id = {it["id"]: it for it in items}
+
+        def heard(o):
+            return _transcribe(o["wav"], qa)
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            texts = list(ex.map(heard, out))
+        for o, h in zip(out, texts):
+            o["heard"] = _similarity(by_id[o["id"]]["text"], h) if h is not None else None
+        for o in out:
+            if o["heard"] is None or o["heard"] >= PRONOUNCE_MIN:
+                continue
+            it = by_id[o["id"]]
+            best = (o["heard"], o["wav"])
+            for k in range(ATTEMPTS, ATTEMPTS + 4):
+                wav2, _p, _seed = make(it, k)
+                buf2 = io.BytesIO()
+                torchaudio.save(buf2, wav2.detach().cpu(), model.sr, format="wav")
+                data2 = buf2.getvalue()
+                if abs(o["stretch"] - 1.0) > 0.03:
+                    data2 = _stretch(data2, o["stretch"])
+                sim = _similarity(it["text"], _transcribe(data2, qa))
+                if sim > best[0]:
+                    best = (sim, data2)
+                if sim >= PRONOUNCE_MIN:
+                    break
+            o["heard"], o["wav"] = best
+            o["tries"] += 1
+        print(f"listened to {len(out)} lines: {sum(1 for o in out if o.get('heard') is not None and o['heard'] < PRONOUNCE_MIN)} still below {PRONOUNCE_MIN} after retries")
     return out
 
 
