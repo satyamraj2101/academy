@@ -109,7 +109,27 @@ const story = (d, st) => {
     ${T(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
 };
 
-export const CARDS = { hook, steps, anatomy, timeline, story };
+const quiz = (d, st) => {
+  const q = st.quiz || { think: 0, reveal: 0, answer: -1 };
+  const words = String(d.question || '').split(' '), lines = []; let cur = '';
+  for (const w of words) { if (cur && (cur + ' ' + w).length > 44) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
+  if (cur) lines.push(cur);
+  const qh = lines.length * 76, top = 190;
+  const rows = (d.options || []).map((o, i) => {
+    const y = top + qh + 70 + i * 132, right = q.reveal > 0.01 && i === q.answer, wrong = q.reveal > 0.01 && i !== q.answer;
+    const col = right ? C.green : C.sky;
+    return fx(st.r('o' + i), `<g opacity="${wrong ? (1 - 0.55 * q.reveal).toFixed(2) : 1}">${R(96, y, 1728, 108, 30, right ? C.green : 'url(#glass)', right ? `fill-opacity="${(0.16 + 0.1 * q.reveal).toFixed(2)}" stroke="${C.green}" stroke-width="3"` : 'stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"')}
+      <circle cx="170" cy="${y + 54}" r="34" fill="${right ? C.green : C.sky}" fill-opacity="${right ? 1 : 0.2}" stroke="${col}" stroke-width="2"/>${right ? `<path d="M154 ${y + 56} l12 13 l22 -26" fill="none" stroke="${C.navy}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>` : T(170, y + 66, 'ABC'[i], 34, { w: 700, anchor: 'middle' })}
+      ${T(240, y + 70, o, o.length > 48 ? 34 : 40, { w: right ? 700 : 600 })}</g>`, { dy: 18 });
+  }).join('');
+  const barY = top + qh + 70 + 3 * 132 + 8;
+  const timer = q.reveal < 0.01 ? R(96, barY, 1728, 8, 4, '#FFFFFF', 'fill-opacity="0.12"') + R(96, barY, 1728 * Math.max(0.02, 1 - q.think), 8, 4, C.amber, 'filter="url(#glow)"') + T(96, barY + 44, 'Take your time and think it through', 26, { fill: C.mute }) : '';
+  return frame(`
+  ${fx(st.r('title'), R(96, 130, 214, 48, 24, C.amber, 'fill-opacity="0.2" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"') + T(203, 163, 'Quick check', 25, { w: 700, fill: C.amber, anchor: 'middle' }) + lines.map((l, i) => T(96, top + 62 + i * 76, l, 64, { w: 800 })).join(''))}
+  ${rows}${timer}`, d);
+};
+
+export const CARDS = { hook, steps, anatomy, timeline, story, quiz };
 
 // The ids of every item a card type can reveal, in the order they would normally appear (the script's cues refer to these).
 export function itemIds(card) {
@@ -120,6 +140,7 @@ export function itemIds(card) {
     case 'anatomy': return (d.blocks || []).map(b => b.id);
     case 'timeline': return ['title', ...(d.markers || []).map(m => m.id), 'bracket', ...(d.stats || []).map(s => s.id)];
     case 'story': return ['bubble', ...((d.paper?.rows || []).map(r => r.id))];
+    case 'quiz': return ['title', 'o0', 'o1', 'o2'];
     default: return [];
   }
 }

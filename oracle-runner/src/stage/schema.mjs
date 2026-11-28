@@ -5,12 +5,15 @@
 //   "title": "What a contract is", "unit": "Unit 1 · What a contract is",
 //   "scenes": [{
 //     "id": "intro", "camera": "room" | "teach" | "room>teach",   // the first scene starts in the room and zooms in; the rest default to the close teaching layout
-//     "narration": "What Soomy says.", "mood": "warm",   // warm, excited, worried, calm, curious, delighted
+//     "narration": "What Soomy says.", "mood": "warm",            // warm, excited, worried, calm, curious, delighted
 //     "card": { "type": "hook" | "steps" | "anatomy" | "timeline" | "story", "data": { ... } },
 //     "soomy": { "pose": "point" | "rest" | "wave" },
 //     "indoo": { "say": "A short line", "at": "phrase in the narration" },
-//     "lily":  { "face": "smile" | "awe" | "concerned" | ... },
-//     "cues": [ { "item": "p1", "at": "phrase" }, { "focus": "p2", "at": "phrase" } ]
+//     "lily":  { "face": "smile" | "awe" | ..., "say": "What Lily asks, spoken in her voice", "before": "phrase: she speaks just before this" },
+//     "cues": [ { "item": "p1", "at": "phrase" }, { "focus": "p2", "at": "phrase" } ],
+//     "terms": [ { "term": "Consideration", "meaning": "What each side gives in return." } ],   // up to 3, shown in the player's key terms
+//     "hint": "One friendly nudge for the Ask Indoo AI button",
+//     "quiz": { "question": "...", "options": ["A", "B", "C"], "answer": 1, "explanation": "Why." }   // a question scene: the video pauses for the student
 //   }]
 // }
 import { CARDS, itemIds } from './cards.mjs';
@@ -18,9 +21,10 @@ import { CARDS, itemIds } from './cards.mjs';
 export const POSES = ['point', 'rest', 'wave'];
 export const MOODS = { warm: [0.55, 0.4], excited: [0.8, 0.3], worried: [0.65, 0.4], calm: [0.4, 0.5], curious: [0.6, 0.4], delighted: [0.85, 0.3] };
 export const LILY_FACES = ['smile', 'smileBig', 'concerned', 'awe', 'explaining', 'calm', 'cute', 'driven', 'fear', 'serious', 'cheeky'];
-export const LIMITS = { scenes: 24, narration: 900, indoo: 90, cues: 14 };
+export const LIMITS = { scenes: 24, narration: 900, indoo: 90, cues: 14, lily: 220, term: 40, meaning: 140, hint: 200, question: 200, option: 80, explanation: 260 };
 
 const has = (text, phrase) => String(text).toLowerCase().includes(String(phrase).toLowerCase());
+const LETTER = 'ABC';
 
 export function validateScript(input) {
   const errors = [];
@@ -31,18 +35,35 @@ export function validateScript(input) {
   const ids = new Set();
   const scenes = s.scenes.map((raw, i) => {
     const w = `scene ${i + 1}${raw?.id ? ` (${raw.id})` : ''}`;
-    const sc = { id: String(raw?.id || `s${i + 1}`), camera: raw?.camera || (i === 0 ? 'room>teach' : 'teach'), narration: String(raw?.narration || '').trim(), mood: raw?.mood || 'warm',
-      card: raw?.card || null, soomy: { pose: raw?.soomy?.pose || 'rest' }, indoo: raw?.indoo || null, lily: raw?.lily || null, cues: Array.isArray(raw?.cues) ? raw.cues : [], pause: Number.isFinite(raw?.pause) ? raw.pause : 0.5 };
+    const q = raw?.quiz || null;
+    const sc = { id: String(raw?.id || `s${i + 1}`), title: raw?.title ? String(raw.title).slice(0, 120) : '', camera: raw?.camera || (i === 0 ? 'room>teach' : 'teach'), narration: String(raw?.narration || '').trim(), mood: raw?.mood || 'warm',
+      card: raw?.card || null, soomy: { pose: raw?.soomy?.pose || 'rest' }, indoo: raw?.indoo || null, lily: raw?.lily || null, cues: Array.isArray(raw?.cues) ? raw.cues : [], pause: Number.isFinite(raw?.pause) ? raw.pause : 0.5,
+      terms: Array.isArray(raw?.terms) ? raw.terms.slice(0, 3).map(t => ({ term: String(t?.term || '').slice(0, LIMITS.term).trim(), meaning: String(t?.meaning || '').slice(0, LIMITS.meaning).trim() })).filter(t => t.term && t.meaning) : [],
+      hint: raw?.hint ? String(raw.hint).slice(0, LIMITS.hint) : '', quiz: null };
     if (ids.has(sc.id)) err(w, 'two scenes share the same id'); ids.add(sc.id);
+
+    if (q) { // a question scene: Soomy reads the question, the video waits, then he gives the answer
+      const options = Array.isArray(q.options) ? q.options.map(o => String(o || '').trim()) : [];
+      if (!q.question || String(q.question).length > LIMITS.question) err(w, `the question needs text of at most ${LIMITS.question} characters`);
+      if (options.length !== 3 || options.some(o => !o || o.length > LIMITS.option)) err(w, `a question needs exactly 3 options, each at most ${LIMITS.option} characters`);
+      if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 2) err(w, 'the answer must be 0, 1 or 2 (the position of the right option)');
+      if (!q.explanation || String(q.explanation).length > LIMITS.explanation) err(w, `the explanation needs text of at most ${LIMITS.explanation} characters`);
+      if (i === 0) err(w, 'the first scene cannot be a question');
+      const question = String(q.question || '').trim(), explanation = String(q.explanation || '').trim();
+      sc.quiz = { question, options, answer: q.answer, explanation, answerNarration: `The answer is ${LETTER[q.answer] || 'B'}. ${explanation}` };
+      sc.card = { type: 'quiz', data: { question, options } };
+      if (!sc.narration) sc.narration = `${question} Is it A, ${options[0]}? Is it B, ${options[1]}? Or is it C, ${options[2]}? Think about it.`;
+      if (raw?.camera == null) sc.camera = 'teach';
+    }
     if (!sc.narration) err(w, 'has no narration, so there is nothing for Soomy to say');
     if (sc.narration.length > LIMITS.narration) err(w, `narration is longer than ${LIMITS.narration} characters; split it into two scenes`);
     if (!['room', 'teach', 'room>teach'].includes(sc.camera)) err(w, 'camera must be "room", "teach" or "room>teach" (starts in the room, then zooms in)');
     if (!MOODS[sc.mood]) err(w, `mood must be one of ${Object.keys(MOODS).join(', ')}`);
     if (!POSES.includes(sc.soomy.pose)) err(w, `soomy pose must be one of ${POSES.join(', ')}`);
-    if (sc.card) {
-      if (!CARDS[sc.card.type]) err(w, `unknown card type "${sc.card.type}" (use ${Object.keys(CARDS).join(', ')})`);
+    if (sc.card && sc.card.type !== 'quiz') {
+      if (!CARDS[sc.card.type]) err(w, `unknown card type "${sc.card.type}" (use ${Object.keys(CARDS).filter(k => k !== 'quiz').join(', ')})`);
       else if (!sc.card.data || typeof sc.card.data !== 'object') err(w, 'the card has no data');
-    } else if (sc.camera !== 'room') err(w, 'a scene that zooms in needs a card to show');
+    } else if (!sc.card && sc.camera !== 'room') err(w, 'a scene that zooms in needs a card to show');
     const valid = sc.card && CARDS[sc.card.type] ? new Set(itemIds(sc.card)) : new Set();
     if (sc.cues.length > LIMITS.cues) err(w, `use at most ${LIMITS.cues} cues`);
     sc.cues.forEach((c, k) => {
@@ -58,7 +79,7 @@ export function validateScript(input) {
     }
     if (sc.lily?.face && !LILY_FACES.includes(sc.lily.face)) err(w, `Lily's face must be one of ${LILY_FACES.join(', ')}`);
     if (sc.lily?.say) {
-      if (sc.lily.say.length > 220) err(w, "Lily's spoken line is too long (at most 220 characters)");
+      if (sc.lily.say.length > LIMITS.lily) err(w, `Lily's spoken line is too long (at most ${LIMITS.lily} characters)`);
       if (sc.lily.before && !has(sc.narration, sc.lily.before)) err(w, `Lily's "before" phrase "${sc.lily.before}" is not in the narration`);
     }
     return sc;

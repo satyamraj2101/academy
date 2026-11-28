@@ -18,6 +18,8 @@ import { sharedQuota } from './shared-quota.mjs';
 const ROLE_DEFAULTS = {
   draft: 'gemini:gemini-2.5-flash',
   review: '',
+  // lesson video scripts need the strongest writer available: a fuller, warmer script is worth the extra wait
+  script: 'gemini:gemini-2.5-flash,groq:openai/gpt-oss-120b,mistral:mistral-large-latest,gemini:gemini-3.5-flash-lite',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash',
 };
 

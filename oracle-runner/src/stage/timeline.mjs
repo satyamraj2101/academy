@@ -5,6 +5,7 @@ import { splitSentences } from './text.mjs';
 export const ZOOM = 2.0;       // seconds the camera takes to move between the room and the close teaching layout
 export const SENT_GAP = 0.22;  // silence between sentences
 export const TAIL = 0.45;      // quiet moment after the last word of a scene
+export const THINK = 4.0;      // seconds the video waits for a student to think about a question
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -20,12 +21,14 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
   let cursor = 0, cur = 0;                     // cur = camera state now (0 room, 1 teach)
   const cam = [];                              // pairs of keyframes: (start of a move, end of a move)
   const goTo = (t, target) => { cam.push({ t, u: cur }, { t: t + ZOOM, u: target }); cur = target; };
-  const scenes = [], captions = [], chapters = [], audio = [];
+  const scenes = [], captions = [], chapters = [], audio = [], checkpoints = [];
 
   script.scenes.forEach((sc, i) => {
     const vs = voice.scenes[sc.id]?.sentences, lily = voice.scenes[sc.id]?.lily || null;
     if (!vs?.length) throw new Error(`No voice for scene "${sc.id}"`);
     const sents = splitSentences(sc.narration);
+    const va = voice.scenes[sc.id]?.answer || [];
+    if ((sc.quiz ? splitSentences(sc.quiz.answerNarration).length : 0) !== va.length) throw new Error(`Scene "${sc.id}": the spoken answer does not match the script`);
     if (sents.length !== vs.length) throw new Error(`Scene "${sc.id}": the voice has ${vs.length} sentences but the text has ${sents.length}`);
     // where Lily's spoken line goes: just before the sentence that contains her "before" phrase (or at the very start)
     let j0 = -1;
@@ -33,7 +36,8 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
       const idx = sc.lily?.before ? sc.narration.toLowerCase().indexOf(String(sc.lily.before).toLowerCase()) : 0;
       j0 = Math.max(0, sents.findIndex(s => idx >= s.start && idx < s.end + 1));
     }
-    const voiceDur = vs.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (vs.length - 1) + (lily ? lily.dur + SENT_GAP : 0);
+    const voiceDur = vs.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (vs.length - 1) + (lily ? lily.dur + SENT_GAP : 0)
+      + (va.length ? THINK + SENT_GAP + va.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (va.length - 1) : 0);
     const start = cursor;
     let changes = false;
     if (sc.camera === 'room') { if (cur !== 0) { goTo(start, 0); changes = true; } }
@@ -49,6 +53,16 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
       if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text }; audio.push({ file: lily.file, start: t, dur: lily.dur, who: 'lily' }); t += lily.dur + SENT_GAP; }
       sentStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP;
     });
+    // a question scene: the video waits (THINK seconds) after the question, then the answer is spoken
+    let quiz = null;
+    const ansStart = [];
+    if (va.length) {
+      const qEnd = t - SENT_GAP, pauseAt = qEnd + 0.7, revealAt = qEnd + THINK + SENT_GAP;
+      t = revealAt;
+      va.forEach((s, j) => { ansStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP; });
+      quiz = { answer: sc.quiz.answer, t0: pauseAt, t1: revealAt };
+      checkpoints.push({ sceneId: sc.id, question: sc.quiz.question, options: sc.quiz.options, answer: sc.quiz.answer, explanation: sc.quiz.explanation, pauseAt: +pauseAt.toFixed(2), revealAt: +revealAt.toFixed(2) });
+    }
     const phraseTime = (phrase) => {
       const idx = sc.narration.toLowerCase().indexOf(String(phrase).toLowerCase());
       const j = Math.max(0, sents.findIndex(s => idx >= s.start && idx < s.end + 1));
@@ -70,16 +84,17 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     // captions: each sentence on screen while it is spoken (Lily's with her name), long ones in two parts
     const addCaption = (text, a0, dur, who) => { const ps = parts(text), total = ps.reduce((n, p) => n + p.length, 0); let a = a0; ps.forEach(p => { const d = dur * (p.length / total); captions.push({ start: +a.toFixed(2), end: +(a + d).toFixed(2), text: p, who }); a += d; }); };
     vs.forEach((s, j) => addCaption(s.text, sentStart[j], s.dur, 'soomy'));
+    va.forEach((s, j) => addCaption(s.text, ansStart[j], s.dur, 'soomy'));
     if (lilySay) addCaption(lily.text, lilySay.t0, lily.dur, 'lily');
     captions.sort((a, b) => a.start - b.start);
     const title = sc.title || sc.card?.data?.title || [sc.card?.data?.title1, sc.card?.data?.title2].filter(Boolean).join(' ') || sc.id;
-    chapters.push({ id: sc.id, title, start: +start.toFixed(2), end: +end.toFixed(2) });
-    scenes.push({ id: sc.id, index: i, start, end, narrStart, voiceDur, camera: sc.camera, card: sc.card, mood: sc.mood, soomy: sc.soomy, lily: sc.lily, lilySay, reveals, focus, indoo });
+    chapters.push({ id: sc.id, title, start: +start.toFixed(2), end: +end.toFixed(2), ...(sc.terms?.length ? { terms: sc.terms } : {}), ...(sc.hint ? { hint: sc.hint } : {}) });
+    scenes.push({ id: sc.id, index: i, start, end, narrStart, voiceDur, camera: sc.camera, card: sc.card, mood: sc.mood, soomy: sc.soomy, lily: sc.lily, lilySay, reveals, focus, indoo, quiz });
     cursor = end;
   });
 
   const duration = cursor + 0.6;
-  return { fps, duration, frames: Math.ceil(duration * fps), unit: script.unit, title: script.title, total: script.scenes.length, camera: cam, scenes, captions, chapters, audio };
+  return { fps, duration, frames: Math.ceil(duration * fps), unit: script.unit, title: script.title, total: script.scenes.length, camera: cam, scenes, captions, chapters, checkpoints, audio };
 }
 
 // camera state at time t: 0 = the whole room, 1 = the close teaching layout (eased between keyframes)

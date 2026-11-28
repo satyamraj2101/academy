@@ -5,8 +5,17 @@ export type Range = [number, number];
 export interface IVChapter { index: number; id: string; title: string; station?: string | null; hint?: string | null; keyPoint?: string | null; terms?: { term: string; meaning: string }[]; start: number; end: number }
 export interface IVCheckpoint { sceneId: string; question: string; options: string[]; answer: number; explanation?: string | null; pauseAt: number; revealAt: number }
 export interface IVContent {
-  v: 1; videoId: string; title: string; src: string; srcPlain?: string | null; captionsSrc?: string | null; duration: number;
+  v: 1; videoId: string; title: string; src: string; srcPlain?: string | null; captionsSrc?: string | null; captions?: IVCaption[]; duration: number;
   stations: { id: string; name: string }[]; chapters: IVChapter[]; checkpoints: IVCheckpoint[];
+}
+export interface IVCaption { start: number; end: number; text: string; who?: 'lily' }
+/** The caption to show at time t (captions are sorted by start). */
+export function captionAt(list: IVCaption[] | undefined, t: number): IVCaption | undefined {
+  if (!list?.length) return undefined;
+  let lo = 0, hi = list.length - 1, at = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid].start <= t) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+  for (let i = at; i >= 0 && i > at - 3; i--) if (t >= list[i].start && t < list[i].end) return list[i];
+  return undefined;
 }
 export interface IVAnswer { choice: number; correct: boolean }
 export interface IVProgress {

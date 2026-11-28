@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
-  SPEEDS, WatchTracker, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
+  SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
 } from '../../lib/interactiveVideo';
 
@@ -99,10 +99,13 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const [rate, setRate] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Captions are drawn into the picture. The button switches to a copy of the same video without them, and back, at the same moment.
-  const canToggleCaptions = !!content.srcPlain;
+  // Captions: new videos carry what is said as timed text and the player draws it (one video file, the button shows or hides it).
+  // Older videos made a second copy without captions in the picture; the button still swaps to that copy for them.
+  const overlayCaptions = !!content.captions?.length;
+  const canToggleCaptions = overlayCaptions || !!content.srcPlain;
   const [captionsOn, setCaptionsOn] = useState(() => { try { return localStorage.getItem('iv-captions') !== 'off'; } catch { return true; } });
   const swapRef = useRef<{ t: number; play: boolean } | null>(null);
-  const activeSrc = canToggleCaptions && !captionsOn ? content.srcPlain! : content.src;
+  const activeSrc = !overlayCaptions && canToggleCaptions && !captionsOn ? content.srcPlain! : content.src;
   const [side, setSide] = useState<Side>({ open: false, pinned: false, tab: 'chapters' });
   const [ended, setEnded] = useState(false);
   const [chapterNote, setChapterNote] = useState<{ title: string; terms: number } | null>(null);
@@ -202,7 +205,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   const toggleCaptions = () => {
     const v = videoRef.current;
     if (!v || !canToggleCaptions) return;
-    swapRef.current = { t: v.currentTime, play: !v.paused && !v.ended };
+    if (!overlayCaptions) swapRef.current = { t: v.currentTime, play: !v.paused && !v.ended };
     const next = !captionsOn;
     setCaptionsOn(next);
     try { localStorage.setItem('iv-captions', next ? 'on' : 'off'); } catch { /* the choice just is not remembered */ }
@@ -335,6 +338,16 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
             onVolumeChange={e => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
             onRateChange={e => setRate(e.currentTarget.playbackRate)}
           />
+          {overlayCaptions && captionsOn && !quiz && !ended && (() => {
+            const cue = captionAt(content.captions, now);
+            return cue ? (
+              <div aria-live="off" className="pointer-events-none absolute inset-x-0 bottom-[76px] z-[6] flex justify-center px-4 sm:px-10">
+                <p className="max-w-[min(54rem,94%)] rounded-lg bg-[#0D1F4A]/90 px-4 py-2 text-center text-[15px] font-semibold leading-snug text-white sm:text-[19px]">
+                  {cue.who === 'lily' && <span className="mr-2 rounded-full bg-sky-400 px-2 py-0.5 align-middle text-[11px] font-bold text-slate-950 sm:text-xs">Lily</span>}{cue.text}
+                </p>
+              </div>
+            ) : null;
+          })()}
 
           {!playing && !quiz && !side.open && !ended && (
             <button onClick={togglePlay} aria-label="Play video" className="absolute inset-0 m-auto h-16 w-16 rounded-full bg-slate-950/70 hover:bg-slate-950/85 ring-1 ring-white/20 text-white inline-flex items-center justify-center transition-colors focus-visible:outline-sky-400">

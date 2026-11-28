@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { api, claimJob, patchJob } from '../api.mjs';
 import { fetchLesson, lessonToScript, lessonSource, finalize, isWelcomeScene, INTRO_SCENE } from '../video/lesson-to-script.mjs';
+import { writeStageScript } from '../stage/write-script.mjs';
 
 export const JOB_TYPE = 'lesson_video_edit';
 
@@ -62,6 +63,21 @@ export function checkEditedScript(edited, found, title) {
   return { script: out.script, warnings: out.warnings };
 }
 
+/** The new engine: the AI writes (or, for a change request, revises) a studio script from the lesson's notes. */
+export async function buildStageScript(job, onProgress) {
+  const { courseId, lessonId, videoId, instruction, create } = job.payload || {};
+  if (!courseId || !lessonId) throw new Error('The job is missing the course or lesson.');
+  const found = await fetchLesson(courseId, lessonId);
+  let base = null;
+  if (!create && videoId) {
+    const video = findVideo(found.lesson, videoId);
+    const saved = video ? await fetchBaseScript(video) : null;
+    if (saved?.engine === 'stage') base = { title: saved.title, unit: saved.unit, scenes: saved.scenes };
+  }
+  const r = await writeStageScript(found, { instruction: String(instruction || '').trim(), base, onProgress });
+  return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: `${r.ai.provider}:${r.ai.model}`, usedSavedScript: !!base, engine: 'stage' } };
+}
+
 export async function buildEditedScript(job, onProgress) {
   const { courseId, lessonId, videoId, instruction, script: edited, create } = job.payload || {};
   if (!courseId || !lessonId || (!create && !videoId)) throw new Error('The job is missing the course, lesson or video.');
@@ -92,6 +108,11 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
     } else if (cmd === 'script') {
       const job = JSON.parse(readFileSync(a, 'utf8'));
       const { script, info } = await buildEditedScript(job, (m) => console.error(m));
+      writeFileSync(b, JSON.stringify(script));
+      console.log(JSON.stringify(info));
+    } else if (cmd === 'stage-script') {
+      const job = JSON.parse(readFileSync(a, 'utf8'));
+      const { script, info } = await buildStageScript(job, (m) => console.error(m));
       writeFileSync(b, JSON.stringify(script));
       console.log(JSON.stringify(info));
     } else if (cmd === 'progress') {

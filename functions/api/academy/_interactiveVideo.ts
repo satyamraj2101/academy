@@ -23,6 +23,7 @@ export interface VideoChapter {
   start: number;
   end: number;
 }
+export interface VideoCaption { start: number; end: number; text: string; who?: 'lily' }
 export interface VideoContent {
   v: 1;
   videoId: string;
@@ -31,6 +32,8 @@ export interface VideoContent {
   /** The same video without captions in the picture, for the captions button. */
   srcPlain?: string | null;
   captionsSrc?: string | null;
+  /** What is said, in time, for the player to draw as captions (never offered as a file or a transcript). */
+  captions?: VideoCaption[];
   /** The script this video was rendered from (Soomy/Indoo scenes). Lets the AI edit the video scene by scene instead of starting over. */
   scriptSrc?: string | null;
   duration: number;
@@ -81,8 +84,11 @@ export function buildVideoContent(input: any, videoId: string): { content?: Vide
     checkpoints.push({ sceneId: str(q.sceneId, 60) || `q${i + 1}`, question: str(q.question, 300), options, answer: q.answer, explanation: q.explanation ? str(q.explanation, 300) : null, pauseAt, revealAt });
   }
   if (new Set(checkpoints.map(c => c.sceneId)).size !== checkpoints.length) return { error: 'checkpoint sceneIds must be unique' };
+  const captions: VideoCaption[] = (Array.isArray(input.captions) ? input.captions : []).slice(0, 2500)
+    .map((c: any) => ({ start: Number(c?.start), end: Number(c?.end), text: str(c?.text, 220).trim(), ...(c?.who === 'lily' ? { who: 'lily' as const } : {}) }))
+    .filter((c: VideoCaption) => isNum(c.start) && isNum(c.end) && c.end > c.start && c.start >= 0 && c.start <= duration && c.text);
   const stations = (Array.isArray(input.stations) ? input.stations : []).slice(0, 20).map((s: any) => ({ id: str(s?.id, 40), name: str(s?.name, 60) })).filter((s: any) => s.id && s.name);
-  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints } };
+  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(captions.length ? { captions } : {}), ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints } };
 }
 
 export function parseVideoContent(json: string): VideoContent | null {

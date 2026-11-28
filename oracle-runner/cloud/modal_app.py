@@ -192,6 +192,64 @@ def run_jobs() -> str:
     return (r.stdout or "")[-8000:] + tail
 
 
+@app.function(cpu=2, memory=6144, timeout=1800, max_containers=12, retries=modal.Retries(max_retries=2, initial_delay=2.0))
+def render_stage_frames(timeline_json: str, start: int, end: int) -> bytes:
+    """Draws frames [start, end) of a stage video and returns them as a silent video segment."""
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "timeline.json"), "w") as f:
+        f.write(timeline_json)
+    seg = os.path.join(d, "seg.mp4")
+    _node(["src/stage/steps.mjs", "frames", d, str(start), str(end), seg])
+    with open(seg, "rb") as f:
+        return f.read()
+
+
+def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None) -> dict:
+    """The new engine, after the AI step: speak every line on a GPU, draw the frames across many workers, join, and publish."""
+    import math
+
+    work = tempfile.mkdtemp()
+    script_file, out = os.path.join(work, "in.json"), os.path.join(work, "out")
+    with open(script_file, "w") as f:
+        f.write(script_text)
+    plan = json.loads(_node(["src/stage/steps.mjs", "plan", script_file, out]).strip().splitlines()[-1])
+    step("Speaking the lines")
+    with open(os.path.join(out, "voice", "items.json")) as f:
+        req = json.load(f)
+    raw = os.path.join(out, "voice", "raw")
+    os.makedirs(raw, exist_ok=True)
+    if req["items"]:
+        speak = modal.Function.from_name("academy-studio-tts", "speak")
+        for r in speak.remote(req["items"], req["refs"]):
+            with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
+                f.write(r["wav"])
+    asm = json.loads(_node(["src/stage/steps.mjs", "assemble", out]).strip().splitlines()[-1])
+    step("Drawing the frames")
+    frames = asm["frames"]
+    n = min(12, max(1, math.ceil(frames / 90)))
+    per = math.ceil(frames / n)
+    ranges = [(i * per, min(frames, (i + 1) * per)) for i in range(n) if i * per < frames]
+    with open(os.path.join(out, "timeline.json")) as f:
+        tl_text = f.read()
+    segs = list(render_stage_frames.starmap([(tl_text, a, b) for a, b in ranges], order_outputs=True))
+    step("Joining the video")
+    listing = []
+    for i, data in enumerate(segs):
+        path = os.path.join(out, f"seg{i:02d}.mp4")
+        with open(path, "wb") as f:
+            f.write(data)
+        listing.append(f"file '{path}'")
+    with open(os.path.join(out, "segments.txt"), "w") as f:
+        f.write("\n".join(listing))
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", os.path.join(out, "segments.txt"), "-i", os.path.join(out, "master.wav"),
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", os.path.join(out, "video.mp4")], check=True)
+    step("Publishing")
+    pub = json.loads(_node(["src/stage/publish.mjs", out, lesson_id, *([replace_video_id] if replace_video_id else [])]).strip().splitlines()[-1])
+    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage",
+            "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
+            "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
+
+
 def _reason(e: Exception) -> str:
     """The last meaningful line of a failure, for an admin to read (the video-edit step prints its plain-language reason last)."""
     lines = [l.strip() for l in str(e).splitlines() if l.strip()]
@@ -218,11 +276,16 @@ def _run_video_edit(job: dict) -> dict:
     try:
         with open(job_file, "w") as f:
             json.dump(job, f)
+        # The new engine writes and renders the whole video; an admin's hand-edited scenes (the older editor) still use the older renderer.
+        engine = p.get("engine") or ("legacy" if p.get("script") else "stage")
         step("Writing the new script")
-        info = json.loads(_node(["src/cloud/video-edit.mjs", "script", job_file, script_file]).strip().splitlines()[-1])
+        info = json.loads(_node(["src/cloud/video-edit.mjs", "stage-script" if engine == "stage" else "script", job_file, script_file]).strip().splitlines()[-1])
         step("Rendering the scenes")
         with open(script_file) as f:
-            summary = _build_from_script(f.read(), p["lessonId"], True, p.get("videoId") or "", info)
+            if engine == "stage":
+                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step)
+            else:
+                summary = _build_from_script(f.read(), p["lessonId"], True, p.get("videoId") or "", info)
         with open(result_file, "w") as f:
             json.dump({**summary, "lessonId": p["lessonId"], "oldVideoId": p.get("videoId") or None, "ai": info.get("ai"), "usedSavedScript": info.get("usedSavedScript")}, f)
         _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])

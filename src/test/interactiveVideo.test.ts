@@ -23,6 +23,11 @@ describe('buildVideoContent', () => {
     expect(build({ srcPlain: 'javascript:alert(1)' }).error).toMatch(/srcPlain/);
     expect(build({ srcPlain: '/api/assets/../secret.mp4' }).error).toMatch(/srcPlain/);
   });
+  it('keeps captions as clean timed text, and drops anything unusable', () => {
+    const caps = build({ captions: [{ start: 0.5, end: 2, text: 'Hello there.' }, { start: 3, end: 5, text: 'I have a question', who: 'lily' }, { start: 6, end: 5, text: 'backwards' }, { start: 7, end: 8, text: '   ' }, { start: 9999, end: 10000, text: 'after the end' }] }).content?.captions;
+    expect(caps).toEqual([{ start: 0.5, end: 2, text: 'Hello there.' }, { start: 3, end: 5, text: 'I have a question', who: 'lily' }]);
+    expect(build().content?.captions).toBeUndefined();
+  });
   it('only allows our asset path or https for the video source', () => {
     for (const src of ['javascript:alert(1)', 'http://insecure.example/v.mp4', '//evil.example/v.mp4', '/etc/passwd', '/api/assets/../secret', 'https://x.example/../a']) {
       expect(build({ src }).error, src).toMatch(/src must be/);

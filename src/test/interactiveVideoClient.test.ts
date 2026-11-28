@@ -76,3 +76,19 @@ describe('WatchTracker', () => {
   });
   it('merges touching ranges', () => expect(mergeRanges([[0, 10], [10.2, 20], [50, 60]])).toEqual([[0, 20], [50, 60]]));
 });
+
+import { captionAt } from '../lib/interactiveVideo';
+describe('captionAt', () => {
+  const list = [{ start: 0, end: 2, text: 'a' }, { start: 2.1, end: 4, text: 'b' }, { start: 6, end: 8, text: 'c', who: 'lily' as const }];
+  it('finds the line being spoken', () => {
+    expect(captionAt(list, 1)?.text).toBe('a');
+    expect(captionAt(list, 3)?.text).toBe('b');
+    expect(captionAt(list, 7)?.who).toBe('lily');
+  });
+  it('shows nothing in the gaps, before the start, or with no captions', () => {
+    expect(captionAt(list, 5)).toBeUndefined();
+    expect(captionAt(list, 9)).toBeUndefined();
+    expect(captionAt(undefined, 1)).toBeUndefined();
+    expect(captionAt([], 1)).toBeUndefined();
+  });
+});
