@@ -182,7 +182,7 @@ def speak(items: list, refs: dict, qa: dict = None) -> list:
             it = by_id[o["id"]]
             best = (o["heard"], o["wav"])
             for k in range(ATTEMPTS, ATTEMPTS + 4):
-                wav2, _p, _seed = make(it, k)
+                wav2, _pace2, _seed2 = make(it, k)
                 buf2 = io.BytesIO()
                 torchaudio.save(buf2, wav2.detach().cpu(), model.sr, format="wav")
                 data2 = buf2.getvalue()
