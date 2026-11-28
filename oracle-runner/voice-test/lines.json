@@ -1,0 +1,9 @@
+[
+  { "id": "1-hook", "who": "Soomy", "mood": "excited, curious", "text": "Quick question. Have you ever signed up for a phone plan? You picked a plan, you paid, and the company promised to keep you connected. Congratulations! You have already made a contract." },
+  { "id": "2-worry", "who": "Soomy", "mood": "worried", "text": "But here is the problem. Nobody was watching the date. The plan renewed all by itself, and now it costs another whole year." },
+  { "id": "3-explain", "who": "Soomy", "mood": "calm, warm", "text": "A contract is a promise that the law will enforce. Not just any promise. Both sides agree to it, and each side gets something in return." },
+  { "id": "4-ask", "who": "Soomy", "mood": "inviting", "text": "So before I tell you, what do you think? If one side breaks the promise, what can the other side do?" },
+  { "id": "5-cheer", "who": "Soomy", "mood": "delighted", "text": "Yes! Exactly right. The other side can ask a court for help. That is what makes a contract different from a plain promise." },
+  { "id": "6-indoo", "who": "Indoo", "mood": "curious, cheeky", "text": "But Soomy, why does it have to be written down? Can't we just shake hands and be done with it?" },
+  { "id": "7-lily", "who": "Lily", "mood": "natural, thinking aloud", "text": "Okay, so I shook hands on it last week. Does that count as a contract, or is it just a nice moment?" }
+]

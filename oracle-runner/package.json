@@ -18,5 +18,9 @@
     "kokoro-js": "^1.2.1",
     "mammoth": "^1.8.0",
     "pdf-parse": "^1.1.1"
+  },
+  "devDependencies": {
+    "@dicebear/core": "^9.4.3",
+    "@dicebear/open-peeps": "^9.4.2"
   }
 }
