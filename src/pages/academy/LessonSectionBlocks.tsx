@@ -139,7 +139,7 @@ export function PptSection({ content }: { content: string }) {
   );
 }
 
-export function QuizSection({ content }: { content: string }) {
+export function QuizSection({ content, onOpen }: { content: string; /** Opens the quiz inside the lesson. Without it the quiz opens on its own page. */ onOpen?: (quizId: string) => void }) {
   const navigate = useNavigate();
   const quizId = (() => { try { return JSON.parse(content || '{}').quizId; } catch { return null; } })();
 
@@ -173,7 +173,7 @@ export function QuizSection({ content }: { content: string }) {
             )}
           </div>
           <HapticButton
-            onClick={() => navigate(`/quiz-player/${quizId}`)}
+            onClick={() => (onOpen ? onOpen(quizId) : navigate(`/quiz-player/${quizId}`))}
             className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm flex items-center gap-2 shadow-sm transition-colors"
           >
             {bestAttempt?.passed ? <><RotateCcw className="w-4 h-4" /> Retake Quiz</> : attempts.length > 0 ? <><RotateCcw className="w-4 h-4" /> Try Again</> : <>Start Quiz <ArrowRight className="w-4 h-4" /></>}

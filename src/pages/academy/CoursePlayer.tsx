@@ -22,6 +22,7 @@ import { requirementsOf, lessonBlockers, progressParts, lessonPercent, lessonAva
 import { ProgressRing } from '../../components/ProgressRing';
 import { LessonChecklist, type ChecklistRow } from '../../components/LessonChecklist';
 import { LessonReader, type ReaderItem } from '../../components/reader/LessonReader';
+import { QuizRunner } from '../../components/quiz/QuizRunner';
 import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
@@ -67,6 +68,10 @@ export function CoursePlayerComponent() {
   const [theaterMode, setTheaterMode] = useState(false);
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
   const [readFraction, setReadFraction] = useState(0);
+  // A quiz opens inside the lesson, over the page, so the learner never leaves the player to take it.
+  const [quizOpen, setQuizOpen] = useState<string | null>(null);
+  const openQuiz = useCallback((id: string) => { document.querySelectorAll('video').forEach(v => v.pause()); setQuizOpen(id); }, []);
+  useEffect(() => setQuizOpen(null), [lessonId]);
   const { theme, toggleTheme } = useTheme();
 
   const notesTimerRef = useRef<any>(null);
@@ -396,7 +401,7 @@ export function CoursePlayerComponent() {
             {x.section_type === 'video' && <VideoSection content={x.content} />}
             {x.section_type === 'image' && <ImageSection content={x.content} />}
             {x.section_type === 'ppt' && <PptSection content={x.content} />}
-            {x.section_type === 'quiz' && <QuizSection content={x.content} />}
+            {x.section_type === 'quiz' && <QuizSection content={x.content} onOpen={openQuiz} />}
             {x.section_type === 'assignment' && <AssignmentSection content={x.content} />}
             {x.section_type === 'exercise' && <ExerciseSection content={x.content} lessonId={lessonId!} />}
           </>
@@ -862,6 +867,18 @@ export function CoursePlayerComponent() {
             </HapticButton>
           </div>
         </div>
+            {quizOpen && (
+              <div className="absolute inset-x-0 bottom-0 top-[52px] z-30 overflow-y-auto bg-slate-50 dark:bg-slate-950">
+                <div className="page-frame py-8">
+                  <QuizRunner
+                    quizId={quizOpen} backLabel="Back to the lesson" returnLabel="Back to the lesson"
+                    onBack={() => setQuizOpen(null)}
+                    onReturn={() => { queryClient.invalidateQueries({ queryKey: ['quiz-preview', quizOpen] }); queryClient.invalidateQueries({ queryKey: ['course-progress', courseId] }); setQuizOpen(null); }}
+                    onSubmitted={() => { queryClient.invalidateQueries({ queryKey: ['quiz-preview', quizOpen] }); queryClient.invalidateQueries({ queryKey: ['course-progress', courseId] }); }}
+                  />
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
