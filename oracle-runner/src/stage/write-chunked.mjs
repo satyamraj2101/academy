@@ -141,6 +141,12 @@ async function writeScene(spec, n, total, plan, prevText, ctx) {
     let sc = spec.kind === 'quiz'
       ? { id, mood: 'curious', soomy: { pose: 'rest' }, quiz: raw.quiz, terms: raw.terms || [], hint: raw.hint || '' }
       : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
+    // a story scene whose question is on the card but not in lily: Lily asks exactly what the card says, just before the second half of the narration
+    if (spec.kind === 'story' && sc.card?.data?.line && !sc.lily?.say) {
+      const sents = sc.narration.split(/(?<=[.!?])\s+/);
+      sc.lily = { face: 'smile', say: String(sc.card.data.line).slice(0, 150), before: (sents[Math.min(2, sents.length - 1)] || sents[0] || '').split(/\s+/).slice(0, 4).join(' ') };
+    }
+    if (sc.lily && !['awe', 'smile', 'smileBig', 'concerned', 'explaining', 'calm', 'cute', 'driven', 'fear', 'serious', 'cheeky'].includes(sc.lily.face)) sc.lily.face = 'smile';
     // small slips in plain fields are put right, not sent back: an unknown mood or pose becomes a safe one
     if (!MOODS[sc.mood]) sc.mood = MOODS[spec.mood] ? spec.mood : 'warm';
     if (!POSES.includes(sc.soomy?.pose)) sc.soomy = { pose: 'rest' };
