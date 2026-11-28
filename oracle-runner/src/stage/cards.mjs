@@ -24,7 +24,7 @@ const hook = (d, st) => {
 
 const steps = (d, st) => {
   const panels = d.panels || [];
-  const focusId = st.focus || panels[0]?.id;
+  const focusId = st.focus && st.r(st.focus) > 0.2 ? st.focus : null;     // the detail strip waits for its card
   const pw = (1728 - (panels.length - 1) * 32) / panels.length;
   const cards = panels.map((p, i) => {
     const x = 96 + i * (pw + 32), on = p.id === focusId, y = on ? 290 : 310;
@@ -39,7 +39,7 @@ const steps = (d, st) => {
   const dt = d.details?.[focusId];
   const detail = dt ? `${glass(96, 744, 1728, 236, 38, C.sky, 0.3)}
     ${T(150, 806, dt.label, 26, { w: 700, fill: C.sky })}${T(150, 872, dt.h1, 52, { w: 700 })}${T(150, 932, dt.h2 || '', 52, { w: 700 })}
-    ${dt.example ? R(960, 774, 810, 176, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + T(996, 816, dt.example.label, 22, { w: 600, fill: C.mute }) + T(996, 868, dt.example.l1, 31, { fill: '#E8F0FF' }) + T(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF' }) + (dt.tip ? T(996, 950, dt.tip, 24, { w: 600, fill: C.sky }) : '') : ''}` : '';
+    ${dt.example ? R(960, 774, 810, 196, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + T(996, 816, dt.example.label, 22, { w: 600, fill: C.mute }) + T(996, 868, dt.example.l1, 31, { fill: '#E8F0FF' }) + T(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF' }) + (dt.tip ? T(996, 950, dt.tip, 24, { w: 600, fill: C.sky }) : '') : ''}` : '';
   return frame(`
   ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
   ${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);

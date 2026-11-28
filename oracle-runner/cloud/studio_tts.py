@@ -24,7 +24,8 @@ image = (
 )
 
 
-@app.function(image=image, gpu="L4", timeout=1800, volumes={"/cache": cache})
+# Any of these will do: the model fits all of them, and a shortage of one type must not stall a video. They are tried in this order.
+@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=1800, volumes={"/cache": cache})
 def speak(items: list, refs: dict) -> list:
     import torchaudio
     from chatterbox.tts import ChatterboxTTS

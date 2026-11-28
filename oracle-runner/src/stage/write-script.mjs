@@ -30,7 +30,8 @@ HARD RULES
 10. The last scene is a short recap: a "steps" card with 2 to 4 panels, "What to remember".
 11. For each scene give 1 to 3 "terms" ONLY for words the student will meet in the lesson and might not know: {term, meaning in plain words, at most 140 characters}. Also a short "hint": one friendly nudge (never the full answer).
 12. mood is one of warm, excited, worried, calm, curious, delighted: pick what fits the moment (a risk or a mistake is "worried", a reveal is "excited"). soomy.pose is point, rest or wave: use "point" when he shows something on the card, "wave" at the start, "rest" when he talks to the student.
-13. Keep every text field SHORT so it fits on screen (limits below).
+13. In a steps, anatomy or timeline scene the narration walks through the card's items IN ORDER: first a sentence that introduces the topic (the title), then one or two sentences for p1 that use p1's own name or words, then p2, and so on. Never talk about p3 before p2. Every panel must be spoken about.
+14. Keep every text field SHORT so it fits on screen (limits below).
 
 CARD TYPES AND THEIR DATA (every id must be unique inside the card; text limits are strict)
 - hook (scene 1 only): {"title1":"What is a","title2":"contract?" (both short),"subtitle":"at most 40 characters","paper":{"heading":"Service Agreement"},"chip":{"label":"Everyday contract","title":"Phone plan","line":"12 months · 20 a month"}}. Items: title, paper, chip.

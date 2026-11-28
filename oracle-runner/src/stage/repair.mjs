@@ -35,6 +35,20 @@ function fitCard(card) {
   if (card.type === 'story') { d.line = fit(d.line, 84); if (d.paper) { d.paper.heading = fit(d.paper.heading, 28); d.paper.rows = (d.paper.rows || []).slice(0, 2).map((r, i) => ({ ...r, id: r.id || `r${i + 1}`, text: fit(r.text, 50), chip: r.chip ? fit(r.chip, 8) : r.chip })); } }
 }
 
+// words of four letters or more, to find which sentence talks about which card item
+const wordsOf = (s) => new Set(String(s).toLowerCase().match(/[a-z]{4,}/g) || []);
+const overlap = (a, b) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n; };
+const strings = (o, out = []) => { if (typeof o === 'string') out.push(o); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (!['id', 'icon', 'color'].includes(k)) strings(v, out); return out; };
+function itemText(card, id) {
+  const d = card.data || {};
+  const pick = (list) => list.find(x => x.id === id);
+  if (card.type === 'steps') return strings([pick(d.panels || []), d.details?.[id]]).join(' ');
+  if (card.type === 'anatomy') return strings(pick(d.blocks || [])).join(' ');
+  if (card.type === 'timeline') return strings([pick(d.markers || []), pick(d.stats || [])]).join(' ');
+  if (card.type === 'story') return strings(pick(d.paper?.rows || [])).join(' ');
+  return '';
+}
+
 export function repairScript(script) {
   const notes = [];
   const scenes = (script.scenes || []).map((sc, i) => {
@@ -52,13 +66,32 @@ export function repairScript(script) {
     if (kept.length < given.length) notes.push(`${where}: ${given.length - kept.length} cue(s) did not match the narration or the card and were replaced by automatic timing`);
     if (card && valid.size && narration) {
       const order = [...valid], sents = splitSentences(narration);
-      const coveredItem = new Set(kept.filter(c => c.item).map(c => c.item)), coveredFocus = new Set(kept.filter(c => c.focus).map(c => c.focus));
+      const sentOf = (phrase) => { const idx = lower.indexOf(String(phrase).toLowerCase()); return Math.max(0, sents.findIndex(x => idx >= x.start && idx < x.end + 1)); };
+      const phraseOf = (si) => sents[si].text.split(/\s+/).slice(0, 4).join(' ');
+      const given = new Map(kept.filter(c => c.item).map(c => [c.item, sentOf(c.at)]));
+      const cues = [];
+      let prev = 0;
       order.forEach((id, k) => {
-        const si = Math.min(sents.length - 1, Math.floor((k * sents.length) / order.length));
-        const phrase = sents[si].text.split(/\s+/).slice(0, 4).join(' ');
-        if (!coveredItem.has(id)) { kept.push({ item: id, at: phrase }); notes.push(`${where}: "${id}" was timed automatically`); }
-        if ((card.type === 'steps' || card.type === 'anatomy') && id !== 'title' && !coveredFocus.has(id) && !kept.some(c => c.focus === id)) kept.push({ focus: id, at: phrase });
+        let si;
+        if (id === 'title') si = 0;                                               // a title is on screen from the start
+        else if (given.has(id) && given.get(id) >= prev) si = given.get(id);      // the AI's own timing, when it follows the order of the card
+        else {
+          // otherwise: the sentence that talks about this item (most words in common), never before the previous item
+          const share = (sents.length) / order.length, fair = Math.floor(k * share);
+          const lo = Math.min(sents.length - 1, Math.max(prev, fair - 2)), hi = Math.max(lo, Math.min(sents.length - 1, Math.floor((k + 1) * share) + 1));
+          const mine = wordsOf(itemText(card, id));
+          let best = -1, bestScore = 1;     // a match needs at least two words in common
+          for (let j = lo; j <= hi; j++) { const sc2 = overlap(mine, wordsOf(sents[j].text)); if (sc2 > bestScore) { bestScore = sc2; best = j; } }
+          si = best >= 0 ? best : Math.max(prev, Math.min(sents.length - 1, fair));
+          notes.push(`${where}: "${id}" was timed automatically`);
+        }
+        prev = Math.max(prev, si);
+        const at = given.has(id) && given.get(id) === si ? kept.find(c => c.item === id).at : phraseOf(si);
+        cues.push({ item: id, at });
+        if ((card.type === 'steps' || card.type === 'anatomy') && id !== 'title') cues.push({ focus: id, at });   // the highlight follows the voice
       });
+      kept.length = 0;
+      kept.push(...cues);
     }
     sc.cues = kept;
     if (sc.indoo) { sc.indoo = { ...sc.indoo, say: fit(sc.indoo.say, 70) }; if (sc.indoo.at && !has(sc.indoo.at)) delete sc.indoo.at; if (!sc.indoo.say) sc.indoo = null; }
