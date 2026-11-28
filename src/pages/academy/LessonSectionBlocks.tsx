@@ -55,10 +55,10 @@ function FullscreenMediaFrame({ children }: { children: React.ReactNode }) {
 // rendered through DOMPurify instead; everything else stays Markdown.
 const HTML_CONTENT = /^\s*<(?:h[1-6]|p|div|ul|ol|table|section|article|blockquote|figure)[\s>]/i;
 
-// Reading text keeps a comfortable line length (about 72 characters), with clear headings, a rule under each section title, ruled tables and
+// Reading text keeps a comfortable line length (about 96 characters, a wide page that still reads comfortably), with clear headings, a rule under each section title, ruled tables and
 // a quiet call-out for quotes, so a long lesson has landmarks to read by instead of one grey wall.
 export const LESSON_PROSE =
-  'prose prose-slate dark:prose-invert prose-base mx-auto max-w-[72ch] text-slate-700 dark:text-slate-300 ' +
+  'prose prose-slate dark:prose-invert prose-base mx-auto max-w-[96ch] text-slate-700 dark:text-slate-300 ' +
   'prose-headings:font-medium prose-headings:tracking-tight prose-headings:text-slate-900 dark:prose-headings:text-white ' +
   'prose-h2:mt-12 prose-h2:mb-4 prose-h2:border-b prose-h2:border-slate-200 prose-h2:pb-3 dark:prose-h2:border-slate-800 prose-h2:text-xl ' +
   'prose-h3:mt-8 prose-h3:text-lg first:prose-h2:mt-0 ' +

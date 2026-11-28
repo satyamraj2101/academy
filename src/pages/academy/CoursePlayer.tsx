@@ -584,7 +584,7 @@ export function CoursePlayerComponent() {
               </AnimatePresence>
             </div>
           )}
-          <div className="mx-auto w-full px-4 pb-14 pt-6 sm:px-6 sm:pt-8" style={{ maxWidth: 'calc(min(70rem, max(36rem, (100dvh - 19rem) * 16 / 9)) + 3rem)' }}>
+          <div className="mx-auto w-full px-4 pb-14 pt-6 sm:px-6 sm:pt-8" style={{ maxWidth: ivSections.length > 0 ? 'calc(min(72rem, max(36rem, (100dvh - 19rem) * 16 / 9)) + 3rem)' : 'calc(80rem + 3rem)' }}>
             <div className="mb-4">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
