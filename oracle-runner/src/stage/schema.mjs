@@ -57,6 +57,10 @@ export function validateScript(input) {
       if (sc.indoo.at && !has(sc.narration, sc.indoo.at)) err(w, `Indoo's cue phrase "${sc.indoo.at}" is not in the narration`);
     }
     if (sc.lily?.face && !LILY_FACES.includes(sc.lily.face)) err(w, `Lily's face must be one of ${LILY_FACES.join(', ')}`);
+    if (sc.lily?.say) {
+      if (sc.lily.say.length > 220) err(w, "Lily's spoken line is too long (at most 220 characters)");
+      if (sc.lily.before && !has(sc.narration, sc.lily.before)) err(w, `Lily's "before" phrase "${sc.lily.before}" is not in the narration`);
+    }
     return sc;
   });
   if (errors.length) return { ok: false, errors };

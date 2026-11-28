@@ -24,16 +24,18 @@ const script = checked.script;
 console.log(`script ok: ${script.scenes.length} scenes`);
 
 const t0 = Date.now();
-const voice = await recordVoice(script, outDir, { engine: flag('voice', 'chatterbox'), reuse: !!flag('reuse-voice', false) });
+const voice = await recordVoice(script, outDir, { engine: flag('voice', 'chatterbox') });
 console.log(`voice ready (${voice.engine}) in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 
 const tl = buildTimeline(script, voice);
 // the whole narration as one audio track, and how loud it is in every frame
 const rate = Object.values(voice.scenes)[0].sentences[0].rate;
-const master = new Float32Array(Math.ceil(tl.duration * rate));
-for (const a of tl.audio) { const { samples } = readWav(a.file); const off = Math.round(a.start * rate); for (let i = 0; i < samples.length && off + i < master.length; i++) master[off + i] += samples[i]; }
+const mk = () => new Float32Array(Math.ceil(tl.duration * rate));
+const master = mk(), soomyOnly = mk(), lilyOnly = mk();
+for (const a of tl.audio) { const { samples } = readWav(a.file); const off = Math.round(a.start * rate); const own = a.who === 'lily' ? lilyOnly : soomyOnly; for (let i = 0; i < samples.length && off + i < master.length; i++) { master[off + i] += samples[i]; own[off + i] += samples[i]; } }
 writeWav(join(outDir, 'master.wav'), master, rate);
-tl.amp = envelope(master, rate, tl.fps, tl.frames);
+tl.amp = envelope(soomyOnly, rate, tl.fps, tl.frames);       // moves Soomy's face
+tl.lilyAmp = envelope(lilyOnly, rate, tl.fps, tl.frames);   // moves Lily's highlight
 writeFileSync(join(outDir, 'timeline.json'), JSON.stringify(tl));
 writeFileSync(join(outDir, 'captions.json'), JSON.stringify(tl.captions));
 writeFileSync(join(outDir, 'chapters.json'), JSON.stringify(tl.chapters));

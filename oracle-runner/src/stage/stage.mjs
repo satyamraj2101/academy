@@ -50,7 +50,10 @@ export class Stage {
     const r = (id) => (id in sc.reveals ? ease(seg(t, sc.reveals[id], sc.reveals[id] + 0.5)) : entry);
     let focus = null;
     for (const f of sc.focus) if (t >= f.t) focus = f.id;
-    return { r, focus, lilyFace: sc.lily?.face, unit: this.tl.unit, step: sc.index + 1, total: this.tl.total };
+    const ls = sc.lilySay;
+    const lilySpeak = ls ? ease(seg(t, ls.t0 - 0.1, ls.t0 + 0.2)) * (1 - ease(seg(t, ls.t1, ls.t1 + 0.4))) : 0;
+    const la = this.tl.lilyAmp ? this.tl.lilyAmp[Math.min(this.tl.lilyAmp.length - 1, Math.floor(t * this.tl.fps))] || 0 : 0;
+    return { r, focus, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, step: sc.index + 1, total: this.tl.total };
   }
 
   frameSvg(t, { burnCaptions = false } = {}) {
@@ -105,7 +108,7 @@ export class Stage {
     let cap = '';
     if (burnCaptions) {
       const c = tl.captions.find(x => t >= x.start && t < x.end);
-      if (c) { const tw = Math.min(1500, 60 + c.text.length * 15.5); cap = `<g><rect x="${(W - tw) / 2}" y="${H - 96}" width="${tw}" height="54" rx="10" fill="#0D1F4A" fill-opacity="0.9"/><text x="${W / 2}" y="${H - 59}" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" text-anchor="middle">${esc(c.text)}</text></g>`; }
+      if (c) { const tw = Math.min(1500, 60 + c.text.length * 15.5); cap = `<g><rect x="${(W - tw) / 2}" y="${H - 96}" width="${tw}" height="54" rx="10" fill="#0D1F4A" fill-opacity="0.9"/><text x="${W / 2}" y="${H - 59}" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" text-anchor="middle">${c.who === 'lily' ? 'Lily: ' : ''}${esc(c.text)}</text></g>`; }
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
       ${bg}${cards}${soomy}${indoo}${bubble}${cap}</svg>`;

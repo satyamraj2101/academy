@@ -1,11 +1,16 @@
-"""Soomy's voice: Chatterbox (MIT licence) on a Modal GPU, using the free credit. One call speaks every sentence of a lesson.
+"""The studio's voices: Chatterbox (MIT licence) on a Modal GPU, using the free credit. One call speaks every sentence of a lesson.
 
     modal run cloud/studio_tts.py --input items.json --outdir voice/
-items.json: [{"id": "...", "text": "...", "exaggeration": 0.55, "cfg": 0.4}]. Writes <id>.wav for each sentence and timings.json.
+items.json: {"items": [{"id", "text", "exaggeration", "cfg", "voice"?}], "refs": {"lily": "<base64 wav of a reference voice>"}}
+Soomy is Chatterbox's own default voice. An item with "voice": "lily" is spoken in the voice of the reference clip (a synthetic voice, not a real person).
+Writes <id>.wav for each item.
 """
+import base64
 import io
 import json
+import os
 import pathlib
+import tempfile
 
 import modal
 
@@ -20,14 +25,23 @@ image = (
 
 
 @app.function(image=image, gpu="L4", timeout=1800, volumes={"/cache": cache})
-def speak(items: list) -> list:
+def speak(items: list, refs: dict) -> list:
     import torchaudio
     from chatterbox.tts import ChatterboxTTS
 
     model = ChatterboxTTS.from_pretrained(device="cuda")
+    tmp = tempfile.mkdtemp()
+    paths = {}
+    for name, b64 in (refs or {}).items():
+        paths[name] = os.path.join(tmp, f"{name}.wav")
+        with open(paths[name], "wb") as f:
+            f.write(base64.b64decode(b64))
     out = []
     for it in items:
-        wav = model.generate(it["text"], exaggeration=float(it.get("exaggeration", 0.55)), cfg_weight=float(it.get("cfg", 0.4)))
+        kw = dict(exaggeration=float(it.get("exaggeration", 0.55)), cfg_weight=float(it.get("cfg", 0.4)))
+        if it.get("voice") in paths:
+            kw["audio_prompt_path"] = paths[it["voice"]]
+        wav = model.generate(it["text"], **kw)
         buf = io.BytesIO()
         torchaudio.save(buf, wav.detach().cpu(), model.sr, format="wav")
         out.append({"id": it["id"], "wav": buf.getvalue(), "sr": model.sr})
@@ -36,11 +50,10 @@ def speak(items: list) -> list:
 
 @app.local_entrypoint()
 def main(input: str, outdir: str):
-    items = json.loads(pathlib.Path(input).read_text(encoding="utf8"))
-    res = speak.remote(items)
+    req = json.loads(pathlib.Path(input).read_text(encoding="utf8"))
+    res = speak.remote(req["items"], req.get("refs", {}))
     out = pathlib.Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
     for r in res:
         (out / f"{r['id']}.wav").write_bytes(r["wav"])
-    (out / "timings.json").write_text(json.dumps([{"id": r["id"], "sr": r["sr"]} for r in res]), encoding="utf8")
-    print(f"spoke {len(res)} sentences")
+    print(f"spoke {len(res)} lines")

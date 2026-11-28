@@ -1,5 +1,5 @@
-// Turns a validated script plus the recorded voice into one timeline: when each scene starts, when the camera moves, when each item appears
-// (at the very word that triggers it), when Indoo speaks, and the captions and chapters. Everything the renderer needs is in the result.
+// Turns a validated script plus the recorded voices into one timeline: when each scene starts, when the camera moves, when each item appears
+// (at the very word that triggers it), when Lily and Indoo speak, and the captions and chapters. Everything the renderer needs is in the result.
 import { splitSentences } from './text.mjs';
 
 export const ZOOM = 2.0;       // seconds the camera takes to move between the room and the close teaching layout
@@ -8,6 +8,14 @@ export const TAIL = 0.45;      // quiet moment after the last word of a scene
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// words of a caption, split into parts that fit on one line
+const parts = (text, max = 80) => {
+  const out = []; let cur = '';
+  for (const w of text.split(/\s+/)) { if (cur && (cur + ' ' + w).length > max) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
+  if (cur) out.push(cur);
+  return out;
+};
+
 export function buildTimeline(script, voice, { fps = 24 } = {}) {
   let cursor = 0, cur = 0;                     // cur = camera state now (0 room, 1 teach)
   const cam = [];                              // pairs of keyframes: (start of a move, end of a move)
@@ -15,11 +23,17 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
   const scenes = [], captions = [], chapters = [], audio = [];
 
   script.scenes.forEach((sc, i) => {
-    const vs = voice.scenes[sc.id]?.sentences;
+    const vs = voice.scenes[sc.id]?.sentences, lily = voice.scenes[sc.id]?.lily || null;
     if (!vs?.length) throw new Error(`No voice for scene "${sc.id}"`);
     const sents = splitSentences(sc.narration);
     if (sents.length !== vs.length) throw new Error(`Scene "${sc.id}": the voice has ${vs.length} sentences but the text has ${sents.length}`);
-    const voiceDur = vs.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (vs.length - 1);
+    // where Lily's spoken line goes: just before the sentence that contains her "before" phrase (or at the very start)
+    let j0 = -1;
+    if (lily) {
+      const idx = sc.lily?.before ? sc.narration.toLowerCase().indexOf(String(sc.lily.before).toLowerCase()) : 0;
+      j0 = Math.max(0, sents.findIndex(s => idx >= s.start && idx < s.end + 1));
+    }
+    const voiceDur = vs.reduce((n, s) => n + s.dur, 0) + SENT_GAP * (vs.length - 1) + (lily ? lily.dur + SENT_GAP : 0);
     const start = cursor;
     let changes = false;
     if (sc.camera === 'room') { if (cur !== 0) { goTo(start, 0); changes = true; } }
@@ -30,8 +44,11 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     }
     const narrStart = start + (i === 0 ? 0.9 : changes ? 0.8 : 0.3);
     const sentStart = [];
-    let t = narrStart;
-    vs.forEach((s, j) => { sentStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur }); t += s.dur + SENT_GAP; });
+    let t = narrStart, lilySay = null;
+    vs.forEach((s, j) => {
+      if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text }; audio.push({ file: lily.file, start: t, dur: lily.dur, who: 'lily' }); t += lily.dur + SENT_GAP; }
+      sentStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP;
+    });
     const phraseTime = (phrase) => {
       const idx = sc.narration.toLowerCase().indexOf(String(phrase).toLowerCase());
       const j = Math.max(0, sents.findIndex(s => idx >= s.start && idx < s.end + 1));
@@ -40,6 +57,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     };
     const end = narrStart + voiceDur + TAIL + sc.pause;
     const reveals = {}, focus = [];
+    if (lilySay && sc.card?.type === 'story') reveals.bubble = lilySay.t0;     // her question appears as she asks it
     for (const c of sc.cues) {
       const tt = phraseTime(c.at);
       if (c.item) reveals[c.item] = tt;
@@ -49,19 +67,14 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     let indoo = null;
     if (sc.indoo) { const t0 = sc.indoo.at ? phraseTime(sc.indoo.at) + 0.35 : narrStart + voiceDur * 0.6; indoo = { say: sc.indoo.say, t0, t1: Math.min(t0 + 3.6, end - 0.1) }; }
 
-    // captions: each sentence on screen while it is spoken, long ones in two parts
-    vs.forEach((s, j) => {
-      const words = s.text.split(/\s+/), parts = [];
-      let curText = '';
-      for (const w of words) { if (curText && (curText + ' ' + w).length > 80) { parts.push(curText); curText = w; } else curText = curText ? curText + ' ' + w : w; }
-      if (curText) parts.push(curText);
-      const total = parts.reduce((n, p) => n + p.length, 0);
-      let a = sentStart[j];
-      parts.forEach(p => { const d = s.dur * (p.length / total); captions.push({ start: +a.toFixed(2), end: +(a + d).toFixed(2), text: p }); a += d; });
-    });
+    // captions: each sentence on screen while it is spoken (Lily's with her name), long ones in two parts
+    const addCaption = (text, a0, dur, who) => { const ps = parts(text), total = ps.reduce((n, p) => n + p.length, 0); let a = a0; ps.forEach(p => { const d = dur * (p.length / total); captions.push({ start: +a.toFixed(2), end: +(a + d).toFixed(2), text: p, who }); a += d; }); };
+    vs.forEach((s, j) => addCaption(s.text, sentStart[j], s.dur, 'soomy'));
+    if (lilySay) addCaption(lily.text, lilySay.t0, lily.dur, 'lily');
+    captions.sort((a, b) => a.start - b.start);
     const title = sc.title || sc.card?.data?.title || [sc.card?.data?.title1, sc.card?.data?.title2].filter(Boolean).join(' ') || sc.id;
     chapters.push({ id: sc.id, title, start: +start.toFixed(2), end: +end.toFixed(2) });
-    scenes.push({ id: sc.id, index: i, start, end, narrStart, voiceDur, camera: sc.camera, card: sc.card, mood: sc.mood, soomy: sc.soomy, lily: sc.lily, reveals, focus, indoo });
+    scenes.push({ id: sc.id, index: i, start, end, narrStart, voiceDur, camera: sc.camera, card: sc.card, mood: sc.mood, soomy: sc.soomy, lily: sc.lily, lilySay, reveals, focus, indoo });
     cursor = end;
   });
 
