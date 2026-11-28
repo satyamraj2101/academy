@@ -27,7 +27,8 @@ import { setReadingUser } from '../../lib/readingPrefs';
 import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
-import { DiscussionPanel } from './DiscussionPanel';
+import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
+import { ASK_IN_QA } from '../../lib/videoClock';
 import { AIAssistantPanel } from './AIAssistantPanel';
 import { useTheme } from '../../hooks/useTheme';
 
@@ -71,6 +72,18 @@ export function CoursePlayerComponent() {
   const [readFraction, setReadFraction] = useState(0);
   // A quiz opens inside the lesson, over the page, so the learner never leaves the player to take it.
   const [quizOpen, setQuizOpen] = useState<string | null>(null);
+  // "Ask in Q&A" in the player opens the panel with the video's current moment attached.
+  const [qaAsk, setQaAsk] = useState<AskMoment | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      if (d.lessonId !== lessonId) return;
+      setQaAsk(a => ({ time: Number(d.time) || 0, videoId: d.videoId ?? null, nonce: (a?.nonce ?? 0) + 1 }));
+      setSidePanel('discussion');
+    };
+    window.addEventListener(ASK_IN_QA, on);
+    return () => window.removeEventListener(ASK_IN_QA, on);
+  }, [lessonId]);
   const openQuiz = useCallback((id: string) => { document.querySelectorAll('video').forEach(v => v.pause()); setQuizOpen(id); }, []);
   useEffect(() => setQuizOpen(null), [lessonId]);
   // The learner's own text and caption sizes and caption language.
@@ -923,7 +936,7 @@ export function CoursePlayerComponent() {
           {sidePanel === 'discussion' && (
             <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
-              <DiscussionPanel lessonId={lessonId!} />
+              <DiscussionPanel lessonId={lessonId!} hasVideo={ivSections.length > 0} ask={qaAsk} />
             </motion.div>
           )}
           {sidePanel === 'ai' && (

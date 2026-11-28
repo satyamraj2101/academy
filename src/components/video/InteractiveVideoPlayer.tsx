@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bird, BookOpen, Captions, Languages, Minus, Plus, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Bird, BookOpen, Captions, Languages, MessageCircle, Minus, Plus, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
 } from '../../lib/interactiveVideo';
+import { ASK_IN_QA, SEEK_VIDEO, clearVideoClock, setVideoClock } from '../../lib/videoClock';
 import { CAPTION_STEPS, updateReadingPrefs, useReadingPrefs } from '../../lib/readingPrefs';
 import { languageName, parseCaptionFile, pickTrack, trackChoices } from '../../lib/captionTracks';
 
@@ -199,6 +200,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
       const t = v.currentTime, isPlaying = !v.paused && !v.seeking && !v.ended;
       tracker.current.tick(t, isPlaying);
       setNow(t);
+      setVideoClock({ lessonId, videoId: content.videoId, time: t, playing: isPlaying });
       const a = audioRef.current;
       if (a) { // the other language follows the picture
         if (a.playbackRate !== v.playbackRate) a.playbackRate = v.playbackRate;
@@ -217,7 +219,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     const flush = () => { tracker.current.tick(v.currentTime, false); void save(); };
     v.addEventListener('pause', flush); v.addEventListener('ended', flush);
     window.addEventListener('pagehide', flush);
-    return () => { clearInterval(id); clearInterval(saveId); v.removeEventListener('pause', flush); v.removeEventListener('ended', flush); window.removeEventListener('pagehide', flush); flush(); };
+    return () => { clearVideoClock(lessonId); clearInterval(id); clearInterval(saveId); v.removeEventListener('pause', flush); v.removeEventListener('ended', flush); window.removeEventListener('pagehide', flush); flush(); };
   }, [content, quiz, save]);
 
   useEffect(() => {
@@ -289,6 +291,34 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     window.addEventListener(OPEN_VIDEO_QUESTION, on);
     return () => window.removeEventListener(OPEN_VIDEO_QUESTION, on);
   }, [lessonId, openNextQuestion]);
+
+  // A timestamp clicked in the Q&A panel: jump there and play, and bring the picture into view.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      if (d.lessonId !== lessonId || (d.videoId && d.videoId !== content.videoId) || !Number.isFinite(d.time)) return;
+      jump(clamp(d.time, 0, dur));
+      stageRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    window.addEventListener(SEEK_VIDEO, on);
+    return () => window.removeEventListener(SEEK_VIDEO, on);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ask in Q&A at the moment the picture is on. The page opens the panel with the time attached.
+  const askInQa = () => {
+    const t = videoRef.current?.currentTime ?? now;
+    window.dispatchEvent(new CustomEvent(ASK_IN_QA, { detail: { lessonId, videoId: content.videoId, time: t } }));
+    setQaNudge(false);
+  };
+  // A gentle nudge: if the learner pauses for a while, offer to ask about this very moment. Once per visit, easy to dismiss.
+  const [qaNudge, setQaNudge] = useState(false);
+  const nudgedRef = useRef(false);
+  useEffect(() => {
+    if (playing || quiz || ended || nudgedRef.current || now < 3) return;
+    const t = window.setTimeout(() => { nudgedRef.current = true; setQaNudge(true); }, 9000);
+    return () => clearTimeout(t);
+  }, [playing, quiz, ended, now < 3]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (playing || quiz) setQaNudge(false); }, [playing, quiz]);
 
   // Keyboard: only while the picture itself has focus, so it never fights typing or buttons.
   const onStageKey = (e: React.KeyboardEvent) => {
@@ -441,9 +471,20 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                   <BookOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Key terms<span className="font-mono tabular-nums text-indigo-400">{termsHere.length}</span>
                 </button>
               )}
+              <button onClick={askInQa} aria-label="Ask in Q&A at this moment" className={`inline-flex h-9 items-center gap-1.5 px-3 ${OVER_PILL} hover:bg-slate-950/85 focus-visible:outline-sky-400 transition-colors`}>
+                <MessageCircle className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Ask in Q&amp;A
+              </button>
               <button onClick={askIndoo} aria-label="Ask Indoo AI for a hint" className={`inline-flex h-9 items-center gap-2 pl-1.5 pr-3 ${OVER_PILL} hover:bg-slate-950/85 focus-visible:outline-sky-400 transition-colors`}>
                 <IndooFace className="h-6 w-6" />Ask Indoo AI
               </button>
+            </div>
+          )}
+          {qaNudge && !hint && !quiz && !playing && (
+            <div role="status" className="absolute bottom-3 left-3 z-10 flex max-w-[min(26rem,85%)] items-center gap-3 rounded-card bg-slate-900 p-3 pr-1 text-sm text-white shadow-floating ring-1 ring-white/10">
+              <MessageCircle className="h-5 w-5 shrink-0 text-sky-300" strokeWidth={1.5} aria-hidden="true" />
+              <p className="min-w-0 flex-1 leading-snug text-white/90">Stuck on something at <span className="font-mono tabular-nums">{formatTime(now)}</span>? Ask it in Q&amp;A.</p>
+              <button onClick={askInQa} className="h-10 shrink-0 rounded-control bg-white px-3 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 focus-visible:outline-sky-400">Ask</button>
+              <button onClick={() => setQaNudge(false)} aria-label="Dismiss" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-white/60 transition-colors hover:bg-white/10 hover:text-white"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></button>
             </div>
           )}
           {hint && !quiz && (

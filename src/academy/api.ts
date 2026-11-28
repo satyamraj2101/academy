@@ -100,8 +100,8 @@ export const academyAPI = {
   },
   discussions: {
     list: (lessonId: string) => fetchAPI(`/discussions?lessonId=${lessonId}`),
-    create: (lessonId: string, message: string, parentId?: string) =>
-      fetchAPI('/discussions', { method: 'POST', body: JSON.stringify({ lessonId, message, parentId }) }),
+    create: (lessonId: string, message: string, parentId?: string, moment?: { videoTime: number; videoId?: string }) =>
+      fetchAPI('/discussions', { method: 'POST', body: JSON.stringify({ lessonId, message, parentId, ...(moment || {}) }) }),
     upvote: (discussionId: string) => fetchAPI(`/discussions/${discussionId}/upvote`, { method: 'POST' }),
     markBestAnswer: (discussionId: string) => fetchAPI(`/discussions/${discussionId}/best-answer`, { method: 'POST' }),
   },
