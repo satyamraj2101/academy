@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
@@ -16,6 +16,10 @@ interface Props {
   onSave: (payload: SavePayload) => Promise<IVProgress | void>;
   /** Opens the next lesson. When given, the end card offers it. */
   onNext?: () => void;
+  /** Why the next lesson is still closed (what is left to do). While set, the end card explains this instead of offering the next lesson. */
+  nextLocked?: string;
+  /** Takes the student to the lesson's list of what is still open. */
+  onShowChecklist?: () => void;
 }
 
 const SOUND_KEY = 'academy:video:sounds';
@@ -73,7 +77,7 @@ const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], [
 
 type Side = { open: boolean; pinned: boolean; tab: 'chapters' | 'terms' };
 
-export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave, onNext }: Props) {
+export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave, onNext, nextLocked, onShowChecklist }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -313,22 +317,31 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
 
   // What the end card offers: answer what is left, or carry on to the lesson's notes.
   const unanswered = content.checkpoints.filter(cp => !answers[cp.sceneId]).length;
+  const notesTarget = () => document.getElementById('lesson-read') || document.getElementById('lesson-check');
+  // The notes are drawn after the video in the same page, so whether they exist is read when the end card opens, not while this first renders.
+  const [hasNotes, setHasNotes] = useState(false);
+  useEffect(() => { if (ended) setHasNotes(!!notesTarget()); }, [ended]);
   const goToNotes = () => {
-    const target = document.getElementById('lesson-read') || document.getElementById('lesson-check');
+    const target = notesTarget();
+    setEnded(false);
     if (!target) return;
     const box = target.closest('.lesson-scroll') as HTMLElement | null;
-    setEnded(false);
     if (box) box.scrollTo({ top: box.scrollTop + target.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: 'smooth' });
     else target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const canGoToNotes = typeof document !== 'undefined' && !!(document.getElementById('lesson-read') || document.getElementById('lesson-check'));
+  const primaryBtn = 'inline-flex h-11 items-center justify-center rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400 @max-2xl:w-full';
+  const quietBtn = 'inline-flex h-11 items-center justify-center gap-1.5 rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400 @max-2xl:w-full @max-2xl:ring-1 @max-2xl:ring-inset @max-2xl:ring-white/15';
+  // On a wide picture a panel (the question, the end card) floats over it. On a phone the picture is too short for that, so the
+  // same panel sits just under the picture instead, where nothing is cut off and every button can be reached.
+  const PANEL_WRAP = 'bg-slate-900 max-h-[70%] overflow-auto border-t border-white/10 p-3 @2xl:absolute @2xl:inset-x-0 @2xl:top-0 @2xl:bottom-16 @2xl:max-h-none @2xl:flex @2xl:border-0 @2xl:bg-slate-950/80 @2xl:p-6';
+  const PANEL_CARD = 'w-full text-white @2xl:m-auto @2xl:max-w-md @2xl:rounded-card @2xl:bg-slate-900 @2xl:p-5 @2xl:shadow-floating @2xl:ring-1 @2xl:ring-white/10';
 
   return (
     <div className="rounded-card overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
       <div
         ref={stageRef} data-video-stage data-lesson-id={lessonId} role="group" tabIndex={0} onKeyDown={onStageKey} aria-label={`${content.title}. Press space to play or pause.`}
         aria-keyshortcuts="Space K ArrowLeft ArrowRight J L M F T"
-        className={`bg-black outline-offset-[-3px] ${fullscreen ? 'flex flex-col h-full w-full' : ''}`}
+        className={`@container relative bg-black outline-offset-[-3px] ${fullscreen ? 'flex flex-col h-full w-full' : ''}`}
       >
         <div className={`group/stage relative overflow-hidden bg-black ${fullscreen ? 'flex-1 min-h-0' : 'aspect-video'}`}>
           <video
@@ -389,77 +402,6 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
               <IndooFace className="h-8 w-8 shrink-0" />
               <div className="min-w-0 pt-0.5"><p className="mb-0.5 text-xs text-white/50">Indoo AI says</p><p className="leading-relaxed text-white/90">{hint}</p></div>
               <button onClick={() => setHint(null)} aria-label="Close hint" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-white/60 hover:bg-white/10 hover:text-white transition-colors"><X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></button>
-            </div>
-          )}
-
-          {/* The end: what was covered, and one clear next step. */}
-          {ended && !quiz && (
-            <div className="absolute inset-0 z-20 flex overflow-auto bg-slate-950/80 p-3 sm:p-6">
-              <div className="m-auto w-full max-w-md rounded-card bg-slate-900 p-4 text-white shadow-floating ring-1 ring-white/10 sm:p-5">
-                <p className="text-xs text-white/50">Video finished</p>
-                <p className="mt-1 text-[17px] font-medium leading-snug">{content.title}</p>
-                <ul className="mt-4 space-y-1.5 text-sm text-white/80" aria-label="Covered in this video">
-                  {content.chapters.slice(0, 6).map(c => (
-                    <li key={c.id} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" strokeWidth={1.5} aria-hidden="true" /><span>{c.title}</span></li>
-                  ))}
-                </ul>
-                {allTerms.length > 0 && <p className="mt-3 text-xs text-white/50">{allTerms.length} key term{allTerms.length === 1 ? '' : 's'} in this video: {allTerms.slice(0, 4).map(t => t.term).join(', ')}{allTerms.length > 4 ? ' and more' : ''}</p>}
-                <div className="mt-5 flex flex-wrap items-center gap-2">
-                  {unanswered > 0 ? (
-                    <button onClick={() => { setEnded(false); openNextQuestion(); }} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Answer {unanswered === 1 ? 'the question' : `${unanswered} questions`}</button>
-                  ) : canGoToNotes ? (
-                    <button onClick={goToNotes} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue to the notes</button>
-                  ) : onNext ? (
-                    <button onClick={onNext} className="h-10 rounded-control bg-white px-4 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Next lesson</button>
-                  ) : null}
-                  <button onClick={() => jump(0)} className="inline-flex h-10 items-center gap-1.5 rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400"><RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch again</button>
-                  <button onClick={() => { setEnded(false); toggleSide('chapters'); }} className="inline-flex h-10 items-center rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">Review a chapter</button>
-                  {onNext && unanswered === 0 && canGoToNotes && <button onClick={onNext} className="inline-flex h-10 items-center rounded-control px-3 text-sm text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">Next lesson</button>}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* The question: the video waits, and the card speaks the same navy language as the player, so it feels like part of the lesson. */}
-          {quiz && (
-            <div className="absolute inset-0 z-30 flex overflow-auto bg-slate-950/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="iv-q" onKeyDown={onQuizKey}>
-              <div className="m-auto w-full max-w-md rounded-card bg-slate-900 p-4 text-white shadow-floating ring-1 ring-white/10 sm:p-5">
-                <div className="flex items-center justify-between text-xs text-white/50">
-                  <span className="font-mono tabular-nums">Question {quizNumber} of {content.checkpoints.length}</span>
-                  <span>Video paused at <span className="font-mono tabular-nums">{formatTime(quiz.cp.pauseAt)}</span></span>
-                </div>
-                <p id="iv-q" className="mt-3 text-[17px] font-medium leading-snug">{quiz.cp.question}</p>
-                <div className="mt-4 space-y-2" role="group" aria-label="Answer options">
-                  {quiz.cp.options.map((opt, i) => {
-                    const picked = quizAnswer?.choice === i, right = !!quizAnswer && i === quiz.cp.answer;
-                    const state = !quizAnswer ? 'ring-white/15 hover:bg-white/10' : right ? 'ring-emerald-400/70 bg-emerald-400/10' : picked ? 'ring-rose-400/70 bg-rose-400/10' : 'ring-white/10 opacity-50';
-                    const key = right ? 'bg-emerald-400 text-slate-950' : picked ? 'bg-rose-400 text-slate-950' : 'bg-white/10 text-white/80';
-                    return (
-                      <button key={i} ref={i === 0 ? quizRef : undefined} disabled={!!quizAnswer} onClick={() => answer(quiz.cp, i)}
-                        className={`flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm ring-1 ring-inset transition-colors focus-visible:outline-sky-400 ${state}`}>
-                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs ${key}`}>{right ? <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" /> : 'ABCDEF'[i]}</span>
-                        <span className="text-white/95">{opt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {quizAnswer ? (
-                  <p aria-live="polite" className="mt-4 text-sm leading-relaxed">
-                    <span className={`font-medium ${quizAnswer.correct ? 'text-emerald-300' : 'text-rose-300'}`}>{quizAnswer.correct ? 'Correct. ' : 'Not quite. The right answer is marked. '}</span>
-                    {quiz.cp.explanation && <span className="text-white/70">{quiz.cp.explanation}</span>}
-                  </p>
-                ) : (
-                  <p className="mt-4 text-xs text-white/50">Take your time. The video waits. Press A, B or C to answer.</p>
-                )}
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button onClick={rewatch} className="inline-flex h-10 items-center gap-1.5 rounded-control px-2 text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">
-                    <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch this part again
-                  </button>
-                  {quizAnswer && (
-                    <button ref={continueRef} onClick={closeQuiz} className="h-10 rounded-control bg-white px-5 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue</button>
-                  )}
-                </div>
-              </div>
             </div>
           )}
 
@@ -538,6 +480,83 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
 
           </aside>
         </div>
+
+        {/* The end: what was covered, and one clear next step. */}
+        {ended && !quiz && (
+          <div className={`z-20 ${PANEL_WRAP}`}>
+            <div className={PANEL_CARD}>
+              <p className="text-xs text-white/50">Video finished</p>
+              <p className="mt-1 text-[17px] font-medium leading-snug">{content.title}</p>
+              <ul className="mt-3 space-y-1.5 text-sm text-white/80 @2xl:mt-4" aria-label="Covered in this video">
+                {content.chapters.slice(0, 6).map(c => (
+                  <li key={c.id} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" strokeWidth={1.5} aria-hidden="true" /><span>{c.title}</span></li>
+                ))}
+              </ul>
+              {allTerms.length > 0 && <p className="mt-3 text-xs text-white/50">{allTerms.length} key term{allTerms.length === 1 ? '' : 's'} in this video: {allTerms.slice(0, 4).map(t => t.term).join(', ')}{allTerms.length > 4 ? ' and more' : ''}</p>}
+              <div className="mt-4 flex flex-col gap-2 @2xl:mt-5 @2xl:flex-row @2xl:flex-wrap @2xl:items-center">
+                {unanswered > 0 ? (
+                  <button onClick={() => { setEnded(false); openNextQuestion(); }} className={primaryBtn}>Answer {unanswered === 1 ? 'the question' : `${unanswered} questions`}</button>
+                ) : hasNotes ? (
+                  <button onClick={goToNotes} className={primaryBtn}>Continue to the notes</button>
+                ) : onNext && !nextLocked ? (
+                  <button onClick={onNext} className={primaryBtn}>Next lesson</button>
+                ) : null}
+                <button onClick={() => jump(0)} className={quietBtn}><RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch again</button>
+                <button onClick={() => { setEnded(false); toggleSide('chapters'); }} className={quietBtn}>Review a chapter</button>
+                {onNext && !nextLocked && unanswered === 0 && hasNotes && <button onClick={onNext} className={quietBtn}>Next lesson</button>}
+              </div>
+              {onNext && nextLocked && (
+                <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-white/60">
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                  <span>The next lesson opens when this one is complete. {nextLocked}{onShowChecklist && <> <button onClick={() => { setEnded(false); onShowChecklist(); }} className="underline underline-offset-2 hover:text-white focus-visible:outline-sky-400">See what is left</button></>}</span>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* The question: the video waits, and the card speaks the same navy language as the player, so it feels like part of the lesson. */}
+        {quiz && (
+          <div className={`z-30 ${PANEL_WRAP}`} role="dialog" aria-modal="true" aria-labelledby="iv-q" onKeyDown={onQuizKey}>
+            <div className={PANEL_CARD}>
+              <div className="flex items-center justify-between text-xs text-white/50">
+                <span className="font-mono tabular-nums">Question {quizNumber} of {content.checkpoints.length}</span>
+                <span>Video paused at <span className="font-mono tabular-nums">{formatTime(quiz.cp.pauseAt)}</span></span>
+              </div>
+              <p id="iv-q" className="mt-3 text-[17px] font-medium leading-snug">{quiz.cp.question}</p>
+              <div className="mt-4 space-y-2" role="group" aria-label="Answer options">
+                {quiz.cp.options.map((opt, i) => {
+                  const picked = quizAnswer?.choice === i, right = !!quizAnswer && i === quiz.cp.answer;
+                  const state = !quizAnswer ? 'ring-white/15 hover:bg-white/10' : right ? 'ring-emerald-400/70 bg-emerald-400/10' : picked ? 'ring-rose-400/70 bg-rose-400/10' : 'ring-white/10 opacity-50';
+                  const key = right ? 'bg-emerald-400 text-slate-950' : picked ? 'bg-rose-400 text-slate-950' : 'bg-white/10 text-white/80';
+                  return (
+                    <button key={i} ref={i === 0 ? quizRef : undefined} disabled={!!quizAnswer} onClick={() => answer(quiz.cp, i)}
+                      className={`flex min-h-[44px] w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm ring-1 ring-inset transition-colors focus-visible:outline-sky-400 ${state}`}>
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs ${key}`}>{right ? <Check className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" /> : 'ABCDEF'[i]}</span>
+                      <span className="text-white/95">{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {quizAnswer ? (
+                <p aria-live="polite" className="mt-4 text-sm leading-relaxed">
+                  <span className={`font-medium ${quizAnswer.correct ? 'text-emerald-300' : 'text-rose-300'}`}>{quizAnswer.correct ? 'Correct. ' : 'Not quite. The right answer is marked. '}</span>
+                  {quiz.cp.explanation && <span className="text-white/70">{quiz.cp.explanation}</span>}
+                </p>
+              ) : (
+                <p className="mt-4 text-xs text-white/50">Take your time. The video waits. Press A, B or C to answer.</p>
+              )}
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <button onClick={rewatch} className="inline-flex h-10 items-center gap-1.5 rounded-control px-2 text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-sky-400">
+                  <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Watch this part again
+                </button>
+                {quizAnswer && (
+                  <button ref={continueRef} onClick={closeQuiz} className="h-10 rounded-control bg-white px-5 text-sm font-medium text-slate-950 hover:bg-white/90 transition-colors focus-visible:outline-sky-400">Continue</button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Control bar: sits under the picture, so it never covers the picture or its captions. One timeline on its top edge, one row of controls. */}
         <div className="relative bg-slate-950 text-white">

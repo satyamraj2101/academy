@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
 import { Dialog, DialogPanel, DialogBackdrop } from '@headlessui/react';
 import { useAcademy } from '../../academy/context';
-import { academyAPI } from '../../academy/api';
+import { academyAPI, APIError } from '../../academy/api';
 import { HapticButton } from '../../components/HapticButton';
 import { toast } from '../../lib/toast';
 import { motion, AnimatePresence } from 'motion/react';
@@ -18,7 +18,10 @@ import {
 import 'katex/dist/katex.min.css';
 import { LESSON_PROSE, MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
 import { ExerciseSection, EXERCISE_PROGRESS_KEY, type ExerciseProgressData } from '../../components/exercises/ExerciseSection';
-import { parseExercise, exercisesSatisfied } from '../../../functions/api/academy/_exercises';
+import { requirementsOf, lessonBlockers, progressParts, lessonPercent, lessonAvailable, firstOpenLesson, type LessonState } from '../../../functions/api/academy/_lessonCompletion';
+import { ProgressRing } from '../../components/ProgressRing';
+import { LessonChecklist, type ChecklistRow } from '../../components/LessonChecklist';
+import { LessonReader, type ReaderItem } from '../../components/reader/LessonReader';
 import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
@@ -39,6 +42,16 @@ function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { ic
   );
 }
 
+const parseContentId = (content: string | null | undefined, key: string): string => { try { return String(JSON.parse(content || '{}')[key] || ''); } catch { return ''; } };
+
+/** Scrolls the lesson's own scroll area so an element sits at the top, whatever else the page is doing. */
+function scrollToId(id: string) {
+  const el = document.getElementById(id);
+  const box = el?.closest('.lesson-scroll') as HTMLElement | null;
+  if (!el || !box) return;
+  box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: 'smooth' });
+}
+
 export function CoursePlayerComponent() {
   const { courseId, lessonId } = useParams();
   const navigate = useNavigate();
@@ -53,6 +66,7 @@ export function CoursePlayerComponent() {
   const [engagedEnough, setEngagedEnough] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
+  const [readFraction, setReadFraction] = useState(0);
   const { theme, toggleTheme } = useTheme();
 
   const notesTimerRef = useRef<any>(null);
@@ -75,13 +89,19 @@ export function CoursePlayerComponent() {
     enabled: !!courseId && !!user,
   });
 
+  const { data: courseProgress } = useQuery({
+    queryKey: ['course-progress', courseId],
+    queryFn: () => academyAPI.courses.progress(courseId!) as Promise<{ tracking: boolean; lessons: Record<string, { percent: number; completed: boolean; remaining: number }> }>,
+    enabled: !!courseId && !!user,
+  });
+
   const { data: notesData } = useQuery({
     queryKey: ['lessonNotes', lessonId],
     queryFn: () => academyAPI.lessons.getNotes(lessonId!),
     enabled: !!lessonId && !!user,
   });
 
-  const { data: kcData } = useQuery({
+  const { data: kcData, isLoading: kcLoading } = useQuery({
     queryKey: ['knowledgeCheck', lessonId],
     queryFn: () => academyAPI.lessons.getKnowledgeCheck(lessonId!),
     enabled: !!lessonId && !!user,
@@ -107,6 +127,7 @@ export function CoursePlayerComponent() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['lesson', lessonId] });
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
+      queryClient.invalidateQueries({ queryKey: ['course-progress', courseId] });
       if (res?.credentialId) {
         toast.success('Course complete: certificate earned', res.credentialId);
       }
@@ -208,59 +229,46 @@ export function CoursePlayerComponent() {
   if (!embeddedLessonBlocks.length && lesson?.content_type === 'blocks' && lesson?.content_body) {
     try { embeddedLessonBlocks = JSON.parse(lesson.content_body); } catch { embeddedLessonBlocks = []; }
   }
-  const embeddedQuizIds = embeddedLessonBlocks
-    .filter((s: any) => s.section_type === 'quiz' || s.type === 'quiz')
-    .map((s: any) => { try { return JSON.parse(s.content || '{}').quizId; } catch { return null; } })
-    .filter(Boolean);
-  const embeddedAssignmentIds = embeddedLessonBlocks
-    .filter((s: any) => s.section_type === 'assignment' || s.type === 'assignment')
-    .map((s: any) => { try { return JSON.parse(s.content || '{}').assignmentId; } catch { return null; } })
-    .filter(Boolean);
+  // What this lesson asks of the student, and what they have done so far. The rules themselves live in _lessonCompletion.ts, shared with the server,
+  // which refuses to complete a lesson with anything still open.
+  const req = useMemo(() => requirementsOf(embeddedLessonBlocks), [lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const embeddedQuizQueries = useQueries({
-    queries: embeddedQuizIds.map((quizId: string) => ({
+    queries: req.quizIds.map((quizId: string) => ({
       queryKey: ['quiz-preview', quizId],
       queryFn: () => academyAPI.quizzes.get(quizId) as Promise<{ quiz: any; attempts: any[] }>,
       enabled: !!quizId,
     })),
   });
   const embeddedAssignmentQueries = useQueries({
-    queries: embeddedAssignmentIds.map((assignmentId: string) => ({
+    queries: req.assignmentIds.map((assignmentId: string) => ({
       queryKey: ['assignment', assignmentId],
       queryFn: () => academyAPI.assignments.get(assignmentId) as Promise<{ assignment: any; submission: any }>,
       enabled: !!assignmentId,
     })),
   });
-
-  // Mandatory interactive videos must be watched (and their questions answered) before the lesson can be completed.
-  const mandatoryVideoIds = embeddedLessonBlocks
-    .filter((s: any) => (s.section_type === 'interactive_video' || s.type === 'interactive_video') && s.is_mandatory !== 0 && s.is_mandatory !== false)
-    .map((s: any) => parseContent(s.content || '')?.videoId)
-    .filter(Boolean) as string[];
-  const hasInteractiveVideo = embeddedLessonBlocks.some((s: any) => s.section_type === 'interactive_video' || s.type === 'interactive_video');
+  const hasInteractiveVideo = req.videos.length > 0;
   const videoProgressQuery = useQuery({
     queryKey: VIDEO_PROGRESS_KEY(lessonId || ''),
     queryFn: () => academyAPI.lessons.videoProgress.get(lessonId!) as Promise<VideoProgressData>,
     enabled: !!lessonId && hasInteractiveVideo,
   });
-  const videosSatisfied = mandatoryVideoIds.length === 0 || (!videoProgressQuery.isLoading && mandatoryVideoIds.every(id => videoProgressQuery.data?.videos.find(v => v.videoId === id)?.completed));
-
-  // Exercises the author marked as required must be done too. Practice exercises never block.
-  const requiredExercises = embeddedLessonBlocks
-    .filter((s: any) => s.section_type === 'exercise')
-    .map((s: any) => parseExercise(s.content || ''))
-    .filter((e): e is NonNullable<typeof e> => !!e && e.required);
   const exerciseProgressQuery = useQuery({
     queryKey: EXERCISE_PROGRESS_KEY(lessonId || ''),
     queryFn: () => academyAPI.lessons.exerciseProgress.get(lessonId!) as Promise<ExerciseProgressData>,
-    enabled: !!lessonId && requiredExercises.length > 0,
+    enabled: !!lessonId && req.exercises.length > 0,
   });
-  const exercisesDone = requiredExercises.length === 0 || (!exerciseProgressQuery.isLoading && exercisesSatisfied(requiredExercises, exerciseProgressQuery.data?.exercises || []));
 
-  const embeddedBlocksLoading = embeddedQuizQueries.some(q => q.isLoading) || embeddedAssignmentQueries.some(q => q.isLoading);
-  const embeddedQuizzesSatisfied = embeddedQuizQueries.every(q => (q.data?.attempts || []).some((a: any) => a.passed));
-  const embeddedAssignmentsSatisfied = embeddedAssignmentQueries.every(q => !!q.data?.submission);
-  const embeddedBlocksSatisfied = !embeddedBlocksLoading && embeddedQuizzesSatisfied && embeddedAssignmentsSatisfied;
+  const checkingProgress = (hasInteractiveVideo && videoProgressQuery.isLoading) || (req.exercises.length > 0 && exerciseProgressQuery.isLoading)
+    || embeddedQuizQueries.some(q => q.isLoading) || embeddedAssignmentQueries.some(q => q.isLoading) || kcLoading;
+  const lessonState: LessonState = {
+    videos: Object.fromEntries((videoProgressQuery.data?.videos || []).map(v => [v.videoId, { completed: !!v.completed, watchedFraction: v.watchedFraction || 0, answeredIds: Object.keys(v.answers || {}) }])),
+    completedExerciseIds: (exerciseProgressQuery.data?.exercises || []).filter(e => e.completed).map(e => e.exerciseId),
+    passedQuizIds: req.quizIds.filter((_id: string, i: number) => (embeddedQuizQueries[i]?.data?.attempts || []).some((a: any) => a.passed)),
+    submittedAssignmentIds: req.assignmentIds.filter((_id: string, i: number) => !!embeddedAssignmentQueries[i]?.data?.submission),
+    knowledgeCheck: knowledgeCheck ? (checkResult ? 'answered' : 'open') : 'none',
+  };
+  const blockers = checkingProgress ? [] : lessonBlockers(req, lessonState);
 
   const allLessons = modules.flatMap((m: any) => m.lessons || []);
   const currentIndex = allLessons.findIndex((l: any) => l.id === lessonId);
@@ -276,7 +284,7 @@ export function CoursePlayerComponent() {
       if (['TEXTAREA', 'INPUT'].includes((e.target as HTMLElement).tagName)) return;
       if ((e.target as HTMLElement).closest?.('[data-video-stage]')) return; // arrows seek the video, they do not change lesson
 
-      if (e.code === 'ArrowRight' && nextLessonInfo) {
+      if (e.code === 'ArrowRight' && nextLessonInfo && lesson?.completed) {
         navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
       } else if (e.code === 'ArrowLeft' && prevLessonInfo) {
         navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`);
@@ -284,7 +292,7 @@ export function CoursePlayerComponent() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [nextLessonInfo, prevLessonInfo, navigate, courseId]);
+  }, [nextLessonInfo, prevLessonInfo, navigate, courseId, lesson?.completed]);
 
   // Autoplay Effect
   useEffect(() => {
@@ -307,23 +315,19 @@ export function CoursePlayerComponent() {
   }
 
 
-  // Mark Complete stays disabled until the student has actually engaged: the
-  // minimum dwell timer has elapsed, and any attached Knowledge Check has been
-  // answered. Prevents completing a lesson (and any downstream certificate) by
-  // reflexively clicking the button the instant the page loads.
-  const knowledgeCheckSatisfied = !knowledgeCheck || !!checkResult;
-  const canMarkComplete = engagedEnough && knowledgeCheckSatisfied && embeddedBlocksSatisfied && videosSatisfied && exercisesDone;
-  const markCompleteBlockedReason = !knowledgeCheckSatisfied
-    ? 'Answer the Knowledge Check below to unlock Mark Complete'
-    : !videosSatisfied
-    ? 'Watch the lesson video (at least 90%) and answer its questions to unlock Mark Complete'
-    : !exercisesDone
-    ? 'Finish the exercise in this lesson to unlock Mark Complete'
-    : !embeddedBlocksSatisfied
-    ? 'Complete the quiz or assignment in this lesson to unlock Mark Complete'
+  // Mark Complete stays disabled until the student has done every piece of the lesson (see the rules above) and has spent a little time on it,
+  // so a lesson cannot be completed (and a certificate cannot be earned) by clicking through.
+  const canMarkComplete = engagedEnough && !checkingProgress && blockers.length === 0;
+  const blockerText = blockers.map(b => b.message).join(' ');
+  const markCompleteBlockedReason = checkingProgress
+    ? 'Checking your progress'
+    : blockers.length
+    ? blockers[0].message + (blockers.length > 1 ? ` ${blockers.length - 1} more to go.` : '')
     : !engagedEnough
     ? 'Spend a little more time on this lesson to unlock Mark Complete'
     : '';
+  // Why the next lesson is still closed. Empty once this lesson is complete.
+  const nextLockedReason = lesson?.completed ? '' : (blockerText || 'Mark this lesson complete first.');
 
   const totalLessons = allLessons.length;
   const completedLessons = allLessons.filter((l: any) => l.completed).length;
@@ -375,10 +379,60 @@ export function CoursePlayerComponent() {
   const hasCheck = !!knowledgeCheck || totalCheckpoints > 0;
   const watchDone = ivSections.length > 0 ? ivProgress.length > 0 && ivProgress.every(({ p }) => !!p?.completed) : !!lesson?.completed;
   const checkDone = (!knowledgeCheck || !!checkResult) && answeredCheckpoints >= totalCheckpoints;
-  const readWords = readSections.filter((x: any) => x.section_type === 'markdown').reduce((n: number, x: any) => n + String(x.content || '').trim().split(/\s+/).length, 0);
-  const readMinutes = readWords >= 80 ? Math.max(1, Math.round(readWords / 200)) : 0;
 
-  const CurriculumSidebar = () => (
+  // The notes: text to read, and the exercises, quizzes and assignments the author placed between the chapters.
+  const readerItems: ReaderItem[] = [];
+  if (readSections.length > 0) {
+    for (const x of readSections) {
+      if (x.section_type === 'markdown') { readerItems.push({ key: x.id, kind: 'text', content: String(x.content || '') }); continue; }
+      const anchorId = x.section_type === 'exercise' ? (parseContentId(x.content, 'exerciseId') && `ex-${parseContentId(x.content, 'exerciseId')}`)
+        : x.section_type === 'quiz' ? (parseContentId(x.content, 'quizId') && `quiz-${parseContentId(x.content, 'quizId')}`)
+        : x.section_type === 'assignment' ? (parseContentId(x.content, 'assignmentId') && `asn-${parseContentId(x.content, 'assignmentId')}`) : undefined;
+      readerItems.push({
+        key: x.id, kind: 'block', anchorId: anchorId || undefined,
+        node: (
+          <>
+            {x.section_type === 'video' && <VideoSection content={x.content} />}
+            {x.section_type === 'image' && <ImageSection content={x.content} />}
+            {x.section_type === 'ppt' && <PptSection content={x.content} />}
+            {x.section_type === 'quiz' && <QuizSection content={x.content} />}
+            {x.section_type === 'assignment' && <AssignmentSection content={x.content} />}
+            {x.section_type === 'exercise' && <ExerciseSection content={x.content} lessonId={lessonId!} />}
+          </>
+        ),
+      });
+    }
+  } else if (lesson?.content_type === 'blocks' && blocks.length > 0) {
+    for (const b of blocks) {
+      if (b.type === 'markdown') readerItems.push({ key: b.id, kind: 'text', content: String(b.content || '') });
+      else readerItems.push({ key: b.id, kind: 'block', node: <>{b.type === 'video' && <VideoSection content={b.content} />}{b.type === 'image' && <ImageSection content={b.content} />}{b.type === 'ppt' && <PptSection content={b.content} />}</> });
+    }
+  } else if (cleanContent) {
+    readerItems.push({ key: 'legacy', kind: 'block', node: <div className={LESSON_PROSE} dangerouslySetInnerHTML={{ __html: cleanContent }} /> });
+  }
+  const hasReadableText = readerItems.some(i => i.kind === 'text');
+
+  // The lesson's own ring, and the list of what is left.
+  const parts = progressParts(req, lessonState, hasReadableText ? readFraction : null);
+  const lessonPct = lessonPercent(parts, !!lesson?.completed);
+  const firstUndone = (prefix: string, ids: string[], done: string[]) => { const id = ids.find(i => !done.includes(i)); return id ? `${prefix}-${id}` : null; };
+  const checklistRows: ChecklistRow[] = parts.map(p => {
+    const isDone = p.done >= p.total - 1e-9;
+    const base = { key: p.key, label: p.label, done: isDone, fraction: p.total ? p.done / p.total : 0 };
+    switch (p.key) {
+      case 'video': return { ...base, detail: `${Math.round(base.fraction * 100)}% watched`, actionLabel: 'Watch', onAction: () => scrollToId('lesson-watch') };
+      case 'questions': return { ...base, detail: `${Math.round(p.done)} of ${p.total} answered`, actionLabel: 'Answer', onAction: () => { scrollToId('lesson-watch'); window.setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_VIDEO_QUESTION, { detail: { lessonId } })), 350); } };
+      case 'notes': return { ...base, recommended: true, detail: `${Math.round(p.done * 100)}% read`, actionLabel: 'Read', onAction: () => scrollToId('lesson-read') };
+      case 'exercises': return { ...base, detail: `${Math.round(p.done)} of ${p.total} finished`, actionLabel: 'Open', onAction: () => scrollToId(firstUndone('ex', req.exercises.map(e => e.exerciseId), lessonState.completedExerciseIds) || 'lesson-read') };
+      case 'quizzes': return { ...base, detail: `${Math.round(p.done)} of ${p.total} passed`, actionLabel: 'Start', onAction: () => scrollToId(firstUndone('quiz', req.quizIds, lessonState.passedQuizIds) || 'lesson-read') };
+      case 'assignments': return { ...base, detail: `${Math.round(p.done)} of ${p.total} submitted`, actionLabel: 'Open', onAction: () => scrollToId(firstUndone('asn', req.assignmentIds, lessonState.submittedAssignmentIds) || 'lesson-read') };
+      default: return { ...base, detail: isDone ? 'Answered' : 'Not answered yet', actionLabel: 'Answer', onAction: () => scrollToId('lesson-check') };
+    }
+  });
+  const flatLessons = allLessons.map((l: any) => ({ id: l.id as string, completed: !!l.completed, isPreview: !!l.is_preview }));
+  const ringFor = (l: any) => (l.id === lessonId ? lessonPct : l.completed ? 100 : courseProgress?.lessons?.[l.id]?.percent ?? 0);
+
+  const renderSidebar = () => (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900/50">
       <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-4">
         <div className="flex items-center gap-3">
@@ -425,26 +479,26 @@ export function CoursePlayerComponent() {
                   <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="overflow-hidden">
                     {modLessons.map((l: any) => {
                       const isActive = l.id === lessonId;
+                      const locked = !isActive && !lessonAvailable(flatLessons, l.id);
+                      const pct = ringFor(l);
                       return (
                         <button
                           key={l.id}
+                          disabled={locked}
+                          title={locked ? 'Opens when you finish the lessons before it' : undefined}
+                          aria-current={isActive ? 'page' : undefined}
                           onClick={() => { navigate(`/course-player/${courseId}/lesson/${l.id}`); setMobileMenuOpen(false); }}
-                          className={`w-full text-left px-4 py-2.5 flex items-start gap-3 transition-colors border-l-2 ${
- isActive ? 'bg-white dark:bg-slate-800/70 border-indigo-600 dark:border-indigo-400' : 'hover:bg-white/70 dark:hover:bg-slate-800/40 border-transparent'
+                          className={`w-full text-left px-4 py-2.5 flex items-center gap-3 transition-colors border-l-2 disabled:cursor-not-allowed ${
+ isActive ? 'bg-white dark:bg-slate-800/70 border-indigo-600 dark:border-indigo-400' : locked ? 'border-transparent opacity-60' : 'hover:bg-white/70 dark:hover:bg-slate-800/40 border-transparent'
  }`}
                         >
-                          <div className="mt-0.5 shrink-0">
-                            {l.completed ? (
-                              <CheckCircle2 className={`w-4 h-4 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`} strokeWidth={1.5} />
-                            ) : l.content_type === 'video' ? (
-                              <PlayCircle className={`w-4 h-4 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`} strokeWidth={1.5} />
-                            ) : (
-                              <FileText className={`w-4 h-4 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`} strokeWidth={1.5} />
-                            )}
-                          </div>
+                          <ProgressRing percent={pct} size={24} stroke={3} locked={locked} label={`${l.title}: progress`} />
                           <div className="flex-1 min-w-0">
                             <p className={`text-sm truncate leading-tight ${isActive ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}>{l.title}</p>
-                            {l.video_duration_minutes && <p className="font-mono text-[11px] text-slate-500 mt-0.5">{l.video_duration_minutes} min</p>}
+                            <p className="font-mono text-[11px] text-slate-500 mt-0.5">
+                              {locked ? 'Locked' : l.completed ? 'Complete' : pct > 0 ? `${pct}% done` : (l.video_duration_minutes ? `${l.video_duration_minutes} min` : 'Not started')}
+                              {!locked && !l.completed && pct > 0 && l.video_duration_minutes ? ` · ${l.video_duration_minutes} min` : ''}
+                            </p>
                           </div>
                         </button>
                       );
@@ -470,7 +524,7 @@ export function CoursePlayerComponent() {
       {/* Desktop Sidebar */}
       {!theaterMode && (
         <div className="hidden lg:flex w-[19rem] border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out">
-          <CurriculumSidebar />
+          {renderSidebar()}
         </div>
       )}
 
@@ -484,13 +538,13 @@ export function CoursePlayerComponent() {
                 <X className="h-6 w-6 text-white" aria-hidden="true" />
               </button>
             </div>
-            <CurriculumSidebar />
+            {renderSidebar()}
           </DialogPanel>
         </div>
       </Dialog>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+      <div className="flex-1 flex flex-col h-full overflow-clip relative min-w-0">
         {/* Header: where you are, how far along, and the lesson tools */}
         <header className="relative shrink-0 h-[52px] flex items-center gap-2 pl-2 pr-2 sm:pl-4 sm:pr-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
           <button onClick={() => setMobileMenuOpen(true)} aria-label="Open lesson list" className="lg:hidden inline-flex items-center justify-center h-10 w-10 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -506,7 +560,13 @@ export function CoursePlayerComponent() {
               </span>
             )}
           </nav>
-          <p className="hidden sm:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span> complete</p>
+          {lesson && (
+            <button onClick={() => scrollToId('lesson-progress')} aria-label={`This lesson: ${lessonPct}% done. Show what is left.`} title="This lesson" className="inline-flex shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-xs text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800">
+              <ProgressRing percent={lessonPct} size={30} stroke={3} decorative />
+              <span className="hidden md:block"><span className="tabular text-slate-900 dark:text-white">{lessonPct}%</span> of this lesson</span>
+            </button>
+          )}
+          <p className="hidden xl:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span> of the course</p>
           <div role="toolbar" aria-label="Lesson tools" className="flex shrink-0 items-center gap-0.5">
             <ToolButton icon={Lightbulb} label="AI tutor" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
             <ToolButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
@@ -523,6 +583,17 @@ export function CoursePlayerComponent() {
         {lessonLoading ? (
           <div className="flex-1 flex justify-center items-center">
             <Loader2 className="w-8 h-8 animate-spin text-slate-500" />
+          </div>
+        ) : (lessonError as any)?.status === 423 ? (
+          <div className="flex-1 overflow-y-auto px-6 pt-24 text-center">
+            <div className="mx-auto flex max-w-md flex-col items-center">
+              <ProgressRing percent={0} size={64} stroke={4} locked label="Locked lesson" />
+              <h2 className="mt-5 text-xl font-medium text-slate-900 dark:text-white">This lesson opens in order</h2>
+              <p className="mt-2 text-slate-600 dark:text-slate-400">Finish the lessons before it and it opens by itself.</p>
+              {firstOpenLesson(flatLessons) && (
+                <button onClick={() => navigate(`/course-player/${courseId}/lesson/${firstOpenLesson(flatLessons)}`)} className="mt-6 inline-flex h-11 items-center rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">Go to the lesson you are on</button>
+              )}
+            </div>
           </div>
         ) : lessonError || !lesson ? (
           <div className="flex-1 pt-32 text-center px-6">
@@ -600,71 +671,46 @@ export function CoursePlayerComponent() {
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
                 {ivSections.map((section: any) => (
                   <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'max(36rem, calc((100dvh - 19rem) * 16 / 9))' }}>
-                    <InteractiveVideoSection content={section.content} lessonId={lessonId!} onNext={nextLessonInfo ? () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) : undefined} />
+                    <InteractiveVideoSection content={section.content} lessonId={lessonId!} onNext={nextLessonInfo ? () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) : undefined} nextLocked={nextLockedReason || undefined} onShowChecklist={() => scrollToId('lesson-progress')} />
                   </div>
                 ))}
               </section>
             )}
 
-            {/* 2. Read: the written lesson. */}
-            {hasRead && (
-              <section id="lesson-read" aria-label="Lesson notes" className={`scroll-mt-16 overflow-hidden rounded-feature border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${hasWatch ? 'mt-8' : ''}`}>
-                <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800 sm:px-10">
-                  <h2 className="flex items-center gap-2.5 text-base font-medium text-slate-900 dark:text-white"><FileText className="h-[18px] w-[18px] text-indigo-500 dark:text-indigo-400" strokeWidth={1.5} aria-hidden="true" />Lesson notes</h2>
-                  {readMinutes > 0 && <span className="font-mono text-xs text-slate-500">{readMinutes} min read</span>}
-                </header>
-                <div className="px-6 py-8 sm:px-10 sm:py-10">
-                {readSections.length > 0 ? (
-                  <div className="space-y-8">
-                    {readSections.map((section: any) => (
-                      <div key={section.id} className="w-full">
-                        {section.section_type === 'markdown' && <MarkdownSection content={section.content} />}
-                        {section.section_type === 'video' && <VideoSection content={section.content} />}
-                        {section.section_type === 'image' && <ImageSection content={section.content} />}
-                        {section.section_type === 'ppt' && <PptSection content={section.content} />}
-                        {section.section_type === 'quiz' && <QuizSection content={section.content} />}
-                        {section.section_type === 'assignment' && <AssignmentSection content={section.content} />}
-                        {section.section_type === 'exercise' && <ExerciseSection content={section.content} lessonId={lessonId!} />}
-                      </div>
-                    ))}
-                  </div>
-                ) : lesson.content_type === 'blocks' && blocks.length > 0 ? (
-                  <div className="space-y-8">
-                    {blocks.map((block) => (
-                      <div key={block.id} className="w-full">
-                        {block.type === 'markdown' && <MarkdownSection content={block.content} />}
-                        {block.type === 'video' && <VideoSection content={block.content} />}
-                        {block.type === 'image' && <ImageSection content={block.content} />}
-                        {block.type === 'ppt' && <PptSection content={block.content} />}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  cleanContent && (
-                    <div
-                      className={LESSON_PROSE}
-                      dangerouslySetInnerHTML={{ __html: cleanContent }}
-                    />
-                  )
-                )}
-
-                {lesson.pdf_url && (
-                  <div className="mt-8 p-5 bg-slate-50 dark:bg-slate-900/50 rounded-card border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 flex-wrap">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2.5 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-control"><FileText className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /></div>
-                      <div>
-                        <h3 className="font-medium text-slate-900 dark:text-white text-sm">Lesson resources</h3>
-                        <p className="text-xs text-slate-600 dark:text-slate-400">Download the companion PDF guide.</p>
-                      </div>
-                    </div>
-                    <a href={lesson.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] px-4 font-medium text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:shadow-sm transition-colors text-slate-700 dark:text-slate-300">Download PDF</a>
-                  </div>
-                )}
-                </div>
-              </section>
+            {/* 2. What is left in this lesson, and how far along it is. */}
+            {(checklistRows.length > 0 || lesson.completed) && (
+              <div className={hasWatch ? 'mt-6' : 'mt-2'}>
+                <LessonChecklist
+                  percent={lessonPct} rows={checklistRows} completed={!!lesson.completed} checking={checkingProgress}
+                  ready={!checkingProgress && blockers.length === 0} canClick={canMarkComplete}
+                  onComplete={() => markCompleteMutation.mutate()} completing={markCompleteMutation.isPending}
+                  next={nextLessonInfo ? { title: nextLessonInfo.title, onGo: () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) } : undefined}
+                />
+              </div>
             )}
 
-            {/* 3. Check: the video's questions and the lesson's Knowledge Check, in one place. */}
+            {/* 3. Read: the written lesson, laid out as a place to read. */}
+            {hasRead && readerItems.length > 0 && (
+              <div className="mt-8">
+                <LessonReader
+                  lessonId={lessonId!} items={readerItems} onProgress={setReadFraction}
+                  footer={lesson.pdf_url ? (
+                    <div className="p-5 bg-white dark:bg-slate-900 rounded-card border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 flex-wrap">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-control"><FileText className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /></div>
+                        <div>
+                          <h3 className="font-medium text-slate-900 dark:text-white text-sm">Lesson resources</h3>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">Download the companion PDF guide.</p>
+                        </div>
+                      </div>
+                      <a href={lesson.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] px-4 font-medium text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:shadow-sm transition-colors text-slate-700 dark:text-slate-300">Download PDF</a>
+                    </div>
+                  ) : undefined}
+                />
+              </div>
+            )}
+
+            {/* 4. Check: the video's questions and the lesson's Knowledge Check, in one place. */}
             {hasCheck && (
               <section id="lesson-check" aria-label="Check your understanding" className="mt-8 scroll-mt-16 overflow-hidden rounded-feature border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                 <header className="flex items-center gap-2.5 border-b border-slate-200 px-6 py-4 dark:border-slate-800 sm:px-10">
@@ -803,14 +849,15 @@ export function CoursePlayerComponent() {
             )}
 
             <HapticButton
-              disabled={!nextLessonInfo && !lesson.completed}
+              disabled={!lesson.completed}
+              title={!lesson.completed ? 'Finish this lesson to open the next one' : undefined}
               onClick={() => {
                 if (nextLessonInfo) navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
                 else navigate(`/courses/${courseId}`);
               }}
-              className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${!(nextLessonInfo || lesson.completed) ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : lesson.completed ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${!lesson.completed ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}`}
             >
-              <span className="hidden sm:inline">{nextLessonInfo ? 'Next lesson' : 'Finish course'}</span><span className="sm:hidden">{nextLessonInfo ? 'Next' : 'Finish'}</span> <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+              <span className="hidden sm:inline">{nextLessonInfo ? 'Next lesson' : 'Finish course'}</span><span className="sm:hidden">{nextLessonInfo ? 'Next' : 'Finish'}</span> {lesson.completed ? <ChevronRight className="w-4 h-4" strokeWidth={1.5} /> : <Lock className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />}
             </HapticButton>
           </div>
         </div>

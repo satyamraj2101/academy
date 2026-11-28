@@ -292,7 +292,7 @@ export function AssignmentSection({ content }: { content: string }) {
 export const VIDEO_PROGRESS_KEY = (lessonId: string) => ['video-progress', lessonId];
 export type VideoProgressData = { tracking: boolean; videos: IVProgress[] };
 
-export function InteractiveVideoSection({ content, lessonId, onNext }: { content: string; lessonId: string; onNext?: () => void }) {
+export function InteractiveVideoSection({ content, lessonId, onNext, nextLocked, onShowChecklist }: { content: string; lessonId: string; onNext?: () => void; nextLocked?: string; onShowChecklist?: () => void }) {
   const parsed = useMemo(() => parseContent(content), [content]);
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
@@ -314,5 +314,5 @@ export function InteractiveVideoSection({ content, lessonId, onNext }: { content
   if (!parsed) return <p className="text-sm text-slate-500">This video could not be loaded.</p>;
   if (isLoading) return <div className="aspect-video rounded-card bg-slate-100 dark:bg-slate-900 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>;
   const initial = data?.videos.find(v => v.videoId === parsed.videoId) || null;
-  return <InteractiveVideoPlayer content={parsed} lessonId={lessonId} initial={initial} tracking={!!data?.tracking} onSave={onSave} onNext={onNext} />;
+  return <InteractiveVideoPlayer content={parsed} lessonId={lessonId} initial={initial} tracking={!!data?.tracking} onSave={onSave} onNext={onNext} nextLocked={nextLocked} onShowChecklist={onShowChecklist} />;
 }

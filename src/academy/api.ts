@@ -61,6 +61,7 @@ export const academyAPI = {
     list: () => fetchAPI('/courses'),
     get: (id: string) => fetchAPI(`/courses/${id}`),
     start: (id: string) => fetchAPI(`/courses/${id}/start`),
+    progress: (id: string) => fetchAPI(`/courses/${id}/progress`),
     getReviews: (id: string) => fetchAPI(`/courses/${id}/reviews`),
     submitReview: (id: string, rating: number, reviewText?: string) =>
       fetchAPI(`/courses/${id}/reviews`, { method: 'POST', body: JSON.stringify({ rating, reviewText }) }),
