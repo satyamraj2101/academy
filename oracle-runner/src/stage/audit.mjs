@@ -1,0 +1,87 @@
+// The screen must show what Soomy says. This audit reads a script the way a strict reviewer would and reports every place where the voice and the
+// picture part ways. It is part of the engine, so it holds for every course:
+//   1. The first scene opens with Soomy greeting the student and welcoming them to SpotCLM Academy (not at the end).
+//   2. Every key term Soomy says (an acronym such as CLM, a name, a word he stresses) is on the screen of that scene.
+//   3. Every part the card shows (a panel, a block, a marker) is talked about in the narration.
+//   4. Overall, enough of what he says can be seen: a scene whose card has almost nothing to do with the narration is wrong.
+// Problems are things to fix (the AI is asked to fix them); warnings are for the course team.
+import { splitSentences } from './text.mjs';
+import { itemIds } from './cards.mjs';
+
+const STOP = new Set(('about above after again against also always another around because become before being below between both bring brings cannot could every first from give '
+  + 'going great having here into just keep know learn learns least little look made make makes many might more most much must need never next often only other over really right same '
+  + 'should since some still such take than that their them then there these they thing things think this those three through today under until using very want wants well were what '
+  + 'when where which while will with within without would your yours you also ready start starts together').split(' '));
+const SKIP_ACRONYMS = new Set(['OK', 'AM', 'PM', 'US', 'UK', 'EU', 'II', 'III', 'IV', 'TV', 'ID']);
+
+const strings = (o, out = []) => {
+  if (typeof o === 'string') out.push(o);
+  else if (Array.isArray(o)) o.forEach(v => strings(v, out));
+  else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (!['id', 'icon', 'color', 'x', 'from', 'to'].includes(k)) strings(v, out);
+  return out;
+};
+const words = (s, min = 5) => [...new Set((String(s).toLowerCase().match(new RegExp(`[a-z]{${min},}`, 'g')) || []).filter(w => !STOP.has(w)))];
+
+/** Everything written on a scene's screen, lower case. The opening card always carries the welcome banner. */
+export function screenText(sc) {
+  const t = strings(sc.card?.data || {}).join(' ');
+  return (t + (sc.card?.type === 'hook' ? ' welcome to spotclm academy soomy your instructor' : '')).toLowerCase();
+}
+
+const stem = (w) => w.slice(0, Math.max(4, w.length - 2));
+const GREETING = /welcome to spot\s?clm academy/i;
+
+/** The key terms Soomy stresses in a scene: **bold** words, "quoted" terms, acronyms (CLM) and joined names (SpotCLM). */
+export function keyTerms(narration) {
+  const out = new Set();
+  for (const m of String(narration).matchAll(/\*\*([^*]{2,40})\*\*/g)) { const t = m[1].trim(); if (!/[!?.]$/.test(t)) out.add(t); }   // a stressed term, not an exclamation
+  const plain = String(narration).replace(/\*\*/g, '');
+  for (const m of plain.matchAll(/\b[A-Z]{2,6}\b/g)) if (!SKIP_ACRONYMS.has(m[0])) out.add(m[0]);
+  for (const m of plain.matchAll(/\b[A-Z][a-z]+[A-Z][A-Za-z]*\b/g)) out.add(m[0]);
+  return [...out];
+}
+
+export function auditScript(script) {
+  const problems = [], warnings = [];
+  const sc = script.scenes || [];
+
+  // 1. the opening
+  const first = sc[0];
+  if (first && !first.quiz) {
+    const s0 = splitSentences(first.narration)[0]?.text || '';
+    if (!GREETING.test(s0) || !/soomy/i.test(s0)) problems.push(`scene 1 must open with Soomy greeting the student and welcoming them to SpotCLM Academy in the FIRST sentence (for example "Hello, I'm Soomy, and welcome to SpotCLM Academy."), not later`);
+  }
+
+  sc.forEach((s, i) => {
+    if (s.quiz || !s.card) return;
+    const n = i + 1, where = `scene ${n} (${s.id})`, screen = screenText(s), narr = s.narration;
+    const narrLower = narr.toLowerCase();
+
+    // 2. key terms that are said must be seen
+    const onScreen = (t) => new RegExp(`(^|[^a-z])${t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);   // whole words: "CLM" is not found inside "SpotCLM"
+    const missing = keyTerms(narr).filter(t => !onScreen(t));
+    if (missing.length) problems.push(`${where}: Soomy says ${missing.slice(0, 3).map(t => `"${t}"`).join(', ')} but nothing on that scene's screen shows ${missing.length > 1 ? 'them' : 'it'}; put ${missing.length > 1 ? 'them' : 'it'} on the card (a title, a panel or a detail line) or stop saying ${missing.length > 1 ? 'them' : 'it'} there`);
+
+    // 3. every part of the card is talked about
+    const order = itemIds(s.card).filter(id => id !== 'title' && id !== 'bubble' && id !== 'welcome');
+    if (s.card.type === 'steps' || s.card.type === 'anatomy') {
+      const d = s.card.data || {};
+      const parts = s.card.type === 'steps' ? (d.panels || []).map(p => ({ id: p.id, name: p.name })) : (d.blocks || []).map(b => ({ id: b.id, name: b.title }));
+      for (const p of parts) {
+        const w = words(p.name, 4);
+        if (w.length && !w.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card shows "${p.name}" but Soomy never talks about it; name it in the narration`);
+      }
+    }
+    void order;
+
+    // 4. overall: enough of what he says can be seen (a story scene is mostly Lily's panel, so it is judged on key terms only)
+    if (s.card.type !== 'story') {
+      const nw = words(narr);
+      const seen = nw.filter(w => screen.includes(stem(w)));
+      const ratio = nw.length ? seen.length / nw.length : 1;
+      const floor = s.card.type === 'hook' ? 0.14 : 0.2;
+      if (ratio < floor) problems.push(`${where}: only ${Math.round(ratio * 100)}% of the ideas Soomy talks about appear on the screen (the card shows "${strings(s.card.data).slice(0, 4).join(' / ').slice(0, 80)}"); make the card show what he is explaining`);
+    }
+  });
+  return { problems, warnings };
+}

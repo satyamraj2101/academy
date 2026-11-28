@@ -4,6 +4,7 @@
 //   st.focus   id of the item being talked about right now (highlighted)
 import { C, COLOR, T, R, glass, fx, ICONS, frame, esc } from './theme.mjs';
 import { lilyInner } from './lily.mjs';
+import { cometMark } from '../video/brand.mjs';
 
 const hook = (d, st) => {
   const lines = Array.from({ length: 9 }, (_, i) => R(1090, 330 + i * 52, [440, 480, 380, 470, 420, 480, 360, 450, 300][i], 14, 7, C.line)).join('');
@@ -15,9 +16,11 @@ const hook = (d, st) => {
     <circle cx="1528" cy="850" r="44" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1508 850 l14 15 l26 -30" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#0A255C', 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}
     ${T(866, 806, d.chip.label, 22, { w: 600, fill: C.sky })}${T(866, 856, d.chip.title, 46, { w: 700 })}${T(866, 896, d.chip.line, 28, { fill: C.soft })}</g>` : '';
+  const welcome = `${cometMark(128, 214, 32, { dark: true, id: 'cmWel' })}${T(184, 176, 'WELCOME TO', 26, { w: 700, fill: C.sky, ls: 6 })}${T(184, 250, 'SpotCLM Academy', 72, { w: 800 })}${T(100, 304, "I'm Soomy, your instructor", 34, { fill: C.soft })}`;
   return frame(`
   <circle cx="1330" cy="560" r="400" fill="none" stroke="${C.sky}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 14"/>
   <circle cx="1330" cy="560" r="320" fill="none" stroke="${C.sky}" stroke-opacity="0.12" stroke-width="2"/>
+  ${fx(st.r('welcome'), welcome, { dy: -16 })}
   ${fx(st.r('title'), T(96, 440, d.title1, 148, { w: 800 }) + T(96, 600, d.title2, 176, { w: 800, fill: C.sky }) + T(100, 700, d.subtitle || '', 54, { fill: C.soft }) + R(100, 748, 160, 10, 5, C.blue, 'filter="url(#glow)"'), { dy: 30 })}
   ${fx(st.r('paper'), paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
 };
@@ -139,7 +142,7 @@ export const CARDS = { hook, steps, anatomy, timeline, story, quiz };
 export function itemIds(card) {
   const d = card.data || {};
   switch (card.type) {
-    case 'hook': return ['title', 'paper', 'chip'];
+    case 'hook': return ['welcome', 'title', 'paper', 'chip'];
     case 'steps': return ['title', ...(d.panels || []).map(p => p.id)];
     case 'anatomy': return (d.blocks || []).map(b => b.id);
     case 'timeline': return ['title', ...(d.markers || []).map(m => m.id), 'bracket', ...(d.stats || []).map(s => s.id)];

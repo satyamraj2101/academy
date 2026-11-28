@@ -50,7 +50,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     const sentStart = [];
     let t = narrStart, lilySay = null;
     vs.forEach((s, j) => {
-      if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text }; audio.push({ file: lily.file, start: t, dur: lily.dur, who: 'lily' }); t += lily.dur + SENT_GAP; }
+      if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text, silent: !!lily.silent }; if (lily.file) audio.push({ file: lily.file, start: t, dur: lily.dur, who: 'lily' }); t += lily.dur + SENT_GAP; }
       sentStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP;
     });
     // a question scene: the video waits (THINK seconds) after the question, then the answer is spoken

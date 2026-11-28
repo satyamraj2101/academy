@@ -24,13 +24,12 @@ export function planVoice(script, outDir, engine = 'chatterbox') {
     const [ex, cfg] = MOODS[sc.mood];
     splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, exaggeration: ex, cfg }));
     if (sc.quiz) splitSentences(sc.quiz.answerNarration).forEach((s, j) => items.push({ id: `${sc.id}__a${j}`, scene: sc.id, kind: 'answer', text: s.text, exaggeration: ex, cfg }));
-    if (sc.lily?.say) items.push({ id: `${sc.id}__lily`, scene: sc.id, kind: 'lily', voice: 'lily', text: sc.lily.say, exaggeration: 0.6, cfg: 0.4 });
   }
   for (const it of items) it.key = key(engine, it);
   const manifestPath = join(vdir, `keys-${engine}.json`);
   const known = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {};
   const todo = items.filter(it => known[it.id] !== it.key || !existsSync(join(raw, `${it.id}.wav`)));
-  const req = { items: todo.map(({ id, text, exaggeration, cfg, voice }) => ({ id, text, exaggeration, cfg, voice })), refs: { lily: readFileSync(LILY_REF).toString('base64') } };
+  const req = { items: todo.map(({ id, text, exaggeration, cfg, voice }) => ({ id, text, exaggeration, cfg, voice })), refs: {} };
   writeFileSync(join(vdir, 'items.json'), JSON.stringify(req));
   writeFileSync(join(vdir, 'plan.json'), JSON.stringify({ items, engine }));
   return { items, todo, req, raw, vdir, manifestPath, known };
@@ -58,8 +57,8 @@ export function finishVoice(script, outDir, engine = 'chatterbox') {
     scenes[sc.id] = { sentences: items.filter(i => i.scene === sc.id && i.kind === 'sentence').map(clip) };
     const ans = items.filter(i => i.scene === sc.id && i.kind === 'answer').map(clip);
     if (ans.length) scenes[sc.id].answer = ans;
-    const l = items.find(i => i.scene === sc.id && i.kind === 'lily');
-    if (l) scenes[sc.id].lily = clip(l);
+    // Lily does not speak aloud: her question is shown (her face, a highlighted bubble) for as long as it takes to read it, and Soomy is quiet meanwhile.
+    if (sc.lily?.say) scenes[sc.id].lily = { text: sc.lily.say, file: null, dur: Math.max(3, 1.2 + sc.lily.say.length / 14), rate: 0, silent: true };
   }
   const voice = { engine, scenes };
   writeFileSync(join(vdir, 'voice.json'), JSON.stringify(voice));

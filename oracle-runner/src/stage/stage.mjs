@@ -52,7 +52,7 @@ export class Stage {
     for (const f of sc.focus) if (t >= f.t) focus = f.id;
     const ls = sc.lilySay;
     const lilySpeak = ls ? ease(seg(t, ls.t0 - 0.1, ls.t0 + 0.2)) * (1 - ease(seg(t, ls.t1, ls.t1 + 0.4))) : 0;
-    const la = this.tl.lilyAmp ? this.tl.lilyAmp[Math.min(this.tl.lilyAmp.length - 1, Math.floor(t * this.tl.fps))] || 0 : 0;
+    const la = ls?.silent ? 0.3 + 0.12 * Math.sin(t * 5) : this.tl.lilyAmp ? this.tl.lilyAmp[Math.min(this.tl.lilyAmp.length - 1, Math.floor(t * this.tl.fps))] || 0 : 0;
     const qz = sc.quiz ? { answer: sc.quiz.answer, think: seg(t, sc.quiz.t0, sc.quiz.t1), reveal: ease(seg(t, sc.quiz.t1, sc.quiz.t1 + 0.5)) } : null;
     return { r, focus, quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, step: sc.index + 1, total: this.tl.total };
   }
@@ -87,7 +87,7 @@ export class Stage {
     const poseMix = prev && prev.soomy.pose !== sc.soomy.pose ? ease(seg(t, sc.start, sc.start + 0.35)) : 1;
     const spr = (key, op) => (op > 0.003 ? `<image href="${this.sprites[key]}" width="1600" height="1600" opacity="${op.toFixed(3)}"/>` : '');
     const sk = 820 / 1600;
-    const wave = Array.from({ length: 66 }, (_, k) => { const x = 22 + k * 8.2; const env = Math.sin((k / 65) * Math.PI); const y = 160 + Math.sin(k * 0.55 + t * 9) * (14 + 92 * amp) * env + Math.sin(k * 0.21 - t * 5) * 8 * env; return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(' ');
+    const wave = Array.from({ length: 66 }, (_, k) => { const x = 22 + k * 8.2; const env = Math.sin((k / 65) * Math.PI); const y = 160 + Math.sin(k * 0.55 + t * 9) * (2 + 104 * amp) * env + Math.sin(k * 0.21 - t * 5) * (1 + 7 * amp) * env; return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(' ');
     const soomy = present > 0.003 ? `<g transform="translate(${(-150 - (1 - present) * 120).toFixed(1)} ${(260 + bob).toFixed(1)}) scale(${sk.toFixed(5)})" opacity="${present.toFixed(3)}">
       ${prev && poseMix < 1 ? spr(prev.soomy.pose, 1 - poseMix) : ''}${spr(sc.soomy.pose, poseMix)}
       <g transform="matrix(${this.faceM.map(v => v.toFixed(4)).join(' ')})"><rect x="0" y="0" width="560" height="320" rx="14" fill="#07163A"/><polyline points="${wave}" fill="none" stroke="#5BC8F5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g>` : '';

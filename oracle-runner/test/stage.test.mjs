@@ -117,3 +117,72 @@ test("the bubble shows all of Lily's words, even a long question", () => {
   const shown = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]).join(' ').replace(/&#39;|&apos;/g, "'");
   for (const w of ['sides', 'agree?']) assert.ok(shown.includes(w), `"${w}" is on screen`);
 });
+
+// ---- one voice, a fixed opening, and a screen that matches the narration ----
+import { auditScript, keyTerms } from '../src/stage/audit.mjs';
+import { buildTimeline } from '../src/stage/timeline.mjs';
+
+const hookScene = (narration) => ({
+  id: 's1', narration, mood: 'warm', soomy: { pose: 'wave' }, cues: [], camera: 'room>teach',
+  card: { type: 'hook', data: { title1: 'What is', title2: 'CLM?', subtitle: 'Contract Lifecycle Management', paper: { heading: 'Service Agreement' }, chip: { label: 'Everyday', title: 'Phone plan', line: '12 months' } } },
+});
+
+test('the opening: Soomy greets and welcomes the student in the first sentence, even if the AI put it at the end', () => {
+  const sc = hookScene('Hello, future expert! Have you signed a contract? It is a written promise. This is CLM. Welcome to SpotCLM Academy!');
+  const out = repairScript({ title: 'T', scenes: [sc] }).script.scenes[0];
+  assert.match(out.narration.split(/(?<=[.!?])\s+/)[0], /Soomy.*welcome to SpotCLM Academy/i);
+  assert.equal((out.narration.match(/welcome to SpotCLM Academy/gi) || []).length, 1, 'the welcome is not repeated at the end');
+  assert.ok(!/future expert/.test(out.narration), 'the old greeting is not said twice');
+});
+
+test('the welcome banner is up during the greeting and the topic title follows', () => {
+  const out = repairScript({ title: 'T', scenes: [hookScene('Hello, I\'m Soomy, and welcome to SpotCLM Academy. Today we learn what CLM is. A contract is a written promise.')] }).script.scenes[0];
+  const first = (id) => out.cues.find(c => c.item === id)?.at;
+  assert.ok(out.narration.startsWith(first('welcome')), 'welcome banner on the greeting');
+  assert.ok(!out.narration.startsWith(first('title')), 'the title waits until the greeting is done');
+});
+
+test('a hook card shows the welcome banner', () => {
+  const svg = renderCard(hookScene('x').card, { r: () => 1, t: 1, unit: 'U', step: 1, total: 3 });
+  assert.ok(svg.includes('SpotCLM Academy') && svg.includes('WELCOME TO') && svg.includes('Soomy'));
+});
+
+test('audit: a term Soomy says must be on that scene\'s screen', () => {
+  const bad = steps('Contract Lifecycle Management, or CLM, is managing contracts. Identify the duplicates. Agree the name. Merge the records.', []);
+  const r = auditScript({ title: 'T', scenes: [hookScene('Hello, I\'m Soomy, and welcome to SpotCLM Academy. Let us begin.'), bad] });
+  assert.ok(r.problems.some(p => /says "CLM" but nothing on that scene's screen/.test(p)));
+  const good = steps('CLM is managing contracts. Identify the duplicates. Agree the name. Merge the records.', []);
+  good.card.data.title = 'CLM: keeping records clean';
+  assert.ok(!auditScript({ title: 'T', scenes: [hookScene('Hello, I\'m Soomy, and welcome to SpotCLM Academy. Let us begin.'), good] }).problems.some(p => /CLM/.test(p)));
+});
+
+test('audit: "CLM" is not found inside "SpotCLM", and the opening must be first', () => {
+  const noClm = hookScene('This is CLM. Welcome to SpotCLM Academy!');
+  noClm.card.data = { title1: 'What is a', title2: 'contract?', subtitle: 'A written promise' };
+  const r = auditScript({ title: 'T', scenes: [noClm] });
+  assert.ok(r.problems.some(p => /FIRST sentence/.test(p)));
+  assert.ok(r.problems.some(p => /says "CLM"/.test(p)), 'the banner says SpotCLM Academy, which is not CLM');
+});
+
+test('audit: every part the card shows is talked about', () => {
+  const sc = steps('Imagine looking for every contract with one supplier. Keeping party records clean makes it easy. First you identify duplicates or errors. Then you merge the records.', []);
+  const r = auditScript({ title: 'T', scenes: [hookScene('Hello, I\'m Soomy, and welcome to SpotCLM Academy. Let us begin.'), sc] });
+  assert.ok(r.problems.some(p => /"Agree name" but Soomy never talks about it/.test(p)));
+});
+
+test('audit: bold exclamations are not key terms', () => {
+  assert.deepEqual(keyTerms('You did **Great job!** and learned **Merge** today.'), ['Merge']);
+});
+
+test("Lily's question is silent: no second voice, Soomy pauses while it is read", () => {
+  const scene = story('A renewal date matters. Good question. You set the alert early. Then nobody is surprised.', { face: 'concerned', say: ASK, before: 'Good question' });
+  const sent = (text, dur) => ({ text, file: `/x/${text}.wav`, dur, rate: 24000 });
+  const voice = { engine: 'chatterbox', scenes: { s2: { sentences: ['A renewal date matters.', 'Good question.', 'You set the alert early.', 'Then nobody is surprised.'].map(t => sent(t, 2)),
+    lily: { text: ASK, file: null, dur: 5, rate: 0, silent: true } } } };
+  const tl = buildTimeline({ title: 'T', unit: 'U', scenes: [{ ...scene, pause: 0.5, camera: 'teach' }] }, voice);
+  assert.ok(tl.audio.every(a => a.who !== 'lily'), 'nothing of Lily is in the sound');
+  const ls = tl.scenes[0].lilySay;
+  assert.equal(ls.silent, true);
+  const soomyDuring = tl.audio.filter(a => a.start < ls.t1 && a.start + a.dur > ls.t0);
+  assert.equal(soomyDuring.length, 0, 'Soomy is quiet while her question is on screen');
+});

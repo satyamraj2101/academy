@@ -54,6 +54,16 @@ export function repairScript(script) {
   const scenes = (script.scenes || []).map((sc, i) => {
     sc = { ...sc };
     const where = `scene ${i + 1}`;
+    // The opening is fixed for every course: Soomy greets the student and welcomes them to SpotCLM Academy in the FIRST sentence.
+    if (i === 0 && sc.card?.type === 'hook' && sc.narration) {
+      const sents = splitSentences(String(sc.narration)).map(x => x.text);
+      const welcome = /welcome to spot\s?clm academy/i;
+      if (!(welcome.test(sents[0] || '') && /soomy/i.test(sents[0] || ''))) {
+        const rest = sents.filter((x, k) => !welcome.test(x) && !(k === 0 && /^(hello|hi|hey|welcome)\b/i.test(x) && x.split(/\s+/).length <= 8));
+        sc.narration = ["Hello, I'm Soomy, and welcome to SpotCLM Academy.", ...rest].join(' ');
+        notes.push(`${where}: the opening was rewritten so Soomy greets and welcomes the student in the first sentence`);
+      }
+    }
     // Lily only speaks where her face is on screen (a story scene) and only to ask: her line is dropped anywhere else.
     if (sc.lily?.say && sc.card?.type !== 'story') { notes.push(`${where}: Lily can only speak in a story scene, so her line was removed`); sc.lily = null; }
     // Soomy answers her question, he never reads it out or announces it: take those sentences out of his narration.
@@ -91,15 +101,17 @@ export function repairScript(script) {
       const given = new Map(kept.filter(c => c.item).map(c => [c.item, sentOf(c.at)]));
       const cues = [];
       let prev = 0;
-      const first = order.findIndex(x => x !== 'title');     // never leave the card empty for long: its first item is on screen by the second sentence
+      const first = order.findIndex(x => x !== 'title' && x !== 'welcome');     // never leave the card empty for long: its first item is on screen by the second sentence
       order.forEach((id, k) => {
         let si;
-        if (id === 'title') si = 0;                                               // a title is on screen from the start
+        if (id === 'welcome') si = 0;                                             // the welcome banner is up while he greets
+        else if (id === 'title') si = card.type === 'hook' ? Math.min(1, sents.length - 1) : 0;   // a title is on screen from the start (on the opening card, once the greeting is done)
         else if (given.has(id) && given.get(id) >= prev && !(k === first && given.get(id) > 1)) si = given.get(id);      // the AI's own timing, when it follows the order of the card
         else {
           // otherwise: the sentence that talks about this item (most words in common), never before the previous item
           const share = (sents.length) / order.length, fair = Math.floor(k * share);
-          const lo = Math.min(sents.length - 1, Math.max(prev, fair - 2)), hi = Math.max(lo, Math.min(sents.length - 1, k === first ? Math.min(1, sents.length - 1) : Math.floor((k + 1) * share) + 1));
+          // the first item of a card is never kept waiting: at most one sentence after the title
+          const lo = k === first ? prev : Math.min(sents.length - 1, Math.max(prev, fair - 2)), hi = k === first ? Math.min(sents.length - 1, prev + 1) : Math.max(lo, Math.min(sents.length - 1, Math.floor((k + 1) * share) + 1));
           const mine = wordsOf(itemText(card, id));
           let best = -1, bestScore = 1;     // a match needs at least two words in common
           for (let j = lo; j <= hi; j++) { const sc2 = overlap(mine, wordsOf(sents[j].text)); if (sc2 > bestScore) { bestScore = sc2; best = j; } }
