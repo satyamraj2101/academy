@@ -384,9 +384,9 @@ body {
 /* ── Lesson reading area ─────────────────────────────────────────────────────────────────────────────────────────────────────────
    A comfortable measure (a card-wide column, capped at 52rem), a lead-in paragraph, numbered steps drawn as stops, key-term cards, ruled tables.
    Callouts are drawn by the Callout component; these rules cover everything else inside a chapter. */
-.academy-ui .reader-prose { font-size: 1.0625rem; line-height: 1.75; }
+.academy-ui .reader-prose { font-size: var(--reader-size, 17px); line-height: 1.75; }
 .academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 56rem; }
-.academy-ui .reader-prose > p:first-child { font-size: 1.1875rem; line-height: 1.7; color: var(--color-slate-900); }
+.academy-ui .reader-prose > p:first-child { font-size: calc(var(--reader-size, 17px) * 1.12); line-height: 1.7; color: var(--color-slate-900); }
 .dark .academy-ui .reader-prose > p:first-child { color: #fff; }
 .academy-ui .reader-prose > :first-child { margin-top: 0; }
 .academy-ui .reader-prose > :last-child { margin-bottom: 0; }
@@ -413,7 +413,7 @@ body {
 .dark .academy-ui .reader-def { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); border-left-color: var(--color-indigo-400); }
 .academy-ui .reader-def dt { margin: 0; padding: 0; font-weight: 600; font-size: 0.9375rem; color: var(--color-indigo-600); }
 .dark .academy-ui .reader-def dt { color: #7dd3fc; }
-.academy-ui .reader-def dd { margin: 0.25rem 0 0; padding: 0; font-size: 1rem; line-height: 1.65; }
+.academy-ui .reader-def dd { margin: 0.25rem 0 0; padding: 0; font-size: calc(var(--reader-size, 17px) * 0.95); line-height: 1.65; }
 
 /* Tables: a ruled card that scrolls sideways on a phone instead of breaking the page. */
 .academy-ui .reader-table { margin: 1.5rem 0; overflow-x: auto; border-radius: var(--radius-control); border: 1px solid var(--color-slate-200); }

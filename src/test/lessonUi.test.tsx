@@ -110,6 +110,14 @@ describe('LessonReader', () => {
     // three text cards (lead-in and two chapters); one is saved as read
     expect(seen).toHaveBeenLastCalledWith(1 / 3);
   });
+  it('opens links to other sites in a new tab so the lesson is never replaced', () => {
+    render(<LessonReader lessonId="L4" items={[{ key: 'l', kind: 'text', content: 'See [the guide](https://example.com/guide) and [a section](#two).\n\n## Two\n\nText' }, { key: 'h', kind: 'text', content: '<p>Old <a href="https://example.org/x">page</a></p>' }]} />);
+    const guide = screen.getByRole('link', { name: 'the guide' });
+    expect(guide.getAttribute('target')).toBe('_blank');
+    expect(guide.getAttribute('rel')).toContain('noopener');
+    expect(screen.getByRole('link', { name: 'a section' }).getAttribute('target')).toBeNull();
+    expect(screen.getByRole('link', { name: 'page' }).getAttribute('target')).toBe('_blank');
+  });
   it('renders nothing for a lesson with no notes', () => {
     const { container } = render(<LessonReader lessonId="L2" items={[]} />);
     expect(container.firstChild).toBeNull();

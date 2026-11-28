@@ -1,9 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bird, BookOpen, Captions, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Bird, BookOpen, Captions, Languages, Minus, Plus, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
 } from '../../lib/interactiveVideo';
+import { CAPTION_STEPS, updateReadingPrefs, useReadingPrefs } from '../../lib/readingPrefs';
+import { languageName, parseCaptionFile, pickTrack, trackChoices } from '../../lib/captionTracks';
 
 export interface SavePayload { position: number; watched: [number, number][]; answers: Record<string, number> }
 
@@ -59,7 +61,8 @@ function IndooFace({ className = 'w-8 h-8' }: { className?: string }) {
 
 // Control bar buttons: 40px targets on a navy bar, a focus ring that shows on it.
 const BAR_BTN = 'inline-flex items-center justify-center gap-1.5 h-10 min-w-10 px-2 rounded-control text-white/85 hover:text-white hover:bg-white/10 focus-visible:outline-sky-400 transition-colors';
-const MENU_PANEL = 'absolute bottom-full right-0 mb-2 w-72 max-h-80 overflow-y-auto rounded-card bg-slate-900 p-1.5 ring-1 ring-white/10 shadow-floating z-20';
+// On a wide picture the menu opens above the control bar; on a phone the picture is too short for it, so it becomes a sheet above the bottom of the screen.
+const MENU_PANEL = 'absolute bottom-full right-0 mb-2 w-80 max-h-[26rem] overflow-y-auto rounded-card bg-slate-900 p-1.5 ring-1 ring-white/10 shadow-floating z-20 @max-2xl:fixed @max-2xl:inset-x-3 @max-2xl:bottom-20 @max-2xl:right-auto @max-2xl:mb-0 @max-2xl:w-auto @max-2xl:max-h-[65vh]';
 const OVER_PILL = 'rounded-full bg-slate-950/70 ring-1 ring-white/15 text-xs text-white/90';
 
 /** A circular arrow with "10" inside it, the usual shape for a ten second skip. */
@@ -105,10 +108,28 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
   // Captions are drawn into the picture. The button switches to a copy of the same video without them, and back, at the same moment.
   // Captions: new videos carry what is said as timed text and the player draws it (one video file, the button shows or hides it).
   // Older videos made a second copy without captions in the picture; the button still swaps to that copy for them.
-  const overlayCaptions = !!content.captions?.length;
+  const overlayCaptions = !!(content.captions?.length || content.captionTracks?.length);
   const canToggleCaptions = overlayCaptions || !!content.srcPlain;
   const [captionsOn, setCaptionsOn] = useState(() => { try { return localStorage.getItem('iv-captions') !== 'off'; } catch { return true; } });
   const swapRef = useRef<{ t: number; play: boolean } | null>(null);
+  // Caption language and size are the learner's own and are remembered. A language the video does not have falls back to its default track.
+  const prefs = useReadingPrefs();
+  const choices = useMemo(() => trackChoices(languageName(content.captionsLang || 'en'), content.captionTracks), [content.captionTracks, content.captionsLang]);
+  const track = pickTrack(choices, prefs.captionLang);
+  const [loadedTracks, setLoadedTracks] = useState<Record<string, IVContent['captions']>>({});
+  const [trackFailed, setTrackFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (track.isDefault || !track.src || loadedTracks[track.lang!]) return;
+    let alive = true;
+    fetch(track.src).then(r => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))).then(text => {
+      const cues = parseCaptionFile(text);
+      if (!alive) return;
+      if (cues) { setLoadedTracks(m => ({ ...m, [track.lang!]: cues })); setTrackFailed(null); } else setTrackFailed(track.lang);
+    }).catch(() => { if (alive) setTrackFailed(track.lang); });
+    return () => { alive = false; };
+  }, [track.lang, track.src, track.isDefault]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeCaptions = track.isDefault ? content.captions : loadedTracks[track.lang!] || content.captions;
+  const captionScale = CAPTION_STEPS[prefs.captionStep] ?? 1;
   const activeSrc = !overlayCaptions && canToggleCaptions && !captionsOn ? content.srcPlain! : content.src;
   const [side, setSide] = useState<Side>({ open: false, pinned: false, tab: 'chapters' });
   const [ended, setEnded] = useState(false);
@@ -360,10 +381,10 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
             onRateChange={e => setRate(e.currentTarget.playbackRate)}
           />
           {overlayCaptions && captionsOn && !quiz && !ended && (() => {
-            const cue = captionAt(content.captions, now);
+            const cue = captionAt(activeCaptions, now);
             return cue ? (
               <div aria-live="off" className="pointer-events-none absolute inset-x-0 bottom-[76px] z-[6] flex justify-center px-4 sm:px-10">
-                <p className="max-w-[min(54rem,94%)] rounded-lg bg-[#0D1F4A]/90 px-4 py-2 text-center text-[15px] font-semibold leading-snug text-white sm:text-[19px]">
+                <p style={{ fontSize: `calc(var(--cap) * ${captionScale})` }} className="max-w-[min(54rem,94%)] rounded-lg bg-[#0D1F4A]/90 px-4 py-2 text-center font-semibold leading-snug text-white [--cap:15px] sm:[--cap:19px]">
                   {cue.who === 'lily' && <span className="mr-2 rounded-full bg-sky-400 px-2 py-0.5 align-middle text-[11px] font-bold text-slate-950 sm:text-xs">Lily</span>}{cue.text}
                 </p>
               </div>
@@ -664,6 +685,31 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                         </button>
                       ))}
                     </div>
+                    {overlayCaptions && (
+                      <div className="border-t border-white/10 px-1.5 pb-2 pt-2">
+                        <p className="px-1.5 pb-1.5 text-xs text-white/50">Captions</p>
+                        <div className="flex items-center justify-between gap-2 px-1.5 pb-2">
+                          <span className="text-sm text-white/90">Size</span>
+                          <span className="flex items-center gap-1" role="group" aria-label="Caption size">
+                            <button onClick={() => updateReadingPrefs({ captionStep: prefs.captionStep - 1 })} disabled={prefs.captionStep <= 0} aria-label="Smaller captions" className="inline-flex h-9 w-9 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400 disabled:opacity-35"><Minus className="h-4 w-4" aria-hidden="true" /></button>
+                            <span className="w-12 text-center font-mono text-xs tabular-nums text-white/70" aria-live="polite">{Math.round(captionScale * 100)}%</span>
+                            <button onClick={() => updateReadingPrefs({ captionStep: prefs.captionStep + 1 })} disabled={prefs.captionStep >= CAPTION_STEPS.length - 1} aria-label="Larger captions" className="inline-flex h-9 w-9 items-center justify-center rounded-control text-white/85 transition-colors hover:bg-white/10 focus-visible:outline-sky-400 disabled:opacity-35"><Plus className="h-4 w-4" aria-hidden="true" /></button>
+                          </span>
+                        </div>
+                        <div role="radiogroup" aria-label="Caption language">
+                          <p className="flex items-center gap-1.5 px-1.5 pb-1 text-sm text-white/90"><Languages className="h-4 w-4 text-white/60" strokeWidth={1.5} aria-hidden="true" />Language</p>
+                          {choices.map(c => (
+                            <button key={c.lang || 'default'} role="radio" aria-checked={c === track} onClick={() => updateReadingPrefs({ captionLang: c.isDefault ? null : c.lang })}
+                              className={`flex h-9 w-full items-center gap-2.5 rounded-control px-3 text-left text-sm transition-colors focus-visible:outline-sky-400 ${c === track ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/10'}`}>
+                              <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">{c === track && <Check className="h-4 w-4 text-sky-300" strokeWidth={2} />}</span>
+                              <span className="flex-1 truncate">{c.label}{c.isDefault ? ' (original)' : ''}</span>
+                            </button>
+                          ))}
+                          {choices.length === 1 && <p className="px-3 pt-1 text-xs text-white/45">More languages can be added to this video.</p>}
+                          {trackFailed && track.lang === trackFailed && <p role="status" className="px-3 pt-1 text-xs text-amber-200">That language could not be loaded, so the original captions are shown.</p>}
+                        </div>
+                      </div>
+                    )}
                     <div className="border-t border-white/10 pt-1.5">
                       <button role="switch" aria-checked={soundsOn} onClick={toggleSounds} className="w-full h-10 px-3 rounded-control flex items-center gap-3 text-left text-sm text-white/90 hover:bg-white/10 focus-visible:outline-sky-400 transition-colors">
                         <Bird className="w-4 h-4 shrink-0 text-white/60" strokeWidth={1.5} aria-hidden="true" />

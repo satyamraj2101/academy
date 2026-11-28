@@ -30,7 +30,19 @@ function Callout({ kind, label, children }: { kind: CalloutKind; label: string; 
   );
 }
 
+/** A link in the notes to another site opens in a new tab, so following it never replaces the lesson the learner is in. */
+export const isExternal = (href: string | undefined) => !!href && /^(https?:)?\/\//i.test(href);
+/** For older HTML lessons: the same rule, applied to every link in the sanitised markup. */
+export function openLinksInNewTab(html: string): string {
+  if (typeof document === 'undefined') return html;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  t.content.querySelectorAll('a[href]').forEach(a => { if (isExternal(a.getAttribute('href') || '')) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); } });
+  return t.innerHTML;
+}
+
 const COMPONENTS: React.ComponentProps<typeof ReactMarkdown>['components'] = {
+  a: ({ href, children }) => (isExternal(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <a href={href}>{children}</a>),
   // The chapter title is the section's h3, so headings inside a chapter start one level lower.
   h3: ({ children }) => <h4>{children}</h4>,
   h4: ({ children }) => <h5>{children}</h5>,
@@ -61,7 +73,7 @@ const PROSE =
 function Html({ content }: { content: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const dark = useIsDark();
-  const html = useMemo(() => ({ __html: DOMPurify.sanitize(content) }), [content]);
+  const html = useMemo(() => ({ __html: openLinksInNewTab(DOMPurify.sanitize(content)) }), [content]);
   useEffect(() => (ref.current ? hydrateDiagrams(ref.current, dark) : undefined), [html, dark]);
   return <div ref={ref} className={PROSE} dangerouslySetInnerHTML={html} />;
 }

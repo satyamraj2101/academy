@@ -23,6 +23,7 @@ import { ProgressRing } from '../../components/ProgressRing';
 import { LessonChecklist, type ChecklistRow } from '../../components/LessonChecklist';
 import { LessonReader, type ReaderItem } from '../../components/reader/LessonReader';
 import { QuizRunner } from '../../components/quiz/QuizRunner';
+import { setReadingUser } from '../../lib/readingPrefs';
 import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
@@ -72,6 +73,8 @@ export function CoursePlayerComponent() {
   const [quizOpen, setQuizOpen] = useState<string | null>(null);
   const openQuiz = useCallback((id: string) => { document.querySelectorAll('video').forEach(v => v.pause()); setQuizOpen(id); }, []);
   useEffect(() => setQuizOpen(null), [lessonId]);
+  // The learner's own text and caption sizes and caption language.
+  useEffect(() => { setReadingUser(user?.id); }, [user?.id]);
   const { theme, toggleTheme } = useTheme();
 
   const notesTimerRef = useRef<any>(null);

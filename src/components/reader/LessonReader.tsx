@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Minus, Plus } from 'lucide-react';
+import { TEXT_STEPS, updateReadingPrefs, useReadingPrefs } from '../../lib/readingPrefs';
 import { ProgressRing } from '../ProgressRing';
 import { ReaderProse, HTML_CONTENT } from './ReaderProse';
 import { countWords, readingMinutes, splitChapters } from '../../lib/reader';
@@ -21,6 +22,8 @@ const loadRead = (lessonId: string): Set<string> => { try { return new Set(JSON.
  */
 export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId: string; items: ReaderItem[]; footer?: ReactNode; onProgress?: (fraction: number) => void }) {
   const rootRef = useRef<HTMLElement>(null);
+  const prefs = useReadingPrefs();
+  const textPx = TEXT_STEPS[prefs.textStep] ?? 17;
   const [read, setRead] = useState<Set<string>>(() => loadRead(lessonId));
   const [current, setCurrent] = useState<string | null>(null);
 
@@ -83,7 +86,7 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
   const routeFill = stops.length > 1 && lastReadStop > 0 ? lastReadStop / (stops.length - 1) : 0;
 
   return (
-    <section ref={rootRef} id="lesson-read" aria-label="Lesson notes" className="scroll-mt-16">
+    <section ref={rootRef} id="lesson-read" aria-label="Lesson notes" className="scroll-mt-16" style={{ ['--reader-size' as string]: `${textPx}px` }}>
       {/* The header: where the notes start, how long they are, and the chapters as a route. */}
       <header className="relative overflow-hidden rounded-feature bg-[#0a255c] px-5 py-6 text-white dark:bg-slate-900 dark:ring-1 dark:ring-white/10 sm:px-8 sm:py-8">
         <div className="flex items-start justify-between gap-4">
@@ -93,6 +96,13 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
             <p className="mt-2 text-sm text-white/70">
               {stops.length > 0 ? `${stops.length} chapter${stops.length === 1 ? '' : 's'}` : 'One short read'}{minutes > 0 ? ` · about ${minutes} min` : ''}
             </p>
+            <div role="group" aria-label="Text size" className="mt-4 inline-flex items-center gap-1 rounded-control bg-white/10 p-1">
+              <button onClick={() => updateReadingPrefs({ textStep: prefs.textStep - 1 })} disabled={prefs.textStep <= 0} aria-label="Smaller text"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 focus-visible:outline-sky-300 disabled:opacity-35"><Minus className="h-4 w-4" aria-hidden="true" /></button>
+              <span className="w-14 text-center font-mono text-xs tabular-nums text-white/80" aria-live="polite">{textPx} px</span>
+              <button onClick={() => updateReadingPrefs({ textStep: prefs.textStep + 1 })} disabled={prefs.textStep >= TEXT_STEPS.length - 1} aria-label="Larger text"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/15 focus-visible:outline-sky-300 disabled:opacity-35"><Plus className="h-4 w-4" aria-hidden="true" /></button>
+            </div>
           </div>
           <div className="flex shrink-0 flex-col items-center gap-1">
             <ProgressRing percent={pct} size={56} stroke={4} showValue tone="onDark" label="Notes read" />

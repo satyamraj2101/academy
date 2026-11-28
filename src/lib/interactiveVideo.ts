@@ -5,7 +5,7 @@ export type Range = [number, number];
 export interface IVChapter { index: number; id: string; title: string; station?: string | null; hint?: string | null; keyPoint?: string | null; terms?: { term: string; meaning: string }[]; start: number; end: number }
 export interface IVCheckpoint { sceneId: string; question: string; options: string[]; answer: number; explanation?: string | null; pauseAt: number; revealAt: number }
 export interface IVContent {
-  v: 1; videoId: string; title: string; src: string; srcPlain?: string | null; captionsSrc?: string | null; captions?: IVCaption[]; duration: number;
+  v: 1; videoId: string; title: string; src: string; srcPlain?: string | null; captionsSrc?: string | null; captions?: IVCaption[]; captionTracks?: { lang: string; label: string; src: string }[]; captionsLang?: string; duration: number;
   stations: { id: string; name: string }[]; chapters: IVChapter[]; checkpoints: IVCheckpoint[];
 }
 export interface IVCaption { start: number; end: number; text: string; who?: 'lily' }
