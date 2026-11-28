@@ -46,7 +46,7 @@ export function PeerReviewsComponent() {
       <Helmet>
         <title>Peer Reviews | SpotCLM Academy</title>
       </Helmet>
-      <div className="max-w-3xl mx-auto px-6">
+      <div className="page-frame [&>*]:max-w-4xl">
         <div className="flex items-center gap-3 mb-2">
           <Users className="w-7 h-7 text-slate-500" />
           <h1 className="text-3xl font-semibold text-slate-900 dark:text-white">Peer Reviews</h1>

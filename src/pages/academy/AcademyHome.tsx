@@ -70,7 +70,7 @@ export function AcademyHomeComponent(_props: any) {
 
       {/* Hero: the copy on one side, the product on the other */}
       <section className="w-full border-b border-slate-200 dark:border-slate-800 pt-[88px] md:pt-[112px] pb-16">
-        <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12 lg:gap-16 items-center">
+        <div className="page-frame grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12 lg:gap-16 items-center">
           <div>
             <h1 className="text-4xl md:text-5xl lg:text-[56px] font-medium text-slate-900 dark:text-white leading-[1.08] max-w-[16ch]">
               Learn contract lifecycle management
@@ -113,7 +113,7 @@ export function AcademyHomeComponent(_props: any) {
       </section>
 
       {/* How it works */}
-      <section className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8 py-20">
+      <section className="page-frame py-20">
         <h2 className="text-3xl font-medium text-slate-900 dark:text-white">From enrolment to certificate</h2>
         <ol className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 border-t border-slate-200 dark:border-slate-800">
           {JOURNEY_STEPS.map((step, i) => (
@@ -127,7 +127,7 @@ export function AcademyHomeComponent(_props: any) {
       </section>
 
       {/* Pathways */}
-      <section className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8 pb-24">
+      <section className="page-frame pb-24">
         <h2 className="text-3xl font-medium text-slate-900 dark:text-white">How do you want to learn</h2>
         <div role="tablist" aria-label="Learning pathways" className="mt-8 flex border-b border-slate-200 dark:border-slate-800 overflow-x-auto overflow-y-hidden hide-scrollbar">
           {PATHWAYS.map((p, idx) => (

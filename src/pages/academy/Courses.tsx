@@ -67,7 +67,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
         <title>Course Catalog | SpotCLM Academy</title>
       </Helmet>
 
-      <div className="w-full max-w-[1600px] mx-auto px-6 lg:px-12 mb-16">
+      <div className="page-frame mb-16">
         <div className="text-center mb-12">
           <h1 className="text-4xl md:text-5xl font-semibold mb-4">Course Catalog</h1>
           <p className="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">

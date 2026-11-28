@@ -144,7 +144,7 @@ export function DashboardComponent() {
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
 
-      <div className="mx-auto w-full max-w-[1840px] px-4 sm:px-6 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10 lg:px-10 2xl:px-14">
+      <div className="page-frame lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10">
 
         {/* Navigation: where everything a learner needs lives */}
         <aside className="hidden lg:block">

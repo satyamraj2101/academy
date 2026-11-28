@@ -304,8 +304,8 @@ export function CourseDetailComponent() {
       </Helmet>
 
       {/* Hero Header */}
-      <div className="bg-slate-900/95 dark:bg-surface-900/50 text-white py-16 px-6 lg:px-8 border-b border-slate-800">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-12 items-center">
+      <div className="bg-slate-900/95 dark:bg-surface-900/50 text-white py-16 border-b border-slate-800">
+        <div className="page-frame flex flex-col md:flex-row gap-12 items-center">
           <div className="flex-1">
             <button onClick={() => navigate('/courses')} className="flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-white transition-colors mb-6">
               <ArrowLeft className="w-4 h-4" /> Back to Catalog
@@ -416,8 +416,8 @@ export function CourseDetailComponent() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-12 grid grid-cols-1 lg:grid-cols-3 gap-12">
-        <div className="lg:col-span-2 space-y-12">
+      <div className="page-frame py-12 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_30rem] gap-12">
+        <div className="space-y-12 min-w-0">
           
           {/* About Course */}
           <section>

@@ -28,7 +28,7 @@ export function SupportComponent({ onOpenProposalModal }: { onOpenProposalModal:
     <div className="pt-24 pb-16 min-h-screen bg-slate-50 dark:bg-slate-950">
       <Helmet><title>Support Portal | SpotCLM Academy</title></Helmet>
 
-      <div className="max-w-4xl mx-auto px-6">
+      <div className="page-frame">
         <div className="text-center mb-16">
           <h1 className="text-4xl md:text-5xl font-medium mb-4 text-slate-900 dark:text-white">How can we help</h1>
           <div className="relative max-w-xl mx-auto mt-8">

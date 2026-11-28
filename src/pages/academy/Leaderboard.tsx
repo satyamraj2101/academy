@@ -26,7 +26,7 @@ export function LeaderboardComponent() {
       <Helmet>
         <title>Leaderboard | SpotCLM Academy</title>
       </Helmet>
-      <div className="max-w-2xl mx-auto px-6">
+      <div className="page-frame [&>*]:max-w-4xl">
         <h1 className="text-3xl font-medium text-slate-900 dark:text-white">Leaderboard</h1>
         <p className="mt-1 mb-8 text-slate-600 dark:text-slate-400">Top learners by points earned across all courses.</p>
 

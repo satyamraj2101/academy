@@ -95,7 +95,7 @@ export function CertificationsComponent() {
 
   return (
     <div className="min-h-screen pb-24 pt-24">
-      <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <div className="page-frame">
         <header className="mb-12 max-w-3xl">
           <h1 className="text-4xl font-medium leading-tight text-slate-900 dark:text-white md:text-5xl">Certifications</h1>
           <p className="mt-4 text-lg leading-relaxed text-slate-600 dark:text-slate-400">

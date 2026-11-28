@@ -111,7 +111,7 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
     <div className="pt-24 pb-16 min-h-screen bg-slate-50 dark:bg-slate-950">
       <Helmet><title>Settings | SpotCLM Academy</title></Helmet>
 
-      <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row gap-8">
+      <div className="page-frame flex flex-col md:flex-row gap-8 lg:gap-12">
         <div className="w-full md:w-64 shrink-0">
           <h1 className="text-3xl font-semibold mb-8">Settings</h1>
           <div className="flex flex-col gap-2">

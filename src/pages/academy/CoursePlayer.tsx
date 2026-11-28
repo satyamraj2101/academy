@@ -656,7 +656,7 @@ export function CoursePlayerComponent() {
               </AnimatePresence>
             </div>
           )}
-          <div className="mx-auto w-full max-w-[76rem] px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+          <div className="page-frame pb-16 pt-6 sm:pt-8">
             <div className="mb-6">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
@@ -671,7 +671,7 @@ export function CoursePlayerComponent() {
             {ivSections.length > 0 && (
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
                 {ivSections.map((section: any) => (
-                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'max(36rem, calc((100dvh - 19rem) * 16 / 9))' }}>
+                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'max(36rem, calc((100dvh - 13rem) * 16 / 9))' }}>
                     <InteractiveVideoSection content={section.content} lessonId={lessonId!} onNext={nextLessonInfo ? () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) : undefined} nextLocked={nextLockedReason || undefined} onShowChecklist={() => scrollToId('lesson-progress')} />
                   </div>
                 ))}
@@ -814,7 +814,7 @@ export function CoursePlayerComponent() {
           {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
             <p aria-hidden="true" className="sm:hidden flex items-center gap-1.5 px-4 py-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />{markCompleteBlockedReason}</p>
           )}
-          <div className="mx-auto flex min-h-14 w-full max-w-[76rem] items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)] sm:gap-3 sm:px-6">
+          <div className="page-frame flex min-h-14 items-center gap-2 pb-[env(safe-area-inset-bottom)] sm:gap-3">
             <button
               disabled={!prevLessonInfo}
               onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}
@@ -883,7 +883,7 @@ export function CoursePlayerComponent() {
 
         <AnimatePresence>
           {sidePanel === 'notes' && (
-            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 360, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[360px] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none">
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none">
               <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <StickyNote className="w-4 h-4 text-slate-500" />
@@ -901,13 +901,13 @@ export function CoursePlayerComponent() {
             </motion.div>
           )}
           {sidePanel === 'discussion' && (
-            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 360, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[360px] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
               <DiscussionPanel lessonId={lessonId!} />
             </motion.div>
           )}
           {sidePanel === 'ai' && (
-            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 360, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[360px] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-3 right-3 p-1 text-white/70 hover:text-white z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
               <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} />
             </motion.div>

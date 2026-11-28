@@ -385,7 +385,7 @@ body {
    A comfortable measure (a card-wide column, capped at 52rem), a lead-in paragraph, numbered steps drawn as stops, key-term cards, ruled tables.
    Callouts are drawn by the Callout component; these rules cover everything else inside a chapter. */
 .academy-ui .reader-prose { font-size: 1.0625rem; line-height: 1.75; }
-.academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 52rem; }
+.academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 56rem; }
 .academy-ui .reader-prose > p:first-child { font-size: 1.1875rem; line-height: 1.7; color: var(--color-slate-900); }
 .dark .academy-ui .reader-prose > p:first-child { color: #fff; }
 .academy-ui .reader-prose > :first-child { margin-top: 0; }
@@ -427,3 +427,11 @@ body {
 .dark .academy-ui .reader-table tbody tr:nth-child(even) { background: rgb(255 255 255 / 0.025); }
 .academy-ui .reader-table tbody tr { border-bottom-color: var(--color-slate-200); }
 .dark .academy-ui .reader-table tbody tr { border-bottom-color: var(--color-slate-800); }
+
+/* ── One page frame for every student page ────────────────────────────────────────────────────────────────────────────────────────
+   Same maximum width and the same gutters on the dashboard, course pages, catalog, lesson player and the rest, so a page never leaves
+   a band of empty space the page next to it fills. Gutters: 16 on a phone, 24, 40, then 56 on very wide screens. */
+.page-frame { width: 100%; margin-inline: auto; max-width: 1840px; padding-inline: 1rem; }
+@media (min-width: 640px) { .page-frame { padding-inline: 1.5rem; } }
+@media (min-width: 1024px) { .page-frame { padding-inline: 2.5rem; } }
+@media (min-width: 1536px) { .page-frame { padding-inline: 3.5rem; } }

@@ -128,7 +128,7 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
         <div className="min-w-0 space-y-6">
           {/* On a phone the rail is gone, so a slim strip keeps the chapter and the progress in view. */}
           {stops.length > 0 && (
-            <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:-mx-6 sm:px-6 min-[1440px]:hidden">
+            <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 2xl:-mx-14 2xl:px-14 min-[1440px]:hidden">
               <div className="flex items-center justify-between gap-3 text-xs">
                 <p className="min-w-0 truncate text-slate-700 dark:text-slate-300">{currentStop ? <><span className="font-mono tabular-nums text-slate-500">Chapter {currentStop} of {stops.length}</span> · {currentCard?.title}</> : 'Lesson notes'}</p>
                 <p className="shrink-0 font-mono tabular-nums text-slate-500">{pct}%</p>
