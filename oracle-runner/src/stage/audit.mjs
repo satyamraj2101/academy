@@ -108,7 +108,7 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
       if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card row "${r.text}" is on screen but Soomy never talks about it; name it in the narration`);
     }
     // the video never judges an answer (the player does that from data)
-    if (/\\b(is correct|that is right|that's right|the right answer|correct answer|the answer is)\\b/i.test(narr)) problems.push(`${where}: the narration judges or gives an answer ("is correct", "the answer is"); the player does that, so teach the idea instead`);
+    if (/\b(is correct|that is right|that's right|the right answer|correct answer|the answer is)\b/i.test(narr)) problems.push(`${where}: the narration judges or gives an answer ("is correct", "the answer is"); the player does that, so teach the idea instead`);
     // text that does not fit its box
     for (const o of overflowsOfScene(s).slice(0, 3)) problems.push(`${where}: the text "${o.text}" is too wide for its place on the card (${o.width}px needed, ${o.maxW}px available); write a shorter one`);
     void order;
