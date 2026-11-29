@@ -6,7 +6,7 @@ import dictionary from 'dictionary-en';
 let speller;
 const get = () => (speller ||= nspell(dictionary));
 
-const ALLOW = new Set(('clm spotclm soomy indoo lily ai okay ok yay hooray wow oops starship classroom jellyfish roadmap checklist upskill onboard workstream stakeholders esign esignature esignatures redline redlines redlining playbook playbooks counterparty counterparties '
+const ALLOW = new Set(('clm spotclm soomy indoo lily ai okay ok yay hooray wow oops repo repos info admin admins docs config configs spec specs demo demos auth login logins signup app apps dev devs ops intro starship classroom jellyfish roadmap checklist upskill onboard workstream stakeholders esign esignature esignatures redline redlines redlining playbook playbooks counterparty counterparties '
   + 'stakeholder stakeholders signatory signatories onboarding offboarding workflow workflows repository repositories lifecycle metadata dashboard dashboards '
   + 'procurement indemnity indemnities sla slas nda ndas msa msas sow sows kpi kpis saas api apis crm erp erps cpq vendor vendors upsell renewals autorenewal '
   + 'unsigned preapproved intake templating templated clause clauses amendment amendments addendum addenda subcontract subcontractor subcontractors').split(/\s+/));

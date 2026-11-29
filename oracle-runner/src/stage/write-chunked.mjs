@@ -137,9 +137,9 @@ async function shorten(cuts, env) {
   return out;
 }
 
-async function writeScene(spec, n, total, plan, prevText, ctx) {
+async function writeScene(spec, n, total, plan, prevText, ctx, seedFeedback = '') {
   const { source, env, onProgress, sourceText } = ctx;
-  let feedback = '', last = null;
+  let feedback = seedFeedback, last = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     onProgress?.(attempt === 1 ? `Writing scene ${n} of ${total}` : `Fixing scene ${n} (try ${attempt})`);
     let raw;
@@ -219,24 +219,44 @@ export async function writeChunkedScript({ course, module, lesson, position }, {
   if (scenes.some(s => !s)) throw new Error('A scene could not be written.');
   void prev;
 
-  // 3. assemble
-  onProgress?.('Checking the whole script');
-  const all = scenes.map((s, i) => ({ ...s, id: `s${i + 1}` }));
-  if (position?.first) all.splice(1, 0, castScene());
-  const drafted = { title: plan.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
-  const { script, notes } = repairScript(drafted);
-  let v = validateScript(script);
-  let problems = v.ok ? [] : v.errors;
-  if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }).problems);
-  if (problems.length && v.ok) {
-    const patched = patchMismatches(v.script), again = validateScript(patched.script);
-    if (again.ok) { v = again; notes.push(...patched.notes); problems = auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }).problems; }
+  // 3. assemble and check; a scene that is flagged is rewritten on its own (up to two rounds), not the whole script
+  const build = () => {
+    onProgress?.('Checking the whole script');
+    const all = scenes.map((s, i) => ({ ...s, id: `s${i + 1}` }));
+    if (position?.first) all.splice(1, 0, castScene());
+    const drafted = { title: plan.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
+    const { script, notes } = repairScript(drafted);
+    let v = validateScript(script);
+    let problems = v.ok ? [] : v.errors;
+    if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }).problems);
+    if (problems.length && v.ok) {
+      const patched = patchMismatches(v.script), again = validateScript(patched.script);
+      if (again.ok) { v = again; notes.push(...patched.notes); problems = auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }).problems; }
+    }
+    return { v, notes, problems, drafted };
+  };
+  let r = build();
+  for (let round = 1; round <= 2 && r.problems.length; round++) {
+    const byScene = new Map();
+    for (const p of r.problems) {
+      const m = /^scene (\d+)/.exec(p); if (!m) continue;
+      const n = Number(m[1]), orig = position?.first ? (n === 1 ? 0 : n === 2 ? -1 : n - 2) : n - 1;      // the cast scene is not one of the written scenes
+      if (orig >= 0 && orig < scenes.length) byScene.set(orig, [...(byScene.get(orig) || []), p.replace(/^scene \d+ \([^)]*\): /, '')]);
+    }
+    if (!byScene.size) break;
+    onProgress?.(`Rewriting ${byScene.size} scene${byScene.size > 1 ? 's' : ''} that did not pass (round ${round})`);
+    await pool([...byScene.keys()], 3, async (i) => {
+      const prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
+      const fresh = await writeScene(plan.scenes[i], i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx, byScene.get(i).map(x => `- ${x}`).join('\n'));
+      if (fresh) scenes[i] = fresh;
+    });
+    r = build();
   }
   const unresolved = scenes.filter(s => s._unresolved).map(s => `${s.id}: ${s._unresolved.replace(/\n/g, ' ')}`);
-  if (problems.length) {
-    const err = new Error(`The script still has mismatches after writing and checking every scene:\n${problems.map(p => `- ${p}`).join('\n')}`);
-    err.raw = drafted;
+  if (r.problems.length) {
+    const err = new Error(`The script still has mismatches after writing and checking every scene:\n${r.problems.map(p => `- ${p}`).join('\n')}`);
+    err.raw = r.drafted;
     throw err;
   }
-  return { script: { ...v.script, engine: 'stage' }, warnings: [...notes, ...unresolved.map(u => `scene needed a manual look: ${u}`)], source, ai: ctx.ai, attempts: 1 };
+  return { script: { ...r.v.script, engine: 'stage' }, warnings: [...r.notes, ...unresolved.map(u => `scene needed a manual look: ${u}`)], source, ai: ctx.ai, attempts: 1 };
 }
