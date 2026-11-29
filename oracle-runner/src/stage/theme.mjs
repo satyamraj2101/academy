@@ -1,5 +1,6 @@
 // The look of everything drawn on the studio's big screen: colours, text and shape helpers, icons, and the common frame (header, brand, progress).
 import { lockup } from '../video/brand.mjs';
+import { fitLine, textWidth } from './measure.mjs';
 
 export const C = { sky: '#5BC8F5', ice: '#C0EAFF', blue: '#2563EB', navy: '#0A255C', mute: '#9FB6DD', soft: '#C9D8F2', amber: '#F2B134', green: '#34D399', rose: '#FB7185', paper: '#E4ECF8', line: '#D5E0F3', ink: '#0A1F4A' };
 export const COLOR = { amber: C.amber, green: C.green, blue: C.blue, rose: C.rose, sky: C.sky };
@@ -50,7 +51,7 @@ export function frame(inner, { unit = '', step = 1, total = 8, pill = '' } = {})
   ${grid}
   ${unit ? R(96, 54, 60 + unit.length * 12.5, 46, 23, 'url(#glass)', 'stroke="#5BC8F5" stroke-opacity="0.4" stroke-width="1.5"') + `<circle cx="125" cy="77" r="6" fill="${C.sky}" filter="url(#glow)"/>` + T(146, 85, unit, 22, { w: 600, fill: C.soft }) : ''}
   ${lockup(1478, 50, 0.9, { dark: true, id: 'lkTop' })}${T(1722, 92, 'Academy', 26, { w: 600, fill: C.sky })}
-  ${pill ? (() => { const w = Math.min(900, 70 + pill.length * 14.2); return `<g>${R(1824 - w, 118, w, 52, 26, 'url(#glass)', 'stroke="#5BC8F5" stroke-opacity="0.45" stroke-width="2"')}${T(1824 - w / 2, 153, pill, 26, { w: 600, anchor: 'middle', fill: '#E4EEFF' })}</g>`; })() : ''}
+  ${pill ? (() => { const f = fitLine(pill, 24, 600, 700, 0.7), w = Math.min(760, Math.round(textWidth(f.text, f.size, 600)) + 56); return `<g>${R(1440 - w, 54, w, 46, 23, 'url(#glass)', 'stroke="#5BC8F5" stroke-opacity="0.45" stroke-width="2"')}${T(1440 - w / 2, 85, f.text, f.size, { w: 600, anchor: 'middle', fill: '#E4EEFF' })}</g>`; })() : ''}
   ${inner}
   ${R(96, 1030, 1728, 6, 3, '#FFFFFF', 'fill-opacity="0.12"')}${R(96, 1030, 1728 * Math.max(0, Math.min(1, step / total)), 6, 3, C.sky, 'filter="url(#glow)"')}`;
 }

@@ -6,7 +6,7 @@
 //   4. Overall, enough of what he says can be seen: a scene whose card has almost nothing to do with the narration is wrong.
 // Problems are things to fix (the AI is asked to fix them); warnings are for the course team.
 import { splitSentences } from './text.mjs';
-import { itemIds } from './cards.mjs';
+import { itemIds, overflowsOfScene } from './cards.mjs';
 import { spellProblems } from './spell.mjs';
 
 const STOP = new Set(('about above after again against also always another around because become before being below between both bring brings cannot could every first from give '
@@ -96,6 +96,21 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
       const w4 = (String(m.label || '').toLowerCase().match(/[a-z]{4,}/g) || []);
       if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the timeline shows "${m.label}" but Soomy never talks about it; name it in the narration`);
     }
+    // Soomy counts "first ... fourth": the card has to show that many items (never four narrated and two drawn)
+    const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+    const maxOrd = Math.max(0, ...ORD.map((o, i) => new RegExp('(^|[.!?]\\s+)' + o + '\\b', 'i').test(narr) ? i + 1 : 0));
+    const dd = s.card.data || {};
+    const shown = { steps: dd.panels?.length, anatomy: dd.blocks?.length, timeline: dd.markers?.length, story: dd.paper?.rows?.length, hook: dd.learn?.length }[s.card.type];
+    if (maxOrd >= 2 && shown != null && shown < maxOrd) problems.push(`${where}: Soomy counts up to "${ORD[maxOrd - 1]}" but the card shows only ${shown} item${shown === 1 ? '' : 's'}; show every item he names (or count fewer)`);
+    // nothing on screen that he never names: the rows of a story card too
+    if (s.card.type === 'story') for (const r of (dd.paper?.rows || [])) {
+      const w4 = words(String(r.text || ''), 4);
+      if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card row "${r.text}" is on screen but Soomy never talks about it; name it in the narration`);
+    }
+    // the video never judges an answer (the player does that from data)
+    if (/\\b(is correct|that is right|that's right|the right answer|correct answer|the answer is)\\b/i.test(narr)) problems.push(`${where}: the narration judges or gives an answer ("is correct", "the answer is"); the player does that, so teach the idea instead`);
+    // text that does not fit its box
+    for (const o of overflowsOfScene(s).slice(0, 3)) problems.push(`${where}: the text "${o.text}" is too wide for its place on the card (${o.width}px needed, ${o.maxW}px available); write a shorter one`);
     void order;
 
     // 4. overall: enough of what he says can be seen (a story scene is mostly Lily's panel, so it is judged on key terms only)

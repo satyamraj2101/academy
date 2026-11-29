@@ -334,3 +334,50 @@ test('last resort: removing an unnamed panel also removes its cues, and a missin
   h.card.data = { title1: 'Your first', title2: 'lesson', learn: ['One', 'Two'] };
   assert.equal(patchMismatches({ title: 'T', scenes: [h] }).script.scenes[0].card.data.subtitle, 'Your CLM lesson');
 });
+
+// ---- text that fits, items that are never dropped, narration that matches the screen ----
+import { shapeProblems, overflowsOfScene } from '../src/stage/cards.mjs';
+import { textWidth, fitLine } from '../src/stage/measure.mjs';
+
+test('text is measured with the real font and shrunk to fit; what still cannot fit is an error', () => {
+  assert.ok(textWidth('Library requests new books, creates contract', 40, 500) > 800, 'at 40px it really is too wide for a 740px box');
+  const f = fitLine('Library requests new books, creates contract', 40, 500, 740);
+  assert.ok(f.size < 40 && textWidth(f.text, f.size, 500) <= 740, 'it shrinks to fit');
+  const mk = (l1) => ({ card: { type: 'define', data: { term: 'Library', meaning: 'A place that lends books.', example: { label: 'EXAMPLE', l1, l2: 'Short.' } } } });
+  assert.equal(overflowsOfScene(mk('Library requests new books, creates contract')).length, 0, 'the reported line fits after shrinking');
+  const bad = overflowsOfScene(mk('A professional portfolio of contract samples, with notes on each one, a model answer and a long extra explanation')) ;
+  assert.ok(bad.length >= 1 && bad[0].width > bad[0].maxW, 'a line that cannot fit even when smaller is reported');
+});
+
+test('items the screen cannot draw are an error (never silently dropped)', () => {
+  assert.ok(shapeProblems({ type: 'define', data: { term: 'A', meaning: 'm', example: { l1: 'a', l2: 'b', l3: 'c', l4: 'd' } } }).some(p => /l3, l4/.test(p)), 'four examples where two are drawn');
+  assert.ok(shapeProblems({ type: 'steps', data: { title: 't', panels: [1, 2, 3, 4, 5].map(i => ({ id: 'p' + i, name: 'n' })) } }).some(p => /at most 4/.test(p)));
+  assert.ok(shapeProblems({ type: 'story', data: { line: 'q', paper: { rows: [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }] } } }).some(p => /at most 2 rows/.test(p)));
+  assert.ok(shapeProblems({ type: 'hook', data: { title1: 'a', title2: 'b', learn: ['1', '2', '3', '4'] } }).some(p => /at most 3/.test(p)));
+  assert.ok(shapeProblems({ type: 'define', data: { term: 'A', meaning: 'm', mystery: 'x' } }).some(p => /mystery/.test(p)));
+  assert.equal(shapeProblems(steps(NARRATION, []).card).length, 0);
+});
+
+test('audit: Soomy counts to "fourth" but the card shows two rows', () => {
+  const sc = { id: 's5', mood: 'warm', soomy: { pose: 'point' }, cues: [], lily: null,
+    narration: 'There are four groups. First, a consultant. Second, an administrator. Third, a business user. Fourth, anyone starting a new career.',
+    card: { type: 'story', data: { line: 'Where do I fit?', paper: { heading: 'Groups', rows: [{ id: 'r1', color: 'green', text: 'Consultant' }, { id: 'r2', color: 'blue', text: 'Administrator' }] } } } };
+  const p = auditScript({ title: 'T', scenes: [sc] }, { scenesOnly: true }).problems;
+  assert.ok(p.some(x => /counts up to "fourth" but the card shows only 2/.test(x)));
+});
+
+test('audit: a story row Soomy never names, and answer-reveal words, are errors', () => {
+  const sc = { id: 's5', mood: 'warm', soomy: { pose: 'point' }, cues: [], lily: null,
+    narration: 'Think about the groups. That is correct, well done. A consultant sets up tools.',
+    card: { type: 'story', data: { line: 'Where do I fit?', paper: { heading: 'Groups', rows: [{ id: 'r1', color: 'green', text: 'Consultant sets up tools' }, { id: 'r2', color: 'blue', text: 'Short video about topic' }] } } } };
+  const p = auditScript({ title: 'T', scenes: [sc] }, { scenesOnly: true }).problems;
+  assert.ok(p.some(x => /"Short video about topic" is on screen but Soomy never talks about it/.test(x)));
+  assert.ok(p.some(x => /judges or gives an answer/.test(x)));
+});
+
+test('the "Up next" pill has its own slot in the header, clear of the logo', () => {
+  const svg = renderCard(steps(NARRATION, []).card, { r: () => 1, focus: null, t: 1, unit: 'Unit 0', step: 1, total: 3, pill: "Up next: One contract's life in five minutes" });
+  const m = svg.match(/<rect x="([\d.]+)" y="54" width="([\d.]+)" height="46"[^>]*stroke="#5BC8F5" stroke-opacity="0.45"/);
+  assert.ok(m, 'the pill is drawn in the header row');
+  assert.ok(Number(m[1]) + Number(m[2]) <= 1450, 'and ends before the logo starts');
+});

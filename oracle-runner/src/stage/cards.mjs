@@ -5,6 +5,10 @@
 import { C, COLOR, T, R, glass, fx, ICONS, frame, esc } from './theme.mjs';
 import { lilyInner } from './lily.mjs';
 import { lockup } from '../video/brand.mjs';
+import { fitLine, fitParagraph, collectOverflows } from './measure.mjs';
+
+// text that is made to fit its box: it shrinks a little, and if it still does not fit the overflow is reported (see overflowsOfScene)
+const TF = (x, y, s, size, o = {}) => { const f = fitLine(s, size, o.w ?? 400, o.maxW, o.min ?? 0.78); return T(x, y, f.text, f.size, o); };
 
 const hook = (d, st) => {
   const lines = Array.from({ length: 9 }, (_, i) => R(1090, 330 + i * 52, [440, 480, 380, 470, 420, 480, 360, 450, 300][i], 14, 7, C.line)).join('');
@@ -15,19 +19,19 @@ const hook = (d, st) => {
     <path d="M1096 880 q26 -62 46 -6 t52 -8 t60 2 t52 -10" fill="none" stroke="${C.navy}" stroke-width="5" stroke-linecap="round"/>
     <circle cx="1528" cy="850" r="44" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1508 850 l14 15 l26 -30" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#0A255C', 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}
-    ${T(866, 806, d.chip.label, 22, { w: 600, fill: C.sky })}${T(866, 856, d.chip.title, 46, { w: 700 })}${T(866, 896, d.chip.line, 28, { fill: C.soft })}</g>` : '';
+    ${TF(866, 806, d.chip.label, 22, { w: 600, fill: C.sky, maxW: 380 })}${TF(866, 856, d.chip.title, 46, { w: 700, maxW: 380 })}${TF(866, 896, d.chip.line, 28, { fill: C.soft, maxW: 380 })}</g>` : '';
   // a picture of the idea, in a white photo frame, in place of the paper
   const photo = d.imageUri ? `<g transform="rotate(-4 1330 560)" filter="url(#shadow)">${R(1050, 180, 580, 730, 30, '#FFFFFF')}<clipPath id="phclip"><rect x="1072" y="202" width="536" height="686" rx="20"/></clipPath><image href="${d.imageUri}" x="1072" y="202" width="536" height="686" preserveAspectRatio="xMidYMid slice" clip-path="url(#phclip)"/></g>` : '';
   // the welcome: the SpotCLM logo, large, and who is speaking
   const welcome = `${lockup(96, 132, 2.1, { dark: true, id: 'lkWel' })}${T(660, 236, 'Academy', 58, { w: 600, fill: C.sky })}${T(100, 318, "Hello, I'm Soomy, your instructor", 34, { fill: C.soft })}`;
   const learn = (d.learn || []).slice(0, 3);
   const learnSvg = learn.length ? T(100, 744, 'IN THIS LESSON', 24, { w: 700, fill: C.sky, ls: 4 }) + learn.map((t, i) => fx(st.r('l' + (i + 1)),
-    `<circle cx="120" cy="${796 + i * 58}" r="15" fill="${C.sky}" fill-opacity="0.22" stroke="${C.sky}" stroke-width="2"/><path d="M112 ${797 + i * 58} l6 7 l12 -14" fill="none" stroke="${C.sky}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>${T(152, 806 + i * 58, t, 38, { w: 600 })}`, { dx: -20 })).join('') : '';
+    `<circle cx="120" cy="${796 + i * 58}" r="15" fill="${C.sky}" fill-opacity="0.22" stroke="${C.sky}" stroke-width="2"/><path d="M112 ${797 + i * 58} l6 7 l12 -14" fill="none" stroke="${C.sky}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>${TF(152, 806 + i * 58, t, 38, { w: 600, maxW: 860 })}`, { dx: -20 })).join('') : '';
   return frame(`
   <circle cx="1330" cy="560" r="400" fill="none" stroke="${C.sky}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 14"/>
   <circle cx="1330" cy="560" r="320" fill="none" stroke="${C.sky}" stroke-opacity="0.12" stroke-width="2"/>
   ${fx(st.r('welcome'), welcome, { dy: -16 })}
-  ${fx(st.r('title'), T(96, 470, d.title1, 118, { w: 800 }) + T(96, 590, d.title2, 140, { w: 800, fill: C.sky }) + (d.subtitle ? T(100, 668, d.subtitle, learn.length ? 38 : 46, { fill: C.soft }) : ''), { dy: 30 })}
+  ${fx(st.r('title'), TF(96, 470, d.title1, 118, { w: 800, maxW: 940 }) + TF(96, 590, d.title2, 140, { w: 800, fill: C.sky, maxW: 940 }) + (d.subtitle ? TF(100, 668, d.subtitle, learn.length ? 38 : 46, { fill: C.soft, maxW: 900 }) : ''), { dy: 30 })}
   ${learnSvg}
   ${fx(st.r('paper'), d.imageUri ? photo : paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
 };
@@ -42,16 +46,16 @@ const steps = (d, st) => {
       ${R(x, y, pw, 330, 34, on ? 'url(#active)' : 'url(#glass)', `stroke="${on ? C.sky : '#FFFFFF'}" stroke-opacity="${on ? 0.95 : 0.16}" stroke-width="${on ? 3 : 2}"`)}
       <circle cx="${x + 78}" cy="${y + 86}" r="46" fill="${C.sky}" fill-opacity="${on ? 0.28 : 0.14}" stroke="${C.sky}" stroke-opacity="0.6" stroke-width="2"/>${(ICONS[p.icon] || ICONS.doc)(x + 78, y + 86)}
       ${T(x + pw - 36, y + 62, '0' + (i + 1), 24, { w: 700, fill: on ? '#FFFFFF' : C.mute, anchor: 'end', op: 0.8 })}
-      ${T(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700 })}
-      ${T(x + 36, y + 256, p.l1 || '', 30, { fill: on ? '#E4EEFF' : C.mute })}${T(x + 36, y + 296, p.l2 || '', 30, { fill: on ? '#E4EEFF' : C.mute })}</g>`, { dy: 26 });
+      ${TF(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700, maxW: pw - 72 })}
+      ${TF(x + 36, y + 256, p.l1 || '', 30, { fill: on ? '#E4EEFF' : C.mute, maxW: pw - 72 })}${TF(x + 36, y + 296, p.l2 || '', 30, { fill: on ? '#E4EEFF' : C.mute, maxW: pw - 72 })}</g>`, { dy: 26 });
   }).join('');
   const nodes = panels.map((p, i) => { const on = p.id === focusId; return `<circle cx="${96 + i * (pw + 32) + pw / 2}" cy="690" r="${on ? 15 : 11}" fill="${on ? C.sky : '#0A255C'}" stroke="${C.sky}" stroke-width="3" ${on ? 'filter="url(#glow)"' : ''}/>`; }).join('');
   const dt = d.details?.[focusId];
   const detail = dt ? `${glass(96, 744, 1728, 236, 38, C.sky, 0.3)}
-    ${T(150, 806, dt.label, 26, { w: 700, fill: C.sky })}${T(150, 872, dt.h1, 52, { w: 700 })}${T(150, 932, dt.h2 || '', 52, { w: 700 })}
-    ${dt.example ? R(960, 774, 810, 196, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + T(996, 816, dt.example.label, 22, { w: 600, fill: C.mute }) + T(996, 868, dt.example.l1, 31, { fill: '#E8F0FF' }) + T(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF' }) + (dt.tip ? T(996, 950, dt.tip, 24, { w: 600, fill: C.sky }) : '') : ''}` : '';
+    ${TF(150, 806, dt.label, 26, { w: 700, fill: C.sky, maxW: 780 })}${TF(150, 872, dt.h1, 52, { w: 700, maxW: 780 })}${TF(150, 932, dt.h2 || '', 52, { w: 700, maxW: 780 })}
+    ${dt.example ? R(960, 774, 810, 196, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + TF(996, 816, dt.example.label, 22, { w: 600, fill: C.mute, maxW: 740 }) + TF(996, 868, dt.example.l1, 31, { fill: '#E8F0FF', maxW: 740 }) + TF(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF', maxW: 740 }) + (dt.tip ? TF(996, 950, dt.tip, 24, { w: 600, fill: C.sky, maxW: 740 }) : '') : ''}` : '';
   return frame(`
-  ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
+  ${fx(st.r('title'), TF(96, 215, d.title, 84, { w: 800, maxW: 1500 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
   ${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
 };
 
@@ -60,39 +64,39 @@ const anatomy = (d, st) => {
   let y = 316;
   const lay = blocks.map(b => { const h = 36 + 40 * (b.lines?.length || 1) + 16; const o = { ...b, y, h }; y += h + 22; return o; });
   const paper = lay.map(b => fx(st.r(b.id), `${R(124, b.y, 672, b.h, 14, COLOR[b.color] || C.sky, 'fill-opacity="0.3"')}${R(124, b.y, 8, b.h, 4, COLOR[b.color] || C.sky)}` +
-    (b.lines || []).map((ln, i) => T(150, b.y + 46 + i * 40, ln, 25, { w: 600, fill: C.navy })).join(''), { dy: 14 })).join('');
+    (b.lines || []).map((ln, i) => TF(150, b.y + 46 + i * 40, ln, 25, { w: 600, fill: C.navy, maxW: 620 })).join(''), { dy: 14 })).join('');
   const calls = lay.map((b, i) => {
     const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, mid = b.y + b.h / 2;
     return fx(st.r(b.id), `<path d="M804 ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="804" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
       ${glass(1010, cy, 814, 156, 30, col, st.focus === b.id ? 0.95 : 0.55)}${R(1010, cy + 28, 8, 100, 4, col)}
-      ${T(1052, cy + 66, b.title, 46, { w: 700 })}${T(1052, cy + 110, b.sub, 29, { fill: C.soft })}
-      ${b.chip ? R(1500, cy + 54, 290, 48, 24, col, 'fill-opacity="0.2" stroke-opacity="0.7" stroke-width="2"') + T(1645, cy + 86, b.chip, 22, { w: 600, anchor: 'middle' }) : ''}`, { dx: 40, dy: 0 });
+      ${TF(1052, cy + 66, b.title, 46, { w: 700, maxW: b.chip ? 420 : 740 })}${TF(1052, cy + 110, b.sub, 29, { fill: C.soft, maxW: b.chip ? 420 : 740 })}
+      ${b.chip ? R(1500, cy + 54, 290, 48, 24, col, 'fill-opacity="0.2" stroke-opacity="0.7" stroke-width="2"') + TF(1645, cy + 86, b.chip, 22, { w: 600, anchor: 'middle', maxW: 250 }) : ''}`, { dx: 40, dy: 0 });
   }).join('');
   return frame(`
   <g filter="url(#shadow)">${R(96, 168, 720, 800, 30, C.paper)}${R(96, 168, 720, 100, 30, C.navy)}${R(96, 228, 720, 40, 0, C.navy)}
-    ${T(136, 232, d.heading || 'Service Agreement', 38, { w: 700 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${calls}`, d);
+    ${TF(136, 232, d.heading || 'Service Agreement', 38, { w: 700, maxW: 480 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${calls}`, d);
 };
 
 const timeline = (d, st) => {
   const X = (f) => 160 + f * 1600;
-  const zones = (d.zones || []).map(z => R(X(z.from), 380, X(z.to) - X(z.from), 260, 30, COLOR[z.color] || C.sky, 'fill-opacity="0.14"') + T((X(z.from) + X(z.to)) / 2, 612, z.label, 28, { w: 600, fill: COLOR[z.color] || C.sky, anchor: 'middle' })).join('');
+  const zones = (d.zones || []).map(z => R(X(z.from), 380, X(z.to) - X(z.from), 260, 30, COLOR[z.color] || C.sky, 'fill-opacity="0.14"') + TF((X(z.from) + X(z.to)) / 2, 612, z.label, 28, { w: 600, fill: COLOR[z.color] || C.sky, anchor: 'middle', maxW: Math.max(120, X(z.to) - X(z.from) - 30) })).join('');
   const marks = (d.markers || []).map(m => {
     const x = X(m.x), col = COLOR[m.color] || C.sky;
     const flag = m.flag ? `<path d="M${x} 510 v-96" stroke="${col}" stroke-width="4"/><path d="M${x} 414 h88 l-18 24 l18 24 h-88z" fill="${col}"/>` : '';
     const lock = m.lock ? `<rect x="${x - 14}" y="496" width="28" height="22" rx="5" fill="#FFFFFF"/><path d="M${x - 8} 496 v-7 a8 8 0 0 1 16 0 v7" fill="none" stroke="#FFFFFF" stroke-width="4"/>` : '';
     const above = !m.below;
     return fx(st.r(m.id), `${flag}<circle cx="${x}" cy="510" r="16" fill="${col}" filter="url(#glow)"/>${lock}
-      ${above ? T(x, 458, m.label, 26, { w: 700, anchor: 'middle', fill: m.flag ? C.amber : '#FFFFFF' }) + T(x, 424, m.date || '', 24, { fill: C.mute, anchor: 'middle' }) : T(x, 560, m.label, 26, { w: 700, fill: col, anchor: 'middle' }) + T(x, 596, m.date || '', 24, { fill: C.mute, anchor: 'middle' })}`, { dy: 12 });
+      ${above ? TF(x, 458, m.label, 26, { w: 700, anchor: 'middle', fill: m.flag ? C.amber : '#FFFFFF', maxW: 320 }) + TF(x, 424, m.date || '', 24, { fill: C.mute, anchor: 'middle', maxW: 320 }) : TF(x, 560, m.label, 26, { w: 700, fill: col, anchor: 'middle', maxW: 320 }) + TF(x, 596, m.date || '', 24, { fill: C.mute, anchor: 'middle', maxW: 320 })}`, { dy: 12 });
   }).join('');
   const br = d.bracket ? fx(st.r('bracket'), `<path d="M${X(d.bracket.from) + 6} 662 h${X(d.bracket.to) - X(d.bracket.from) - 12}" stroke="${C.amber}" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>${T((X(d.bracket.from) + X(d.bracket.to)) / 2, 700, d.bracket.label, 26, { w: 600, fill: C.amber, anchor: 'middle' })}`) : '';
   const n = (d.stats || []).length || 1, sw = (1728 - (n - 1) * 24) / n;
   const stats = (d.stats || []).map((s, i) => {
     const x = 96 + i * (sw + 24), col = COLOR[s.color] || '#FFFFFF';
     return fx(st.r(s.id), `<g ${s.hot ? 'filter="url(#shadow)"' : ''}>${glass(x, 760, sw, 220, 34, col, s.hot ? 0.9 : 0.35)}${s.hot ? R(x, 760, sw, 220, 34, col, 'fill-opacity="0.12"') : ''}
-      ${T(x + 40, 872, s.big, n > 3 ? 84 : 100, { w: 800, fill: s.hot ? col : '#FFFFFF' })}${T(x + 42, 930, s.label, 30, { fill: C.soft })}</g>`, { dy: 24 });
+      ${TF(x + 40, 872, s.big, n > 3 ? 84 : 100, { w: 800, fill: s.hot ? col : '#FFFFFF', maxW: sw - 80 })}${TF(x + 42, 930, s.label, 30, { fill: C.soft, maxW: sw - 84 })}</g>`, { dy: 24 });
   }).join('');
   return frame(`
-  ${fx(st.r('title'), T(96, 215, d.title, 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"') + (d.subtitle ? T(100, 300, d.subtitle, 34, { fill: C.soft }) : ''))}
+  ${fx(st.r('title'), TF(96, 215, d.title, 84, { w: 800, maxW: 1500 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"') + (d.subtitle ? TF(100, 300, d.subtitle, 34, { fill: C.soft, maxW: 1500 }) : ''))}
   ${zones}<line x1="160" y1="510" x2="1760" y2="510" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="6" stroke-linecap="round"/>${marks}${br}${stats}`, d);
 };
 
@@ -100,15 +104,13 @@ const story = (d, st) => {
   const rows = d.paper?.rows || [];
   const rowSvg = rows.map((r, i) => {
     const y = 552 + i * 182, col = COLOR[r.color] || C.sky;
-    return fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${T(910, y + 52, r.text, 29, { w: 600, fill: C.navy })}
+    return fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${TF(910, y + 52, r.text, 29, { w: 600, fill: C.navy, maxW: r.chip ? 720 : 860 })}
       ${R(878, y + 114, 700, 12, 6, C.line)}${R(878, y + 140, 520, 12, 6, C.line)}${r.chip ? R(1650, y + 20, 130, 46, 23, col, 'fill-opacity="0.95"') + T(1715, y + 51, r.chip, 22, { w: 700, fill: C.navy, anchor: 'middle' }) : ''}`, { dy: 14 });
   }).join('');
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
   const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
   const ring = sp > 0.02 ? `<rect x="88" y="142" width="716" height="836" rx="46" fill="none" stroke="${C.sky}" stroke-width="${(4 + 5 * la).toFixed(1)}" stroke-opacity="${(0.35 + 0.65 * sp).toFixed(2)}" filter="url(#glow)"/>` : '';
-  const text = String(d.line || ''), n0 = text.length;
-  const fs = n0 <= 84 ? 46 : n0 <= 120 ? 38 : 32, cpl = n0 <= 84 ? 31 : n0 <= 120 ? 38 : 45, lh = Math.round(fs * 1.35);   // longer questions use smaller text so none of it is cut
-  const bl = []; { let cur = ''; for (const w of text.split(' ')) { if (cur && (cur + ' ' + w).length > cpl) { bl.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) bl.push(cur); }
+  const fp = fitParagraph(String(d.line || ''), [46, 42, 38, 34, 30], 700, 874, 3), fs = fp.size, bl = fp.lines, lh = Math.round(fs * 1.35);   // the question is always shown whole: smaller text, never cut
   const bh = Math.round(fs * 1.6) + (bl.length - 1) * lh + 48;
   const bubbleGlow = sp > 0.02 ? `<rect x="850" y="170" width="974" height="${bh}" rx="40" fill="none" stroke="${C.sky}" stroke-width="7" stroke-opacity="${sp.toFixed(2)}" filter="url(#glow)"/>` : '';
   return frame(`
@@ -118,7 +120,7 @@ const story = (d, st) => {
   ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}${bars}
   ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
   <g filter="url(#shadow)">${R(850, 430, 974, 540, 30, C.paper)}${R(850, 430, 974, 90, 30, C.navy)}${R(850, 480, 974, 40, 0, C.navy)}
-    ${T(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
+    ${TF(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700, maxW: 600 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
 };
 
 // A question scene. The video says only "Quiz time" and waits; the question, the options and the answer are drawn by the player from the lesson's data
@@ -138,16 +140,16 @@ const quiz = (d, st) => {
 const wrap = (text, cpl) => { const out = []; let cur = ''; for (const w of String(text || '').split(' ')) { if (cur && (cur + ' ' + w).length > cpl) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) out.push(cur); return out; };
 const define = (d, st) => {
   const big = String(d.term || '').length <= 8 ? 190 : String(d.term || '').length <= 12 ? 140 : 100;
-  const mean = wrap(d.meaning, 34).slice(0, 4);
+  const mp = fitParagraph(d.meaning, [52, 48, 44, 40], 500, 870, 4), mean = mp.lines;
   const box = (y, h, label, color, lines) => glass(1010, y, 814, h, 34, color, 0.4) + R(1010, y + 30, 8, h - 60, 4, color)
-    + T(1054, y + 56, label, 24, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => T(1054, y + 112 + i * 52, l, 40, { w: 500 })).join('');
+    + T(1054, y + 56, label, 24, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => TF(1054, y + 112 + i * 52, l, 40, { w: 500, maxW: 740 })).join('');
   const img = d.imageUri, ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
-  const why = d.why ? wrap(d.why, 36).slice(0, img ? 2 : 3) : [];
+  const why = d.why ? fitParagraph(d.why, [40, 36, 32], 500, 740, img ? 2 : 3).lines : [];
   const picture = img ? `${R(1010, 150, 814, 330, 34, '#FFFFFF', 'fill-opacity="0.06"')}<clipPath id="dclip"><rect x="1012" y="152" width="810" height="326" rx="32"/></clipPath><image href="${img}" x="1012" y="152" width="810" height="326" preserveAspectRatio="xMidYMid slice" clip-path="url(#dclip)"/>${R(1010, 150, 814, 330, 34, 'none', 'stroke="#5BC8F5" stroke-opacity="0.5" stroke-width="2"')}` : '';
   return frame(`
   ${fx(st.r('term'), R(96, 140, 190, 50, 25, C.amber, 'fill-opacity="0.2" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"') + T(191, 174, 'KEY IDEA', 24, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 })
-    + T(96, 360, d.term, big, { w: 800, fill: C.sky }) + (d.full ? T(100, 430, d.full, 50, { w: 700 }) : ''), { dy: 24 })}
-  ${fx(st.r('meaning'), T(100, 540, 'IN PLAIN WORDS', 24, { w: 700, fill: C.mute, ls: 3 }) + mean.map((l, i) => T(100, 606 + i * 64, l, 52, { w: 500 })).join(''), { dy: 22 })}
+    + TF(96, 360, d.term, big, { w: 800, fill: C.sky, maxW: 880 }) + (d.full ? TF(100, 430, d.full, 50, { w: 700, maxW: 880 }) : ''), { dy: 24 })}
+  ${fx(st.r('meaning'), T(100, 540, 'IN PLAIN WORDS', 24, { w: 700, fill: C.mute, ls: 3 }) + mean.map((l, i) => T(100, 606 + i * Math.round(mp.size * 1.23), l, mp.size, { w: 500 })).join(''), { dy: 22 })}
   ${img ? fx(st.r('term'), picture, { dx: 40 }) : ''}
   ${ex.length ? fx(st.r('example'), box(img ? 500 : 150, img ? 222 : 330, d.example.label || 'EXAMPLE', C.sky, ex), { dx: 40 }) : ''}
   ${why.length ? fx(st.r('why'), box(img ? 744 : (ex.length ? 520 : 150), img ? 222 : 330, 'WHY IT MATTERS', C.green, why), { dx: 40 }) : ''}`, d);
@@ -168,11 +170,11 @@ const cast = (d, st) => {
     else pic = `<circle cx="${cx}" cy="440" r="120" fill="${C.sky}" fill-opacity="0.2"/>`;
     const on = st.focus === p.id;
     return fx(st.r(p.id), `${glass(x, 250, w, 700, 36, on ? C.sky : '#FFFFFF', on ? 0.9 : 0.18)}<circle cx="${cx}" cy="440" r="168" fill="${C.sky}" fill-opacity="0.10"/>${pic}
-      ${T(cx, 654, p.name, 60, { w: 800, anchor: 'middle' })}${T(cx, 702, p.role, 28, { w: 600, fill: C.sky, anchor: 'middle' })}
-      ${wrap(p.help, Math.floor(w / 19)).slice(0, 4).map((l, k) => T(cx, 766 + k * 44, l, 34, { fill: '#E8F0FF', anchor: 'middle' })).join('')}`, { dy: 26 });
+      ${TF(cx, 654, p.name, 60, { w: 800, anchor: 'middle', maxW: w - 40 })}${TF(cx, 702, p.role, 28, { w: 600, fill: C.sky, anchor: 'middle', maxW: w - 40 })}
+      ${(() => { const hp = fitParagraph(p.help, [34, 31, 28], 400, w - 60, 4); return hp.lines.map((l, k) => T(cx, 766 + k * Math.round(hp.size * 1.3), l, hp.size, { fill: '#E8F0FF', anchor: 'middle' })).join(''); })()}`, { dy: 26 });
   }).join('');
   return frame(`
-  ${fx(st.r('title'), T(96, 215, d.title || 'Meet your classroom', 84, { w: 800 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
+  ${fx(st.r('title'), TF(96, 215, d.title || 'Meet your classroom', 84, { w: 800, maxW: 1500 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
   ${tiles}`, d);
 };
 
@@ -196,6 +198,37 @@ export function itemIds(card) {
     case 'quiz': return [];
     default: return [];
   }
+}
+
+/** What the layout can draw, per card type. Anything else in a script would be dropped silently, so it is reported instead. */
+const SHAPE = {
+  hook: { keys: ['title1', 'title2', 'subtitle', 'learn', 'paper', 'chip'], max: { learn: 3 } },
+  define: { keys: ['term', 'full', 'meaning', 'example', 'why'], nested: { example: ['label', 'l1', 'l2'] } },
+  steps: { keys: ['title', 'panels', 'details'], max: { panels: 4 }, min: { panels: 2 }, each: { panels: ['id', 'name', 'l1', 'l2', 'icon'] } },
+  anatomy: { keys: ['heading', 'date', 'blocks'], max: { blocks: 4 }, min: { blocks: 2 }, each: { blocks: ['id', 'color', 'title', 'sub', 'chip', 'lines'] } },
+  timeline: { keys: ['title', 'subtitle', 'zones', 'markers', 'bracket', 'stats'], max: { markers: 5, stats: 3, zones: 4 } },
+  story: { keys: ['line', 'paper'], nested: { paper: ['heading', 'date', 'rows'] }, rowsMax: 2 },
+  cast: { keys: ['title', 'people'], max: { people: 3 } },
+};
+export function shapeProblems(card) {
+  const sh = SHAPE[card?.type], d = card?.data || {}, out = [];
+  if (!sh) return out;
+  const unknown = Object.keys(d).filter(k => !sh.keys.includes(k) && k !== 'imageUri');
+  if (unknown.length) out.push(`the ${card.type} card has fields the screen cannot draw (${unknown.join(', ')}); anything not in the card spec would be dropped, so remove it or split it into another scene`);
+  for (const [k, n] of Object.entries(sh.max || {})) if (Array.isArray(d[k]) && d[k].length > n) out.push(`the ${card.type} card shows at most ${n} items in "${k}" but the script has ${d[k].length}; the extra ones would be dropped, so split them into another scene`);
+  for (const [k, n] of Object.entries(sh.min || {})) if (!Array.isArray(d[k]) || d[k].length < n) out.push(`the ${card.type} card needs at least ${n} items in "${k}"`);
+  for (const [k, keys] of Object.entries(sh.each || {})) for (const it of d[k] || []) { const extra = Object.keys(it || {}).filter(x => !keys.includes(x)); if (extra.length) out.push(`an item in "${k}" has fields the screen cannot draw (${extra.join(', ')})`); }
+  for (const [k, keys] of Object.entries(sh.nested || {})) if (d[k] && typeof d[k] === 'object') { const extra = Object.keys(d[k]).filter(x => !keys.includes(x)); if (extra.length) out.push(`"${k}" has fields the screen cannot draw (${extra.join(', ')}); the screen draws only ${keys.join(', ')}`); }
+  if (card.type === 'story' && (d.paper?.rows || []).length > sh.rowsMax) out.push(`the story card shows at most ${sh.rowsMax} rows but the script has ${d.paper.rows.length}; the extra ones would be dropped`);
+  if (card.type === 'anatomy') for (const b of d.blocks || []) if ((b.lines || []).length > 2) out.push(`the block "${b.title}" has ${b.lines.length} lines but the screen draws 2`);
+  return out;
+}
+
+/** Texts that do not fit their box at the smallest allowed size: [{ text, width, maxW }]. Draws the card once, for checking only. */
+export function overflowsOfScene(sc) {
+  if (!sc?.card || !CARDS[sc.card.type] || sc.card.type === 'idle') return [];
+  const st = { r: () => 1, focus: null, t: 1, unit: '', step: 1, total: 1, quiz: { think: 0 }, lilyFace: 'smile', pill: '' };
+  try { return collectOverflows(() => renderCard(sc.card, st)); } catch { return []; }
 }
 
 export function renderCard(card, st) {

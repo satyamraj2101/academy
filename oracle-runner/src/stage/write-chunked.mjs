@@ -9,6 +9,7 @@ import { lessonSource } from '../video/lesson-to-script.mjs';
 import { validateScript, MOODS, POSES } from './schema.mjs';
 import { repairScript, cutsOfScene, applyShortened, patchMismatches } from './repair.mjs';
 import { auditScript } from './audit.mjs';
+import { shapeProblems } from './cards.mjs';
 import { SHOW, WRITING_RULES, CARD_SPECS, GOLD, castScene } from './show.mjs';
 
 const KINDS = ['hook', 'define', 'steps', 'anatomy', 'timeline', 'story', 'quiz', 'bridge', 'recap'];
@@ -170,6 +171,7 @@ async function writeScene(spec, n, total, plan, prevText, ctx) {
       if (w < MIN_WORDS[spec.kind]) problems.push(`the narration is only ${w} words; write ${WORDS[spec.kind]} words (add the missing explanation, an everyday example, why it matters)`);
       if (spec.kind !== 'bridge' && sc.card?.type !== CARD_OF[spec.kind]) problems.push(`this scene needs a "${CARD_OF[spec.kind]}" card`);
       if (spec.kind === 'story' && !sc.lily?.say) problems.push('a story scene needs lily {face, say, before}');
+      if (spec.kind !== 'bridge') problems.push(...shapeProblems(sc.card));     // items the screen cannot draw are an error, never dropped silently
       if (!problems.length) {
         // card texts that are too long are shortened by a tiny call, not cut
         let cuts = cutsOfScene(sc);

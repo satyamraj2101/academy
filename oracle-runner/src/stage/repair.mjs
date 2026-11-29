@@ -4,6 +4,7 @@ import { CARDS, itemIds } from './cards.mjs';
 import { splitSentences } from './text.mjs';
 import { LILY_FACES } from './schema.mjs';
 import { keyTerms, screenText, onScreen, REPEATS_WELCOME } from './audit.mjs';
+import { shapeProblems } from './cards.mjs';
 
 // shorten to fit on screen, cutting at a word boundary
 let cutLog = null;     // while set, every text that has to be cut is noted with its limit (see cutsOfScene)
@@ -87,6 +88,7 @@ export function findCuts(script) {
     if (sc.quiz || !sc.card || !CARDS[sc.card.type]) return;
     const before = JSON.parse(JSON.stringify(sc.card)), after = JSON.parse(JSON.stringify(sc.card));
     fitCard(after);
+    for (const sp of shapeProblems(sc.card)) out.push(`scene ${i + 1} (${sc.id}): ${sp}`);
     const hits = []; diff(before.data, after.data, hits);
     for (const h of hits.slice(0, 3)) out.push(`scene ${i + 1} (${sc.id}): the card text "${h.slice(0, 60)}${h.length > 60 ? '…' : ''}" is too long for its place on the card and would be cut off; write a shorter one (see the character limits)`);
   });
