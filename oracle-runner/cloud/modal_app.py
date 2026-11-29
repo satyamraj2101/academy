@@ -192,7 +192,8 @@ def run_jobs() -> str:
     return (r.stdout or "")[-8000:] + tail
 
 
-@app.function(cpu=2, memory=6144, timeout=1800, max_containers=12, retries=modal.Retries(max_retries=2, initial_delay=2.0))
+# One core: drawing the frames is single-threaded (resvg), so a second core was paid for and never used. Halves the frame-drawing CPU cost.
+@app.function(cpu=1, memory=6144, timeout=1800, max_containers=12, retries=modal.Retries(max_retries=2, initial_delay=2.0))
 def render_stage_frames(timeline_json: str, start: int, end: int) -> bytes:
     """Draws frames [start, end) of a stage video and returns them as a silent video segment."""
     d = tempfile.mkdtemp()

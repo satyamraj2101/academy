@@ -36,7 +36,7 @@ vllm_cache = modal.Volume.from_name("vllm-cache", create_if_missing=True)
 @app.function(
     image=image,
     gpu="H200",
-    scaledown_window=10 * MINUTES,     # stay warm this long after the last request
+    scaledown_window=4 * MINUTES,      # stay warm this long after the last request (jobs queued together share one start; an idle GPU costs about $4.50 an hour)
     timeout=30 * MINUTES,
     volumes={"/root/.cache/huggingface": hf_cache, "/root/.cache/vllm": vllm_cache},
     secrets=[modal.Secret.from_name("academy-llm")],
