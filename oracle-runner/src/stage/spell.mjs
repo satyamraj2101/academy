@@ -21,12 +21,15 @@ const strings = (o, out = []) => {
 /** The words in `text` that are not English words, not in `known`, and not obvious names or acronyms. */
 export function misspelled(text, known = new Set()) {
   const sp = get(), bad = new Set();
-  for (const raw of String(text).replace(/\*\*/g, '').match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/g) || []) {
+  const clean = String(text).replace(/\*\*/g, '');
+  const names = new Set();     // capitalised words that do not start a sentence or a line are names (Acme, Crumb), not misspellings
+  for (const m of clean.matchAll(/\b([A-Z][a-z]+)\b/g)) { const before = clean.slice(0, m.index); if (!/\n\s*$/.test(before) && /[a-z,;]/.test(before.trimEnd().slice(-1))) names.add(m[1].toLowerCase()); }
+  for (const raw of clean.match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/g) || []) {
     const w = raw.replace(/['’]s$/i, '').replace(/['’]$/, '');
     for (const part of w.split('-')) {
       if (part.length <= 2 || /^[A-Z0-9]+$/.test(part) || /[a-z][A-Z]/.test(part)) continue;     // short, ACRONYM, or a joined name such as SpotCLM
       const low = part.toLowerCase();
-      if (ALLOW.has(low) || known.has(low) || sp.correct(part) || sp.correct(low)) continue;
+      if (ALLOW.has(low) || known.has(low) || names.has(low) || sp.correct(part) || sp.correct(low)) continue;
       // ordinary words with a prefix the dictionary lacks (untracked, rebuild, nonbinding, prepaid)
       if (['un', 're', 'non', 'pre', 'multi', 'over', 'under', 'dis', 'mis', 'semi', 'co', 'sub', 'inter'].some(p => low.startsWith(p) && low.length > p.length + 3 && sp.correct(low.slice(p.length)))) continue;
       bad.add(part);
@@ -40,6 +43,9 @@ export const wordsOfText = (t) => new Set((String(t).toLowerCase().match(/[a-z][
 /** Spelling problems in a script (narration, everything written on the cards, questions), a few per scene. */
 export function spellProblems(script, sourceText = '') {
   const known = wordsOfText(sourceText), problems = [];
+  const all = (script.scenes || []).map(sc => strings([sc.narration, sc.card?.data, sc.quiz, sc.lily?.say, sc.indoo?.say, sc.hint, sc.terms]).join(' ')).join(' ');
+  const count = new Map(); for (const w of all.toLowerCase().match(/[a-z][a-z'-]*[a-z]/g) || []) count.set(w, (count.get(w) || 0) + 1);
+  for (const [w, n] of count) if (n >= 3) known.add(w);
   (script.scenes || []).forEach((sc, i) => {
     const text = strings([sc.narration, sc.card?.data, sc.quiz, sc.lily?.say, sc.indoo?.say, sc.hint, sc.terms]).join(' \n ');
     const bad = misspelled(text, known).slice(0, 4);
