@@ -10,8 +10,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { api, claimJob, patchJob } from '../api.mjs';
 import { fetchLesson, lessonToScript, lessonSource, finalize, isWelcomeScene, INTRO_SCENE } from '../video/lesson-to-script.mjs';
 import { writeStageScript } from '../stage/write-script.mjs';
+import { writeChunkedScript } from '../stage/write-chunked.mjs';
+import { flagsOf, estimateMinutes } from '../batch.mjs';
 
 export const JOB_TYPE = 'lesson_video_edit';
+export const SCRIPT_JOB = 'lesson_script_write';
+export const RENDER_JOB = 'lesson_video_render';
+export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB];
 
 /** The interactive-video section of a lesson that holds this video, parsed; or null. */
 export function findVideo(lesson, videoId) {
@@ -102,11 +107,75 @@ export async function buildEditedScript(job, onProgress) {
   return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: `${r.ai.provider}:${r.ai.model}`, usedSavedScript: !!base } };
 }
 
+
+// ---------------------------------------------------------------- write -> review -> render
+/** Which written scene (0-based) a comment is about. The script may have the fixed classroom scene inserted, which is not one of the written scenes. */
+export function partIndexOf(script, comment) {
+  const scenes = script?.scenes || [];
+  let j = -1;
+  if (comment.sceneId) j = scenes.findIndex(s => s.id === comment.sceneId);
+  else if (comment.scene >= 1 && comment.scene <= scenes.length) j = comment.scene - 1;
+  if (j < 0) return -1;
+  if (scenes[j]?.card?.type === 'cast') return -1;                      // the classroom introduction is the same in every course
+  const casts = scenes.slice(0, j).filter(s => s.card?.type === 'cast').length;
+  return j - casts;
+}
+
+/** The comments of a revision, grouped by the scene they are about. Comments with no scene go to every rewritten scene, or (when no scene is named at all) to a full rewrite. */
+export function revisionPlan(script, comments, note = '') {
+  const by = new Map(), general = [];
+  for (const c of comments || []) {
+    const k = partIndexOf(script, c);
+    if (k < 0) general.push(c.text); else by.set(k, [...(by.get(k) || []), c.text]);
+  }
+  if (!by.size) return { full: true, instruction: [note, ...general].filter(Boolean).join(' '), rewrite: new Map() };
+  const rewrite = new Map();
+  for (const [k, texts] of by) rewrite.set(k, `- The course creator asked for this change to this scene: ${[...texts, ...general].join(' ')}${note ? ` (General note: ${note})` : ''}. Keep what is already right.`);
+  return { full: false, instruction: '', rewrite };
+}
+
+/** Step 1 of a video: write the script (using the creator's answers) and save it as a draft for a person to review. */
+export async function buildDraft(job, onProgress) {
+  const { courseId, lessonId, draftId, note = '', feedback = [], basedOn = '' } = job.payload || {};
+  if (!courseId || !lessonId || !draftId) throw new Error('The job is missing the course, lesson or draft.');
+  const found = await fetchLesson(courseId, lessonId);
+  const brief = await api(`/academy/course-brief?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}&text=1`).catch(() => ({ text: '', chars: 0 }));
+  let resume = null, instruction = String(note || '').trim();
+  if (basedOn) {
+    const base = await api(`/academy/video-drafts?id=${encodeURIComponent(basedOn)}`);
+    if (base?.parts?.length && base?.plan?.scenes?.length && base?.script) {
+      const rp = revisionPlan(base.script, feedback, instruction);
+      if (!rp.full) resume = { plan: base.plan, parts: base.parts, rewrite: rp.rewrite };
+      else instruction = rp.instruction;
+    } else instruction = [instruction, ...feedback.map(f => f.text)].filter(Boolean).join(' ');
+  }
+  const out = await writeChunkedScript(found, { instruction: resume ? '' : instruction, extraFacts: brief.text || '', resume, onProgress });
+  const minutes = estimateMinutes(out.script), words = out.script.scenes.reduce((a, s) => a + String(s.narration || '').split(/\s+/).filter(Boolean).length, 0);
+  const rv = out.review || {};
+  const review = {
+    minutes, words, overall: rv.summary?.avg ? Math.round((Object.values(rv.summary.avg).filter(Number.isFinite).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(rv.summary.avg).filter(Number.isFinite).length)) * 100) / 100 : null,
+    summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues })), lesson: rv.lesson || null,
+    skipped: rv.skipped || null, incomplete: rv.incomplete || null, rewritten: rv.rewritten || 0, warnings: (out.warnings || []).slice(0, 30), writers: out.writers || {}, escalations: out.escalations || 0, revised: !!resume,
+    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan }),
+  };
+  await api('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, status: 'review', script: out.script, parts: out.parts, plan: out.plan, review, briefChars: brief.chars || 0, error: null } });
+  return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: `${out.ai.provider}:${out.ai.model}`, engine: 'stage', draftId, minutes, revised: !!resume } };
+}
+
+/** Step 2: the approved script, as the cloud renderer takes it. Only a draft that a person approved (it is "rendering" once approved) can be rendered. */
+export async function loadApprovedDraft(job) {
+  const { draftId } = job.payload || {};
+  if (!draftId) throw new Error('The job is missing the draft.');
+  const d = await api(`/academy/video-drafts?id=${encodeURIComponent(draftId)}`);
+  if (d?.status !== 'rendering' || !d?.approved_by || !d?.script?.scenes?.length) throw new Error('This script has not been approved, so it will not be rendered.');
+  return { script: { ...d.script, engine: 'stage' }, info: { title: d.script.title, scenes: d.script.scenes.length, warnings: d.review?.warnings || [], ai: `approved draft v${d.version}`, engine: 'stage', draftId, usedSavedScript: true } };
+}
+
 if (process.argv[1]?.endsWith('video-edit.mjs')) {
   const [cmd, a, b, c] = process.argv.slice(2);
   try {
     if (cmd === 'claim') {
-      console.log(JSON.stringify({ job: await claimJob([JOB_TYPE]) }));
+      console.log(JSON.stringify({ job: await claimJob(VIDEO_JOBS) }));
     } else if (cmd === 'script') {
       const job = JSON.parse(readFileSync(a, 'utf8'));
       const { script, info } = await buildEditedScript(job, (m) => console.error(m));
@@ -117,6 +186,22 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
       const { script, info } = await buildStageScript(job, (m) => console.error(m));
       writeFileSync(b, JSON.stringify(script));
       console.log(JSON.stringify(info));
+    } else if (cmd === 'draft-script') {
+      const job = JSON.parse(readFileSync(a, 'utf8'));
+      let chain = Promise.resolve();       // each step is shown in the admin, in order, without slowing the writer
+      const { script, info } = await buildDraft(job, (m) => { console.error(m); chain = chain.then(() => patchJob(job.id, { progress: { step: m } })).catch(() => {}); });
+      await chain;
+      writeFileSync(b, JSON.stringify(script));
+      console.log(JSON.stringify(info));
+    } else if (cmd === 'render-script') {
+      const job = JSON.parse(readFileSync(a, 'utf8'));
+      const { script, info } = await loadApprovedDraft(job);
+      writeFileSync(b, JSON.stringify(script));
+      console.log(JSON.stringify(info));
+    } else if (cmd === 'draft-done') {
+      await api('/academy/video-drafts', { method: 'PATCH', body: { id: a, status: 'published', ...(b ? { videoId: b } : {}) } });
+    } else if (cmd === 'draft-failed') {
+      await api('/academy/video-drafts', { method: 'PATCH', body: { id: a, status: 'failed', error: String(b || 'The video could not be made.').slice(0, 1500) } }).catch(() => {});
     } else if (cmd === 'progress') {
       await patchJob(a, { progress: { step: [b, c].filter(Boolean).join(' ') } });
     } else if (cmd === 'finish') {

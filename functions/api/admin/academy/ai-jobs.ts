@@ -1,6 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
 import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, kickConfig, validateVideoEdit } from './_videoEdit';
+import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
@@ -27,17 +28,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const courseIdFilter = params.get('courseId');
   if (courseIdFilter) {
     const { results } = await db.prepare(`
-      SELECT id, status, progress, error, created_at, finished_at, json_extract(payload, '$.lessonId') AS lesson_id FROM academy_ai_jobs
-      WHERE type = ? AND json_extract(payload, '$.courseId') = ? ORDER BY created_at DESC LIMIT 100
-    `).bind(VIDEO_EDIT_JOB, courseIdFilter).all();
+      SELECT id, type, status, progress, error, created_at, finished_at, json_extract(payload, '$.lessonId') AS lesson_id, json_extract(payload, '$.draftId') AS draft_id FROM academy_ai_jobs
+      WHERE type IN (?, ?, ?) AND json_extract(payload, '$.courseId') = ? ORDER BY created_at DESC LIMIT 100
+    `).bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, courseIdFilter).all();
     return corsResponse((results || []).map(parseJob));
   }
   const lessonId = params.get('lessonId');
   if (lessonId) {
     const { results } = await db.prepare(`
       SELECT id, type, status, progress, result, error, created_at, started_at, finished_at FROM academy_ai_jobs
-      WHERE type = ? AND json_extract(payload, '$.lessonId') = ? ORDER BY created_at DESC LIMIT 5
-    `).bind(VIDEO_EDIT_JOB, lessonId).all();
+      WHERE type IN (?, ?, ?) AND json_extract(payload, '$.lessonId') = ? ORDER BY created_at DESC LIMIT 5
+    `).bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, lessonId).all();
     return corsResponse((results || []).map(parseJob));
   }
   if (id) {
@@ -70,13 +71,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const v = validateVideoEdit(body.payload);
     if ('error' in v) return errorResponse(v.error, 400);
     const { courseId, lessonId, videoId, create } = v.payload;
+    // a first video is never started directly: it is written from the creator's answers, reviewed, approved, and only then rendered (video-drafts.ts)
+    if (create) return errorResponse('Videos are made from a reviewed script. Answer the course questions and write the script in the video studio first.', 409);
     const lesson = await db.prepare('SELECT l.id FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id WHERE l.id = ? AND m.course_id = ?').bind(lessonId, courseId).first();
     if (!lesson) return errorResponse('Lesson not found in this course', 404);
     const { results } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video'").bind(lessonId).all();
     const hasVideo = ((results || []) as any[]).some(r => { try { return JSON.parse(r.content).videoId === videoId; } catch { return false; } });
     if (create && ((results || []) as any[]).length > 0) return errorResponse('This lesson already has a video. Use "Change video" to redo it.', 409);
     if (!create && !hasVideo) return errorResponse('That video is not in this lesson any more. Reload the lesson and try again.', 404);
-    const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type = ? AND status IN ('queued','running') AND json_extract(payload, '$.lessonId') = ?").bind(VIDEO_EDIT_JOB, lessonId).first();
+    const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type IN (?, ?, ?) AND status IN ('queued','running') AND json_extract(payload, '$.lessonId') = ?").bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, lessonId).first();
     if (busy) return errorResponse('This video is already being rebuilt. Wait for it to finish.', 409);
     jobPayload = v.payload;
   }

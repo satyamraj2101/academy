@@ -4,13 +4,15 @@
 //   2. WRITE: one call per scene, four at a time. Each scene is checked on its own (length, the card, spelling, cut-off text, narration against screen)
 //      and rewritten with the exact problems when it fails; card texts that are too long are shortened by a tiny call instead of being cut.
 //   3. ASSEMBLE: the fixed classroom introduction goes in for a course's first lesson, the opening is made right, and the whole script is checked once more.
-import { complete } from '../ai.mjs';
+import { complete, routeFor } from '../ai.mjs';
 import { lessonSource } from '../video/lesson-to-script.mjs';
 import { validateScript, MOODS, POSES } from './schema.mjs';
-import { repairScript, cutsOfScene, applyShortened, patchMismatches } from './repair.mjs';
+import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWithoutLilyQuestion } from './repair.mjs';
+import { inventedNames } from './spell.mjs';
 import { auditScript } from './audit.mjs';
 import { shapeProblems } from './cards.mjs';
-import { SHOW, WRITING_RULES, CARD_SPECS, GOLD, castScene } from './show.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, WEAK_AT } from './review.mjs';
+import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 
 const KINDS = ['hook', 'define', 'steps', 'anatomy', 'timeline', 'story', 'quiz', 'bridge', 'recap'];
 const CARD_OF = { hook: 'hook', define: 'define', steps: 'steps', anatomy: 'anatomy', timeline: 'timeline', story: 'story', recap: 'steps' };
@@ -36,17 +38,21 @@ function threadText(position) {
 }
 
 // ---------------------------------------------------------------- 1. the plan
-function planPrompt({ course, module, lesson, source, position, instruction, feedback }) {
+export function planPrompt({ course, module, lesson, source, position, instruction, feedback }) {
   return `You plan ONE lesson video of SpotCLM Academy.
 
 ${SHOW}
 
-Plan 10 to 14 scenes, about 6 to 8 minutes in all. Reply with ONLY this JSON: {"title":"...","scenes":[{"kind":"...","topic":"what this scene teaches, one sentence","facts":"the facts from the LESSON TEXT it must use, as a short list","mood":"warm|excited|worried|calm|curious|delighted","focus":"screen"}]}
+First write the LEARNING OBJECTIVES: 3 to 8 things a student will be able to DO after this lesson, each one short, testable from the LESSON TEXT, and starting with a verb (Define, Name, Explain, Identify, Compare, Apply). Together they cover EVERYTHING the lesson teaches.
+Then plan 10 to 14 scenes, about 6 to 8 minutes in all. Reply with ONLY this JSON: {"title":"...","objectives":["Define ...","Identify ..."],"scenes":[{"kind":"...","topic":"what this scene teaches, one sentence","objectives":[1],"facts":"the facts from the LESSON TEXT it must use, as a short list","mood":"warm|excited|worried|calm|curious|delighted","focus":"screen"}]}
+Every scene (except hook and bridge) lists in "objectives" the numbers of the objectives it teaches or tests.
 KINDS: "hook" (scene 1 only: the welcome), "define" (a key term shown on a key-idea card), "steps" (a process, groups or options), "anatomy" (the parts of a document), "timeline" (dates, order, money), "story" (Soomy explains, then Lily asks a beginner question and he answers), "quiz" (a question asked by Soomy), "bridge" (a warm bridge or encouragement, no card; focus "soomy"), "recap" (the last scene: what to remember and a friendly goodbye).
 RULES:
 - Scene 1 is "hook" and the last scene is "recap". ${position?.first ? 'Do NOT plan a cast scene: the classroom introduction is added for you after scene 1.' : 'Do NOT plan a cast scene.'}
+- A card shows at most 4 items (panels, blocks or markers). A list of more than 4 (for example eight stages) is split over SEVERAL scenes that each cover at most 4, with topics such as "stages 1 to 4" and "stages 5 to 8".
 - ONE idea per scene. Use "define" whenever a key term is named for the first time. Cover EVERYTHING the lesson teaches, in the lesson's order.
-- 1 or 2 "quiz" scenes, after at least two teaching scenes, never next to each other. 1 or 2 "story" scenes. At most 2 "bridge" scenes.
+- 2 or 3 "quiz" scenes, each after at least two teaching scenes, never next to each other. Each quiz checks a DIFFERENT objective, and every objective is checked by a quiz or by the recap. 1 or 2 "story" scenes. At most 2 "bridge" scenes (a bridge is a short pause for the student to recall the last idea, never praise).
+- Every objective is taught by at least one teaching scene (define, steps, anatomy, timeline or story).
 - Never plan sales or promotion.
 ${instruction ? `\nREQUEST FROM THE COURSE TEAM (follow it): ${instruction}\n` : ''}${feedback ? `\nYOUR LAST PLAN HAD THESE PROBLEMS, fix them: ${feedback}\n` : ''}
 COURSE: ${course.title}
@@ -57,7 +63,7 @@ LESSON TEXT:
 ${source.text}`;
 }
 
-function planProblems(plan) {
+export function planProblems(plan) {
   const p = [], sc = plan?.scenes;
   if (!Array.isArray(sc) || sc.length < 8 || sc.length > 16) return [`plan between 8 and 16 scenes (you gave ${Array.isArray(sc) ? sc.length : 0})`];
   sc.forEach((s, i) => { if (!KINDS.includes(s?.kind)) p.push(`scene ${i + 1}: kind must be one of ${KINDS.join(', ')}`); if (!s?.topic) p.push(`scene ${i + 1}: needs a topic`); });
@@ -65,7 +71,18 @@ function planProblems(plan) {
   if (sc[sc.length - 1].kind !== 'recap') p.push('the last scene must be "recap"');
   if (sc.slice(1).some(s => s.kind === 'hook')) p.push('only scene 1 may be "hook"');
   const q = sc.map((s, i) => s.kind === 'quiz' ? i : -1).filter(i => i >= 0);
-  if (!q.length || q.length > 2) p.push('plan 1 or 2 "quiz" scenes');
+  if (q.length < 2 || q.length > 3) p.push('plan 2 or 3 "quiz" scenes');
+  // every objective is taught, and checked by a quiz or the recap: this is what makes "students learn everything" something we can verify
+  const obj = plan.objectives;
+  if (!Array.isArray(obj) || obj.length < 3 || obj.length > 8 || obj.some(o => typeof o !== 'string' || o.trim().length < 8)) p.push('give 3 to 8 learning objectives in "objectives", each a short testable statement that starts with a verb');
+  else {
+    const taught = new Set(), checked = new Set();
+    for (const s of sc) for (const k of (Array.isArray(s.objectives) ? s.objectives : [])) (['quiz', 'recap'].includes(s.kind) ? checked : taught).add(Number(k));
+    obj.forEach((o, i) => {
+      if (!taught.has(i + 1)) p.push(`objective ${i + 1} ("${String(o).slice(0, 50)}") is not taught by any scene: give a define, steps, anatomy, timeline or story scene "objectives":[${i + 1}]`);
+      if (!checked.has(i + 1)) p.push(`objective ${i + 1} is never checked: list it in a quiz scene or in the recap's "objectives"`);
+    });
+  }
   if (q.some(i => i < 3)) p.push('a quiz must come after at least two teaching scenes');
   if (q.some((i, k) => k && i - q[k - 1] < 2)) p.push('do not put two quiz scenes next to each other');
   if (!sc.some(s => s.kind === 'story')) p.push('plan at least one "story" scene (Lily asks a question)');
@@ -74,18 +91,20 @@ function planProblems(plan) {
 }
 
 // ---------------------------------------------------------------- 2. one scene
-function scenePrompt({ spec, n, total, plan, prevText, source, feedback, position }) {
+export function scenePrompt({ spec, n, total, plan, prevText, source, feedback, position }) {
   const kind = spec.kind;
-  const outline = plan.scenes.map((s, i) => `${i + 1}. [${s.kind}] ${s.topic}`).join('\n');
+  const outline = plan.scenes.map((s, i) => `${i + 1}. [${s.kind}] ${s.topic}${s.objectives?.length ? ` (objective ${s.objectives.join(', ')})` : ''}`).join('\n');
+  const objectiveLines = (plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join('\n');
+  const mine = (spec.objectives || []).map(k => plan.objectives?.[k - 1]).filter(Boolean);
   const kindRules = {
-    hook: `${position?.prev ? `After the greeting, ONE sentence connects to the previous lesson ("${position.prev}"): what we saw there, and that today builds on it. ` : ''}The FIRST sentence is exactly the greeting: "Hello, I'm Soomy, and welcome to SpotCLM Academy." Then 2 or 3 calm sentences on what this lesson is about and why it matters for the student's career. Then say what the student will learn ("First you will see ..., then ..., and finally ...") and put each point in the card's "learn" list, with a cue for each. NEVER open with a question. The card title1/title2 name the topic of this lesson, never the welcome or "SpotCLM Academy".`,
+    hook: `${position?.prev ? `After the greeting, ONE sentence connects to the previous lesson ("${position.prev}"): what we saw there, and that today builds on it. ` : ''}The FIRST sentence is exactly the greeting: "Hello, I'm Soomy, and welcome to SpotCLM Academy." Then 2 or 3 calm sentences on what this lesson is about and why it matters for the student's career. Then say what the student will learn in natural words ("First you will see what a loan is. Then you will meet the loan period.") and put each point in the card's "learn" list as a SHORT NOUN PHRASE ("What a loan is", "The loan period"), never starting with a verb and never pasted into the narration word for word, with a cue for each. NEVER open with a question. The card title1/title2 name the topic of this lesson, never the welcome or "SpotCLM Academy".`,
     define: `Soomy names the term, says what it stands for or means in plain words, gives a familiar everyday example, and says why it matters. The SAME meaning is written on the card. The term is on the screen before he finishes the first sentence.`,
-    steps: `Soomy introduces the topic in one sentence, then walks through the panels IN ORDER, naming each panel (use each panel's own name) in its own sentence or two, with a cue for each panel and for its focus. Every panel has a details entry.`,
-    anatomy: `Soomy introduces the document in one sentence, then walks through its blocks IN ORDER, naming each block, with a cue for each block and for its focus.`,
+    steps: `Soomy introduces the topic in one sentence, then walks through the panels IN ORDER, naming each panel (use each panel's own name, the same words as on the card) in its own sentence or two ("First, Offer: ...", "Second, Acceptance: ..."), with a cue for each panel and for its focus. Every panel has a details entry. The card holds 2 to 4 panels: teach ONLY the items of this scene's topic, and never count past the panels on the card (a longer list belongs in another scene).`,
+    anatomy: `Soomy introduces the document in one sentence, then walks through its blocks IN ORDER, naming each block, with a cue for each block and for its focus. The card holds 2 to 4 blocks: never count past them. LIMITS: a block "title" is at most 14 characters (short words such as "Parties", "Term", "Price", "Duties"), a "sub" at most 34, a "chip" at most 20, each line at most 38. Soomy SAYS each block title word for word ("The first block is Parties.").`,
     timeline: `Soomy walks along the line from left to right: each marker is named in the narration in order, then the bracket, then the stats.`,
-    story: `Soomy explains the idea first. Then Lily, a beginner, asks ONE short question about what he just explained (put the exact words in the card "line" and in lily.say, at most 150 characters). Her question is NOT in the narration: lily.before is the phrase where Soomy starts ANSWERING (start the answer with a short warm "Good question."). Soomy never reads her question and never says "Lily asks".`,
-    bridge: `No card (use "card": null). Soomy talks warmly to the student: where we are, why it is going well, what comes next. No new facts.`,
-    recap: `The card is a steps card titled "What to remember" with 2 to 4 panels (the big ideas of this lesson). Soomy walks through them in order. The LAST sentence is a friendly goodbye that points to the next lesson ${position?.next ? `("${position.next}"): say in plain words what it will add` : '(there is none: congratulate the student on finishing the course)'}.`,
+    story: `Soomy explains the idea first. Both Lily's question and Soomy's answer use ONLY what the LESSON TEXT says: no new scenario, no new people, no invented numbers or prices. Then Lily, a beginner, asks ONE short question about what he just explained (put the exact words in the card "line" and in lily.say, at most 150 characters). Her question is NOT in the narration: lily.before is the phrase where Soomy starts ANSWERING (start the answer with a short warm "Good question."). Soomy never reads her question and never says "Lily asks".`,
+    bridge: `No card (use "card": null). This is a RECALL PAUSE, not praise: Soomy asks the student to say the last idea out loud in their own words, gives a few seconds, then states the answer in one sentence and previews the next scene in one sentence. No compliments, no new facts.`,
+    recap: `The card is a steps card titled "What to remember" with 2 to 4 panels (the big ideas of this lesson). Each panel "name" is a short phrase of plain words, at most 14 characters, with no abbreviations ("Contract", never "Contract def"), and Soomy SAYS each panel name word for word as he reaches it ("Remember Two Halves: ..."), with a cue for each panel and its focus. Soomy walks through them in order. The LAST sentence is a friendly goodbye that points to the next lesson ${position?.next ? `("${position.next}"): say in plain words what it will add` : '(there is none: congratulate the student on finishing the course)'}.`,
   }[kind];
   const gold = GOLD[kind] || GOLD.steps;
   const spec_ = kind === 'bridge' ? 'NO card: set "card": null.' : CARD_SPECS[CARD_OF[kind]];
@@ -95,10 +114,15 @@ ${SHOW}
 
 ${WRITING_RULES}
 
+${PEDAGOGY}
+
+THE LESSON'S LEARNING OBJECTIVES:
+${objectiveLines || '(see the lesson text)'}
 THE WHOLE PLAN (so this scene fits):
 ${outline}
+WHERE THIS LESSON SITS: ${threadText(position) || 'one lesson of the course.'}
 
-THIS SCENE: kind "${kind}". Topic: ${spec.topic}
+THIS SCENE: kind "${kind}". Topic: ${spec.topic}${mine.length ? `\nIT HELPS THE STUDENT TO: ${mine.join(' / ')}` : ''}
 Facts to use from the lesson text: ${spec.facts || '(see the lesson text)'}
 mood: ${spec.mood || 'warm'}.${prevText ? `\nThe scene before it ends with: "${prevText}" (connect to it naturally; do not repeat it).` : ''}
 SCENE RULES: ${kindRules}
@@ -106,22 +130,25 @@ NARRATION: ${WORDS[kind]} words, spoken slowly and clearly. Never shorter.
 CARD: ${spec_}
 Also give: "cues" (each {"item":"id","at":"a phrase COPIED EXACTLY from your narration, 2 to 6 words"}; also {"focus":"id","at":"..."} for steps and anatomy), "indoo" (a short bubble line of at most 70 characters tied to a phrase with "at", never repeating the narration; or null), "terms" (1 to 3 of {"term","meaning in plain words, at most 140 characters"} for words a beginner may not know), "hint" (one friendly nudge, never the answer), "mood", "soomy":{"pose":"point|rest|wave"}${kind === 'story' ? ', "lily"' : ''}${['hook', 'define', 'story'].includes(kind) ? ', "image": {"prompt": "a picture that shows the idea of this scene at a glance for a beginner: people and objects in an everyday setting, one clear idea, 1 or 2 sentences, no writing anywhere in it", "alt": "short description of the picture, at most 90 characters"}' : ''}.
 
+${SELF_CHECK}
+
 REPLY with ONLY one JSON object: {"narration":"...","mood":"...","soomy":{"pose":"..."},"card":{...},"cues":[...],"indoo":{...},"lily":null,"terms":[...],"hint":"..."}
-A WORKED EXAMPLE for style and length (its card type may differ from yours: use YOUR card spec above):
+A WORKED EXAMPLE of the teaching method, style and length. Its topic (a library loan) has NOTHING to do with your lesson: copy how it teaches, never its facts, names or numbers (its card type may differ from yours: use YOUR card spec above):
 ${JSON.stringify(gold)}
 ${feedback ? `\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix all of them:\n${feedback}\n` : ''}
 LESSON TEXT:
 ${source.text}`;
 }
 
-function quizPrompt({ spec, n, total, plan, source, feedback }) {
+export function quizPrompt({ spec, n, total, plan, source, feedback }) {
   return `You write ONE question for a lesson video of SpotCLM Academy: scene ${n} of ${total}. In the video Soomy only says "Quiz time!"; the student's player draws the question and options from your data, so they must stand on their own.
 
 THE WHOLE PLAN:
 ${plan.scenes.map((s, i) => `${i + 1}. [${s.kind}] ${s.topic}`).join('\n')}
 
-Test ONE fact this scene's topic teaches: ${spec.topic}. Facts: ${spec.facts || '(see the lesson text)'}.
-Use ONLY facts from the LESSON TEXT. Plain words. Exactly 3 options (each at most 80 characters), one clearly right and two plausible but wrong. Put the right answer at position ${n % 3} (0, 1 or 2). The explanation is one clear sentence.
+Test ONE idea this scene's topic teaches: ${spec.topic}. Facts: ${spec.facts || '(see the lesson text)'}.${(spec.objectives || []).length ? ` It checks: ${(spec.objectives || []).map(k => plan.objectives?.[k - 1]).filter(Boolean).join(' / ')}.` : ''}
+Use ONLY facts from the LESSON TEXT. Plain words. Ask the student to APPLY the idea to a short, concrete situation (not to repeat a definition word for word). Exactly 3 options (each at most 80 characters), one clearly right and two plausible but wrong: the wrong ones are mix-ups a real beginner would make (a related term, the right idea in the wrong place), never silly. Put the right answer at position ${n % 3} (0, 1 or 2). The explanation is 1 or 2 short sentences: why the right answer is right AND why the most tempting wrong one is not.
+EXAMPLE of the level wanted (a different topic, so never copy it): {"quiz":{"question":"A student borrows a book that is due in two weeks. On day 20 it is still at home. What has happened?","options":["The loan period has passed, so the book is late","The library forgot to scan the card","The book now belongs to the student"],"answer":0,"explanation":"A loan ends on its end date, so after day 14 the book is late. A late book never becomes the student's."}}
 REPLY with ONLY JSON: {"quiz":{"question":"...","options":["...","...","..."],"answer":0,"explanation":"..."},"mood":"curious","soomy":{"pose":"rest"},"terms":[],"hint":"a friendly nudge, never the answer"}
 ${feedback ? `\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix them:\n${feedback}\n` : ''}
 LESSON TEXT:
@@ -137,6 +164,59 @@ async function shorten(cuts, env) {
   return out;
 }
 
+/** The scene object for a model's raw reply, with small slips in plain fields put right (an unknown mood or pose becomes a safe one). */
+export function buildScene(raw, spec, n) {
+  const id = `s${n}`;
+  const sc = spec.kind === 'quiz'
+    ? { id, mood: 'curious', soomy: { pose: 'rest' }, quiz: raw.quiz, terms: raw.terms || [], hint: raw.hint || '' }
+    : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), image: ['hook', 'define', 'story'].includes(spec.kind) && raw.image?.prompt ? { prompt: String(raw.image.prompt).slice(0, 240), alt: String(raw.image.alt || '').slice(0, 90) } : null, card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
+  // a story scene whose question is on the card but not in lily: Lily asks exactly what the card says, just before the second half of the narration
+  if (spec.kind === 'story' && sc.card?.data?.line && !sc.lily?.say) {
+    const sents = sc.narration.split(/(?<=[.!?])\s+/);
+    sc.lily = { face: 'smile', say: String(sc.card.data.line).slice(0, 150), before: (sents[Math.min(2, sents.length - 1)] || sents[0] || '').split(/\s+/).slice(0, 4).join(' ') };
+  }
+  if (sc.lily && !['awe', 'smile', 'smileBig', 'concerned', 'explaining', 'calm', 'cute', 'driven', 'fear', 'serious', 'cheeky'].includes(sc.lily.face)) sc.lily.face = 'smile';
+  if (!MOODS[sc.mood]) sc.mood = MOODS[spec.mood] ? spec.mood : 'warm';
+  if (spec.kind === 'bridge') sc.pause = 4;     // a recall pause: the student has a few seconds to answer out loud
+  if (!POSES.includes(sc.soomy?.pose)) sc.soomy = { pose: 'rest' };
+  return sc;
+}
+
+/** Everything wrong with one written scene (empty when it passes). `shortenCuts: false` reports too-long card texts instead of asking the model to shorten them. */
+/** The structure of one scene: a quiz is complete, the narration is long enough, the card is the right kind and every item on it can be drawn. */
+export function structuralProblems(sc, spec) {
+  const problems = [];
+  if (spec.kind === 'quiz') {
+    const q = sc.quiz;
+    if (!q?.question || !Array.isArray(q.options) || q.options.length !== 3 || !Number.isInteger(q.answer) || !q.explanation) problems.push('the quiz needs a question, exactly 3 options, an answer (0, 1 or 2) and an explanation');
+    return problems;
+  }
+  const w = wordCount(spec.kind === 'story' ? narrationWithoutLilyQuestion(sc) : sc.narration);      // a story is measured as it will be HEARD (Lily's question is not read aloud)
+  if (w < MIN_WORDS[spec.kind]) problems.push(`the narration is only ${w} words; write ${WORDS[spec.kind]} words (add the missing explanation, an everyday example, why it matters)`);
+  if (spec.kind !== 'bridge' && sc.card?.type !== CARD_OF[spec.kind]) problems.push(`this scene needs a "${CARD_OF[spec.kind]}" card`);
+  if (spec.kind === 'story' && !sc.lily?.say) problems.push('a story scene needs lily {face, say, before}');
+  if (spec.kind !== 'bridge') problems.push(...shapeProblems(sc.card));     // items the screen cannot draw are an error, never dropped silently
+  return problems;
+}
+
+export async function sceneProblems(sc, spec, { env, sourceText, shortenCuts = true, firstLesson = false, lessonTitle = '' }) {
+  const problems = structuralProblems(sc, spec);
+  if (spec.kind === 'quiz' && !problems.length && sourceText !== undefined) {
+    const q = sc.quiz, bad = inventedNames([q.question, ...q.options, q.explanation].join(' . '), sourceText);
+    if (bad.length) problems.push(`the quiz uses ${bad.slice(0, 3).map(b => `"${b}"`).join(', ')}, which is not in the lesson text; do not invent names: say "a supplier", "Company A" or "a client"`);
+  }
+  if (problems.length || spec.kind === 'quiz') return problems;
+  // card texts that are too long are shortened by a tiny call, not cut
+  let cuts = cutsOfScene(sc);
+  if (cuts.length && shortenCuts) { try { applyShortened(sc, await shorten(cuts, env)); } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; } cuts = cutsOfScene(sc); }
+  for (const c of cuts.slice(0, 3)) problems.push(`the card text "${c.text.slice(0, 60)}" is longer than ${c.max} characters; write a shorter one`);
+  // the scene as it will be heard and seen: opening, timing of the cues, then the narration-against-screen checks
+  const fixed = repairScript({ title: 'x', unit: '', scenes: [{ ...sc, camera: 'teach' }] }).script.scenes[0];
+  const { problems: found } = auditScript({ title: 'x', unit: '', scenes: [fixed] }, { scenesOnly: true, sourceText, firstLesson, lessonTitle });
+  problems.push(...found.map(p => p.replace(/^scene 1 \(s\d+\): /, '')));
+  return problems;
+}
+
 async function writeScene(spec, n, total, plan, prevText, ctx, seedFeedback = '') {
   const { source, env, onProgress, sourceText } = ctx;
   let feedback = seedFeedback, last = null;
@@ -145,59 +225,41 @@ async function writeScene(spec, n, total, plan, prevText, ctx, seedFeedback = ''
     let raw;
     try {
       const prompt = spec.kind === 'quiz' ? quizPrompt({ spec, n, total, plan, source, feedback }) : scenePrompt({ spec, n, total, plan, prevText, source, feedback, position: ctx.position });
-      const r = await complete('script', prompt, { json: true, env, maxOut: spec.kind === 'quiz' ? 1500 : 4000 });
+      // two tries with the cheap writer; the third goes to a stronger resource (AI_SCRIPT_STRONG), when one is connected
+      const strong = attempt >= 3 && routeFor('script_strong', env).length > 0;
+      if (strong) ctx.escalations = (ctx.escalations || 0) + 1;
+      const ask = (role) => complete(role, prompt, { json: true, env, maxOut: spec.kind === 'quiz' ? 1500 : 4000 });
+      let r;
+      // a free tier can run out of quota; the escalation is then skipped (another try with the cheap writer) instead of stopping the whole script
+      try { r = await ask(strong ? 'script_strong' : 'script'); }
+      catch (e) { if (strong && (e.code === 'AI_EXHAUSTED' || /All (usable )?providers failed/.test(e.message))) { ctx.escalationsSkipped = (ctx.escalationsSkipped || 0) + 1; r = await ask('script'); } else throw e; }
       raw = JSON.parse(r.text); ctx.ai = { provider: r.provider, model: r.model };
+      const wk = `${r.provider}:${r.model}`; (ctx.writers ||= new Map()).set(wk, (ctx.writers.get(wk) || 0) + 1);      // who wrote what, so the reviewer can be another family
     } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; feedback = `- the reply could not be used: ${e.message}`; continue; }
-    const id = `s${n}`;
-    let sc = spec.kind === 'quiz'
-      ? { id, mood: 'curious', soomy: { pose: 'rest' }, quiz: raw.quiz, terms: raw.terms || [], hint: raw.hint || '' }
-      : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), image: ['hook', 'define', 'story'].includes(spec.kind) && raw.image?.prompt ? { prompt: String(raw.image.prompt).slice(0, 240), alt: String(raw.image.alt || '').slice(0, 90) } : null, card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
-    // a story scene whose question is on the card but not in lily: Lily asks exactly what the card says, just before the second half of the narration
-    if (spec.kind === 'story' && sc.card?.data?.line && !sc.lily?.say) {
-      const sents = sc.narration.split(/(?<=[.!?])\s+/);
-      sc.lily = { face: 'smile', say: String(sc.card.data.line).slice(0, 150), before: (sents[Math.min(2, sents.length - 1)] || sents[0] || '').split(/\s+/).slice(0, 4).join(' ') };
-    }
-    if (sc.lily && !['awe', 'smile', 'smileBig', 'concerned', 'explaining', 'calm', 'cute', 'driven', 'fear', 'serious', 'cheeky'].includes(sc.lily.face)) sc.lily.face = 'smile';
-    // small slips in plain fields are put right, not sent back: an unknown mood or pose becomes a safe one
-    if (!MOODS[sc.mood]) sc.mood = MOODS[spec.mood] ? spec.mood : 'warm';
-    if (!POSES.includes(sc.soomy?.pose)) sc.soomy = { pose: 'rest' };
+    const sc = buildScene(raw, spec, n);
     last = sc;
-    const problems = [];
-    if (spec.kind === 'quiz') {
-      const q = sc.quiz;
-      if (!q?.question || !Array.isArray(q.options) || q.options.length !== 3 || !Number.isInteger(q.answer) || !q.explanation) problems.push('the quiz needs a question, exactly 3 options, an answer (0, 1 or 2) and an explanation');
-    } else {
-      const w = wordCount(sc.narration);
-      if (w < MIN_WORDS[spec.kind]) problems.push(`the narration is only ${w} words; write ${WORDS[spec.kind]} words (add the missing explanation, an everyday example, why it matters)`);
-      if (spec.kind !== 'bridge' && sc.card?.type !== CARD_OF[spec.kind]) problems.push(`this scene needs a "${CARD_OF[spec.kind]}" card`);
-      if (spec.kind === 'story' && !sc.lily?.say) problems.push('a story scene needs lily {face, say, before}');
-      if (spec.kind !== 'bridge') problems.push(...shapeProblems(sc.card));     // items the screen cannot draw are an error, never dropped silently
-      if (!problems.length) {
-        // card texts that are too long are shortened by a tiny call, not cut
-        let cuts = cutsOfScene(sc);
-        if (cuts.length) { try { applyShortened(sc, await shorten(cuts, env)); } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; } cuts = cutsOfScene(sc); }
-        for (const c of cuts.slice(0, 3)) problems.push(`the card text "${c.text.slice(0, 60)}" is longer than ${c.max} characters; write a shorter one`);
-        // the scene as it will be heard and seen: opening, timing of the cues, then the narration-against-screen checks
-        const fixed = repairScript({ title: 'x', unit: '', scenes: [{ ...sc, camera: 'teach' }] }).script.scenes[0];
-        const { problems: found } = auditScript({ title: 'x', unit: '', scenes: [fixed] }, { scenesOnly: true, sourceText });
-        problems.push(...found.map(p => p.replace(/^scene 1 \(s\d+\): /, '')));
-      }
-    }
+    const problems = await sceneProblems(sc, spec, { env, sourceText, firstLesson: !!ctx.position?.first, lessonTitle: ctx.lessonTitle });
     if (!problems.length) return sc;
     feedback = problems.map(p => `- ${p}`).join('\n');
+    if (env.WRITER_DEBUG) console.error(`[writer] scene ${n} (${spec.kind}) try ${attempt} needs another try:\n${feedback}`);   // WRITER_DEBUG=1: why scenes are sent back (for provider tests)
   }
   // out of tries: hand the last attempt on; the whole-script check will report what is still wrong
   return last ? Object.assign(last, { _unresolved: feedback }) : null;
 }
 
 // ---------------------------------------------------------------- 3. the whole script
-export async function writeChunkedScript({ course, module, lesson, position }, { instruction = '', env = process.env, onProgress } = {}) {
-  const source = lessonSource(lesson);
-  if (source.text.length < 120) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from. Write the lesson first.`);
-  const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position };
+export async function writeChunkedScript({ course, module, lesson, position }, { instruction = '', env = process.env, onProgress, extraFacts = '', resume = null } = {}) {
+  const own = lessonSource(lesson);
+  let source = own;
+  if (own.text.length < 120 && !resume) throw new Error(`"${lesson.title}" has too little text (${own.text.length} characters) to make a video from. Write the lesson first.`);
+  if (String(extraFacts).trim()) source = { ...own, text: `${own.text}
+
+CREATOR NOTES (confirmed by the course creator: use them like lesson text; the names and numbers in them are allowed):
+${String(extraFacts).trim()}` };
+  const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position, lessonTitle: lesson.title };
 
   // 1. plan
-  let plan = null, feedback = '';
+  let plan = resume?.plan || null, feedback = '';
   for (let attempt = 1; attempt <= 3 && !plan; attempt++) {
     onProgress?.(attempt === 1 ? 'Planning the video' : `Planning the video (try ${attempt})`);
     try {
@@ -212,10 +274,22 @@ export async function writeChunkedScript({ course, module, lesson, position }, {
   // 2. write every scene, four at a time
   const total = plan.scenes.length;
   const prev = {};                                   // the last sentence of each scene, so the next one can connect to it
-  const scenes = await pool(plan.scenes, 4, async (spec, i) => {
-    const prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
-    return writeScene(spec, i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx);
-  });
+  let scenes;
+  if (resume) {      // a revision: the scenes the creator did not comment on are kept exactly as they were
+    scenes = resume.parts.map(s => JSON.parse(JSON.stringify(s)));
+    const todo = [...resume.rewrite.entries()].filter(([k]) => k >= 0 && k < scenes.length);
+    onProgress?.(`Rewriting ${todo.length} scene${todo.length === 1 ? '' : 's'} the creator commented on`);
+    await pool(todo, 3, async ([k, note]) => {
+      const prevText = k > 0 && plan.scenes[k - 1].kind !== 'quiz' ? plan.scenes[k - 1].topic : '';
+      const fresh = await writeScene(plan.scenes[k], k + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx, note);
+      if (fresh) scenes[k] = fresh;
+    });
+  } else {
+      scenes = await pool(plan.scenes, 4, async (spec, i) => {
+      const prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
+      return writeScene(spec, i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx);
+    });
+  }
   if (scenes.some(s => !s)) throw new Error('A scene could not be written.');
   void prev;
 
@@ -228,10 +302,15 @@ export async function writeChunkedScript({ course, module, lesson, position }, {
     const { script, notes } = repairScript(drafted);
     let v = validateScript(script);
     let problems = v.ok ? [] : v.errors;
-    if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }).problems);
+    // the structure of every scene is checked again on the finished script: a scene that still cannot be drawn (a card with one block while Soomy names
+    // four, a narration far too short) is rewritten on its own, and if it still fails the whole script fails. It is never shipped with a warning.
+    const structural = [];
+    scenes.forEach((s, i) => { for (const p of structuralProblems(s, plan.scenes[i])) structural.push(`scene ${position?.first ? (i === 0 ? 1 : i + 2) : i + 1} (${s.id}): ${p}`); });
+    problems.push(...structural);
+    if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text, lessonTitle: lesson.title }).problems);
     if (problems.length && v.ok) {
       const patched = patchMismatches(v.script), again = validateScript(patched.script);
-      if (again.ok) { v = again; notes.push(...patched.notes); problems = auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text }).problems; }
+      if (again.ok) { v = again; notes.push(...patched.notes); problems = [...structural, ...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text, lessonTitle: lesson.title }).problems]; }
     }
     return { v, notes, problems, drafted };
   };
@@ -258,5 +337,35 @@ export async function writeChunkedScript({ course, module, lesson, position }, {
     err.raw = r.drafted;
     throw err;
   }
-  return { script: { ...r.v.script, engine: 'stage' }, warnings: [...r.notes, ...unresolved.map(u => `scene needed a manual look: ${u}`)], source, ai: ctx.ai, attempts: 1 };
+  // 4. the review: a second model (a different family) scores every scene against the rubric; weak scenes are written again with its instruction.
+  // A rewrite is only kept if the scene still passes every structural check; the reviewer is advisory, so no reviewer never stops a script.
+  const kinds = plan.scenes.map(s => s.kind), review = { rounds: 0, skipped: null, scenes: [], lesson: null, summary: null, rewritten: 0 };
+  if (!env.AI_NO_REVIEW) {
+    const jenv = withDifferentJudge(env, ctx.writers);
+    try {
+      for (let round = 1; round <= 2; round++) {
+        onProgress?.(round === 1 ? 'Reviewing the script' : 'Reviewing the rewritten scenes');
+        review.scenes = await reviewScenes({ lessonTitle: lesson.title, source, plan, scenes, kinds, env: jenv });
+        review.rounds = round;
+        // in a revision only the scenes the creator commented on may change: another weak scene stays as it is and is flagged in the review
+        const weak = review.scenes.filter(needsRewrite).filter(w => !resume || resume.rewrite.has(w.n - 1)).slice(0, 5);
+        if (!weak.length || round === 2) break;
+        onProgress?.(`Rewriting ${weak.length} scene${weak.length > 1 ? 's' : ''} the reviewer sent back`);
+        const before = weak.map(w => scenes[w.n - 1]);
+        await pool(weak, 3, async (w) => {
+          const i = w.n - 1, prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
+          const low = Object.entries(w.scores).filter(([, v]) => v <= WEAK_AT).map(([d, v]) => `${d} ${v}/5`).join(', ');
+          const fresh = await writeScene(plan.scenes[i], i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx, `- A reviewer scored your last version low (${low}): ${[w.fix, ...w.issues].filter(Boolean).join(' ')}`);
+          if (fresh && !fresh._unresolved) scenes[i] = fresh;
+        });
+        const again = build();
+        if (again.problems.length) { weak.forEach((w, k) => { scenes[w.n - 1] = before[k]; }); }      // a rewrite that breaks a check is thrown away
+        else { r = again; review.rewritten += weak.length; }
+      }
+      review.summary = summarize(review.scenes);
+      if (review.scenes.length < scenes.length) review.incomplete = `the reviewer scored ${review.scenes.length} of ${scenes.length} scenes`;
+      try { review.lesson = await reviewLesson({ lessonTitle: lesson.title, source, plan, scenes, kinds, env: jenv }); } catch (e) { review.lessonSkipped = String(e.message).slice(0, 120); }
+    } catch (e) { review.skipped = String(e.message || e).slice(0, 200); }
+  } else review.skipped = 'switched off (AI_NO_REVIEW)';
+  return { script: { ...r.v.script, engine: 'stage' }, review, plan, parts: scenes.map(({ _unresolved, ...rest }) => rest), extraChars: String(extraFacts).trim().length, writers: Object.fromEntries(ctx.writers || []), warnings: [...r.notes, ...unresolved.map(u => `scene needed a manual look: ${u}`), ...(review.skipped ? [`the script was not reviewed by a second model: ${review.skipped}`] : []), ...(review.incomplete ? [`the review is incomplete: ${review.incomplete}`] : [])], source, ai: ctx.ai, attempts: 1, escalations: ctx.escalations || 0, escalationsSkipped: ctx.escalationsSkipped || 0 };
 }

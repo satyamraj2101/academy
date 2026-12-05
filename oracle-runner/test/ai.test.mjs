@@ -212,3 +212,90 @@ test('sharing can be switched off', async () => {
   await complete('draft', 'hi', { env });
   assert.equal(academyCalls, 0);
 });
+
+// ---- several accounts, Meta, DeepInfra, usage and cost ----
+import { accountsFor, GROQ_DEVELOPER } from '../src/ai.mjs';
+const chat = (text, usage) => reply(200, { choices: [{ message: { content: text } }], ...(usage ? { usage } : {}) });
+const bearer = (init) => String(init?.headers?.Authorization || '');
+
+test('accounts are read from NAME_API_KEY and NAME_API_KEY_2.._9, in order', () => {
+  const env = { META_API_KEY: 'm1', META_API_KEY_2: 'm2', META_API_KEY_4: 'm4' };
+  assert.deepEqual(accountsFor('meta', env).map(a => a.n), [1, 2, 4]);
+  assert.deepEqual(accountsFor('meta', {}), []);
+  const modal = { MODAL_LLM_URL: 'https://a', MODAL_LLM_KEY: 'k', MODAL_LLM_URL_2: 'https://b' };
+  assert.deepEqual(accountsFor('modal', modal).map(a => a.url), ['https://a'], 'a Modal account needs both its URL and its key');
+});
+
+test('Groq only ever uses its first key (its policy forbids several accounts to get past limits)', () => {
+  const env = { GROQ_API_KEY: 'g1', GROQ_API_KEY_2: 'g2' };
+  assert.equal(accountsFor('groq', env).length, 1);
+  assert.deepEqual(routeFor('script', { ...env, AI_SCRIPT: 'groq:openai/gpt-oss-120b' }).map(r => r.key), ['groq:openai/gpt-oss-120b']);
+});
+
+test('when the first account of a provider is limited the call moves to its second account', async () => {
+  const seen = [];
+  globalThis.fetch = async (url, init) => { seen.push(bearer(init)); return bearer(init) === 'Bearer m1' ? reply(429, {}) : chat('from account 2'); };
+  const env = { ...baseEnv, AI_SCRIPT: 'meta:muse-ember-1.0', META_API_KEY: 'm1', META_API_KEY_2: 'm2' };
+  const r = await complete('script', 'hi', { env });
+  assert.equal(r.text, 'from account 2');
+  assert.equal(r.account, 2);
+  assert.deepEqual(seen, ['Bearer m1', 'Bearer m2']);
+  // the first account now cools; the next call goes straight to the second
+  await complete('script', 'again', { env });
+  assert.deepEqual(seen.slice(2), ['Bearer m2']);
+  assert.ok(quotaSnapshot(env)['meta:muse-ember-1.0'].coolingForMs > 0);
+  assert.ok('meta#2:muse-ember-1.0' in quotaSnapshot(env), 'each account has its own pacing and usage');
+});
+
+test('a real failure of a model is not repeated on its other accounts', async () => {
+  let n = 0;
+  globalThis.fetch = async () => { n++; return reply(400, 'bad request'); };
+  const env = { ...baseEnv, AI_SCRIPT: 'meta:muse-ember-1.0', META_API_KEY: 'm1', META_API_KEY_2: 'm2' };
+  await assert.rejects(complete('script', 'x', { env }), /All providers failed/);
+  assert.equal(n, 1);
+});
+
+test('Meta is asked with a reasoning effort, no response_format, and its usage is counted with the cached discount', async () => {
+  let body, url;
+  globalThis.fetch = async (u, init) => { url = String(u); body = JSON.parse(init.body); return chat('{"a":1}', { prompt_tokens: 1000, completion_tokens: 200, prompt_tokens_details: { cached_tokens: 600 } }); };
+  const env = { ...baseEnv, AI_SCRIPT: 'meta:muse-ember-1.0', META_API_KEY: 'mk' };
+  const r = await complete('script', 'write', { json: true, env });
+  assert.equal(url, 'https://api.meta.ai/v1/chat/completions');
+  assert.equal(body.model, 'muse-ember-1.0');
+  assert.equal(body.reasoning_effort, 'medium');
+  assert.equal('response_format' in body, false);
+  assert.equal(r.text, '{"a":1}');
+  const s = quotaSnapshot(env)['meta:muse-ember-1.0'];
+  assert.deepEqual([s.tokensIn, s.tokensCached, s.tokensOut], [1000, 600, 200]);
+  assert.equal(s.listPriceUsd, Math.round(((400 * 0.10 + 600 * 0.004 + 200 * 0.50) / 1e6) * 10000) / 10000);
+  const low = { ...env, META_REASONING: 'low' };
+  await complete('script', 'again', { env: low });
+  assert.equal(body.reasoning_effort, 'low');
+});
+
+test('Groq gpt-oss gets a reasoning effort (and no JSON mode), and the Developer plan lifts the free-tier token limit', async () => {
+  let body;
+  globalThis.fetch = async (u, init) => { body = JSON.parse(init.body); return chat('{"ok":true}'); };
+  const big = 'x'.repeat(40000);   // about 10,000 tokens: over the free plan's 8,000 a minute
+  const free = { ...baseEnv, AI_SCRIPT: 'groq:openai/gpt-oss-120b', GROQ_API_KEY: 'gk' };
+  await assert.rejects(complete('script', big, { json: true, env: free }), /over its 7500 a minute|All providers failed/);
+  resetAiState();
+  const dev = { ...free, GROQ_PLAN: 'developer' };
+  assert.equal((await complete('script', big, { json: true, env: dev })).provider, 'groq');
+  assert.equal(body.reasoning_effort, 'medium');
+  assert.equal('response_format' in body, false, 'no JSON mode for gpt-oss on Groq: it rejects replies with a 400 that a plain reply would survive; the engine checks the JSON itself');
+  assert.ok(GROQ_DEVELOPER.tpm > 100000);
+});
+
+test('the script chain falls from Groq to Meta to DeepInfra to Modal when the route names Modal explicitly', async () => {
+  const hosts = [];
+  globalThis.fetch = async (u, init) => {
+    const h = new URL(String(u)).host; hosts.push(h);
+    if (h === 'modal.test') return chat('from modal');
+    return reply(h === 'api.groq.com' ? 429 : 503, {});
+  };
+  const env = { ...baseEnv, AI_SCRIPT: 'groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,modal:llm', GROQ_API_KEY: 'g', META_API_KEY: 'm', DEEPINFRA_API_KEY: 'd', MODAL_LLM_URL: 'https://modal.test', MODAL_LLM_KEY: 'k', AI_MODAL_WARM_MS: '1' };
+  const r = await complete('script', 'hello', { env });
+  assert.equal(r.provider, 'modal');
+  assert.deepEqual([...new Set(hosts)], ['api.groq.com', 'api.meta.ai', 'api.deepinfra.com', 'modal.test']);
+});

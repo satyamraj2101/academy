@@ -9,7 +9,7 @@ import { academyAPI, APIError } from '../../academy/api';
 import { HapticButton } from '../../components/HapticButton';
 import { toast } from '../../lib/toast';
 import { motion, AnimatePresence } from 'motion/react';
-import {
+import { Flag,
   Loader2, ArrowLeft, CheckCircle2, PlayCircle, FileText, ChevronRight,
   ChevronLeft, ChevronDown, ChevronUp, StickyNote, X,
   AlertCircle, CheckCheck, Lightbulb, Menu, MessageCircle, Sun, Moon,
@@ -28,6 +28,7 @@ import { parseContent, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
+import { LessonFeedback } from './LessonFeedback';
 import { ASK_IN_QA } from '../../lib/videoClock';
 import { AIAssistantPanel } from './AIAssistantPanel';
 import { useTheme } from '../../hooks/useTheme';
@@ -62,7 +63,7 @@ export function CoursePlayerComponent() {
   const queryClient = useQueryClient();
 
   const [collapsedModules, setCollapsedModules] = useState<Set<string>>(new Set());
-  const [sidePanel, setSidePanel] = useState<'none' | 'notes' | 'discussion' | 'ai'>('none');
+  const [sidePanel, setSidePanel] = useState<'none' | 'notes' | 'discussion' | 'ai' | 'feedback'>('none');
   const [notes, setNotes] = useState('');
   const [selectedAnswer, setSelectedAnswer] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -593,6 +594,7 @@ export function CoursePlayerComponent() {
             <ToolButton icon={Lightbulb} label="AI tutor" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
             <ToolButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
             <ToolButton icon={MessageCircle} label="Q&A" active={sidePanel === 'discussion'} onClick={() => setSidePanel(sidePanel === 'discussion' ? 'none' : 'discussion')} />
+            <ToolButton icon={Flag} label="Feedback" active={sidePanel === 'feedback'} onClick={() => setSidePanel(sidePanel === 'feedback' ? 'none' : 'feedback')} />
             <span className="hidden lg:block w-px h-5 mx-1 bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
             <ToolButton className="hidden lg:inline-flex" icon={theaterMode ? Minimize : Maximize} label="Theater" active={theaterMode} onClick={() => setTheaterMode(!theaterMode)} />
             <ToolButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light' : 'Dark'} active={false} onClick={toggleTheme} />
@@ -937,6 +939,12 @@ export function CoursePlayerComponent() {
             <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
               <DiscussionPanel lessonId={lessonId!} hasVideo={ivSections.length > 0} ask={qaAsk} />
+            </motion.div>
+          )}
+          {sidePanel === 'feedback' && (
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
+              <button onClick={() => setSidePanel('none')} aria-label="Close feedback" className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
+              <LessonFeedback lessonId={lessonId!} contents={ivContents} />
             </motion.div>
           )}
           {sidePanel === 'ai' && (

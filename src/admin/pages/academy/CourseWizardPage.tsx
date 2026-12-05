@@ -341,7 +341,7 @@ export default function CourseWizardPage() {
           <div className="border-t border-slate-200 pt-5 space-y-4">
             <div>
               <h2 className="text-base font-medium text-slate-900">Or build the whole course in the cloud</h2>
-              <p className="text-xs text-slate-500 mt-0.5">The AI writes every lesson, quiz and assignment (a second model checks each lesson), and can make a video for each lesson. It takes about 10 to 30 minutes and saves a draft you can review.</p>
+              <p className="text-xs text-slate-500 mt-0.5">The AI writes every lesson, quiz and assignment (a second model checks each lesson), and then you can plan a video for each lesson: you answer a few questions, review each script, and approve it before any video is made. The course takes about 10 to 30 minutes to write and is saved as a draft you can review.</p>
             </div>
 
             <fieldset>
@@ -373,7 +373,7 @@ export default function CourseWizardPage() {
 
             <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={withVideos} onChange={e => setWithVideos(e.target.checked)} className="mt-1" />
-              <span>Also make a video for each lesson. <span className="text-slate-500">This uses the free AI limits, so a long course may take longer.</span></span>
+              <span>Plan a video for each lesson afterwards. <span className="text-slate-500">You answer a few questions and approve each script before any video is made.</span></span>
             </label>
 
             <button

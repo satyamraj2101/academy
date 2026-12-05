@@ -234,3 +234,14 @@ export function repairScript(script) {
   });
   return { script: { ...script, scenes }, notes };
 }
+
+/** Soomy's narration as it will be HEARD in a story scene: the sentences that read Lily's question aloud are taken out (repairScript does the same). */
+export function narrationWithoutLilyQuestion(sc) {
+  const text = String(sc?.narration || '');
+  if (!sc?.lily?.say || !text) return text;
+  const sents = splitSentences(text), lw = wordsOf(sc.lily.say);
+  const repeats = (t) => lw.size >= 3 && overlap(lw, wordsOf(t)) / lw.size >= 0.6;
+  const announces = (t) => /\blily\b[^.?!]{0,40}\b(ask|asks|asked|say|says|said|wonder|wonders|wondered|question)\b/i.test(t);
+  const keep = sents.filter(x => !repeats(x.text) && !announces(x.text));
+  return keep.length >= 3 ? keep.map(x => x.text).join(' ') : text;
+}

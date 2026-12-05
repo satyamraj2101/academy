@@ -170,6 +170,13 @@ def build_from_script(lesson_id: str, script_text: str, info: dict, publish: boo
     return _build_from_script(script_text, lesson_id, publish, replace_video_id, info)
 
 
+@app.function(cpu=1, memory=4096, timeout=3 * 3600, max_containers=2)
+def build_stage_from_script(lesson_id: str, script_text: str, info: dict, replace_video_id: str = "") -> dict:
+    """The stage engine's pictures, voice, frames, join and publish for a script that is already written and checked (no AI call here).
+    Used to build a video from a script that was reviewed first (see cloud/build_stage_local.py)."""
+    return _build_stage(script_text, lesson_id, replace_video_id, info)
+
+
 @app.function(schedule=modal.Period(days=7), volumes={"/cache": scene_cache}, timeout=900)
 def prune_scene_cache(max_age_days: int = 45, max_gb: float = 4.0) -> dict:
     """Weekly housekeeping: removes scenes nobody has used for max_age_days, and the oldest ones beyond max_gb (see cache_prune.py)."""
@@ -264,8 +271,10 @@ def _reason(e: Exception) -> str:
 
 
 def _run_video_edit(job: dict) -> dict:
-    """One 'change this video with AI' job: revise the script, render only what changed, replace the video, report to the admin."""
+    """One video job. Three kinds: 'lesson_script_write' writes a script and saves it as a draft for a person to review (nothing is rendered);
+    'lesson_video_render' renders a script a person APPROVED and publishes it; 'lesson_video_edit' is the older one-step path (write, render, publish)."""
     jid, p = job["id"], job["payload"]
+    jtype = job.get("type") or "lesson_video_edit"
     state = {"step": "Starting"}
     stop = threading.Event()
 
@@ -283,6 +292,25 @@ def _run_video_edit(job: dict) -> dict:
     try:
         with open(job_file, "w") as f:
             json.dump(job, f)
+        if jtype == "lesson_script_write":
+            step("Writing the script")
+            info = json.loads(_node(["src/cloud/video-edit.mjs", "draft-script", job_file, script_file]).strip().splitlines()[-1])
+            with open(result_file, "w") as f:
+                json.dump({"draftId": p.get("draftId"), "lessonId": p["lessonId"], "scenes": info.get("scenes"), "minutes": info.get("minutes"), "ai": info.get("ai"), "revised": info.get("revised")}, f)
+            _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
+            return {"job": jid, "ok": True}
+        if jtype == "lesson_video_render":
+            step("Checking the approved script")
+            info = json.loads(_node(["src/cloud/video-edit.mjs", "render-script", job_file, script_file]).strip().splitlines()[-1])
+            step("Rendering the scenes")
+            with open(script_file) as f:
+                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step)
+            vid = (summary.get("published") or {}).get("videoId") or ""
+            _node(["src/cloud/video-edit.mjs", "draft-done", p["draftId"], vid])
+            with open(result_file, "w") as f:
+                json.dump({**summary, "lessonId": p["lessonId"], "draftId": p["draftId"]}, f)
+            _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
+            return {"job": jid, "ok": True}
         # The new engine writes and renders the whole video; an admin's hand-edited scenes (the older editor) still use the older renderer.
         engine = p.get("engine") or ("legacy" if p.get("script") else "stage")
         step("Writing the new script")
@@ -298,6 +326,8 @@ def _run_video_edit(job: dict) -> dict:
         _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
         return {"job": jid, "ok": True}
     except Exception as e:  # report to the admin instead of leaving the job running until its lease runs out
+        if p.get("draftId"):  # the draft shows the reason too, so the person reviewing it is not left waiting
+            _node(["src/cloud/video-edit.mjs", "draft-failed", p["draftId"], _reason(e)], check=False)
         _node(["src/cloud/video-edit.mjs", "finish", jid, "failed", _reason(e)], check=False)
         return {"job": jid, "ok": False, "error": _reason(e)}
     finally:

@@ -14,6 +14,9 @@ const STOP = new Set(('about above after again against also always another aroun
   + 'should since some still such take than that their them then there these they thing things think this those three through today under until using very want wants well were what '
   + 'when where which while will with within without would your yours you also ready start starts together').split(' '));
 const SKIP_ACRONYMS = new Set(['OK', 'AM', 'PM', 'US', 'UK', 'EU', 'II', 'III', 'IV', 'TV', 'ID']);
+// numbers and names the show's own card templates use (the example paper "Service Agreement, 1 March 2026", the "Phone plan, 12 months, 20 a month")
+const TEMPLATE_NUMS = new Set(['2026', '12', '20']);
+const SHOW_NAMES = new Set(['spotclm']);
 
 const strings = (o, out = []) => {
   if (typeof o === 'string') out.push(o);
@@ -46,7 +49,7 @@ export function keyTerms(narration) {
 export const onScreen = (screen, t) => new RegExp(`(^|[^a-z])${String(t).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);
 export const REPEATS_WELCOME = /welcome|spot\s?clm|academy/i;
 
-export function auditScript(script, { firstLesson = false, sourceText, scenesOnly = false } = {}) {
+export function auditScript(script, { firstLesson = false, sourceText, scenesOnly = false, lessonTitle = '' } = {}) {
   const problems = [], warnings = [];
   const sc = script.scenes || [];
   if (!scenesOnly) {
@@ -69,6 +72,12 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     const n = i + 1, where = `scene ${n} (${s.id})`, screen = screenText(s), narr = s.narration;
     if (s.card.type === 'hook' && REPEATS_WELCOME.test(`${s.card.data?.title1 || ''} ${s.card.data?.title2 || ''}`)) problems.push(`${where}: the opening card's title repeats the welcome (the welcome banner already says "Welcome to SpotCLM Academy" and long words get cut off); make title1/title2 name what THIS lesson is about, for example "What is" / "CLM?"`);
     const narrLower = narr.toLowerCase();
+    // the opening card's title names what THIS lesson is about ("Lesson 3 / Defining a CLM" for a lesson on contracts is wrong)
+    if (s.card.type === 'hook' && lessonTitle) {
+      const stems = (t) => (String(t).toLowerCase().match(/[a-z]{4,}/g) || []).filter(w => !STOP.has(w) && !['what', 'lesson', 'unit'].includes(w)).map(w => w.slice(0, 5));    // "contract" and "contracts" share a stem
+      const own = new Set([...stems(lessonTitle), ...stems((s.card.data?.learn || []).join(' '))]), mine = stems(`${s.card.data?.title1 || ''} ${s.card.data?.title2 || ''}`);
+      if (mine.length && !mine.some(w => own.has(w))) problems.push(`${where}: the opening card's title "${s.card.data?.title1 || ''} ${s.card.data?.title2 || ''}" does not name what this lesson is about ("${lessonTitle}"); make title1/title2 the topic, for example "What is a" / "contract?" (not "Lesson 3")`);
+    }
 
     // 2. key terms that are said must be seen
     const missing = s.card.type === 'cast' ? [] : keyTerms(narr).filter(t => !onScreen(screen, t));
@@ -87,18 +96,20 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
       const parts = s.card.type === 'steps' ? (d.panels || []).map(p => ({ id: p.id, name: p.name })) : (d.blocks || []).map(b => ({ id: b.id, name: b.title }));
       for (const p of parts) {
         const w = words(p.name, 4);
-        if (w.length && !w.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card shows "${p.name}" but Soomy never talks about it; name it in the narration`);
+        if (w.length && !w.every(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card shows "${p.name}" but Soomy never says it with those words; say "${p.name}" in the narration when he reaches it`);
       }
     }
     if (s.card.type === 'cast') for (const p of (s.card.data?.people || [])) if (p.name && !narrLower.includes(String(p.name).toLowerCase())) problems.push(`${where}: the card shows ${p.name} but Soomy never names ${p.name} in the narration; introduce them by name`);
-    if (s.card.type === 'define' && s.card.data?.term && !narrLower.includes(String(s.card.data.term).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().split(' ')[0])) problems.push(`${where}: the card defines "${s.card.data.term}" but Soomy never says it; say the term while he defines it`);
+    // the first word of the term ("Renew/Change/End" -> "renew"), compared with the narration's words, so punctuation never hides a match
+    const termWord = String(s.card.data?.term || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0];
+    if (s.card.type === 'define' && termWord && !narrLower.split(/[^a-z0-9]+/).some(w => w === termWord || w.startsWith(termWord))) problems.push(`${where}: the card defines "${s.card.data.term}" but Soomy never says it; say the term while he defines it`);
     if (s.card.type === 'timeline') for (const m of (s.card.data?.markers || [])) {
       const w4 = (String(m.label || '').toLowerCase().match(/[a-z]{4,}/g) || []);
       if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the timeline shows "${m.label}" but Soomy never talks about it; name it in the narration`);
     }
     // Soomy counts "first ... fourth": the card has to show that many items (never four narrated and two drawn)
     const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
-    const maxOrd = Math.max(0, ...ORD.map((o, i) => new RegExp('(^|[.!?]\\s+)' + o + '\\b', 'i').test(narr) ? i + 1 : 0));
+    const maxOrd = Math.max(0, ...ORD.map((o, i) => (new RegExp('(^|[.!?]\\s+)' + o + '\\b', 'i').test(narr) || new RegExp('\\b' + o + '\\s+(block|step|panel|marker|item|part|stage|point|pillar|element|role|idea)s?\\b', 'i').test(narr)) ? i + 1 : 0));   // "First, ..." and "The third block is ..."
     const dd = s.card.data || {};
     const shown = { steps: dd.panels?.length, anatomy: dd.blocks?.length, timeline: dd.markers?.length, story: dd.paper?.rows?.length, hook: dd.learn?.length }[s.card.type];
     if (maxOrd >= 2 && shown != null && shown < maxOrd) problems.push(`${where}: Soomy counts up to "${ORD[maxOrd - 1]}" but the card shows only ${shown} item${shown === 1 ? '' : 's'}; show every item he names (or count fewer)`);
@@ -109,6 +120,25 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     }
     // the video never judges an answer (the player does that from data)
     if (/\b(is correct|that is right|that's right|the right answer|correct answer|the answer is)\b/i.test(narr)) problems.push(`${where}: the narration judges or gives an answer ("is correct", "the answer is"); the player does that, so teach the idea instead`);
+    // the lesson's own facts only: no invented numbers or company names (the show's template examples are allowed)
+    if (sourceText !== undefined) {
+      const src = String(sourceText).toLowerCase().replace(/,/g, ''), own = `${narr} ${strings(s.card.data || {}).join(' ')}`, bad = [];
+      for (const m of own.matchAll(/\$?\d[\d,.]*\d/g)) { const n = m[0].replace(/[$,]/g, ''); if (!TEMPLATE_NUMS.has(n) && !src.includes(n)) bad.push(m[0]); }
+      for (const m of own.matchAll(/\b[A-Z][a-z]+[A-Z][A-Za-z]*\b/g)) if (!SHOW_NAMES.has(m[0].toLowerCase()) && !src.includes(m[0].toLowerCase())) bad.push(m[0]);
+      if (bad.length) problems.push(`${where}: ${[...new Set(bad)].slice(0, 3).map(b => `"${b}"`).join(', ')} is not in the lesson text; use only the lesson's own facts, names and numbers (say "a cleaning company", not an invented name)`);
+    }
+    // capitals are for the screen: a label such as EXAMPLE is never spoken, and amounts in words ("five hundred dollars") are numbers too
+    const caps = [...new Set((narr.match(/\b[A-Z]{5,}\b/g) || []))];
+    if (caps.length) problems.push(`${where}: ${caps.slice(0, 3).map(c => `"${c}"`).join(', ')} is written in capitals in the narration; capitals are for screen labels, so write it as a normal word or leave it out`);
+    if (sourceText !== undefined) {
+      const src = String(sourceText).toLowerCase(), amounts = [...new Set([...(`${narr} ${strings(s.card.data || {}).join(' ')}`).matchAll(/\b(hundreds?|thousands?|millions?|billions?|dollars?|euros?|pounds?|rupees?|cents?)\b/gi)].map(m => m[0].toLowerCase()).filter(a => !src.includes(a)))];
+      if (amounts.length) problems.push(`${where}: an amount of money ("${amounts.slice(0, 2).join('", "')}") is not in the lesson text; do not invent prices or amounts, describe the exchange in plain words instead`);
+    }
+    // an objective pasted into the sentence reads wrongly aloud ("you will see Identify the parties")
+    const spliced = narr.match(/\b(?:see|learn|understand|explore|discover|meet)\s+(?:to\s+)?(Identify|Explain|Define|Name|Apply|Compare|Describe|Know|Recognize|List|Understand)\b/);
+    if (spliced) problems.push(`${where}: "${spliced[0]}" reads wrongly aloud (a learning goal pasted into the sentence); say it naturally, for example "First you will see what a contract is"`);
+    // a lesson never calls itself the first lesson unless it is
+    if (!firstLesson && /\b(first lesson|end of (?:our|the) first|beginning of (?:our|the) course)\b/i.test(narr)) problems.push(`${where}: this is not the first lesson of the course, so do not call it that`);
     // text that does not fit its box
     for (const o of overflowsOfScene(s).slice(0, 3)) problems.push(`${where}: the text "${o.text}" is too wide for its place on the card (${o.width}px needed, ${o.maxW}px available); write a shorter one`);
     void order;

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clapperboard, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Clapperboard } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
-import { toast } from '../../../lib/toast';
+import { openVideoStudio } from './VideoStudio';
 
 interface LessonLite { id: string; title: string; sections?: { section_type: string; content: string }[] }
 interface ModuleLite { lessons?: LessonLite[] }
@@ -34,75 +34,49 @@ export function summarise(rows: Row[], ids: string[], since: number) {
   return { total: ids.length, done: count(['done']), failed: count(['failed', 'cancelled']), running: count(['running']), queued: count(['queued']) + (ids.length - all.length), failures: all.filter(r => r.status === 'failed') };
 }
 
-/** "Create all missing videos" for a course, with one progress line. */
+interface DraftLite { status: string }
+
+/** The course's video pipeline in one line, and the way into the Video Studio. Nothing is written or rendered from here: the studio asks the questions first. */
 export function CourseVideosBar({ courseId, modules, onDone }: { courseId: string; modules: ModuleLite[]; onDone: () => void }) {
   const { ready, noText } = useMemo(() => lessonsNeedingVideo(modules), [modules]);
-  const [batch, setBatch] = useState<{ ids: string[]; since: number } | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [stats, setStats] = useState<ReturnType<typeof summarise> | null>(null);
-  const finished = useRef(false);
-  const active = !!batch && !!stats && stats.running + stats.queued > 0;
-
-  const poll = useCallback(async () => {
-    if (!batch) return;
-    try {
-      const rows = await adminFetch(`/academy/ai-jobs?courseId=${encodeURIComponent(courseId)}`) as Row[];
-      const s = summarise(rows, batch.ids, batch.since);
-      setStats(s);
-      if (s.running + s.queued === 0 && !finished.current) {
-        finished.current = true;
-        if (s.failed) toast.error(`${s.done} of ${s.total} videos made`, `${s.failed} failed. ${s.failures[0]?.error || ''}`.trim());
-        else toast.success(`${s.done} video${s.done === 1 ? '' : 's'} made`);
-        onDone();
-      }
-    } catch { /* the next poll catches up */ }
-  }, [batch, courseId, onDone]);
+  const [drafts, setDrafts] = useState<DraftLite[] | null>(null);
+  const [feedbackNew, setFeedbackNew] = useState(0);
 
   useEffect(() => {
-    if (!batch) return;
-    void poll();
-    const t = window.setInterval(() => { if (!finished.current) void poll(); }, 5000);
-    return () => clearInterval(t);
-  }, [batch, poll]);
+    let alive = true;
+    const load = () => {
+      adminFetch(`/academy/video-drafts?courseId=${encodeURIComponent(courseId)}`).then(r => alive && setDrafts(r as DraftLite[])).catch(() => alive && setDrafts([]));
+      adminFetch(`/academy/content-feedback?courseId=${encodeURIComponent(courseId)}&status=new`).then((r: any) => alive && setFeedbackNew(r?.counts?.new || 0)).catch(() => {});
+    };
+    load();
+    const t = window.setInterval(load, 15000);
+    return () => { alive = false; clearInterval(t); };
+  }, [courseId]);
+  const published = drafts?.filter(d => d.status === 'published').length || 0;
+  const [seen, setSeen] = useState<number | null>(null);
+  useEffect(() => { if (drafts === null) return; if (seen !== null && published > seen) onDone(); setSeen(published); }, [published]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = async () => {
-    setStarting(true);
-    const since = Date.now() - 5000, ids: string[] = [];
-    let skipped = 0;
-    for (const l of ready) {
-      try {
-        await adminFetch('/academy/ai-jobs', { method: 'POST', body: JSON.stringify({ type: 'lesson_video_edit', payload: { courseId, lessonId: l.id, create: true, instruction: '' } }) });
-        ids.push(l.id);
-      } catch { skipped++; } // already being made, or already has one
-    }
-    setStarting(false);
-    if (skipped) toast.error(`${skipped} lesson${skipped === 1 ? ' was' : 's were'} skipped`, 'A video is already being made or exists.');
-    if (ids.length) { finished.current = false; setStats(null); setBatch({ ids, since }); }
-  };
+  const count = (st: string[]) => drafts?.filter(d => st.includes(d.status)).length || 0;
+  const review = count(['review']), busy = count(['writing', 'rendering', 'approved']);
+  if (!ready.length && !noText.length && !drafts?.length && !feedbackNew) return null;
 
-  if (!ready.length && !batch && !noText.length) return null;
-  const pct = stats ? Math.round(((stats.done + stats.failed) / Math.max(1, stats.total)) * 100) : 0;
+  const parts = [
+    review ? `${review} script${review === 1 ? '' : 's'} waiting for your review` : '',
+    busy ? `${busy} being written or made` : '',
+    ready.length ? `${ready.length} lesson${ready.length === 1 ? '' : 's'} without a video` : '',
+    feedbackNew ? `${feedbackNew} new learner feedback` : '',
+  ].filter(Boolean);
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 flex flex-wrap items-center gap-3 justify-between" aria-live="polite">
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 flex flex-wrap items-center gap-3 justify-between">
       <div className="min-w-0">
-        <p className="flex items-center gap-2 text-sm font-medium text-slate-900"><Clapperboard className="w-4 h-4" aria-hidden="true" />
-          {active ? `Making ${stats!.total} video${stats!.total === 1 ? '' : 's'}` : ready.length ? `${ready.length} lesson${ready.length === 1 ? ' has' : 's have'} no video` : 'Videos'}
-        </p>
-        <p className="mt-0.5 text-xs text-slate-600">
-          {active
-            ? `${stats!.done} done, ${stats!.running + stats!.queued} to go${stats!.failed ? `, ${stats!.failed} failed` : ''}. You can keep working; this updates by itself.`
-            : batch && stats
-              ? `${stats.done} of ${stats.total} made${stats.failed ? `, ${stats.failed} failed` : ''}.`
-              : `The AI writes each from the saved lesson text${noText.length ? `. ${noText.length} lesson${noText.length === 1 ? ' has' : 's have'} too little text and will be skipped` : ''}.`}
-        </p>
-        {active && <div className="mt-2 h-1.5 w-56 max-w-full rounded-full bg-slate-200" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Videos made"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${pct}%` }} /></div>}
+        <p className="flex items-center gap-2 text-sm font-medium text-slate-900"><Clapperboard className="w-4 h-4" aria-hidden="true" /> Videos for this course</p>
+        <p className="mt-0.5 text-xs text-slate-600">{parts.length ? `${parts.join(' · ')}.` : 'All lessons with enough text have a video.'} You answer questions first, review each script, and approve before any video is made.</p>
       </div>
-      {!active && ready.length > 0 && (
-        <button type="button" onClick={start} disabled={starting} className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50">
-          {starting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : null} Create {ready.length} video{ready.length === 1 ? '' : 's'}
-        </button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {feedbackNew > 0 && <button type="button" onClick={() => openVideoStudio({ tab: 'feedback' })} className="min-h-[44px] px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50">Learner feedback</button>}
+        <button type="button" onClick={() => openVideoStudio({ tab: review ? 'scripts' : 'brief' })} className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">{review ? 'Review scripts' : 'Plan videos'}</button>
+      </div>
     </div>
   );
 }

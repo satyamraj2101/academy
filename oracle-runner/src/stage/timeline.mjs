@@ -78,7 +78,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     }
     if (lilySay && sc.card?.type === 'story') reveals.bubble = lilySay.t0;
     // a card is never shown empty: the first thing on it appears right away, the rest as Soomy gets to them
-    if (sc.card && ['steps', 'anatomy', 'define', 'cast', 'timeline'].includes(sc.card.type)) {
+    if (sc.card && ['steps', 'anatomy', 'define', 'cast', 'timeline', 'story'].includes(sc.card.type)) {      // a story's paper shows its first row at once, not only when Soomy reaches it
       const first = itemIds(sc.card).find(id => id !== 'title' && id !== 'welcome' && id !== 'bubble');
       if (first && reveals[first] !== undefined && reveals[first] > narrStart + 0.5) reveals[first] = narrStart + 0.5;
     }

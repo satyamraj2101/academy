@@ -1,0 +1,222 @@
+import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
+import { kickConfig } from './_videoEdit';
+import { SCRIPT_JOB, RENDER_JOB, briefProgress, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
+
+interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
+
+export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
+
+const ID = /^[\w-]{1,80}$/;
+const MIN_TEXT = 120;                 // the script needs this much lesson text to work from
+const MAX_BATCH = 60;
+const MAX_JSON = 450_000;             // one JSON column; D1 rows are limited to 1 MB
+const J = (s: string | null | undefined) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+
+const LIST_COLS = 'id, course_id, lesson_id, version, status, error, note, brief_chars, based_on, created_by, created_at, updated_at, approved_by, approved_at, video_id, published_at, job_id, review';
+const shape = (r: any) => (r ? { ...r, review: J(r.review) } : r);
+const full = (r: any) => (r ? { ...r, script: J(r.script), parts: J(r.parts), plan: J(r.plan), review: J(r.review), feedback: J(r.feedback) } : r);
+
+async function lessonInfo(db: D1Database, courseId: string, lessonId: string) {
+  const l = await db.prepare('SELECT l.id, l.title FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id WHERE l.id = ? AND m.course_id = ?').bind(lessonId, courseId).first() as any;
+  if (!l) return null;
+  const { results } = await db.prepare("SELECT section_type, content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type IN ('markdown', 'interactive_video') ORDER BY sort_order").bind(lessonId).all();
+  let chars = 0, videoId = '';
+  for (const s of (results || []) as any[]) {
+    if (s.section_type === 'markdown') chars += String(s.content || '').replace(/\s+/g, ' ').trim().length;
+    else { try { videoId = JSON.parse(s.content)?.videoId || videoId; } catch { /* not a video block we can read */ } }
+  }
+  return { id: l.id as string, title: l.title as string, chars, videoId };
+}
+
+/** The creator must have answered the required questions before anything is written. */
+async function briefGate(db: D1Database, courseId: string) {
+  const { results } = await db.prepare('SELECT lesson_id, qkey, question, answer, skipped, required FROM academy_course_briefs WHERE course_id = ?').bind(courseId).all();
+  const rows = (results || []) as unknown as BriefRow[];
+  if (!rows.length) return { ok: false as const, missing: [{ qkey: 'audience', question: 'Open the course brief and answer the required questions first.' }], unanswered: 0 };
+  const p = briefProgress(rows);
+  return p.missingRequired.length ? { ok: false as const, missing: p.missingRequired, unanswered: p.unanswered } : { ok: true as const, unanswered: p.unanswered };
+}
+
+/** One draft and its job, created together. Returns the ids. */
+async function startWrite(db: D1Database, admin: { email: string }, req: { courseId: string; lessonId: string; note: string; feedback: unknown[]; basedOn: string; feedbackIds: string[] }) {
+  const now = new Date().toISOString();
+  const last = await db.prepare('SELECT MAX(version) AS v FROM academy_video_drafts WHERE lesson_id = ?').bind(req.lessonId).first() as any;
+  const draftId = crypto.randomUUID(), jobId = crypto.randomUUID();
+  const payload = JSON.stringify({ courseId: req.courseId, lessonId: req.lessonId, draftId, note: req.note, feedback: req.feedback, basedOn: req.basedOn });
+  await db.batch([
+    db.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, note, feedback, based_on, job_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)")
+      .bind(draftId, req.courseId, req.lessonId, ((last?.v as number) || 0) + 1, req.note || null, req.feedback.length ? JSON.stringify(req.feedback) : null, req.basedOn || null, jobId, admin.email, now, now),
+    db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{\"step\":\"queued\",\"done\":0,\"total\":0}', ?, ?)")
+      .bind(jobId, SCRIPT_JOB, payload, admin.email, now),
+    ...req.feedbackIds.map(fid => db.prepare("UPDATE academy_content_feedback SET status = 'in_revision', draft_id = ?, handled_by = ?, handled_at = ? WHERE id = ? AND course_id = ?").bind(draftId, admin.email, now, fid, req.courseId)),
+  ]);
+  return { draftId, jobId };
+}
+
+const busyLesson = async (db: D1Database, lessonId: string) => {
+  const d = await db.prepare("SELECT id FROM academy_video_drafts WHERE lesson_id = ? AND status IN ('writing', 'rendering')").bind(lessonId).first();
+  if (d) return true;
+  const j = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(lessonId).first();
+  return !!j;
+};
+
+const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void) => {
+  const kick = kickConfig(env);
+  if (kick) waitUntil(fetch(kick.url, { method: 'POST', headers: { Authorization: `Bearer ${kick.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
+  return !!kick;
+};
+
+// GET /video-drafts?id=            one draft with its script, plan and review
+// GET /video-drafts?lessonId=      the versions of a lesson's script, newest first
+// GET /video-drafts?courseId=      the newest draft of every lesson of a course (the pipeline view)
+export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+  const auth = await verifyAdminRequest(request, env);
+  if ('error' in auth) return auth.error;
+  if (!hasPermission(auth.context.admin, 'academy')) return errorResponse('Forbidden', 403);
+  const { db } = auth.context;
+  const p = new URL(request.url).searchParams;
+  const id = p.get('id'), lessonId = p.get('lessonId'), courseId = p.get('courseId');
+  if (id) {
+    if (!ID.test(id)) return errorResponse('Bad id', 400);
+    const row = await db.prepare('SELECT * FROM academy_video_drafts WHERE id = ?').bind(id).first();
+    return row ? corsResponse(full(row)) : errorResponse('Draft not found', 404);
+  }
+  if (lessonId) {
+    if (!ID.test(lessonId)) return errorResponse('Bad lessonId', 400);
+    const { results } = await db.prepare(`SELECT ${LIST_COLS} FROM academy_video_drafts WHERE lesson_id = ? ORDER BY version DESC LIMIT 12`).bind(lessonId).all();
+    return corsResponse((results || []).map(shape));
+  }
+  if (courseId) {
+    if (!ID.test(courseId)) return errorResponse('Bad courseId', 400);
+    const { results } = await db.prepare(`
+      SELECT ${LIST_COLS} FROM academy_video_drafts d
+      WHERE course_id = ? AND status != 'superseded' AND version = (SELECT MAX(version) FROM academy_video_drafts x WHERE x.lesson_id = d.lesson_id AND x.status != 'superseded')
+      ORDER BY created_at
+    `).bind(courseId).all();
+    return corsResponse((results || []).map(shape));
+  }
+  return errorResponse('Send id, lessonId or courseId', 400);
+};
+
+// POST /video-drafts { action: 'write' | 'write-all' | 'approve' | 'reject', ... }
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  const auth = await verifyAdminRequest(request, env);
+  if ('error' in auth) return auth.error;
+  const { admin, db } = auth.context;
+  if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
+  let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
+
+  if (body?.action === 'write') {
+    const v = validateWrite(body);
+    if ('error' in v) return errorResponse(v.error, 400);
+    const { req } = v;
+    const info = await lessonInfo(db, req.courseId, req.lessonId);
+    if (!info) return errorResponse('Lesson not found in this course', 404);
+    const gate = await briefGate(db, req.courseId);
+    if (!gate.ok) return corsResponse({ error: 'Answer the required course questions first.', missing: gate.missing }, 409);
+    if (info.chars < MIN_TEXT && !req.basedOn) return errorResponse(`This lesson has too little text (${info.chars} characters; it needs ${MIN_TEXT}). Write the lesson first.`, 409);
+    if (await busyLesson(db, req.lessonId)) return errorResponse('A script or video for this lesson is already being made. Wait for it to finish.', 409);
+    if (req.basedOn) {
+      const base = await db.prepare('SELECT id, lesson_id, status, parts FROM academy_video_drafts WHERE id = ?').bind(req.basedOn).first() as any;
+      if (!base || base.lesson_id !== req.lessonId) return errorResponse('The draft to revise was not found for this lesson', 404);
+      if (!base.parts && req.feedback.length) return errorResponse('That draft was written before scene-level changes were possible. Write a new script instead.', 409);
+    }
+    const { draftId, jobId } = await startWrite(db, admin, req);
+    await logAdminAction(db, admin.email, 'academy.video_draft.write', 'lesson', req.lessonId, { draftId, revise: !!req.basedOn, comments: req.feedback.length }, request);
+    return corsResponse({ draftId, jobId, started: wake(env, waitUntil), unansweredQuestions: gate.unanswered }, 202);
+  }
+
+  if (body?.action === 'write-all') {
+    const courseId = typeof body?.courseId === 'string' && ID.test(body.courseId) ? body.courseId : '';
+    if (!courseId) return errorResponse('courseId is required', 400);
+    const gate = await briefGate(db, courseId);
+    if (!gate.ok) return corsResponse({ error: 'Answer the required course questions first.', missing: gate.missing }, 409);
+    const asked = Array.isArray(body?.lessonIds) ? body.lessonIds.filter((x: unknown) => typeof x === 'string' && ID.test(x)) : null;
+    const { results } = await db.prepare('SELECT l.id FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id WHERE m.course_id = ? ORDER BY m.sort_order, l.sort_order').bind(courseId).all();
+    const ids = ((results || []) as any[]).map(r => r.id as string).filter(x => !asked || asked.includes(x)).slice(0, MAX_BATCH);
+    const queued: string[] = [], skipped: { lessonId: string; why: string }[] = [];
+    for (const lessonId of ids) {
+      const info = await lessonInfo(db, courseId, lessonId);
+      if (!info) continue;
+      if (info.chars < MIN_TEXT) { skipped.push({ lessonId, why: 'too little lesson text' }); continue; }
+      if (await busyLesson(db, lessonId)) { skipped.push({ lessonId, why: 'already being made' }); continue; }
+      const open = await db.prepare("SELECT status FROM academy_video_drafts WHERE lesson_id = ? AND status IN ('review', 'approved', 'published') LIMIT 1").bind(lessonId).first() as any;
+      if (open && !body?.again) { skipped.push({ lessonId, why: open.status === 'published' ? 'already has a video made this way' : 'already has a script to review' }); continue; }
+      if (info.videoId && !body?.includeExisting && !open) { skipped.push({ lessonId, why: 'already has a video' }); continue; }
+      await startWrite(db, admin, { courseId, lessonId, note: '', feedback: [], basedOn: '', feedbackIds: [] });
+      queued.push(lessonId);
+    }
+    await logAdminAction(db, admin.email, 'academy.video_draft.write_all', 'course', courseId, { queued: queued.length }, request);
+    return corsResponse({ queued: queued.length, skipped, started: queued.length ? wake(env, waitUntil) : false }, 202);
+  }
+
+  if (body?.action === 'approve') {
+    const ids = (Array.isArray(body?.draftIds) ? body.draftIds : [body?.draftId]).filter((x: unknown) => typeof x === 'string' && ID.test(x)).slice(0, MAX_BATCH) as string[];
+    if (!ids.length) return errorResponse('draftId is required', 400);
+    const done: string[] = [], refused: { draftId: string; why: string }[] = [];
+    for (const draftId of ids) {
+      const d = await db.prepare('SELECT id, course_id, lesson_id, status, script FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
+      if (!d) { refused.push({ draftId, why: 'not found' }); continue; }
+      if (!canMove(d.status, 'approved') || !d.script) { refused.push({ draftId, why: `it is "${d.status}", only a script in review can be approved` }); continue; }
+      const jobBusy = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(d.lesson_id).first();
+      if (jobBusy) { refused.push({ draftId, why: 'something else is already running for this lesson' }); continue; }
+      const info = await lessonInfo(db, d.course_id, d.lesson_id);
+      const now = new Date().toISOString(), jobId = crypto.randomUUID();
+      await db.batch([
+        db.prepare("UPDATE academy_video_drafts SET status = 'rendering', approved_by = ?, approved_at = ?, updated_at = ?, job_id = ?, error = NULL WHERE id = ? AND status = 'review'").bind(admin.email, now, now, jobId, draftId),
+        db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{\"step\":\"queued\",\"done\":0,\"total\":0}', ?, ?)")
+          .bind(jobId, RENDER_JOB, JSON.stringify({ courseId: d.course_id, lessonId: d.lesson_id, draftId, videoId: info?.videoId || '' }), admin.email, now),
+      ]);
+      done.push(draftId);
+    }
+    if (done.length) await logAdminAction(db, admin.email, 'academy.video_draft.approve', 'draft', done.join(','), { count: done.length }, request);
+    return corsResponse({ approved: done.length, refused, started: done.length ? wake(env, waitUntil) : false }, done.length ? 202 : 409);
+  }
+
+  if (body?.action === 'reject') {
+    const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
+    const d = draftId ? await db.prepare('SELECT status FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    if (!d) return errorResponse('Draft not found', 404);
+    if (!canMove(d.status, 'rejected')) return errorResponse(`A draft that is "${d.status}" cannot be rejected.`, 409);
+    await db.prepare("UPDATE academy_video_drafts SET status = 'rejected', note = COALESCE(?, note), updated_at = ? WHERE id = ?").bind(typeof body?.note === 'string' ? body.note.slice(0, 1500) : null, new Date().toISOString(), draftId).run();
+    await logAdminAction(db, admin.email, 'academy.video_draft.reject', 'draft', draftId, {}, request);
+    return corsResponse({ ok: true });
+  }
+
+  return errorResponse('action must be write, write-all, approve or reject', 400);
+};
+
+// PATCH /video-drafts { id, status?, script?, parts?, plan?, review?, error?, videoId?, briefChars? }  — the cloud worker only
+export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
+  const auth = await verifyAdminRequest(request, env);
+  if ('error' in auth) return auth.error;
+  const { admin, db } = auth.context;
+  if (admin.role !== 'service' && admin.role !== 'superadmin') return errorResponse('Forbidden — runner only', 403);
+  let b: any; try { b = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
+  const id = typeof b?.id === 'string' && ID.test(b.id) ? b.id : '';
+  const cur = id ? await db.prepare('SELECT id, lesson_id, status, based_on FROM academy_video_drafts WHERE id = ?').bind(id).first() as any : null;
+  if (!cur) return errorResponse('Draft not found', 404);
+  const sets: string[] = ['updated_at = ?'], vals: unknown[] = [new Date().toISOString()];
+  for (const [field, col] of [['script', 'script'], ['parts', 'parts'], ['plan', 'plan'], ['review', 'review']] as const) {
+    if (b[field] === undefined) continue;
+    const s = JSON.stringify(b[field]);
+    if (s.length > MAX_JSON) return errorResponse(`${field} is too large`, 413);
+    sets.push(`${col} = ?`); vals.push(s);
+  }
+  if (typeof b.error === 'string' || b.error === null) { sets.push('error = ?'); vals.push(b.error ? b.error.slice(0, 1500) : null); }
+  if (Number.isInteger(b.briefChars)) { sets.push('brief_chars = ?'); vals.push(b.briefChars); }
+  const extra: D1PreparedStatement[] = [];
+  if (b.status !== undefined) {
+    if (!canMove(cur.status, b.status)) return errorResponse(`A draft cannot go from "${cur.status}" to "${b.status}"`, 409);
+    sets.push('status = ?'); vals.push(b.status);
+    if (b.status === 'review' && cur.based_on) extra.push(db.prepare("UPDATE academy_video_drafts SET status = 'superseded', updated_at = ? WHERE id = ? AND status IN ('review', 'approved', 'failed', 'rejected', 'published')").bind(new Date().toISOString(), cur.based_on));
+    if (b.status === 'published') {
+      sets.push('published_at = ?'); vals.push(new Date().toISOString());
+      if (typeof b.videoId === 'string' && ID.test(b.videoId)) { sets.push('video_id = ?'); vals.push(b.videoId); }
+      extra.push(db.prepare("UPDATE academy_content_feedback SET status = 'done', handled_at = ? WHERE draft_id = ? AND status = 'in_revision'").bind(new Date().toISOString(), id));
+    }
+  }
+  await db.batch([db.prepare(`UPDATE academy_video_drafts SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id), ...extra]);
+  return corsResponse({ ok: true });
+};
+

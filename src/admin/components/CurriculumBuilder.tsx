@@ -6,6 +6,7 @@ import { adminFetch } from '../hooks/useD1Query';
 import { toast } from '../../lib/toast';
 import { exportCourseZip } from '../utils/exportCourseZip';
 import { CourseVideosBar } from './builder/CourseVideosBar';
+import { VideoStudioHost } from './builder/VideoStudio';
 import { ReviewBadge, LessonReviewControl, type Review } from './builder/LessonReview';
 import { LessonHistory } from './builder/LessonHistory';
 import { validateExercise } from '../../../functions/api/academy/_exercises';
@@ -574,6 +575,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
       </div>
 
       <CourseVideosBar courseId={courseId} modules={modules} onDone={fetchModules} />
+      <VideoStudioHost courseId={courseId} modules={modules} onChanged={fetchModules} />
 
       <div className="space-y-4">
         {modules.map((module, mIndex) => (

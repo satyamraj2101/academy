@@ -102,7 +102,7 @@ export function VideoAiEditPanel({ courseId, lessonId, videoId, scriptSrc, onReb
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-100 p-3 sm:p-4">
       <p className="flex items-center gap-1.5 text-sm font-medium text-slate-700"><Clapperboard className="w-4 h-4" aria-hidden="true" /> Change this video with AI</p>
-      <p className="text-xs text-slate-600 mt-0.5">The AI rewrites only the scenes your request touches and makes a new video in the cloud (about 2 to 5 minutes). The current video stays live until the new one is ready. The video is built from the <strong>saved</strong> lesson text, so click Save Content first if you edited the text.</p>
+      <p className="text-xs text-slate-600 mt-0.5">The AI rewrites only the scenes your request touches and makes a new video in the cloud (about 8 to 25 minutes). The current video stays live until the new one is ready. The video is built from the <strong>saved</strong> lesson text, so click Save Content first if you edited the text.</p>
 
       {!active ? (
         <>

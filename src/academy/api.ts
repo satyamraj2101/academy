@@ -105,6 +105,11 @@ export const academyAPI = {
     upvote: (discussionId: string) => fetchAPI(`/discussions/${discussionId}/upvote`, { method: 'POST' }),
     markBestAnswer: (discussionId: string) => fetchAPI(`/discussions/${discussionId}/best-answer`, { method: 'POST' }),
   },
+  feedback: {
+    list: (lessonId: string) => fetchAPI(`/feedback?lessonId=${lessonId}`),
+    create: (payload: { lessonId: string; category: string; message: string; rating?: number; videoId?: string; chapterId?: string; videoTime?: number }) =>
+      fetchAPI('/feedback', { method: 'POST', body: JSON.stringify(payload) }),
+  },
   referrals: {
     tree: () => fetchAPI('/referrals/tree'),
     credits: () => fetchAPI('/referrals/credits'),

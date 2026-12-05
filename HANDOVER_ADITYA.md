@@ -1,0 +1,234 @@
+# SpotCLM Academy: handover for Aditya Kumar
+
+Written 2026-12-06 by Satyam's Claude session. Give this file to Claude Code and say: "Read HANDOVER_ADITYA.md and set up the dev codebase, then tell me what you found." Everything below was checked against the code and the live dev setup on the date above. Where something comes from notes rather than from the code, it says "verify".
+
+This file replaces `AI_HANDOFF.md` and `ROADMAP.md` as the starting point. Those two describe the old marketing site only and are out of date for the Academy.
+
+---
+
+## 0. Rules for the Claude that reads this
+
+1. **Never print, log, commit or paste a secret** (API keys, tokens, `.env`, `.dev.vars`, service keys). Names of variables are fine. Values are not.
+2. **Ask the human for secrets and account access.** Section 3 lists what is needed and who holds it. Do not try to find them elsewhere on the machine.
+3. **Dev account only.** Before any `wrangler` deploy or database command, run `npx wrangler whoami` and confirm the account id starts with `4bffca0f`. `npm run deploy:prod` is disabled on purpose. Do not touch Satyam's (production) account without an explicit yes from Satyam.
+4. **Do not push to GitHub** unless the human asks. Commit only when asked.
+5. **Final product, not MVP.** Fix things properly, run the checks in section 8, and verify in a browser where a change is visible. No corner cutting.
+6. **Spend as little as possible.** Lesson videos cost real Modal credit (section 6). The AI chain is free-tier only by design. Do not add paid providers or start renders without being asked.
+7. After meaningful work, log it in the team tracker (section 10).
+
+---
+
+## 1. What this is
+
+SpotCLM Academy is a learning platform (courses, lessons, quizzes, assignments, certificates, payments, discussion, gamification) plus an AI course and video factory. Students watch short lesson videos presented by Soomy (instructor robot), Indoo (helper) and Lily (student). The first course, "Introduction to CLM" (16 lessons), is the proving ground.
+
+Three parts live in this repository:
+
+| Part | Where | What it does | Runs on |
+|---|---|---|---|
+| Web app and API | `src/`, `functions/`, `migrations/` | React site, student and admin screens, Cloudflare Pages Functions API, D1 database | Cloudflare Pages |
+| AI authoring and video engine | `oracle-runner/` | Writes courses and lesson scripts, renders videos | Modal (cloud), also runnable locally |
+| MCP server | `mcp-server/` | Lets an AI client use the admin API | Local |
+
+Nothing is live to real students yet. "Production" is behind "dev" while the team builds.
+
+---
+
+## 2. Environments and accounts (read this twice)
+
+There are two Cloudflare accounts and they have confusing names.
+
+| | Dev (where the work lives) | Production (later) |
+|---|---|---|
+| Cloudflare account | id starts `4bffca0f`, login `aroy86606@gmail.com` | Satyam's, id starts `231fbeee`, login `satyamraj620@gmail.com` |
+| Pages project | `spotclm-academy`, https://spotclm-academy.pages.dev (no custom domain) | owns academy.spotclm.com and the marketing site, running an old commit |
+| D1 database | `spotclm-admin`, id starts `23e5d70f` | `spotclm-admin` (same name, different id `af49f9e3…`) and it is SHARED with the marketing site |
+| State | migrated through `0037` | missing newer migrations; do not touch |
+
+**Traps**
+- Both databases are named `spotclm-admin`. Always check which account you are logged into first.
+- In `wrangler.toml` the comments are misleading. The top-level block (D1 `spotclm-academy-dev`, id `2ab33547…`) is only used locally; that id does not exist in the dev account, so `--remote` against it fails with error 7404. The block called `[env.production]` currently points at the DEV account's resources (D1 `23e5d70f…`, Access team domain `spotclm-academy-pages.cloudflareaccess.com`). `npm run deploy:dev` deploys branch `main`, which uses that block. Do not "fix" the labels without agreeing it with Satyam, and never point `[env.production]` at Satyam's ids until the production plan is approved (tracker ISS-009).
+- The dev site and its admin API sit behind **Cloudflare Access** (email-code login). Browsers need a login; scripts need an Access service token plus a service API key (section 3).
+- Production plan, not yet approved: a NEW dedicated Academy D1 in Satyam's account (not the shared marketing DB), built from migrations plus a content export, and the secrets listed in section 7.
+
+---
+
+## 3. What you need from Satyam before setup (Claude: ask for these, do not search for them)
+
+Pass these through a password manager or another private channel, never chat or git.
+
+1. Access to the **dev Cloudflare account** (log in as `aroy86606`, or be added as a member) so `wrangler whoami` shows `4bffca0f`. Also an entry on the Cloudflare Access policy "Allow Members" for the dev Pages app so your email can open the site.
+2. The **git repository**: `https://github.com/satyamraj2101/academy` (see "Uncommitted work" in section 9: Satyam must commit and push first, or send a zip).
+3. `oracle-runner/.env` (git-ignored). It holds the dev admin base URL, the service API key, the Access service token (id and secret), AI keys (Gemini, Groq, Cloudflare Workers AI) and the Modal wake-up token. Copy it exactly; create it **without a BOM** (PowerShell 5.1 `Set-Content -Encoding utf8` adds one and breaks the first variable). Use `oracle-runner/.env.example` as the list of names.
+4. `.dev.vars` (git-ignored, repo root) for local runs: `ACADEMY_JWT_SECRET`, `CERTIFICATE_SECRET`, `GEMINI_API_KEY`, `STRIPE_SECRET_KEY`, `CF_ACCESS_TEAM_DOMAIN`. Local-only test values are fine for a local run.
+5. **Modal access** (workspace `satyamraj620`, Starter plan, $30/month credit, spend limit set to $0 so work stops instead of charging). Either an invite to the workspace, or ask Satyam to run Modal commands. Needed only to redeploy the video engine.
+6. The local folder `oracle-runner/batch/` (git-ignored): the written scripts for lessons 4 to 16 of the intro course. If it is not handed over, those scripts can be written again for free, but it takes about 14 minutes each on the free tier.
+
+---
+
+## 4. Setup, step by step
+
+Needs Node 20 (`.nvmrc` and `.node-version` pin 20.10.0) and, only if you will deploy Modal, a recent Python 3 with the `modal` package (`pip install modal`, then `python -m modal setup`). The Modal containers themselves run Python 3.12.
+
+```powershell
+git clone https://github.com/satyamraj2101/academy.git
+cd academy
+npm install
+cd oracle-runner; npm install; cd ..
+cd mcp-server; npm install; cd ..
+```
+
+Put `.dev.vars` in the repo root and `.env` in `oracle-runner/` (section 3). Then:
+
+```powershell
+# one-time local database
+npx wrangler d1 migrations apply spotclm-academy-dev --local
+# run the app: Vite on http://localhost:3000 (what you open), Pages Functions on :8788
+npm run dev
+```
+
+Local admin login uses the same Cloudflare Access setup; ask Satyam how he signs in locally if the admin screens refuse you (`CF_ACCESS_TEAM_DOMAIN` must be set, the API fails closed otherwise).
+
+Check that everything is healthy (section 8) before changing anything. Record the baseline.
+
+---
+
+## 5. Codebase map
+
+```
+src/
+  App.tsx, main.tsx, i18n.ts        app shell, routes, languages
+  academy/                          student API client (api.ts), auth context
+  pages/academy/                    student screens: CoursePlayer, QuizPlayer, DiscussionPanel,
+                                    LessonFeedback (new), Checkout, Dashboard, Leaderboard ...
+  pages/instructor/                 instructor screens
+  admin/                            admin app (AdminApp, layout, pages/academy/*)
+  admin/components/CurriculumBuilder.tsx   the course builder
+  admin/components/builder/         lesson editors, AI panels, and the Video Studio (section 6)
+  lib/                              videoClock.ts, interactiveVideo.ts (chapters, checkpoints), toast ...
+  test/                             vitest tests (src/**/*.test.ts[x])
+functions/api/
+  academy/                          student API: auth, courses, lessons, quizzes, payments, discussions,
+                                    gamification, certificates, feedback.ts (new)
+  admin/                            admin API behind Access: middleware.ts (auth), service-keys.ts, users ...
+  admin/academy/                    course, lesson, quiz, AI and video endpoints (see section 6)
+migrations/0001 ... 0037            D1 schema, applied by hand on dev (section 8)
+oracle-runner/                      AI course and video engine (section 6)
+mcp-server/                         MCP wrapper over the admin API
+course-content/course-01/           authored material and review notes for the first course
+scripts/                            dev.mjs (local launcher), prerender.mjs (SEO pages)
+```
+
+Auth model in one paragraph: students log in with their own JWT (`ACADEMY_JWT_SECRET`, `verifyAcademyUser`). Admin endpoints require a Cloudflare Access login (`verifyAdminRequest`, permission `academy`), or a service API key (`sk_...`, table `service_api_keys`, role `service`) plus the Access service token headers for non-browser clients. The runner uses the second route.
+
+Conventions worth keeping: the repo TypeScript is not strict, so narrow results with `'error' in x`. `npm run lint` is `tsc --noEmit` and currently reports **74 known errors from before this work** (mostly `fetchAPI` returning `unknown` in the student pages). Do not add to that number; fixing the baseline is a good first cleanup job.
+
+---
+
+## 6. The AI course and video system (the part that needs the most care)
+
+### The flow for a lesson video (built 2026-12-05/06)
+
+```
+creator answers questions  ->  AI writes script (draft)  ->  creator reviews, comments on scenes,
+AI rewrites only those scenes  ->  creator approves  ->  video is rendered and published
+```
+
+Nothing renders until a person approves. A direct "create video" request is refused by the server (`ai-jobs.ts`). A first video must go through the Video Studio.
+
+- **Video Studio** (admin, opens from the course builder: "Plan videos"): `src/admin/components/builder/VideoStudio.tsx` with three tabs: `CourseBriefPanel` (questions), `ScriptsPanel` and `DraftReview` (scripts, scene comments, approve), `FeedbackInbox` (learner feedback to revisions). Any screen can open it with `openVideoStudio({ tab, lessonId })`.
+- **Server**: `functions/api/admin/academy/course-brief.ts`, `video-drafts.ts`, `content-feedback.ts`, rules in `_videoWorkflow.ts` (pure functions, unit tested). Student side: `functions/api/academy/feedback.ts` (enrolled only, 20 per hour).
+- **Tables** (migration `0037`): `academy_course_briefs`, `academy_video_drafts`, `academy_content_feedback`. Draft states: writing, review, approved, rendering, published, failed, rejected, superseded (`canMove` in `_videoWorkflow.ts` is the single source of truth).
+- **Required questions**: audience, outcome, level. The server answers 409 with the list of missing ones if you try to write earlier. The AI is given up to 8,000 characters of the creator's answers per lesson (`BRIEF_BUDGET`); answers may be 20,000 characters.
+- **Revisions**: comments are attached to scenes; only commented scenes are rewritten, every other scene is kept exactly (tested in `oracle-runner/test/quality.test.mjs`).
+- **Learner feedback**: Feedback button in `CoursePlayer.tsx` (`LessonFeedback.tsx`) attaches the video time and chapter. In the inbox, picking items and choosing "Improve" turns them into scene comments for a new draft.
+
+### The engine (`oracle-runner/`)
+
+- Job queue lives in D1 (`academy_ai_jobs`). The Pages API kicks the Modal web endpoint; the Modal worker claims jobs through `/academy/ai-jobs/claim`. Job types: `lesson_script_write`, `lesson_video_render`, legacy `lesson_video_edit` (used only for "Change video" on an existing video), and the course jobs `course_from_prompt|document|transcript`.
+- Pipeline (`src/stage/`): plan (learning objectives) -> write scene by scene (`write-chunked.mjs`) -> audit and repair -> reviewer from a different model family -> images (Cloudflare FLUX) -> voice (Chatterbox on a Modal GPU) -> frames (resvg) -> ffmpeg -> publish. Job entry points are in `src/cloud/video-edit.mjs`; the Modal app is `cloud/modal_app.py` (app name `academy-video`).
+- Batch tooling for many lessons at once: `scripts/batch.mjs` (write, pack, approve, build; writes `REVIEW.md` for humans). The Studio flow above is now the normal route; the batch tool is for bulk runs.
+- **AI providers** (`src/ai.mjs`): free chain only. Script writers: Gemini 3.1 Flash Lite, then Groq gpt-oss-120b, then Meta and DeepInfra (no keys yet). Reviewer: Cloudflare gpt-oss, Gemini 3.5, Groq. Groq allows **one account only** (its terms); do not add a second Groq key. The rented GPU model (`modal:llm`, about $4.50 an hour) is NOT in any default chain; it runs only if named explicitly in `AI_SCRIPT`. An NVIDIA trial key was used for evaluation only; its terms forbid production use and it should be revoked (Satyam's job).
+- **Costs and times** (measured): writing a script takes about 4 minutes and is free. Rendering a video takes about 8 to 25 minutes and costs about $0.55 to $0.70 of Modal credit. A render of lesson 6 on 2026-12-06 took 16 minutes. All UI text says 8 to 25 minutes.
+- **Redeploy the engine** after changing anything under `oracle-runner/`: from `oracle-runner`, run `python -X utf8 -m modal deploy cloud/modal_app.py` (on Windows use `-X utf8`). Modal secrets `academy-cloud` and `academy-llm` hold the keys (refresh with `modal secret create academy-cloud --from-dotenv .env --force`). The `modal` command is not on the bash PATH here; call it through python.
+- Show rule for every video: Soomy leads, Lily asks, captions are burned into the video and no transcript or caption file is ever given to students. Do not change this without Satyam.
+
+---
+
+## 7. Secrets and variables (names only)
+
+Dev Pages project `spotclm-academy` has these set as secrets: `GEMINI_API_KEY`, `MODAL_JOBS_URL`, `MODAL_JOBS_TOKEN`, `ACADEMY_JWT_SECRET`, `ADMIN_JWT_AUDIENCE`, `CERTIFICATE_SECRET`, `RESEND_API_KEY`, `TAWK_WEBHOOK_SECRET` (verify with `npx wrangler pages secret list --project-name spotclm-academy`). Production additionally needs `STRIPE_*`, `RAZORPAY_*` and a Modal wake-up setup. Set secrets with `npx wrangler pages secret put NAME --project-name spotclm-academy`. Plain variables are in `wrangler.toml`.
+
+---
+
+## 8. Everyday commands
+
+```powershell
+# front-end tests (about 300 tests, all pass as of 2026-12-06)
+npx vitest run
+# type check (expect the 74 known baseline errors, nothing new)
+npm run lint
+# engine tests (153 pass)
+cd oracle-runner; npm test; cd ..
+# build and deploy the site to DEV (confirm `npx wrangler whoami` shows 4bffca0f first)
+npm run build
+npm run deploy:dev
+# apply a new migration to DEV (dev migrations are applied by hand; `d1 migrations apply` fails there)
+npx wrangler d1 execute spotclm-admin --remote --file migrations/00NN_name.sql
+```
+
+Check a table or column exists before running an `ALTER` (they are not idempotent). New migrations use `IF NOT EXISTS` and the next number is `0038`.
+
+To test the admin API from a script, use `oracle-runner/src/api.mjs` (`api(path, { method, body })`) with `node --env-file=.env your-script.mjs`; it adds the service key and Access headers itself.
+
+---
+
+## 9. State of the work on 2026-12-06
+
+**Done and live on dev**: the full video workflow above (questions, drafts, scene feedback, approval, render, learner feedback, inbox), verified end to end on lesson 6 of the intro course (script in 4 minutes, one-scene revision changed only that scene, approval rendered a 329 second video with 11 chapters and 3 questions). Free-only AI chain lock. Corrected time wording.
+
+**Uncommitted work (important)**: about 67 files are changed locally and not committed, including the whole video workflow, the batch queue, engine tuning and tests. The last commit is `e9b4f1d`. Satyam must commit and push (or zip the folder) so you get it. Without this you would be missing the work described in this file.
+
+**Open items, roughly in priority order**
+1. **Click through the Video Studio on the live dev site** (tracker ISS-055). It was verified only with component tests and API calls, because the site needs an Access login. Also test the student Feedback button with a real student account and watch the feedback appear in the inbox and turn into a revision.
+2. **Replace the placeholder answers** to the course questions (audience, outcome, level, tone) in the intro course. They were test values.
+3. **Lesson 6 now has a new video** (it replaced an older 68-second one in place). Review it.
+4. **Intro course lessons 4 to 16**: scripts are written locally (`oracle-runner/batch/`, lesson 13 is stuck in "writing" and needs a re-run; an earlier failure came from cards holding at most 4 items and a planner rule was added). Team needs to review scripts and approve. Preferred route now: write and review each lesson in the Video Studio instead of the batch tool. About $0.70 of Modal credit each, roughly $9 for 13 lessons.
+5. **Rebuild lessons 1 to 3** with the later engine fixes.
+6. **Video download protection** (tracker ISS-025 to ISS-029) is not closed.
+7. **Fix the 74 baseline type errors** and keep `npm run lint` at zero from then on.
+8. **Production promotion plan** (ISS-009): new dedicated Academy D1, secrets, Modal wake-up, Access service-token policy. Needs Satyam's go-ahead.
+9. Waiting on Satyam: keys for Groq Developer, Meta and DeepInfra from a friend (ISS-043, ISS-044), revoke the NVIDIA trial key, Modal compute-pool decision (ISS-046).
+10. Housekeeping: stray `grep.exe.stackdump` files in `src/` and `functions/api/admin/`; many scratch files in `oracle-runner/` (`prev7-tmp.mjs`, `watch14-tmp.mjs`, `bench-out/`, `test-out/`); `AI_HANDOFF.md` and `ROADMAP.md` need to be rewritten or removed once this file is accepted.
+
+---
+
+## 10. Where things are tracked
+
+- **Team tracker**: Google Sheet "SPacademy", id `1AzQUoIIm2T3qQURruJ1Z6oq7gvnFjViZ_QRsbH0mOPY` (team: Satyam, Aditya, Soumyadip). Sheets: Dashboard, Tracker, Activity Log, Course Tracker. Tracker header is on row 11 and issue ISS-n is on row 11+n; the next free issue is ISS-056 on row 67. Columns B to M are ID, Date, Reported By, Category, Type, Summary, Details, Priority, Assigned To, Status, Target Date, Resolution Notes. Activity Log header is on row 11 and the next free row is 51; leave Hours blank if unknown. After meaningful work, update the matching row and add an Activity Log line.
+- **Plans in the repo**: `LAUNCH_PLAN.md`, `TEST_PLAN.md`, `STRUCTURAL_REMEDIATION_PLAN.md`, `SPOTCLM_ACADEMY_MASTER_PLAN.md`, `course-content/course-01/BLUEPRINT.md`. Read `LAUNCH_PLAN.md` and `STRUCTURAL_REMEDIATION_PLAN.md` before large changes; they may be partly out of date.
+- **Code graph**: `graphify-out/` holds a knowledge graph. The repo `CLAUDE.md` asks Claude to run `graphify query "<question>"` before grepping, and `graphify update .` after code changes.
+
+---
+
+## 11. Gotchas that cost time before
+
+- Windows PowerShell 5.1: `Set-Content -Encoding utf8` writes a BOM. `.env` must not have one.
+- Some files use CRLF line endings. Make line-based edits or use the edit tool; multi-line search and replace can silently miss.
+- Backslashes get stripped inside bash heredocs and `node -e` strings. Put code with backslashes in a file.
+- Python on Windows needs `-X utf8`.
+- Avoid chaining foreground `sleep`; use background tasks for long waits.
+- `wrangler whoami` ignores `--profile`. Satyam's account is a named profile (`--profile satyam`); the default login is the dev account.
+- A past "database replication lag" mystery was really two accounts with a same-named database. Always confirm the account first.
+- If the Modal worker looks idle, jobs are still queued safely in D1; the Pages API wakes Modal through `MODAL_JOBS_URL`.
+
+---
+
+## 12. First hour checklist for Claude
+
+1. Read this file, `CLAUDE.md`, and `oracle-runner/README.md`.
+2. Ask the human for the items in section 3 and wait.
+3. Install, add `.dev.vars` and `.env`, run `npx wrangler whoami` and confirm `4bffca0f`.
+4. Run the three checks in section 8 and report the numbers (expect about 300 front-end tests passing, 74 baseline type errors, 153 engine tests passing). Report any difference.
+5. Open the dev site, sign in, open the intro course in the builder, and click "Plan videos" to confirm the Video Studio loads.
+6. Report back to the human with anything that did not match this file, then start on open item 1 in section 9.

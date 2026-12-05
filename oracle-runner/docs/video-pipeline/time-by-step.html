@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Where the minutes go · Bar chart</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --color-paper: #f5f8fd; --color-ink: #0b1b40; --color-muted: #46556f; --color-soft: #566887; --color-rule: rgba(11,27,64,0.12); --font-sans: 'Inter', system-ui, sans-serif; --font-mono: 'Geist Mono', ui-monospace, monospace; }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1040px; width: 100%; min-width: 0; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 0.5rem; }
+    .lede { color: var(--color-muted); font-size: 0.95rem; max-width: 64ch; margin-bottom: 1.5rem; line-height: 1.5; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 1rem; margin-top: 1.5rem; }
+    .card { background: #fff; border: 1px solid var(--color-rule); border-radius: 6px; padding: 1rem 1.1rem; }
+    .card h2 { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.6rem; }
+    .card p { font-size: 0.88rem; line-height: 1.5; }
+    @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Bar chart · SpotCLM Academy</p>
+    <h1>Where the minutes go</h1>
+    <p class="lede">Minutes spent in each step of a lesson video, from the job logs. Drawing the frames is the longest step and it grew most when two lessons ran at the same time.</p>
+    <div class="diagram-container">
+    <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="time-title time-desc">
+      <title id="time-title">Where the minutes go</title>
+      <desc id="time-desc">Grouped bar chart of minutes per step of lesson-video generation: writing the script, speaking the lines, and drawing frames plus publishing, for lesson 3 alone and for lessons 1 and 2 run together.</desc>
+      <rect width="100%" height="100%" fill="#f5f8fd"/>
+      <line x1="100" y1="460" x2="900" y2="460" stroke="#0b1b40" stroke-opacity="0.25" stroke-width="1"/>
+      <text x="92" y="463" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">0 min</text>
+      <line x1="100" y1="360" x2="900" y2="360" stroke="#0b1b40" stroke-opacity="0.08" stroke-width="0.8"/>
+      <text x="92" y="363" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">4 min</text>
+      <line x1="100" y1="260" x2="900" y2="260" stroke="#0b1b40" stroke-opacity="0.08" stroke-width="0.8"/>
+      <text x="92" y="263" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">8 min</text>
+      <line x1="100" y1="160" x2="900" y2="160" stroke="#0b1b40" stroke-opacity="0.08" stroke-width="0.8"/>
+      <text x="92" y="163" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">12 min</text>
+      <line x1="100" y1="60" x2="900" y2="60" stroke="#0b1b40" stroke-opacity="0.08" stroke-width="0.8"/>
+      <text x="92" y="63" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">16 min</text>
+      <line x1="100" y1="60" x2="100" y2="460" stroke="#0b1b40" stroke-opacity="0.25" stroke-width="1"/>
+      <rect x="155" y="442" width="72" height="18" fill="#f5f8fd"/>
+      <rect x="155" y="442" width="72" height="18" fill="#46556f" fill-opacity="0.15" stroke="#46556f" stroke-width="1"/>
+      <text x="191" y="434" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">0.7 min</text>
+      <rect x="239" y="420" width="72" height="40" fill="#f5f8fd"/>
+      <rect x="239" y="420" width="72" height="40" fill="rgba(70,85,111,0.30)" stroke="#46556f" stroke-width="1"/>
+      <text x="275" y="412" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1.6 min</text>
+      <text x="233" y="484" fill="#0b1b40" font-size="11" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Write the script</text>
+      <rect x="422" y="330" width="72" height="130" fill="#f5f8fd"/>
+      <rect x="422" y="330" width="72" height="130" fill="#46556f" fill-opacity="0.15" stroke="#46556f" stroke-width="1"/>
+      <text x="458" y="322" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">5.2 min</text>
+      <rect x="506" y="275" width="72" height="185" fill="#f5f8fd"/>
+      <rect x="506" y="275" width="72" height="185" fill="rgba(70,85,111,0.30)" stroke="#46556f" stroke-width="1"/>
+      <text x="542" y="267" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">7.4 min</text>
+      <text x="500" y="484" fill="#0b1b40" font-size="11" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Speak the lines</text>
+      <rect x="689" y="305" width="72" height="155" fill="#f5f8fd"/>
+      <rect x="689" y="305" width="72" height="155" fill="#46556f" fill-opacity="0.15" stroke="#46556f" stroke-width="1"/>
+      <text x="725" y="297" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">6.2 min</text>
+      <rect x="773" y="170" width="72" height="290" fill="#f5f8fd"/>
+      <rect x="773" y="170" width="72" height="290" fill="rgba(3,105,161,0.12)" stroke="#0369a1" stroke-width="1"/>
+      <text x="809" y="162" fill="#0369a1" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">11.6 min</text>
+      <text x="767" y="484" fill="#0b1b40" font-size="11" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Draw frames + publish</text>
+      <text x="100" y="516" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">Total  ·  lesson 3 alone 12.1 min   ·   lessons 1 and 2 together 20.6 min each (about)</text>
+      <line x1="40" y1="536" x2="920" y2="536" stroke="#0b1b40" stroke-opacity="0.10" stroke-width="0.8"/>
+      <text x="40" y="552" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+      <rect x="40" y="568" width="14" height="10" rx="2" fill="#46556f" fill-opacity="0.15" stroke="#46556f" stroke-width="1"/><text x="60" y="577" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">Lesson 3, on its own, before the voice check</text>
+      <rect x="340" y="568" width="14" height="10" rx="2" fill="rgba(70,85,111,0.30)" stroke="#46556f" stroke-width="1"/><text x="360" y="577" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">Lessons 1 and 2, run together (average)</text>
+      <rect x="640" y="568" width="14" height="10" rx="2" fill="rgba(3,105,161,0.12)" stroke="#0369a1" stroke-width="1"/><text x="660" y="577" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">The step that grew most</text>
+    </svg>
+    </div>
+    <div class="cards">
+      <div class="card"><h2>Voice: +2 min</h2><p>The new voice check regenerates uneven lines (about 1 in 5) and evens out the pace. It costs about two extra minutes per lesson.</p></div>
+      <div class="card"><h2>Frames: nearly 2x</h2><p>All jobs share one pool of 12 frame workers. Two lessons at once means 24 pieces competing for 12 machines.</p></div>
+      <div class="card"><h2>What to do</h2><p>Queue lessons one or two at a time, or raise the worker limit if you want faster batches.</p></div>
+    </div>
+  </div>
+</body>
+</html>

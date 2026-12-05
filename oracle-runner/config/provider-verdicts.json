@@ -1,0 +1,50 @@
+{
+  "gemini:gemini-3.5-flash-lite": {
+    "passes": false,
+    "date": "2026-11-29",
+    "lesson": 2,
+    "jsonValid": 0.917,
+    "passWithinTries": 0.667,
+    "callsPerScene": 2,
+    "p50Seconds": 2,
+    "lessonUsd": 0.051,
+    "planOk": true,
+    "firstPass": 0.389,
+    "failedGates": [
+      "jsonValid",
+      "passWithinTries"
+    ]
+  },
+  "gemini:gemini-3.1-flash-lite": {
+    "passes": false,
+    "date": "2026-11-29",
+    "lesson": 2,
+    "jsonValid": 1,
+    "passWithinTries": 0.889,
+    "callsPerScene": 1.556,
+    "p50Seconds": 3,
+    "lessonUsd": 0.034,
+    "planOk": true,
+    "firstPass": 0.6,
+    "failedGates": [
+      "passWithinTries"
+    ]
+  },
+  "nvidia:moonshotai/kimi-k3.1-pro": {
+    "passes": false,
+    "date": "2026-12-03",
+    "lesson": 2,
+    "jsonValid": 0.607,
+    "passWithinTries": 0.889,
+    "callsPerScene": 1.556,
+    "p50Seconds": 96.5,
+    "lessonUsd": 0,
+    "planOk": true,
+    "firstPass": 0.722,
+    "failedGates": [
+      "jsonValid",
+      "passWithinTries",
+      "p50Seconds"
+    ]
+  }
+}

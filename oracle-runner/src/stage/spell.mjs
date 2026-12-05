@@ -38,6 +38,23 @@ export function misspelled(text, known = new Set()) {
   return [...bad];
 }
 
+// Stock names a model reaches for when it invents an example ("Acme", "John"). A real lesson that uses one has it in its text, so it is allowed then.
+const STOCK_NAMES = new Set('acme globex initech contoso umbrella hooli wayne stark john jane mary alice bob charlie sarah mike tom anna lee smith jones priya maria david emma sam peter linda carol james robert michael'.split(' '));
+const COMPANY = /\b([A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})?)\s(?:Corp|Corporation|Inc|Ltd|LLC|Co|Industries|Group|Holdings|Bank|Labs?|Solutions|Systems|Partners)\b/g;
+
+/** Names an author invented: a company-style name ("Acme Corp", "Northwind Ltd"), a stock first name, or a capitalised non-English word that is not in the lesson text. */
+export function inventedNames(text, sourceText = '') {
+  const sp = get(), src = String(sourceText).toLowerCase(), t = String(text), out = new Set();
+  const inLesson = (w) => src.includes(w.toLowerCase());
+  for (const m of t.matchAll(COMPANY)) if (!inLesson(m[1])) out.add(m[0]);
+  const covered = [...out].join(' ');
+  for (const w of t.match(/\b[A-Z][a-z]{2,}\b/g) || []) {
+    if (covered.includes(w) || inLesson(w) || ALLOW.has(w.toLowerCase())) continue;
+    if (STOCK_NAMES.has(w.toLowerCase()) || (!sp.correct(w) && !sp.correct(w.toLowerCase()))) out.add(w);
+  }
+  return [...out];
+}
+
 export const wordsOfText = (t) => new Set((String(t).toLowerCase().match(/[a-z][a-z'-]*[a-z]/g) || []));
 
 /** Spelling problems in a script (narration, everything written on the cards, questions), a few per scene. */

@@ -1,21 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Circle, Loader2 } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
-import { toast } from '../../../lib/toast';
-import { lessonsNeedingVideo, summarise } from './CourseVideosBar';
 
 interface CourseJob { id: string; type: string; status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; progress?: { step?: string; done?: number; total?: number; course_id?: string } | null; result?: { course_id?: string; title?: string; lessons?: number } | null; error?: string | null; created_at?: string }
 
 const mins = (s: number) => (s < 90 ? `${s}s` : `${Math.round(s / 60)} min`);
 const KIND: Record<string, string> = { course_from_prompt: 'From a topic', course_from_document: 'From a document', course_from_transcript: 'From a transcript' };
 
-/** Progress of one cloud course build: the course is written, then (optionally) every lesson gets its video. */
+/** Progress of one cloud course build. The course is written here; videos are planned afterwards, once the creator has answered the questions that make them accurate. */
 export function CloudCourseBuild({ jobId, withVideos, onBack }: { jobId: string; withVideos: boolean; onBack: () => void }) {
   const [job, setJob] = useState<CourseJob | null>(null);
   const [seconds, setSeconds] = useState(0);
-  const [batch, setBatch] = useState<{ ids: string[]; since: number; skipped: number } | null>(null);
-  const [videoStats, setVideoStats] = useState<ReturnType<typeof summarise> | null>(null);
-  const startedVideos = useRef(false);
   const t0 = useRef(Date.now());
 
   const courseId = job?.result?.course_id || job?.progress?.course_id;
@@ -34,45 +29,9 @@ export function CloudCourseBuild({ jobId, withVideos, onBack }: { jobId: string;
     return () => clearInterval(t);
   }, [jobId, writing, job?.status]);
 
-  const startVideos = useCallback(async (id: string) => {
-    startedVideos.current = true;
-    const since = Date.now() - 5000, ids: string[] = [];
-    let skipped = 0;
-    try {
-      const res = await adminFetch(`/academy/courses/${encodeURIComponent(id)}/structure`) as { structure: any[] };
-      const { ready, noText } = lessonsNeedingVideo(res.structure || []);
-      skipped = noText.length;
-      for (const l of ready) {
-        try { await adminFetch('/academy/ai-jobs', { method: 'POST', body: JSON.stringify({ type: 'lesson_video_edit', payload: { courseId: id, lessonId: l.id, create: true, instruction: '' } }) }); ids.push(l.id); } catch { skipped++; }
-      }
-    } catch (e: any) { toast.error('Could not start the videos', e.message); }
-    setBatch({ ids, since, skipped });
-  }, []);
-
-  useEffect(() => {
-    if (job?.status === 'done' && withVideos && courseId && !startedVideos.current) void startVideos(courseId);
-  }, [job?.status, withVideos, courseId, startVideos]);
-
-  useEffect(() => {
-    if (!batch || !courseId || !batch.ids.length) return;
-    let stop = false;
-    const poll = async () => {
-      try {
-        const rows = await adminFetch(`/academy/ai-jobs?courseId=${encodeURIComponent(courseId)}`) as any[];
-        const s = summarise(rows, batch.ids, batch.since);
-        if (!stop) setVideoStats(s);
-        if (s.running + s.queued === 0) stop = true;
-      } catch { /* next poll */ }
-    };
-    void poll();
-    const t = window.setInterval(() => { if (!stop) void poll(); }, 5000);
-    return () => clearInterval(t);
-  }, [batch, courseId]);
-
   const failed = job?.status === 'failed' || job?.status === 'cancelled';
   const courseDone = job?.status === 'done';
-  const videosActive = withVideos && courseDone && (!batch || (batch.ids.length > 0 && (!videoStats || videoStats.running + videoStats.queued > 0)));
-  const allDone = courseDone && !videosActive;
+  const allDone = courseDone;
   const lessons = job?.progress?.total || 0, written = job?.progress?.done || 0;
 
   const Row = ({ state, title, children }: { state: 'done' | 'active' | 'todo' | 'failed'; title: string; children?: React.ReactNode }) => (
@@ -103,11 +62,10 @@ export function CloudCourseBuild({ jobId, withVideos, onBack }: { jobId: string;
           {!courseDone && !failed && lessons > 0 && <div className="mt-2 h-1.5 w-56 max-w-full rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.round((written / lessons) * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Lessons written"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.round((written / lessons) * 100)}%` }} /></div>}
         </Row>
         {withVideos && (
-          <Row state={!courseDone ? 'todo' : videosActive ? 'active' : videoStats?.failed ? 'failed' : 'done'} title="Making a video for each lesson">
-            {!courseDone ? 'Starts when the course is written.'
-              : !batch ? 'Starting.'
-              : !batch.ids.length ? 'No lesson has enough text for a video yet.'
-              : videoStats ? `${videoStats.done} of ${videoStats.total} made${videoStats.failed ? `, ${videoStats.failed} failed` : ''}${batch.skipped ? `, ${batch.skipped} skipped (too little text)` : ''}.` : 'Starting.'}
+          <Row state="todo" title="Videos are the next step, and they wait for you">
+            {courseDone
+              ? 'Open the course and choose Plan videos. You answer a few questions about your learners, the AI writes each script, you review and change them, and only then are the videos made.'
+              : 'Starts after the course is written, and only after you have answered the questions that make the videos accurate.'}
           </Row>
         )}
       </ul>

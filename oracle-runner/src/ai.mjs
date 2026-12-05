@@ -13,20 +13,36 @@
 //   - when every provider is cooling the call waits for the earliest one (up to AI_MAX_WAIT_MS); beyond that it throws
 //     AI_EXHAUSTED with `retryAt`, so a job can pause and resume instead of failing.
 // This pacing is per process. Many cloud workers each pace themselves and learn from 429s; a shared counter is the next step.
+//
+// ACCOUNTS. A provider can have several accounts: the keys are read from NAME_API_KEY, NAME_API_KEY_2 ... NAME_API_KEY_9
+// (Modal: MODAL_LLM_URL / MODAL_LLM_KEY and the same with _2; Cloudflare: CF_ACCOUNT_ID / CF_API_TOKEN and _2). One route entry
+// ("meta:muse-ember-1.0") expands to one entry per account, in order. Each account has its own pacing, cooldown and usage, so when the
+// first is limited the call moves to the second. Use this for accounts that really are separate (your own teams, billing owners,
+// a paid account next to a startup-credit one). Groq is the exception: its acceptable-use policy forbids registering several accounts
+// or using several organisations to get past its rate limits, so only the first Groq key is ever used (see ONE_ACCOUNT_ONLY).
 import { sharedQuota } from './shared-quota.mjs';
+import { autoRoute } from './catalog.mjs';
 
 const ROLE_DEFAULTS = {
   draft: 'gemini:gemini-2.5-flash',
   review: '',
-  // lesson video scripts need the strongest writer available: a fuller, warmer script is worth the extra wait
-  // our own model on Modal (gpt-oss-120b): no daily quota and no per-minute token limit, so scripts are written the same way every time.
-  // More providers can be added later with AI_SCRIPT="modal:llm,gemini:gemini-2.5-flash".
-  script: 'modal:llm',
+  // Lesson video scripts need the strongest writer available. The chain tries, in order: Groq (gpt-oss-120b, fast, 50% off cached
+  // prompts), Meta Model API (Muse Ember, high limits), DeepInfra (same gpt-oss-120b weights, cheapest, slow), and last our own
+  // gpt-oss-120b on Modal (a GPU by the second, so the dearest). A provider with no key is skipped.
+  script: 'gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
+  // A scene that still fails its checks on the third try is written by a stronger resource: gpt-oss-120b (Groq, free; one or two scenes a lesson
+  // is well inside its limits), then the paid ones, and our own GPU last. The bigger free Gemini models were tried and left out: on 2026-11-29
+  // 3.8 Flash did not answer a 5-token prompt in 150 s and 4 Hydrogen returned 503. See writeScene in stage/write-chunked.mjs.
+  script_strong: 'groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
+  // The reviewer that scores finished scenes against the teaching rubric (stage/review.mjs). Deliberately NOT the writer's model family
+  // (judges favour text from their own family): gpt-oss on Cloudflare (free, no per-minute limit), then Groq, Meta, DeepInfra. A Google
+  // model is the last resort. Never our own GPU: a review is not worth a rented H200.
+  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash',
 };
 
-// Deliberately a little under each free tier's real limit. Groq's are per MODEL (1,000 requests a day, 8,000 tokens a minute
-// on this account, read from its response headers).
+// Deliberately a little under each plan's real limit. Groq's free limits are per MODEL (1,000 requests a day, 8,000 tokens a
+// minute, read from its response headers). On the Developer plan set GROQ_PLAN=developer (GROQ_DEVELOPER below).
 export const DEFAULT_LIMITS = {
   gemini: { rpm: 8, rpd: 150, tpm: 200000, concurrency: 2 },
   groq: { rpm: 25, rpd: 900, tpm: 7500, concurrency: 2 },
@@ -35,28 +51,66 @@ export const DEFAULT_LIMITS = {
   modal: { rpm: 120, concurrency: 4 },
   anthropic: { rpm: 40, concurrency: 4 },
   openai: { rpm: 40, concurrency: 4 },
+  meta: { rpm: 1500, tpm: 2000000, concurrency: 4 },        // the published limit is 3,000 requests and 4M tokens a minute per team
+  deepinfra: { rpm: 60, concurrency: 3 },
+  nvidia: { rpm: 20, concurrency: 2 },                        // NVIDIA states no limit on the pages we read: a careful default (the trial credits are the real limit)                    // no published figure: a polite default
+};
+export const GROQ_DEVELOPER = { rpm: 600, rpd: 100000, tpm: 200000, concurrency: 4 };   // the Developer plan lists 1K requests and 250K tokens a minute
+
+// List prices in US dollars per million tokens [input, output, cached input], as published in November 2026. Only used to report what
+// the work would cost at list price (a free tier costs nothing); the real bill is the provider's.
+export const PRICES = {
+  'groq:openai/gpt-oss-120b': [0.15, 0.60, 0.075],
+  'groq:openai/gpt-oss-20b': [0.075, 0.30, 0.0375],
+  'meta:muse-ember-1.0': [0.10, 0.50, 0.004],
+  'deepinfra:openai/gpt-oss-120b': [0.037, 0.17, 0.0185],
+  'gemini:gemini-3.5-flash-lite': [0.30, 2.50, 0.30],             // free tier on our project: 15 requests/min, 250K tokens/min, 500 requests/day
+  'gemini:gemini-3.1-flash-lite': [0.25, 1.50, 0.25],             // the same free limits
+  'gemini:gemini-3.8-flash': [0.75, 3.75, 0.75],                  // free tier: only 5 requests/min and 20 a day, so it is kept for scenes that need a second opinion
+  'cloudflare:@cf/openai/gpt-oss-120b': [0.35, 0.75, 0.35],      // free up to 10,000 "neurons" a day for the whole account, then these prices
 };
 
-export function routeFor(role, env = process.env) {
-  const raw = env[`AI_${role.toUpperCase()}`] ?? ROLE_DEFAULTS[role] ?? '';
-  return raw.split(',').map(s => s.trim()).filter(Boolean).map(entry => {
-    const i = entry.indexOf(':');
-    return { provider: entry.slice(0, i), model: entry.slice(i + 1) };
-  }).filter(r => r.provider && r.model && isConfigured(r.provider, env));
+const KEY_VAR = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', groq: 'GROQ_API_KEY', mistral: 'MISTRAL_API_KEY', meta: 'META_API_KEY', deepinfra: 'DEEPINFRA_API_KEY', nvidia: 'NVIDIA_API_KEY' };
+export const ONE_ACCOUNT_ONLY = new Set(['groq']);
+const SUFFIXES = ['', ...Array.from({ length: 8 }, (_, i) => `_${i + 2}`)];
+let warnedMulti = false;
+
+/** The accounts of a provider, in order: [{ n, key }] (Modal { n, url, key }, Cloudflare { n, id, token }). */
+export function accountsFor(provider, env = process.env) {
+  const out = [];
+  SUFFIXES.forEach((sfx, i) => {
+    const n = i + 1;
+    if (provider === 'modal') { if (env[`MODAL_LLM_URL${sfx}`] && env[`MODAL_LLM_KEY${sfx}`]) out.push({ n, url: env[`MODAL_LLM_URL${sfx}`], key: env[`MODAL_LLM_KEY${sfx}`] }); }
+    else if (provider === 'cloudflare') { if (env[`CF_ACCOUNT_ID${sfx}`] && env[`CF_API_TOKEN${sfx}`]) out.push({ n, id: env[`CF_ACCOUNT_ID${sfx}`], token: env[`CF_API_TOKEN${sfx}`] }); }
+    else if (KEY_VAR[provider] && env[`${KEY_VAR[provider]}${sfx}`]) out.push({ n, key: env[`${KEY_VAR[provider]}${sfx}`] });
+  });
+  if (ONE_ACCOUNT_ONLY.has(provider) && out.length > 1) {
+    if (!warnedMulti) { warnedMulti = true; console.error(`[ai] ${provider}: more than one key is set, but its acceptable-use policy forbids using several accounts to get past rate limits, so only the first is used`); }
+    return out.slice(0, 1);
+  }
+  return out;
 }
 
-export function isConfigured(provider, env = process.env) {
-  switch (provider) {
-    case 'gemini': return !!env.GEMINI_API_KEY;
-    case 'anthropic': return !!env.ANTHROPIC_API_KEY;
-    case 'openai': return !!env.OPENAI_API_KEY; // also any OpenAI-compatible host via OPENAI_BASE_URL
-    case 'modal': return !!(env.MODAL_LLM_URL && env.MODAL_LLM_KEY);   // the model we host ourselves (cloud/llm.py)
-    case 'groq': return !!env.GROQ_API_KEY;
-    case 'mistral': return !!env.MISTRAL_API_KEY;
-    case 'cloudflare': return !!(env.CF_ACCOUNT_ID && env.CF_API_TOKEN);
-    default: return false;
-  }
+// AI_<ROLE>="provider:model,provider:model" is tried in that order. AI_<ROLE>=auto lets the orchestrator (catalog.mjs) pick: only resources
+// with a passing benchmark verdict, ordered by AI_POLICY, and re-ordered on every call by what has room right now (see complete()).
+export function routeFor(role, env = process.env) {
+  const raw = (env[`AI_${role.toUpperCase()}`] ?? ROLE_DEFAULTS[role] ?? '').trim();
+  const auto = raw === 'auto';
+  const pairs = auto ? autoRoute(role, env, { configured: (p) => isConfigured(p, env) })
+    : raw.split(',').map(s => s.trim()).filter(Boolean).map(entry => { const i = entry.indexOf(':'); return { provider: entry.slice(0, i), model: entry.slice(i + 1) }; });
+  const route = pairs.filter(r => r.provider && r.model).flatMap(r => entriesFor(r.provider, r.model, env));
+  route.auto = auto;
+  return route;
 }
+
+export const isConfigured = (provider, env = process.env) => accountsFor(provider, env).length > 0;
+
+/** One route entry per account of a provider for a model. */
+export const entriesFor = (provider, model, env = process.env) => accountsFor(provider, env).map(account => ({
+  provider, model, account,
+  mkey: `${provider}:${model}`,                                                             // the model, whichever account
+  key: account.n === 1 ? `${provider}:${model}` : `${provider}#${account.n}:${model}`,      // this account's pacing and usage
+}));
 
 // A request that never answers must not stall a whole job (or burn cloud credit while it waits): give up after AI_TIMEOUT_MS
 // (default 2 minutes) and let the normal retry / fallback handle it.
@@ -94,13 +148,17 @@ async function ok(res, name) {
   return res.json();
 }
 
-async function chatCompletions({ base, key, model, prompt, json, env, name }) {
+// Any OpenAI-compatible host. `extra` adds fields such as reasoning_effort; `report` receives the usage block of the answer.
+async function chatCompletions({ base, key, model, prompt, json, env, name, extra, report, learn }) {
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST', ...timed(env),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) }),
+    body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}), ...extra }),
   });
-  return (await ok(res, name))?.choices?.[0]?.message?.content;
+  if (learn) learn(res.headers);       // the limits the provider itself reports, even on an error
+  const data = await ok(res, name);
+  report?.(data?.usage);
+  return data?.choices?.[0]?.message?.content;
 }
 
 // Our model on Modal starts on demand (a GPU, a few minutes the first time in a while). Wait for it to be ready before the real request.
@@ -116,51 +174,67 @@ async function warmModal(base, env) {
 }
 
 const adapters = {
-  async modal({ model, prompt, maxOut }, env) {
-    const base = String(env.MODAL_LLM_URL).replace(/\/$/, '');
+  async modal({ model, prompt, maxOut, account }, env) {
+    const base = String(account.url).replace(/\/$/, '');
     await warmModal(base, env);
     // the model's window is 32k tokens: the reply (which includes its thinking) gets what the prompt leaves
     const room = 32768 - Math.ceil(prompt.length / 3) - 300;
     const max_tokens = Math.max(2000, Math.min(room, (maxOut || 8000) + 8000, 26000));
     const res = await fetch(`${base}/v1/chat/completions`, {
       method: 'POST', signal: AbortSignal.timeout(Number(env.AI_MODAL_TIMEOUT_MS) || 15 * 60_000),
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MODAL_LLM_KEY}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${account.key}` },
       body: JSON.stringify({ model: 'llm', max_tokens, temperature: 0.6, messages: [{ role: 'system', content: `Reasoning: ${env.MODAL_LLM_REASONING || 'medium'}` }, { role: 'user', content: prompt }] }),
     });
     return (await ok(res, 'modal'))?.choices?.[0]?.message?.content;
   },
-  async gemini({ model, prompt, json }, env) {
+  async gemini({ model, prompt, json, account, report }, env) {
     const base = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
     const res = await fetch(`${base}/models/${model}:generateContent`, {
       method: 'POST', ...timed(env),
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: json ? { response_mime_type: 'application/json' } : {} }),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': account.key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: json && !/^gemma/.test(model) ? { response_mime_type: 'application/json' } : {} }),   // Gemma has no JSON mode: its JSON is checked by the engine
     });
     const data = await ok(res, 'gemini');
+    const um = data?.usageMetadata;
+    if (um) report?.({ prompt_tokens: um.promptTokenCount, completion_tokens: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0), prompt_tokens_details: { cached_tokens: um.cachedContentTokenCount || 0 } });
     return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('');
   },
-  async anthropic({ model, prompt }, env) {
+  async anthropic({ model, prompt, account }, env) {
     const base = env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
     const res = await fetch(`${base}/v1/messages`, {
       method: 'POST', ...timed(env),
-      headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      headers: { 'Content-Type': 'application/json', 'x-api-key': account.key, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model, max_tokens: 8192, messages: [{ role: 'user', content: prompt }] }),
     });
     const data = await ok(res, 'anthropic');
     return data?.content?.map(b => b.text || '').join('');
   },
-  openai: ({ model, prompt, json }, env) => chatCompletions({ base: env.OPENAI_BASE_URL || 'https://api.openai.com/v1', key: env.OPENAI_API_KEY, model, prompt, json, env, name: 'openai' }),
-  groq: ({ model, prompt, json }, env) => chatCompletions({ base: env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1', key: env.GROQ_API_KEY, model, prompt, json, env, name: 'groq' }),
-  mistral: ({ model, prompt, json }, env) => chatCompletions({ base: env.MISTRAL_BASE_URL || 'https://api.mistral.ai/v1', key: env.MISTRAL_API_KEY, model, prompt, json, env, name: 'mistral' }),
-  async cloudflare({ model, prompt, json }, env) {
+  openai: ({ model, prompt, json, account, report }, env) => chatCompletions({ base: env.OPENAI_BASE_URL || 'https://api.openai.com/v1', key: account.key, model, prompt, json, env, name: 'openai', report }),
+  // gpt-oss models think before they answer; the effort is a quality/cost dial (GROQ_REASONING: low | medium | high). Groq's JSON mode rejects replies
+  // with a 400 ("Failed to validate JSON") that a plain reply would have survived, so for gpt-oss the engine's own JSON check is used instead.
+  groq: ({ model, prompt, json, account, report, learn }, env) => chatCompletions({ base: env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1', key: account.key, model, prompt, json: json && !/gpt-oss/.test(model), env, name: 'groq', report, learn, extra: /gpt-oss/.test(model) ? { reasoning_effort: env.GROQ_REASONING || 'medium' } : undefined }),
+  mistral: ({ model, prompt, json, account, report }, env) => chatCompletions({ base: env.MISTRAL_BASE_URL || 'https://api.mistral.ai/v1', key: account.key, model, prompt, json, env, name: 'mistral', report }),
+  // Meta Model API (Muse Ember, Standard mode: not used for training). Without a reasoning_effort it thinks at "max" and burns hidden
+  // tokens, so one is always sent. No response_format: its JSON mode is json_schema only, and the engine already validates the reply.
+  meta: ({ model, prompt, account, report }, env) => chatCompletions({ base: env.META_BASE_URL || 'https://api.meta.ai/v1', key: account.key, model, prompt, json: false, env, name: 'meta', report, extra: { reasoning_effort: env.META_REASONING || 'medium' } }),
+  // NVIDIA API Catalog (build.nvidia.com): TRIAL ONLY by its terms (testing and evaluation, never production; NVIDIA may use the content to improve its models). Used for benchmarks only:
+  // the catalog marks it trialOnly so AI_SCRIPT=auto never picks it. Its default is a streamed reply, so streaming is switched off.
+  nvidia: ({ model, prompt, account, report }, env) => chatCompletions({ base: env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1', key: account.key, model, prompt, json: false, env, name: 'nvidia', report, extra: { stream: false, max_tokens: 16000, reasoning_effort: env.NVIDIA_REASONING || 'low' } }),
+  // DeepInfra serves the same open gpt-oss-120b weights, cheaply but slowly (a safety net, not the first choice).
+  deepinfra: ({ model, prompt, account, report }, env) => chatCompletions({ base: env.DEEPINFRA_BASE_URL || 'https://api.deepinfra.com/v1/openai', key: account.key, model, prompt, json: false, env, name: 'deepinfra', report }),
+  async cloudflare({ model, prompt, json, maxOut, account, report }, env) {
     const base = env.CF_API_BASE || 'https://api.cloudflare.com/client/v4';
-    const res = await fetch(`${base}/accounts/${env.CF_ACCOUNT_ID}/ai/run/${model}`, {
+    // gpt-oss thinks before it answers and the thinking counts against max_tokens; it replies in the chat.completion shape, and its JSON is
+    // checked by the engine instead of a response_format.
+    const oss = /gpt-oss|glm-|deepseek|qwen3|inkling|nemotron/i.test(model);     // models that think first: more room for the reply, and no response_format
+    const res = await fetch(`${base}/accounts/${account.id}/ai/run/${model}`, {
       method: 'POST', ...timed(env),
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.CF_API_TOKEN}` },
-      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], max_tokens: 4096, ...(json ? { response_format: { type: 'json_object' } } : {}) }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${account.token}` },
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], max_tokens: oss ? Math.min(16000, (maxOut || 4000) + 6000) : 4096, ...(json && !oss ? { response_format: { type: 'json_object' } } : {}) }),
     });
     const data = await ok(res, 'cloudflare');
-    const out = data?.result?.response;
+    report?.(data?.result?.usage);
+    const out = data?.result?.choices?.[0]?.message?.content ?? data?.result?.response;
     // In JSON mode Workers AI may hand back an already-parsed object instead of text.
     return out !== null && typeof out === 'object' ? JSON.stringify(out) : out;
   },
@@ -172,13 +246,46 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ---- pacing: what each provider+model has used, in this process ----
 const usage = new Map();
-const slot = (e) => { const k = `${e.provider}:${e.model}`; if (!usage.has(k)) usage.set(k, { starts: [], tokens: [], day: '', dayCount: 0, cooldownUntil: 0, cooldownReason: '', active: 0 }); return usage.get(k); };
+const slot = (e) => { const k = e.key; if (!usage.has(k)) usage.set(k, { starts: [], tokens: [], day: '', dayCount: 0, cooldownUntil: 0, cooldownReason: '', active: 0, tokensIn: 0, tokensCached: 0, tokensOut: 0, listUsd: 0, learned: null }); return usage.get(k); };
 export const resetAiState = () => usage.clear();
 
-function limitsFor(provider, env) {
-  let over = {};
-  try { over = env.AI_LIMITS ? JSON.parse(env.AI_LIMITS)[provider] || {} : {}; } catch { /* ignore a malformed override */ }
-  return { ...DEFAULT_LIMITS[provider], ...over };
+/** The limits a provider reports in its response headers (Groq: x-ratelimit-limit-tokens per minute, x-ratelimit-limit-requests per day).
+ *  These replace our defaults, kept a little under the real limit, so a plan change (free -> Developer) is noticed without a setting. */
+function learnFrom(entry, headers) {
+  if (!headers?.get) return;
+  const num = (n) => { const v = Number(headers.get(n)); return Number.isFinite(v) && v > 0 ? v : null; };
+  const tpm = num('x-ratelimit-limit-tokens'), rpd = num('x-ratelimit-limit-requests'), s = slot(entry);
+  if (!tpm && !rpd) return;
+  s.learned = { limits: { ...(tpm ? { tpm: Math.floor(tpm * 0.9) } : {}), ...(rpd ? { rpd: Math.floor(rpd * 0.9) } : {}) }, remainingTokens: num('x-ratelimit-remaining-tokens'), remainingRequests: num('x-ratelimit-remaining-requests'), at: Date.now() };
+}
+
+/** Adds what a finished call really used (the provider's own count) to its account, with its list price. */
+function addUsage(entry, u) {
+  if (!u) return;
+  const s = slot(entry), input = Number(u.prompt_tokens) || 0, cached = Number(u.prompt_tokens_details?.cached_tokens) || 0, out = Number(u.completion_tokens) || 0;
+  s.tokensIn += input; s.tokensCached += cached; s.tokensOut += out;
+  const p = PRICES[entry.mkey];
+  if (p) s.listUsd += ((input - cached) * p[0] + cached * p[2] + out * p[1]) / 1e6;
+}
+
+function explicitLimits(provider, env) {
+  try { return env.AI_LIMITS ? JSON.parse(env.AI_LIMITS)[provider] || {} : {}; } catch { return {}; }   // a malformed override is ignored
+}
+// Limits that belong to one MODEL of a provider (read from the Gemini AI Studio rate-limit page for our project on 2026-11-29, kept a little under).
+// Gemini limits are per project, so each Google account's project has its own.
+export const MODEL_LIMITS = {
+  'gemini:gemini-3.5-flash-lite': { rpm: 13, rpd: 450, tpm: 225000, concurrency: 3 },
+  'gemini:gemini-3.1-flash-lite': { rpm: 13, rpd: 450, tpm: 225000, concurrency: 3 },
+  'gemini:gemma-4-31b-it': { rpm: 25, rpd: 13000, tpm: 14000, concurrency: 2 },      // open Gemma models on the Gemini API: many requests, a small token limit
+  'gemini:gemma-4-26b-a4b-it': { rpm: 25, rpd: 13000, tpm: 14000, concurrency: 2 },
+  'gemini:gemini-2.5-flash-lite': { rpm: 8, rpd: 18, tpm: 225000, concurrency: 2 },
+  'gemini:gemini-3.8-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
+  'gemini:gemini-3.6-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
+  'gemini:gemini-2.5-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
+};
+export function limitsFor(provider, env, model) {
+  const plan = provider === 'groq' && /^dev/i.test(env.GROQ_PLAN || '') ? GROQ_DEVELOPER : DEFAULT_LIMITS[provider];
+  return { ...plan, ...(MODEL_LIMITS[`${provider}:${model}`] || {}), ...explicitLimits(provider, env) };
 }
 const windowMs = (env) => Number(env.AI_WINDOW_MS) || 60_000;
 // Rough size of a call: the prompt, plus the reply we expect (about as long as the prompt for a review, 2-3k for a lesson).
@@ -188,11 +295,11 @@ export const estimateTokens = (prompt, maxOut) => Math.ceil(prompt.length / 4) +
 async function foldInShared(route, env, now) {
   const shared = sharedQuota(env);
   if (!shared) return;
-  const keys = route.map(e => `${e.provider}:${e.model}`);
+  const keys = route.map(e => e.key);
   const state = await shared.hydrate(keys);
   const today = new Date(now).toISOString().slice(0, 10);
   for (const e of route) {
-    const u = slot(e), st = state[`${e.provider}:${e.model}`];
+    const u = slot(e), st = state[e.key];
     if (!st) continue;
     if (u.day !== today) { u.day = today; u.dayCount = 0; }
     u.dayCount = Math.max(u.dayCount, st.calls);
@@ -201,8 +308,9 @@ async function foldInShared(route, env, now) {
 }
 
 /** Can this entry take the call right now? Returns { ok } or { ok:false, waitMs } (wait this long) or { ok:false, skip } (never, for this call). */
-function readiness(entry, est, env, now) {
-  const lim = limitsFor(entry.provider, env), u = slot(entry), win = windowMs(env);
+export function readiness(entry, est, env, now) {
+  const u = slot(entry), win = windowMs(env);
+  const lim = { ...limitsFor(entry.provider, env, entry.model), ...(u.learned?.limits || {}), ...explicitLimits(entry.provider, env) };   // defaults, then what the provider reported, then an explicit AI_LIMITS
   const today = new Date(now).toISOString().slice(0, 10);
   if (u.day !== today) { u.day = today; u.dayCount = 0; }
   if (u.cooldownUntil > now) return { ok: false, waitMs: u.cooldownUntil - now, why: u.cooldownReason };
@@ -226,13 +334,13 @@ function readiness(entry, est, env, now) {
 async function attempt(entry, args, env, est, retries) {
   const u = slot(entry), now = Date.now();
   u.starts.push(now); u.tokens.push([now, est]); u.dayCount++; u.active++;
-  const shared = sharedQuota(env), sharedKey = `${entry.provider}:${entry.model}`;
+  const shared = sharedQuota(env), sharedKey = entry.key;
   shared?.record(sharedKey, est);
   let last;
   try {
     for (let n = 0; n < retries; n++) {
       try {
-        const text = await adapters[entry.provider]({ ...args, model: entry.model }, env);
+        const text = await adapters[entry.provider]({ ...args, model: entry.model, account: entry.account, report: (usageBlock) => addUsage(entry, usageBlock), learn: (h) => learnFrom(entry, h) }, env);
         if (!text) throw new AiError(`${entry.provider} returned no text`);
         return text;
       } catch (e) {
@@ -245,7 +353,7 @@ async function attempt(entry, args, env, est, retries) {
   if (last?.status === 429) {
     u.cooldownUntil = Date.now() + (last.retryAfterMs ?? 60_000); u.cooldownReason = last.daily ? 'daily limit (provider)' : 'rate limited (provider)';
     shared?.cool(sharedKey, u.cooldownUntil, u.cooldownReason);
-    console.error(`[ai] ${entry.provider}:${entry.model} is rate limited, cooling for ${Math.round((last.retryAfterMs ?? 60_000) / 1000)}s${last.daily ? ' (daily)' : ''}: ${last.detail || ''}`);
+    console.error(`[ai] ${entry.key} is rate limited, cooling for ${Math.round((last.retryAfterMs ?? 60_000) / 1000)}s${last.daily ? ' (daily)' : ''}: ${last.detail || ''}`);
   }
   throw last;
 }
@@ -260,11 +368,13 @@ export async function complete(role, prompt, { json = false, env = process.env, 
     const now = Date.now();
     let soonest = Infinity, soonestWhy = '';
     await foldInShared(route, env, now);
-    for (const entry of route) {
-      const key = `${entry.provider}:${entry.model}`;
-      if (failed.has(key)) continue;
+    // an "auto" route is re-ranked on every pass: what has room right now goes first, in the catalog's order (a stable sort)
+    const order = route.auto ? [...route].sort((a, b) => Number(!readiness(a, est, env, now).ok) - Number(!readiness(b, est, env, now).ok)) : route;
+    for (const entry of order) {
+      const key = entry.key;
+      if (failed.has(entry.mkey)) continue;     // a real failure of this model for this call: its other accounts would fail the same way
       const r = readiness(entry, est, env, now);
-      if (r.skip) { errors.push(`${key} — ${r.why}`); failed.add(key); continue; }
+      if (r.skip) { errors.push(`${key} — ${r.why}`); failed.add(entry.mkey); continue; }
       if (!r.ok) { if (r.waitMs < soonest) { soonest = r.waitMs; soonestWhy = `${key}: ${r.why}`; } continue; }
       try {
         let text = await attempt(entry, { prompt, json, maxOut }, env, est, 4);
@@ -272,15 +382,15 @@ export async function complete(role, prompt, { json = false, env = process.env, 
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }
         }
-        return { text, provider: entry.provider, model: entry.model };
+        return { text, provider: entry.provider, model: entry.model, account: entry.account.n };
       } catch (e) {
         errors.push(`${key} — ${e.message}`);
         if (e.status === 429) continue; // cooled; the loop picks another or waits
         console.error(`[ai] ${key} failed for this call: ${String(e.message).slice(0, 240)}`);
-        failed.add(key); // a real failure for this call: do not try this one again for it
+        failed.add(entry.mkey); // a real failure for this call: do not try this model again for it
       }
     }
-    const live = route.filter(e => !failed.has(`${e.provider}:${e.model}`));
+    const live = route.filter(e => !failed.has(e.mkey));
     if (!live.length) throw new Error(`All providers failed for "${role}": ${errors.join('; ')}`);
     // Everything left is cooling or at its limit: wait for the earliest, or give up (a job can pause and come back).
     if (soonest === Infinity) continue; // someone became ready during the pass
@@ -299,10 +409,22 @@ export async function complete(role, prompt, { json = false, env = process.env, 
 /** What each provider has used this session; for logs and a future Studio panel. */
 export function quotaSnapshot(env = process.env) {
   const now = Date.now(), win = windowMs(env), out = {};
-  for (const [k, u] of usage) out[k] = { callsLastMinute: u.starts.filter(t => now - t < win).length, tokensLastMinute: u.tokens.filter(t => now - t[0] < win).reduce((n, t) => n + t[1], 0), callsToday: u.dayCount, coolingForMs: Math.max(0, u.cooldownUntil - now), reason: u.cooldownReason };
+  for (const [k, u] of usage) out[k] = { callsLastMinute: u.starts.filter(t => now - t < win).length, tokensLastMinute: u.tokens.filter(t => now - t[0] < win).reduce((n, t) => n + t[1], 0), callsToday: u.dayCount, coolingForMs: Math.max(0, u.cooldownUntil - now), reason: u.cooldownReason, tokensIn: u.tokensIn, tokensCached: u.tokensCached, tokensOut: u.tokensOut, listPriceUsd: Math.round(u.listUsd * 10000) / 10000 };
   return out;
 }
 
-export const generateText = async (prompt, role = 'draft') => (await complete(role, prompt)).text;
+/** A tiny live call to one account (about 100 tokens): is the key good, how fast is it, and what limits does the provider report? */
+export async function probeEntry(entry, env = process.env) {
+  const t = Date.now();
+  try {
+    const text = await adapters[entry.provider]({ model: entry.model, prompt: 'Reply with exactly: ok', json: false, maxOut: 200, account: entry.account, report: (u) => addUsage(entry, u), learn: (h) => learnFrom(entry, h) }, env);
+    return { ok: !!text, ms: Date.now() - t, reply: String(text || '').trim().slice(0, 20) };
+  } catch (e) { return { ok: false, ms: Date.now() - t, error: String(e.message).slice(0, 160), status: e.status }; }
+}
+
+/** What an entry has used or learned so far in this process (for the status report). */
+export const stateOf = (entry) => { const u = slot(entry); return { calls: u.dayCount, tokensIn: u.tokensIn, tokensOut: u.tokensOut, listUsd: u.listUsd, cooldownUntil: u.cooldownUntil, cooldownReason: u.cooldownReason, learned: u.learned }; };
+
+export const generateText = async (prompt, role = 'draft') =>(await complete(role, prompt)).text;
 export const generateJson = async (prompt, role = 'draft') => JSON.parse((await complete(role, prompt, { json: true })).text);
 export const reviewEnabled = (env = process.env) => routeFor('review', env).length > 0;

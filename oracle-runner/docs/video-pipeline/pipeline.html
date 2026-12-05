@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Making a lesson video · Swimlane</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f8fd; --color-ink: #0b1b40; --color-muted: #46556f; --color-soft: #566887; --color-accent: #0369a1; --color-rule: rgba(11,27,64,0.12);
+      --font-sans: 'Inter', system-ui, sans-serif; --font-mono: 'Geist Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1280px; width: 100%; min-width: 0; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-sans); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 0.5rem; }
+    .lede { color: var(--color-muted); font-size: 0.95rem; max-width: 62ch; margin-bottom: 1.5rem; line-height: 1.5; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 1rem; margin-top: 1.5rem; }
+    .card { background: #fff; border: 1px solid var(--color-rule); border-radius: 6px; padding: 1rem 1.1rem; }
+    .card h2 { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.6rem; }
+    .card p { font-size: 0.88rem; line-height: 1.5; color: var(--color-ink); }
+    .card .big { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; }
+    .card .note { color: var(--color-soft); font-size: 0.8rem; margin-top: 0.35rem; }
+    @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Swimlane · SpotCLM Academy</p>
+    <h1>How one lesson video gets made</h1>
+    <p class="lede">One click in the admin queues a job. A coordinator on Modal writes the script, asks a GPU to speak it, hands the picture-drawing to a crowd of CPU workers, then publishes the finished video.</p>
+    <div class="diagram-container">
+    <svg viewBox="0 0 1280 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pipeline-title pipeline-desc">
+      <title id="pipeline-title">Making a lesson video</title>
+      <desc id="pipeline-desc">Swimlane diagram of the automatic lesson-video pipeline: the admin queues a job, the cloud brain writes the script, a GPU speaks the lines, the brain builds the timeline, CPU workers draw the frames, the brain joins and publishes, and the student watches.</desc>
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#46556f"/></marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0369a1"/></marker>
+      </defs>
+      <rect width="100%" height="100%" fill="#f5f8fd"/>
+      <line x1="40" y1="40" x2="1240" y2="40" stroke="#0b1b40" stroke-opacity="0.22" stroke-width="1"/>
+      <line x1="40" y1="140" x2="1240" y2="140" stroke="#0b1b40" stroke-opacity="0.1" stroke-width="1"/>
+      <line x1="40" y1="240" x2="1240" y2="240" stroke="#0b1b40" stroke-opacity="0.1" stroke-width="1"/>
+      <line x1="40" y1="340" x2="1240" y2="340" stroke="#0b1b40" stroke-opacity="0.1" stroke-width="1"/>
+      <line x1="40" y1="440" x2="1240" y2="440" stroke="#0b1b40" stroke-opacity="0.1" stroke-width="1"/>
+      <line x1="40" y1="540" x2="1240" y2="540" stroke="#0b1b40" stroke-opacity="0.22" stroke-width="1"/>
+      <line x1="180" y1="40" x2="180" y2="540" stroke="#0b1b40" stroke-opacity="0.22" stroke-width="1"/>
+      <text x="48" y="88" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">ADMIN SITE</text>
+      <text x="48" y="104" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">Cloudflare Pages</text>
+      <text x="48" y="188" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">CLOUD BRAIN</text>
+      <text x="48" y="204" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">Modal · academy-video</text>
+      <text x="48" y="288" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">VOICE GPU</text>
+      <text x="48" y="304" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">Modal · L4 / T4 / A10G</text>
+      <text x="48" y="388" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">FRAME WORKERS</text>
+      <text x="48" y="404" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">Modal · up to 12 CPUs</text>
+      <text x="48" y="488" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">STUDENT SITE</text>
+      <text x="48" y="504" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace">spotclm academy</text>
+      <path d="M340,90.0 H432.0 Q440.0,90.0 440.0,98.0 V158" fill="none" stroke="#46556f" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M520,190.0 H612.0 Q620.0,190.0 620.0,198.0 V258" fill="none" stroke="#0369a1" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+      <path d="M700,290.0 H792.0 Q800.0,290.0 800.0,282.0 V222" fill="none" stroke="#46556f" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M880,190.0 H972.0 Q980.0,190.0 980.0,198.0 V358" fill="none" stroke="#46556f" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M1060,390.0 H1092 Q1100,390.0 1100,382.0 V222" fill="none" stroke="#46556f" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="1200" y1="222" x2="1200" y2="458" stroke="#46556f" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <rect x="369" y="72.0" width="42" height="12" rx="2" fill="#f5f8fd"/><text x="390" y="81.0" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">QUEUED</text>
+      <rect x="549" y="172.0" width="42" height="12" rx="2" fill="#f5f8fd"/><text x="570" y="181.0" fill="#0369a1" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SCRIPT</text>
+      <rect x="716" y="272.0" width="67" height="12" rx="2" fill="#f5f8fd"/><text x="750" y="281.0" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">VOICE FILES</text>
+      <rect x="904" y="172.0" width="52" height="12" rx="2" fill="#f5f8fd"/><text x="930" y="181.0" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TIMELINE</text>
+      <rect x="1108" y="300.0" width="42" height="12" rx="2" fill="#f5f8fd"/><text x="1129" y="309.0" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FRAMES</text>
+      <rect x="1208" y="334.0" width="47" height="12" rx="2" fill="#f5f8fd"/><text x="1232" y="343.0" fill="#566887" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PUBLISH</text>
+      <rect x="200" y="58" width="140" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="200" y="58" width="140" height="64" rx="6" fill="#ffffff" stroke="#0b1b40" stroke-width="1"/>
+      <text x="270" y="80" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Queue the job</text>
+      <text x="270" y="98" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">admin · instant</text>
+      <text x="270" y="112" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lesson_video_edit</text>
+      <rect x="360" y="158" width="160" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="360" y="158" width="160" height="64" rx="6" fill="#ffffff" stroke="#0b1b40" stroke-width="1"/>
+      <text x="440" y="180" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Write the script</text>
+      <text x="440" y="198" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">~1.8 min · free AI</text>
+      <text x="440" y="212" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">8 scenes · ~700 words</text>
+      <rect x="540" y="258" width="160" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="540" y="258" width="160" height="64" rx="6" fill="rgba(3,105,161,0.08)" stroke="#0369a1" stroke-width="1"/>
+      <text x="620" y="280" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Speak the lines</text>
+      <text x="620" y="298" fill="#0369a1" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">~7 min · GPU</text>
+      <text x="620" y="312" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">93 lines · ~$0.12 est.</text>
+      <rect x="720" y="158" width="160" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="720" y="158" width="160" height="64" rx="6" fill="#ffffff" stroke="#0b1b40" stroke-width="1"/>
+      <text x="800" y="180" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Timeline &amp; audio</text>
+      <text x="800" y="198" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">&lt;1 min · CPU</text>
+      <text x="800" y="212" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">captions · chapters</text>
+      <rect x="900" y="358" width="160" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="900" y="358" width="160" height="64" rx="6" fill="rgba(3,105,161,0.08)" stroke="#0369a1" stroke-width="1"/>
+      <text x="980" y="380" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Draw the frames</text>
+      <text x="980" y="398" fill="#0369a1" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">~11 min · 12 CPUs</text>
+      <text x="980" y="412" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">5,767 frames · ~$0.18 est.</text>
+      <rect x="1080" y="158" width="160" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="1080" y="158" width="160" height="64" rx="6" fill="#ffffff" stroke="#0b1b40" stroke-width="1"/>
+      <text x="1160" y="180" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Join &amp; publish</text>
+      <text x="1160" y="198" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">~1 min · CPU</text>
+      <text x="1160" y="212" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">mp4 · captions · script</text>
+      <rect x="1080" y="458" width="160" height="64" rx="6" fill="#f5f8fd"/>
+      <rect x="1080" y="458" width="160" height="64" rx="6" fill="#ffffff" stroke="#0b1b40" stroke-width="1"/>
+      <text x="1160" y="480" fill="#0b1b40" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Student watches</text>
+      <text x="1160" y="498" fill="#46556f" font-size="9" font-weight="500" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1080p · ~50 MB</text>
+      <text x="1160" y="512" fill="#46556f" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CC button · question pauses</text>
+      <line x1="40" y1="572" x2="1240" y2="572" stroke="#0b1b40" stroke-opacity="0.10" stroke-width="0.8"/>
+      <text x="40" y="588" fill="#46556f" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+      <rect x="40" y="604" width="14" height="10" rx="2" fill="#ffffff" stroke="#0b1b40" stroke-width="1"/><text x="60" y="613" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">Step</text>
+      <rect x="132" y="604" width="14" height="10" rx="2" fill="rgba(3,105,161,0.08)" stroke="#0369a1" stroke-width="1"/><text x="152" y="613" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">The two heavy steps (time and cost)</text>
+      <line x1="380" y1="609" x2="408" y2="609" stroke="#46556f" stroke-width="1.2" marker-end="url(#arrow)"/><text x="416" y="613" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">Handoff</text>
+      <line x1="500" y1="609" x2="528" y2="609" stroke="#0369a1" stroke-width="1.4" marker-end="url(#arrow-accent)"/><text x="536" y="613" fill="#46556f" font-size="9" font-family="'Inter', system-ui, sans-serif">Handoff onto the GPU</text>
+      <text x="1240" y="613" fill="#566887" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">times measured on lesson 2 (240 s video); costs are estimates</text>
+    </svg>
+    </div>
+    <div class="cards">
+      <div class="card"><h2>Time</h2><p class="big">12 to 20 min</p><p>12 min for one lesson on its own, 20 min for lesson 2 when it ran next to lesson 1 and shared the same 12 frame workers.</p><p class="note">Lesson 2: script 1.8 min, voice 7.1 min, frames + publish 10.9 min.</p></div>
+      <div class="card"><h2>Cost</h2><p class="big">about $0.25 to $0.35</p><p>Roughly a third for the voice GPU and two thirds for the frame CPUs. Everything else is free.</p><p class="note">Estimates from Modal's published rates, not read from the bill. Credit left: $24.78.</p></div>
+      <div class="card"><h2>Where the limit is</h2><p>The voice GPU is the only scarce piece. Frames can use any CPU, so a GPU allotment of about 2 hours would cover a whole 16-lesson course.</p></div>
+    </div>
+  </div>
+</body>
+</html>

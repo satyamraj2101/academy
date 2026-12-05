@@ -167,7 +167,7 @@ test('audit: "CLM" is not found inside "SpotCLM", and the opening must be first'
 test('audit: every part the card shows is talked about', () => {
   const sc = steps('Imagine looking for every contract with one supplier. Keeping party records clean makes it easy. First you identify duplicates or errors. Then you merge the records.', []);
   const r = auditScript({ title: 'T', scenes: [hookScene('Hello, I\'m Soomy, and welcome to SpotCLM Academy. Let us begin.'), sc] });
-  assert.ok(r.problems.some(p => /"Agree name" but Soomy never talks about it/.test(p)));
+  assert.ok(r.problems.some(p => /"Agree name" but Soomy never says it with those words/.test(p)));
 });
 
 test('audit: bold exclamations are not key terms', () => {
@@ -380,4 +380,50 @@ test('the "Up next" pill has its own slot in the header, clear of the logo', () 
   const m = svg.match(/<rect x="([\d.]+)" y="54" width="([\d.]+)" height="46"[^>]*stroke="#5BC8F5" stroke-opacity="0.45"/);
   assert.ok(m, 'the pill is drawn in the header row');
   assert.ok(Number(m[1]) + Number(m[2]) <= 1450, 'and ends before the logo starts');
+});
+
+test('a define card whose term has punctuation ("Renew/Change/End") is matched against what Soomy says', () => {
+  const sc = (narration) => ({ id: 's1', mood: 'warm', soomy: { pose: 'rest' }, narration, card: { type: 'define', data: { term: 'Renew/Change/End', meaning: 'What you do when a contract term ends.', example: { label: 'EXAMPLE', l1: 'Keep it', l2: 'Or stop' }, why: 'It avoids surprises.' } }, cues: [] });
+  const audit = (n) => auditScript({ title: 'x', unit: '', scenes: [sc(n)] }, { scenesOnly: true }).problems.filter(p => /never says it/.test(p));
+  assert.equal(audit('The next stage is Renew/Change/End. The bakery can renew the agreement, change some terms, or end it.').length, 0);
+  assert.equal(audit('Renewal is the step after tracking. It means deciding at the end.').length, 0, 'a word that starts with the term word is the same idea');
+  assert.equal(audit('The next stage is about what happens when the year is over.').length, 1, 'but a narration that never says it is still flagged');
+});
+
+test('the audit catches ordinals said as "The third block is", names and numbers not in the lesson, and calling lesson 3 the first lesson', () => {
+  const steps = (narration, panels = 2) => ({ id: 's1', mood: 'warm', soomy: { pose: 'rest' }, narration, card: { type: 'anatomy', data: { heading: 'Service Agreement', date: '1 March 2026', blocks: Array.from({ length: panels }, (_, i) => ({ id: `b${i}`, color: 'amber', title: `Part ${i + 1}`, sub: 'A part', chip: 'Part', lines: ['A line'] })) } }, cues: [] });
+  const audit = (sc, opts = {}) => auditScript({ title: 'x', unit: '', scenes: [sc] }, { scenesOnly: true, ...opts }).problems;
+  const p = audit(steps('Here is a document. The first block is Part 1. The second block is Part 2. The third block is Part 3. The fourth block is Part 4.', 1));
+  assert.ok(p.some(x => /counts up to "fourth" but the card shows only 1 item/.test(x)), p.join('\n'));
+  const src = 'A contract has parties. A cleaning company agrees to clean an office.';
+  assert.ok(audit(steps('The cleaning company is CleanCo and the price is $1,200 for twelve months.'), { sourceText: src }).some(x => /"\$1,200".*not in the lesson text|"CleanCo".*not in the lesson text/.test(x)));
+  assert.ok(!audit(steps('The cleaning company agrees to clean an office. Parties sign.'), { sourceText: src }).some(x => /not in the lesson text/.test(x)));
+  assert.ok(audit(steps('You have reached the end of our first lesson. Well done.'), { firstLesson: false }).some(x => /not the first lesson/.test(x)));
+  assert.ok(!audit(steps('You have reached the end of our first lesson. Well done.'), { firstLesson: true }).some(x => /not the first lesson/.test(x)));
+});
+
+test('a steps or anatomy panel name must be said with all of its words', () => {
+  const sc = (narr) => ({ id: 's1', mood: 'warm', soomy: { pose: 'rest' }, narration: narr, card: { type: 'steps', data: { title: 'Duplicate records', panels: [{ id: 'p1', name: 'Duplicate data', l1: 'Many entries', l2: 'one supplier', icon: 'doc' }, { id: 'p2', name: 'Merge Process', l1: 'Combine', l2: 'into one', icon: 'check' }], details: { p1: { label: 'Duplicate data', h1: 'Messy', h2: 'data' }, p2: { label: 'Merge Process', h1: 'One', h2: 'record' } } } }, cues: [] });
+  const bad = auditScript({ title: 'x', unit: '', scenes: [sc('First, Duplicate Records cause trouble. Second, the Merge Process fixes them.')] }, { scenesOnly: true }).problems;
+  assert.ok(bad.some(x => /"Duplicate data" but Soomy never says it with those words/.test(x)), bad.join('\n'));
+  const good = auditScript({ title: 'x', unit: '', scenes: [sc('First, Duplicate data causes trouble. Second, the Merge Process fixes it.')] }, { scenesOnly: true }).problems;
+  assert.ok(!good.some(x => /never says it with those words/.test(x)), good.join('\n'));
+});
+
+test('the audit flags words in capitals and amounts of money that are not in the lesson', () => {
+  const sc = (narration) => ({ id: 's1', mood: 'warm', soomy: { pose: 'rest' }, narration, card: { type: 'define', data: { term: 'Contract', meaning: 'A written promise between sides.', example: { label: 'EXAMPLE', l1: 'You rent a flat.', l2: 'You pay rent.' }, why: 'It protects both sides.' } }, cues: [] });
+  const audit = (n, src) => auditScript({ title: 'x', unit: '', scenes: [sc(n)] }, { scenesOnly: true, sourceText: src }).problems;
+  const src = 'A contract is a written promise between sides. You rent a flat and you pay rent.';
+  assert.ok(audit('A contract is a promise. Consider a flat as a simple EXAMPLE. You pay rent.', src).some(p => /"EXAMPLE" is written in capitals/.test(p)));
+  assert.ok(audit('A contract is a promise. You pay five hundred dollars for the flat.', src).some(p => /amount of money/.test(p)));
+  assert.ok(audit('A contract is a promise. Companies deal with thousands of contracts.', src).some(p => /amount of money/.test(p)), 'thousands is a made-up statistic too');
+  assert.ok(!audit('A contract is a written promise. You rent a flat and pay rent. CLM tools store it.', src).some(p => /capitals|amount of money/.test(p)), 'CLM is an acronym, not a shouted word; no amounts here');
+});
+
+test('the opening card must name what the lesson is about, and a story card shows its first row at once', () => {
+  const hook = (t1, t2) => ({ id: 's1', mood: 'warm', soomy: { pose: 'wave' }, narration: 'Hello, I am Soomy, and welcome to SpotCLM Academy. Today you learn what a contract is.', card: { type: 'hook', data: { title1: t1, title2: t2, learn: ['What a contract is', 'Who signs it'], paper: { heading: 'Service Agreement' }, chip: { label: 'Everyday contract', title: 'Phone plan', line: '12 months · 20 a month' } } }, cues: [] });
+  const audit = (sc) => auditScript({ title: 'x', unit: '', scenes: [sc] }, { scenesOnly: true, lessonTitle: 'What a contract is, and who is in it' }).problems.filter(p => /does not name what this lesson is about/.test(p));
+  assert.equal(audit(hook('Lesson 3', 'Defining a CLM')).length, 1);
+  assert.equal(audit(hook('What is a', 'contract?')).length, 0);
+  assert.equal(audit(hook('Understanding', 'Contracts')).length, 0);
 });
