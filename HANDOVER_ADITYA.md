@@ -187,7 +187,7 @@ To test the admin API from a script, use `oracle-runner/src/api.mjs` (`api(path,
 
 **Done and live on dev**: the full video workflow above (questions, drafts, scene feedback, approval, render, learner feedback, inbox), verified end to end on lesson 6 of the intro course (script in 4 minutes, one-scene revision changed only that scene, approval rendered a 329 second video with 11 chapters and 3 questions). Free-only AI chain lock. Corrected time wording.
 
-**Uncommitted work (important)**: about 67 files are changed locally and not committed, including the whole video workflow, the batch queue, engine tuning and tests. The last commit is `e9b4f1d`. Satyam must commit and push (or zip the folder) so you get it. Without this you would be missing the work described in this file.
+**Everything is committed and pushed**: the video workflow, batch queue, engine tuning and tests are in `main` on GitHub (`satyamraj2101/academy`). Run `git pull` and you have it. Not in git by design: `oracle-runner/.env`, `.dev.vars` and `oracle-runner/batch/` (see section 3). The course wizard (`src/admin/pages/academy/CourseWizardPage.tsx`) has per-field info buttons, a feature guide and a brief strength meter; its wording lives in `src/admin/components/builder/courseWizardInfo.ts`.
 
 **Open items, roughly in priority order**
 1. **Click through the Video Studio on the live dev site** (tracker ISS-055). It was verified only with component tests and API calls, because the site needs an Access login. Also test the student Feedback button with a real student account and watch the feedback appear in the inbox and turn into a revision.
