@@ -22,9 +22,9 @@ const sfx = (n: number) => (n === 1 ? '' : `_${n}`);
 
 export const PROVIDER_INFO: Record<Provider, ProviderInfo> = {
   gemini: {
-    id: 'gemini', name: 'Google Gemini', cost: 'free', oneAccountOnly: false, vars: n => [`GEMINI_API_KEY${sfx(n)}`], callsPerDay: 450, tokensPerDay: 0,
+    id: 'gemini', name: 'Google Gemini', cost: 'free', oneAccountOnly: false, vars: n => [`GEMINI_API_KEY${sfx(n)}`], callsPerDay: 960, tokensPerDay: 0,
     where: 'aistudio.google.com, "Get API key". Each key belongs to a Google Cloud project, and the limits are per project.',
-    limits: 'About 450 requests a day and 13 a minute for Gemini 3.1 Flash Lite on the free tier, per project.',
+    limits: 'Per Google project, free: about 480 requests a day on Gemini 3.1 Flash Lite and another 480 on 3.5 Flash Lite (the script route uses both), 13 a minute each. Gemma 4 allows thousands a day and takes the small jobs.',
     terms: 'Free-tier content may be used by Google to improve its products and read by people. Google\'s terms do not mention several accounts, but limits are per project, so use projects that really belong to separate people or teams.',
   },
   cloudflare: {

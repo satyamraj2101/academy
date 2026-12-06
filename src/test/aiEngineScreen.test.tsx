@@ -42,7 +42,7 @@ describe('AI engine console', () => {
     render(<AiEnginePage />);
     expect(await screen.findByText('Lesson scripts a day')).toBeInTheDocument();
     const stat = (k: string) => screen.getByText(k).closest('div')!;
-    expect(stat('Lesson scripts a day')).toHaveTextContent('Lesson scripts a day18');                 // 18 from the working project; the broken one and the switched-off Groq count for nothing
+    expect(stat('Lesson scripts a day')).toHaveTextContent('Lesson scripts a day38');                 // 38 from the working project; the broken one and the switched-off Groq count for nothing
     expect(stat('Videos at once')).toHaveTextContent('2');
     expect(stat('Jobs now')).toHaveTextContent('3');
     expect(stat('Jobs now')).toHaveTextContent('2 running, 1 waiting');
@@ -106,7 +106,7 @@ describe('AI engine console', () => {
     render(<AiEnginePage />);
     await screen.findByLabelText('Daily cap for Satyam Google project');
     fireEvent.change(screen.getByLabelText('Plan a batch'), { target: { value: '40' } });
-    expect(screen.getByText(/Scripts: 3 days\./)).toBeInTheDocument();                                // 40 lessons at 18 a day
+    expect(screen.getByText(/Scripts: 2 days\./)).toBeInTheDocument();                                // 40 lessons at 38 a day
     expect(screen.getByText(/Videos: about 5.3 hours\./)).toBeInTheDocument();
     expect(screen.getByText(/Modal credit: about \$24\.80\./)).toBeInTheDocument();
   });

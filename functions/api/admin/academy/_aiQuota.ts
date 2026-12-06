@@ -9,6 +9,17 @@ export function parseKeys(raw: string | null): string[] {
   return (raw || '').split(',').map(s => s.trim()).filter(k => KEY.test(k)).slice(0, MAX_KEYS);
 }
 
+/**
+ * The day a provider's daily limit is counted in. Google's free quota starts again at midnight Pacific time (08:00 UTC in winter, 07:00 in summer);
+ * every other provider here counts from midnight UTC. Counting Google's days any other way makes the engine block calls Google would allow, or
+ * allow calls Google will refuse. `key` is "provider:model" or "provider#slot:model". Mirrored in oracle-runner/src/ai.mjs (dayOf); a test compares them.
+ */
+export function dayFor(key: string, now: Date | number = new Date()): string {
+  const d = new Date(now);
+  if (/^gemini(#\d+)?:/.test(key)) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  return d.toISOString().slice(0, 10);
+}
+
 export interface QuotaPost { key: string; calls: number; tokens: number; cooldownUntil: string | null; reason: string | null }
 
 /** Cleans what a worker reports: counts are bounded and a cooldown cannot be set more than two days ahead or in the past. */

@@ -1,3 +1,4 @@
+import { dayFor } from './_aiQuota';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { kickAll, kickConfigs } from './_videoEdit';
 import { keyMetas, openAll, forgetVaultCache } from './_keyVaultStore';
@@ -43,7 +44,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     db.prepare('SELECT id, provider, slot, label, enabled, daily_calls_cap, notes, updated_by, updated_at, created_at FROM academy_ai_accounts ORDER BY provider, slot').all(),
     db.prepare('SELECT snapshot, reported_by, updated_at FROM academy_ai_engine_state WHERE id = 1').first() as Promise<any>,
     db.prepare('SELECT key, day, calls, tokens FROM academy_ai_usage_daily WHERE day >= ? ORDER BY day').bind(day(13)).all(),
-    db.prepare('SELECT key, day, calls, tokens, cooldown_until, reason FROM academy_ai_quota WHERE day = ?').bind(day()).all(),
+    db.prepare('SELECT key, day, calls, tokens, cooldown_until, reason FROM academy_ai_quota WHERE day IN (?, ?)').bind(day(), dayFor('gemini:x')).all(),   // Google counts its day in Pacific time
     db.prepare(`SELECT id, type, status, progress, error, attempts, created_by, created_at, started_at, finished_at FROM academy_ai_jobs ORDER BY created_at DESC LIMIT 40`).all(),
     db.prepare(`SELECT status, COUNT(*) AS n FROM academy_video_drafts WHERE created_at >= ? GROUP BY status`).bind(`${day().slice(0, 7)}-01`).all().catch(() => ({ results: [] })),
     db.prepare(`SELECT type, status, COUNT(*) AS n FROM academy_ai_jobs WHERE status IN ('queued', 'running') GROUP BY type, status`).all(),

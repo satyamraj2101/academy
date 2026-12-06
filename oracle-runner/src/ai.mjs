@@ -30,7 +30,7 @@ const ROLE_DEFAULTS = {
   // Lesson video scripts need the strongest writer available. The chain tries, in order: Groq (gpt-oss-120b, fast, 50% off cached
   // prompts), Meta Model API (Muse Ember, high limits), DeepInfra (same gpt-oss-120b weights, cheapest, slow), and last our own
   // gpt-oss-120b on Modal (a GPU by the second, so the dearest). A provider with no key is skipped.
-  script: 'gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
+  script: 'gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
   // A scene that still fails its checks on the third try is written by a stronger resource: gpt-oss-120b (Groq, free; one or two scenes a lesson
   // is well inside its limits), then the paid ones, and our own GPU last. The bigger free Gemini models were tried and left out: on 2026-11-29
   // 3.8 Flash did not answer a 5-token prompt in 150 s and 4 Hydrogen returned 503. See writeScene in stage/write-chunked.mjs.
@@ -38,13 +38,18 @@ const ROLE_DEFAULTS = {
   // The reviewer that scores finished scenes against the teaching rubric (stage/review.mjs). Deliberately NOT the writer's model family
   // (judges favour text from their own family): gpt-oss on Cloudflare (free, no per-minute limit), then Groq, Meta, DeepInfra. A Google
   // model is the last resort. Never our own GPU: a review is not worth a rented H200.
-  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite',
-  fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash',
+  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,gemini:gemma-4-31b-it',
+  fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash,gemini:gemma-4-26b-a4b-it',
+  // Small jobs (rewrite a card text shorter, one-line fixes). Google's open Gemma models allow thousands of requests a day but were measured on
+  // 2026-12-07 to be slow and unreliable on the free Gemini API (4 to 25 s for a one-word answer, no answer within 50 s for a short rewrite, JSON
+  // that did not parse), so they are a last resort here and never the first choice. Flash Lite 3.5 goes first so these calls use the second
+  // Flash Lite allowance and leave 3.1's for the scripts.
+  small: 'gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite,cloudflare:@cf/openai/gpt-oss-120b,gemini:gemma-4-26b-a4b-it',
   // Course discovery (src/discovery). Reading a long document part by part needs a big context and many cheap calls: Gemini Flash Lite first
   // (free, large window), then the free gpt-oss-120b on Cloudflare and Groq. Designing the outline wants the strongest free reasoning:
   // the same families, with Groq's gpt-oss-120b second (a prompt too big for its per-minute limit goes to the next one automatically).
-  analyze: 'gemini:gemini-3.1-flash-lite,cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
-  outline: 'gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b,cloudflare:@cf/openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite',
+  analyze: 'gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite,cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
+  outline: 'gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,cloudflare:@cf/openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
 };
 
 // Deliberately a little under each plan's real limit. Groq's free limits are per MODEL (1,000 requests a day, 8,000 tokens a
@@ -140,6 +145,10 @@ export function parseDuration(v) {
 const untilMidnightUtc = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - d.getTime() + 1000; };
 // Google's daily request limit starts again at midnight Pacific time (08:00 UTC in winter, 07:00 in summer), not at midnight UTC.
 // Waiting for UTC midnight would try again too early, get refused again, and then wait a whole extra day.
+/** The day a provider's daily limit is counted in: Google's free quota restarts at midnight Pacific time, everything else at midnight UTC. Mirrors dayFor in _aiQuota.ts. */
+export const dayOf = (provider, now = Date.now()) => (/^gemini/.test(provider || '')
+  ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now))
+  : new Date(now).toISOString().slice(0, 10));
 export const untilPacificMidnight = (now = new Date()) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now).map(x => [x.type, Number(x.value)]));
   return 86_400_000 - ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 - now.getMilliseconds() + 1000;
@@ -203,8 +212,9 @@ const adapters = {
   },
   async gemini({ model, prompt, json, account, report }, env) {
     const base = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
+    // Gemma on the Gemini API answers in 4 to 25 seconds, and sometimes not at all: a short limit, so a stuck call moves to the next model quickly
     const res = await fetch(`${base}/models/${model}:generateContent`, {
-      method: 'POST', ...timed(env),
+      method: 'POST', ...(/^gemma/.test(model) ? { signal: AbortSignal.timeout(Number(env.AI_GEMMA_TIMEOUT_MS) || 40_000) } : timed(env)),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': account.key },
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: json && !/^gemma/.test(model) ? { response_mime_type: 'application/json' } : {} }),   // Gemma has no JSON mode: its JSON is checked by the engine
     });
@@ -290,8 +300,8 @@ function explicitLimits(provider, env) {
 // Limits that belong to one MODEL of a provider (read from the Gemini AI Studio rate-limit page for our project on 2026-11-29, kept a little under).
 // Gemini limits are per project, so each Google account's project has its own.
 export const MODEL_LIMITS = {
-  'gemini:gemini-3.5-flash-lite': { rpm: 13, rpd: 450, tpm: 225000, concurrency: 3 },
-  'gemini:gemini-3.1-flash-lite': { rpm: 13, rpd: 450, tpm: 225000, concurrency: 3 },
+  'gemini:gemini-3.5-flash-lite': { rpm: 13, rpd: 480, tpm: 225000, concurrency: 3 },
+  'gemini:gemini-3.1-flash-lite': { rpm: 13, rpd: 480, tpm: 225000, concurrency: 3 },
   'gemini:gemma-4-31b-it': { rpm: 25, rpd: 13000, tpm: 14000, concurrency: 2 },      // open Gemma models on the Gemini API: many requests, a small token limit
   'gemini:gemma-4-26b-a4b-it': { rpm: 25, rpd: 13000, tpm: 14000, concurrency: 2 },
   'gemini:gemini-2.5-flash-lite': { rpm: 8, rpd: 18, tpm: 225000, concurrency: 2 },
@@ -313,8 +323,8 @@ async function foldInShared(route, env, now) {
   if (!shared) return;
   const keys = route.map(e => e.key);
   const state = await shared.hydrate(keys);
-  const today = new Date(now).toISOString().slice(0, 10);
   for (const e of route) {
+    const today = dayOf(e.provider, now);
     const u = slot(e), st = state[e.key];
     if (!st) continue;
     if (u.day !== today) { u.day = today; u.dayCount = 0; }
@@ -329,7 +339,7 @@ export function readiness(entry, est, env, now) {
   const lim = { ...limitsFor(entry.provider, env, entry.model), ...(u.learned?.limits || {}), ...explicitLimits(entry.provider, env) };   // defaults, then what the provider reported, then an explicit AI_LIMITS
   const cap = capFor(entry);                                                       // a daily cap set in the engine console, lower than the provider's own
   if (cap) lim.rpd = Math.min(lim.rpd || Infinity, cap);
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = dayOf(entry.provider, now);
   if (u.day !== today) { u.day = today; u.dayCount = 0; }
   if (u.cooldownUntil > now) return { ok: false, waitMs: u.cooldownUntil - now, why: u.cooldownReason };
   if (lim.tpm && est > lim.tpm) return { ok: false, skip: true, why: `needs about ${est} tokens, over its ${lim.tpm} a minute` };

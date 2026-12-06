@@ -27,6 +27,8 @@ describe('what a pasted key may look like', () => {
     expect(bad('gemini', 1, {})).toMatch(/empty/);
     expect(bad('gemini', 1, { GEMINI_API_KEY: 'short' })).toMatch(/too short/);
     expect(bad('gemini', 1, { GEMINI_API_KEY: 'sk-' + 'y'.repeat(40) })).toMatch(/does not look right.*AIza/);
+    expect(validateKeyValues('gemini', 1, { GEMINI_API_KEY: 'AQ.' + 'Ab8RN6LcrTzHQTyMS3_hkIRyUz-1ylDxzFhcT' })).toMatchObject({ ok: true });   // Google's newer key format
+    expect(bad('gemini', 1, { GEMINI_API_KEY: 'AQ' + 'x'.repeat(40) })).toMatch(/does not look right/);
     expect(bad('gemini', 1, { GEMINI_API_KEY: `${GEM} extra` })).toMatch(/space or a line break/);
     expect(bad('gemini', 1, { GEMINI_API_KEY: 'AIza' + 'z'.repeat(700) })).toMatch(/too long/);
     expect(bad('gemini', 10, { GEMINI_API_KEY_10: GEM })).toMatch(/1 to 9/);

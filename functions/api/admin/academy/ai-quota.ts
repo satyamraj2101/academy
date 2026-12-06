@@ -1,11 +1,9 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse } from '../middleware';
-import { parseKeys, quotaView, validateQuotaPost } from './_aiQuota';
+import { parseKeys, quotaView, validateQuotaPost, dayFor } from './_aiQuota';
 
 interface Env { DB?: D1Database }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 // Both calls are for the workers (a service key), never for the admin screens.
 // GET  /ai-quota?keys=groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite -> { quota: { <key>: { calls, tokens, cooldownUntil, reason } } }
@@ -20,7 +18,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (keys.length) {
     const { results } = await db.prepare(`SELECT key, day, calls, tokens, cooldown_until, reason FROM academy_ai_quota WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all();
     const rows = new Map(((results || []) as any[]).map(r => [r.key, r]));
-    for (const k of keys) quota[k] = quotaView(rows.get(k), today());
+    for (const k of keys) quota[k] = quotaView(rows.get(k), dayFor(k));
   }
   return corsResponse({ quota });
 };
@@ -37,7 +35,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const v = validateQuotaPost(body);
   if ('error' in v) return errorResponse(v.error, 400);
   const { key, calls, tokens, cooldownUntil, reason } = v.post;
-  const day = today(), now = new Date().toISOString();
+  const day = dayFor(key), now = new Date().toISOString();
 
   // One statement, so two workers reporting at the same moment never lose each other's counts. A new day starts the counts over.
   await db.prepare(`

@@ -6,7 +6,7 @@ import { accountsFor, routeFor, limitsFor, probeEntry, stateOf } from './ai.mjs'
 import { isOff, refreshRegistry, vaultNames } from './engine-registry.mjs';
 import { api } from './api.mjs';
 
-const ROLES = ['script', 'script_strong', 'judge', 'analyze', 'outline', 'fast'];
+const ROLES = ['script', 'script_strong', 'judge', 'analyze', 'outline', 'fast', 'small'];
 const PROVIDERS = { gemini: n => [`GEMINI_API_KEY${n}`], cloudflare: n => [`CF_ACCOUNT_ID${n}`, `CF_API_TOKEN${n}`], groq: n => [`GROQ_API_KEY${n}`], meta: n => [`META_API_KEY${n}`], deepinfra: n => [`DEEPINFRA_API_KEY${n}`], mistral: n => [`MISTRAL_API_KEY${n}`], nvidia: n => [`NVIDIA_API_KEY${n}`], modal: n => [`MODAL_LLM_URL${n}`, `MODAL_LLM_KEY${n}`] };
 const NO_PROBE = new Set(['modal', 'nvidia']);
 

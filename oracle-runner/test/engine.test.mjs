@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setRegistry, resetRegistry, isOff, capFor, refreshRegistry } from '../src/engine-registry.mjs';
-import { complete, readiness, entriesFor, resetAiState, routeFor, usageOf } from '../src/ai.mjs';
+import { complete, readiness, entriesFor, resetAiState, routeFor, usageOf, dayOf } from '../src/ai.mjs';
 import { presence, buildSnapshot, runEngineCheck } from '../src/engine-report.mjs';
 
 test.afterEach(() => { resetRegistry(); resetAiState(); });
@@ -20,7 +20,7 @@ test('an account the console switched off is off, one it does not know is on, an
 test('a daily cap from the console is a ceiling on that account, below the provider own limit', () => {
   const now = Date.now(), e = gem(1);
   usageOf(e).day = new Date(now).toISOString().slice(0, 10); usageOf(e).dayCount = 5;
-  assert.equal(readiness(e, 1000, env, now).ok, true, 'the provider own limit (450 a day) is far away');
+  assert.equal(readiness(e, 1000, env, now).ok, true, 'the provider own limit (480 a day) is far away');
   setRegistry([{ provider: 'gemini', slot: 1, enabled: true, cap: 5 }]);
   const r = readiness(e, 1000, env, now);
   assert.equal(r.ok, false); assert.match(r.why, /daily request limit/);
@@ -170,7 +170,7 @@ test('Google\'s daily limit starts again at midnight Pacific time, others at mid
 test('when the only models left cannot take the prompt and the rest are limited, the call says the quota is used up (so a job can wait)', async () => {
   const env = { GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q', AI_SHARED_QUOTA: 'off', AI_REGISTRY: 'off', AI_SCRIPT: 'gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b', AI_MAX_WAIT_MS: '1000' };
   const now = Date.now(), g = entriesFor('gemini', 'gemini-3.1-flash-lite', env)[0];
-  usageOf(g).day = new Date(now).toISOString().slice(0, 10); usageOf(g).dayCount = 450;          // Gemini has used its whole day
+  usageOf(g).day = dayOf('gemini', now); usageOf(g).dayCount = 480;          // Gemini has used its whole day
   const err = await complete('script', 'x'.repeat(60_000), { env }).catch(e => e);               // a prompt too big for Groq's per-minute limit
   assert.equal(err.code, 'AI_EXHAUSTED'); assert.ok(err.retryAt && Date.parse(err.retryAt) > now);
 });
@@ -182,4 +182,34 @@ test('the front of a hyphenated word is a prefix, not a word that was cut off, b
   assert.deepEqual(misspelled('The pre- signature step'), ['pre']);                   // a dangling prefix with nothing after it
   assert.deepEqual(misspelled('Review the pre step'), ['pre']);                         // "pre" on its own is a cut-off word
   assert.ok(misspelled('Review the zzzqx-approval step').includes('zzzqx'));            // a real misspelling after a hyphen is still found
+});
+
+test('both Google Flash Lite models serve script, analyze and outline, so one project gives twice the requests; small jobs have their own lane', () => {
+  const env = { GEMINI_API_KEY: 'g', GEMINI_API_KEY_2: 'g2', AI_REGISTRY: 'off' };
+  for (const role of ['script', 'analyze', 'outline']) {
+    const keys = routeFor(role, env).map(e => e.key);
+    assert.deepEqual(keys.filter(k => /gemini/.test(k)).slice(0, 4), ['gemini:gemini-3.1-flash-lite', 'gemini#2:gemini-3.1-flash-lite', 'gemini:gemini-3.5-flash-lite', 'gemini#2:gemini-3.5-flash-lite'].filter(k => keys.includes(k)), role);
+    assert.ok(keys.indexOf('gemini:gemini-3.5-flash-lite') > keys.indexOf('gemini:gemini-3.1-flash-lite'), `${role}: 3.1 first, 3.5 right after`);
+  }
+  const small = routeFor('small', env).map(e => e.key);
+  assert.equal(small[0], 'gemini:gemini-3.5-flash-lite', 'small jobs use the second Flash Lite allowance and leave 3.1 for the scripts');
+  assert.ok(small.some(k => /gemma-4-26b/.test(k)) && !/gemma/.test(small[0]), 'Gemma is only a last resort: measured slow and unreliable on the free API');
+  assert.ok(routeFor('judge', env).some(e => /gemma-4-31b/.test(e.key)) && routeFor('fast', env).some(e => /gemma-4-26b/.test(e.key)));
+});
+
+test('Google counts its day from midnight Pacific time, every other provider from midnight UTC', () => {
+  assert.equal(dayOf('gemini', Date.parse('2026-12-07T07:30:00Z')), '2026-12-06');      // winter: Pacific is UTC-8, so 07:30 UTC is still yesterday there
+  assert.equal(dayOf('gemini', Date.parse('2026-12-07T08:30:00Z')), '2026-12-07');
+  assert.equal(dayOf('gemini#2', Date.parse('2026-07-01T06:30:00Z')), '2026-06-30');    // summer: UTC-7
+  assert.equal(dayOf('gemini', Date.parse('2026-07-01T07:30:00Z')), '2026-07-01');
+  assert.equal(dayOf('groq', Date.parse('2026-12-07T07:30:00Z')), '2026-12-07');
+});
+
+test('the engine starts the new Gemini day when Google does: full at 07:30 UTC, free again at 08:30 UTC', () => {
+  resetAiState();
+  const env = { GEMINI_API_KEY: 'g', AI_SHARED_QUOTA: 'off', AI_REGISTRY: 'off' };
+  const g = entriesFor('gemini', 'gemini-3.1-flash-lite', env)[0];
+  usageOf(g).day = '2026-12-06'; usageOf(g).dayCount = 480;
+  assert.equal(readiness(g, 1000, env, Date.parse('2026-12-07T07:30:00Z')).ok, false, 'still the 6 December of Google: the day is used up');
+  assert.equal(readiness(g, 1000, env, Date.parse('2026-12-07T08:30:00Z')).ok, true, 'the 7 December of Google has started');
 });

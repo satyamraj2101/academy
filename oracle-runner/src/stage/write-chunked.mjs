@@ -158,7 +158,7 @@ ${source.text}`;
 // a tiny call that rewrites too-long card texts to fit, keeping the meaning (instead of cutting them)
 async function shorten(cuts, env) {
   const items = cuts.map((c, i) => ({ id: i, max: c.max, text: c.text }));
-  const { text } = await complete('script', `Rewrite each text so it is AT MOST "max" characters long. Keep the meaning, use plain words, complete words only (never cut a word), no trailing dots. Reply with ONLY JSON: {"items":[{"id":0,"text":"..."}]}\n${JSON.stringify(items)}`, { json: true, env, maxOut: 1500 });
+  const { text } = await complete('small', `Rewrite each text so it is AT MOST "max" characters long. Keep the meaning, use plain words, complete words only (never cut a word), no trailing dots. Reply with ONLY JSON: {"items":[{"id":0,"text":"..."}]}\n${JSON.stringify(items)}`, { json: true, env, maxOut: 1500 });
   const out = {};
   for (const r of JSON.parse(text).items || []) { const c = cuts[r.id]; if (c && typeof r.text === 'string' && r.text.trim() && r.text.trim().length <= c.max) out[c.text] = r.text.trim(); }
   return out;

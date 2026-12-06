@@ -228,6 +228,13 @@ To test the admin API from a script, use `oracle-runner/src/api.mjs` (`api(path,
 
 ---
 
+## 8b. Changes of 2026-12-07 (read before pulling)
+- **Gemini capacity** (from Atharva's note): the `script`, `analyze` and `outline` routes now use Gemini 3.1 Flash Lite and then 3.5 Flash Lite (`oracle-runner/src/ai.mjs`), the engine cap is 480 requests a day per model (Google allows 500), a new `small` role carries one-line jobs (card text shortening), and Gemma 4 is only a last resort: measured on 2026-12-07 it took 4 to 25 s for a one-word answer, gave no answer within 50 s for a short rewrite and returned JSON that did not parse (calls to it now stop after 40 s).
+- **Gemini days are counted in Pacific time** like Google's quota (`dayOf` in `ai.mjs`, `dayFor` in `_aiQuota.ts`, used by `ai-quota.ts`); everything else still counts from UTC midnight. The AI Engine capacity figure per Gemini project is now 38 lessons a day (960 requests / 25 per lesson).
+- **The key vault accepts Google's newer `AQ.` keys** (and `AIza`). If Atharva's patch 271a503 is applied it will conflict in `_keyVault.ts`: take this version.
+- Plan, contract pages, script editing and languages: see the commit "Plan as the project plan of a course ...". New migration `0043_video_locales.sql` (applied to dev). New Modal app `academy-studio-tts-lang` (`modal deploy cloud/studio_tts_lang.py`), not yet run end to end.
+- The MCP server (`mcp-server/`) was rewritten (76 tools). It compiles; tests and README are still to do.
+
 ## 9. State of the work on 2026-12-06
 
 **Done and live on dev**: the full video workflow above (questions, drafts, scene feedback, approval, render, learner feedback, inbox), verified end to end on lesson 6 of the intro course (script in 4 minutes, one-scene revision changed only that scene, approval rendered a 329 second video with 11 chapters and 3 questions). Free-only AI chain lock. Corrected time wording.

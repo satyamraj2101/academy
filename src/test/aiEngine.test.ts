@@ -8,13 +8,13 @@ const acct = (provider: any, slot = 1, over: Partial<AccountRow> = {}): AccountR
 
 describe('how much one account can do', () => {
   it('works out lessons a day from calls and tokens, whichever is smaller', () => {
-    expect(accountCapacity(acct('gemini'))).toMatchObject({ lessonsPerDay: Math.floor(450 / LESSON.calls), limitedBy: 'requests a day' });
+    expect(accountCapacity(acct('gemini'))).toMatchObject({ lessonsPerDay: Math.floor(960 / LESSON.calls), limitedBy: 'requests a day' });
     expect(accountCapacity(acct('groq'))).toMatchObject({ lessonsPerDay: 2, limitedBy: 'tokens a day' });
     expect(accountCapacity(acct('cloudflare')).lessonsPerDay).toBe(0);                    // under one lesson a day: the neurons run out first
   });
   it('lets the team cap an account lower, but never higher than the provider allows', () => {
     expect(accountCapacity(acct('gemini', 1, { cap: 100 }))).toMatchObject({ lessonsPerDay: 4, limitedBy: 'your daily cap' });
-    expect(accountCapacity(acct('gemini', 1, { cap: 5000 })).lessonsPerDay).toBe(18);
+    expect(accountCapacity(acct('gemini', 1, { cap: 5000 })).lessonsPerDay).toBe(38);
   });
   it('counts nothing for an account that is off, broken, or only for evaluation', () => {
     expect(accountCapacity(acct('gemini', 1, { enabled: false }))).toMatchObject({ lessonsPerDay: 0, limitedBy: 'switched off' });
@@ -30,7 +30,7 @@ describe('how much one account can do', () => {
 describe('what all the accounts can do together', () => {
   it('adds up the free ones and flags paid capacity apart', () => {
     const c = scriptCapacity([acct('gemini'), acct('gemini', 2), acct('groq'), acct('meta'), acct('modal')]);
-    expect(c.freeLessonsPerDay).toBe(18 + 18 + 2);
+    expect(c.freeLessonsPerDay).toBe(38 + 38 + 2);
     expect(c.paidAvailable).toBe(true);
     expect(c.perAccount.some(a => a.provider === 'modal')).toBe(false);                    // the rented GPU is never part of the plan
     expect(scriptCapacity([acct('gemini', 1, { enabled: false })]).freeLessonsPerDay).toBe(0);

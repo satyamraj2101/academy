@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseKeys, quotaView, validateQuotaPost, MAX_COOLDOWN_MS, MAX_KEYS } from '../../functions/api/admin/academy/_aiQuota';
+import { dayFor, parseKeys, quotaView, validateQuotaPost, MAX_COOLDOWN_MS, MAX_KEYS } from '../../functions/api/admin/academy/_aiQuota';
 
 const NOW = Date.parse('2026-11-27T10:00:00Z');
 
@@ -45,5 +45,23 @@ describe('quotaView', () => {
   it('hides a cooldown that has ended, and a missing row is empty', () => {
     expect(quotaView({ ...row, cooldown_until: new Date(NOW - 1).toISOString() }, '2026-11-27', NOW)).toMatchObject({ cooldownUntil: null, reason: null });
     expect(quotaView(undefined, '2026-11-27', NOW)).toEqual({ calls: 0, tokens: 0, cooldownUntil: null, reason: null });
+  });
+});
+
+describe('the day a limit is counted in', () => {
+  it('is Pacific for Google and UTC for everything else', () => {
+    const t = Date.parse('2026-12-07T07:30:00Z');
+    expect(dayFor('gemini:gemini-3.1-flash-lite', t)).toBe('2026-12-06');
+    expect(dayFor('gemini#3:gemini-3.5-flash-lite', t)).toBe('2026-12-06');
+    expect(dayFor('gemini:gemini-3.1-flash-lite', Date.parse('2026-12-07T08:00:00Z'))).toBe('2026-12-07');
+    expect(dayFor('groq:openai/gpt-oss-120b', t)).toBe('2026-12-07');
+    expect(dayFor('geminix:thing', t)).toBe('2026-12-07');
+  });
+  it('agrees with the worker', async () => {
+    const w: any = await import('../../oracle-runner/src/ai.mjs');
+    for (const iso of ['2026-12-07T07:59:59Z', '2026-12-07T08:00:00Z', '2026-07-01T06:59:59Z', '2026-07-01T07:00:00Z', '2026-03-08T09:30:00Z']) {
+      expect(dayFor('gemini:x', Date.parse(iso))).toBe(w.dayOf('gemini', Date.parse(iso)));
+      expect(dayFor('groq:x', Date.parse(iso))).toBe(w.dayOf('groq', Date.parse(iso)));
+    }
   });
 });

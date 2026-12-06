@@ -4,7 +4,7 @@
 // Pure and self-contained (Web Crypto only), so the rules are unit-tested.
 import { PROVIDER_INFO, type Provider } from './_aiEngine';
 
-export interface KeyField { env: string; label: string; hint: string; /** Letters at the start of a real value, to catch a wrong paste. */ starts?: string; min: number; secret: boolean }
+export interface KeyField { env: string; label: string; hint: string; /** Letters at the start of a real value (any one of them), to catch a wrong paste. */ starts?: string | string[]; min: number; secret: boolean }
 
 const sfx = (n: number) => (n === 1 ? '' : `_${n}`);
 
@@ -12,7 +12,7 @@ const sfx = (n: number) => (n === 1 ? '' : `_${n}`);
 export function fieldsFor(provider: Provider, slot: number): KeyField[] {
   const s = sfx(slot);
   switch (provider) {
-    case 'gemini': return [{ env: `GEMINI_API_KEY${s}`, label: 'API key', hint: 'Starts with AIza', starts: 'AIza', min: 30, secret: true }];
+    case 'gemini': return [{ env: `GEMINI_API_KEY${s}`, label: 'API key', hint: 'Starts with AIza or AQ. (Google issues both)', starts: ['AIza', 'AQ.'], min: 30, secret: true }];
     case 'groq': return [{ env: `GROQ_API_KEY${s}`, label: 'API key', hint: 'Starts with gsk_', starts: 'gsk_', min: 24, secret: true }];
     case 'cloudflare': return [
       { env: `CF_ACCOUNT_ID${s}`, label: 'Account id', hint: '32 letters and digits, on the account home page', min: 32, secret: false },
@@ -52,7 +52,7 @@ export function validateKeyValues(provider: Provider, slot: number, raw: Record<
     if (/\s/.test(v)) return { ok: false, error: `The ${f.label.toLowerCase()} has a space or a line break inside it. Paste only the key.` };
     if (v.length < f.min) return { ok: false, error: `The ${f.label.toLowerCase()} is too short to be real. ${f.hint}.` };
     if (v.length > 600) return { ok: false, error: `The ${f.label.toLowerCase()} is too long to be a key.` };
-    if (f.starts && !v.startsWith(f.starts)) return { ok: false, error: `The ${f.label.toLowerCase()} does not look right. ${f.hint}.` };
+    if (f.starts && ![f.starts].flat().some(p => v.startsWith(p))) return { ok: false, error: `The ${f.label.toLowerCase()} does not look right. ${f.hint}.` };
     if (provider === 'cloudflare' && f.env.startsWith('CF_ACCOUNT_ID') && !/^[a-f0-9]{32}$/i.test(v)) return { ok: false, error: 'A Cloudflare account id is 32 letters and digits (a to f and 0 to 9).' };
     if (provider === 'modal' && f.env.startsWith('MODAL_LLM_URL') && !/^https:\/\/[^\s]+$/.test(v)) return { ok: false, error: 'The web address must start with https://' };
     values[f.env] = v;
