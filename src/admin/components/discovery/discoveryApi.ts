@@ -1,0 +1,66 @@
+import { adminFetch } from '../../hooks/useD1Query';
+import type { DiscoveryDoc, DModule, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
+
+export type { DiscoveryDoc, DModule, DLesson, DNote, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
+export { describeOp, readiness, newLesson, newModule, newId, applyOps, lessonsOf, LIMITS, LEVELS } from '../../../../functions/api/admin/academy/_discovery';
+
+export interface SessionRow { id: string; title: string; status: 'draft' | 'converting' | 'converted'; course_id: string | null; version: number; created_by?: string; created_at: string; updated_at?: string; modules: number; lessons: number; score: number; ready: boolean }
+export interface ResourceMeta { id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number; note: string; extracted: 'ok' | 'none' | 'failed' | ''; chars: number; created_at: string }
+export interface Session { id: string; title: string; status: SessionRow['status']; version: number; course_id: string | null; doc: DiscoveryDoc; resources: ResourceMeta[]; readiness: Readiness; updated_at?: string }
+export interface Finding { id: string; severity: 'gap' | 'conflict' | 'order' | 'tip'; text: string; lessonId?: string; op?: Op; label?: string }
+export interface Question { q: string; why: string; area: 'brief' | 'requirements' | 'outline' | 'resources' }
+export interface ImportChange { kind: 'added' | 'changed' | 'removed'; area: string; label: string; detail?: string }
+export interface ImportPreview { changes: ImportChange[]; issues: string[]; readiness: { score: number; ready: boolean }; baseVersion: number; fromVersion: number | null; newResources: number; applied: boolean; nothing?: boolean; version?: number; doc?: DiscoveryDoc; skippedResources?: number }
+
+/** Server errors arrive as the response text, usually JSON with an `error` (and sometimes `blocking`, `version`). */
+export class ApiError extends Error {
+  status?: number; detail: Record<string, any>;
+  constructor(message: string, detail: Record<string, any> = {}) { super(message); this.detail = detail; }
+  get conflict() { return typeof this.detail.version === 'number'; }
+}
+export function parseError(e: unknown): ApiError {
+  if (e instanceof ApiError) return e;
+  const raw = e instanceof Error ? e.message : String(e);
+  try { const j = JSON.parse(raw); if (j && typeof j === 'object') return new ApiError(String(j.error || raw), j); } catch { /* plain text */ }
+  return new ApiError(raw.slice(0, 300) || 'Something went wrong');
+}
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  try { return await adminFetch(path, init) as T; } catch (e) { throw parseError(e); }
+}
+const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+const form = (data: Record<string, string | Blob>) => { const f = new FormData(); for (const [k, v] of Object.entries(data)) f.append(k, v); return { method: 'POST', body: f } as RequestInit; };
+
+export const discoveryApi = {
+  list: () => call<{ sessions: SessionRow[] }>('/academy/discovery').then(r => r.sessions),
+  get: (id: string) => call<Session>(`/academy/discovery?id=${encodeURIComponent(id)}`),
+  create: (title: string, doc?: Partial<DiscoveryDoc>) => call<{ id: string }>('/academy/discovery', json('POST', { title, doc })),
+  save: (id: string, version: number, doc: DiscoveryDoc, title?: string) => call<{ version: number; doc: DiscoveryDoc; readiness: Readiness; updated_at: string }>('/academy/discovery', json('PUT', { id, version, doc, title })),
+  remove: (id: string) => call<{ ok: true }>(`/academy/discovery?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  createCourse: (id: string, version: number) => call<{ courseId: string; modules: number; lessons: number }>('/academy/discovery', json('POST', { action: 'create-course', id, version })),
+
+  addFile: (discoveryId: string, file: File, note = '') => call<{ id: string; extracted: string; chars: number }>('/academy/discovery-resources', form({ discoveryId, file, note })),
+  addText: (discoveryId: string, name: string, text: string, note = '') => call<{ id: string }>('/academy/discovery-resources', json('POST', { discoveryId, kind: 'text', name, text, note })),
+  addLink: (discoveryId: string, name: string, url: string, text = '', note = '') => call<{ id: string }>('/academy/discovery-resources', json('POST', { discoveryId, kind: 'link', name, url, text, note })),
+  resourceText: (id: string) => call<{ text: string }>(`/academy/discovery-resources?id=${encodeURIComponent(id)}&text=1`),
+  editResource: (id: string, patch: { name?: string; note?: string; text?: string }) => call<{ ok: true }>('/academy/discovery-resources', json('PATCH', { id, ...patch })),
+  removeResource: (id: string) => call<{ ok: true }>(`/academy/discovery-resources?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  resources: (discoveryId: string) => call<{ resources: ResourceMeta[] }>(`/academy/discovery-resources?discoveryId=${encodeURIComponent(discoveryId)}`).then(r => r.resources),
+
+  interview: (id: string) => call<{ questions: Question[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'interview' })),
+  outline: (id: string, modules?: number) => call<{ modules: DModule[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'outline', modules })),
+  align: (id: string) => call<{ summary: string; findings: Finding[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'align' })),
+
+  previewImport: (id: string, file: File, applyRemovals: boolean) => call<ImportPreview>('/academy/discovery-zip', form({ id, file, applyRemovals: applyRemovals ? '1' : '0' })),
+  applyImport: (id: string, file: File, version: number, applyRemovals: boolean) => call<ImportPreview>('/academy/discovery-zip', form({ id, file, apply: '1', version: String(version), applyRemovals: applyRemovals ? '1' : '0' })),
+
+  /** The zip, as a file the browser can save. Not through adminFetch because the answer is not JSON. */
+  async downloadZip(id: string): Promise<{ blob: Blob; name: string }> {
+    const headers: Record<string, string> = {};
+    try { const dev = localStorage.getItem('spotclm_admin_dev'); if (dev) headers.Authorization = `Bearer ${JSON.parse(dev).email}`; } catch { /* no local dev login */ }
+    const res = await fetch(`/api/admin/academy/discovery-zip?id=${encodeURIComponent(id)}`, { credentials: 'include', headers });
+    if (!res.ok) throw parseError(new Error(await res.text()));
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'course-discovery.zip';
+    return { blob: await res.blob(), name };
+  },
+  downloadUrl: (resourceId: string) => `/api/admin/academy/discovery-resources?id=${encodeURIComponent(resourceId)}&download=1`,
+};

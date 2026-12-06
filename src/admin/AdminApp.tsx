@@ -25,6 +25,8 @@ import PartnersPage from './pages/academy/PartnersPage';
 import CouponsPage from './pages/academy/CouponsPage';
 import LibraryPage from './pages/academy/LibraryPage';
 import CourseWizardPage from './pages/academy/CourseWizardPage';
+import DiscoveryPage from './pages/academy/DiscoveryPage';
+import DiscoveryWorkspacePage from './pages/academy/DiscoveryWorkspacePage';
 import NotificationsPage from './pages/academy/NotificationsPage';
 import InstructorApplicationsPage from './pages/academy/InstructorApplicationsPage';
 import ReferralProgramPage from './pages/academy/ReferralProgramPage';
@@ -94,6 +96,8 @@ function AdminAppInner() {
         <Route path="academy/library" element={<ProtectedRoute requireAdmin permission="academy"><LibraryPage /></ProtectedRoute>} />
         <Route path="academy/courses" element={<ProtectedRoute requireAdmin permission="academy"><CourseManagerPage /></ProtectedRoute>} />
         <Route path="academy/courses/wizard" element={<ProtectedRoute requireAdmin permission="academy"><CourseWizardPage /></ProtectedRoute>} />
+        <Route path="academy/courses/discovery" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryPage /></ProtectedRoute>} />
+        <Route path="academy/courses/discovery/:id" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryWorkspacePage /></ProtectedRoute>} />
         <Route path="academy/courses/:id" element={<ProtectedRoute requireAdmin permission="academy"><CourseBuilderPage /></ProtectedRoute>} />
         <Route path="academy/grading" element={<ProtectedRoute requireAdmin permission="academy"><GradingDeskPage /></ProtectedRoute>} />
         <Route path="academy/certificates" element={<ProtectedRoute requireAdmin permission="academy"><CertificatesPage /></ProtectedRoute>} />

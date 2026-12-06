@@ -1,14 +1,14 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { runAi, type AiEnv } from './_aiText';
-import { COURSE_QUESTIONS, LESSON_QUESTIONS, BRIEF_BUDGET, briefProgress, briefText, cleanAnswers, cleanSuggestions, type BriefRow } from './_videoWorkflow';
+import { batched, seed } from './_briefStore';
+import { discoveryText, type DiscoveryDoc, type DResource } from './_discovery';
+import { BRIEF_BUDGET, briefProgress, briefText, cleanAnswers, cleanSuggestions, type BriefRow } from './_videoWorkflow';
 
 interface Env extends AiEnv { DB?: D1Database }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 const ID = /^[\w-]{1,80}$/;
-const CHUNK = 90;                                   // D1 takes at most 100 statements in one batch
-
 async function lessonsOf(db: D1Database, courseId: string) {
   const { results } = await db.prepare(`
     SELECT l.id, l.title, m.title AS module_title,
@@ -20,18 +20,14 @@ async function lessonsOf(db: D1Database, courseId: string) {
   return (results || []) as { id: string; title: string; module_title: string; chars: number; has_video: number }[];
 }
 
-async function batched(db: D1Database, stmts: D1PreparedStatement[]) {
-  for (let i = 0; i < stmts.length; i += CHUNK) await db.batch(stmts.slice(i, i + CHUNK));
-}
-
-/** Makes sure every standard question exists for the course and for each of its lessons (never overwrites an answer). */
-async function seed(db: D1Database, courseId: string, lessonIds: string[]) {
-  const now = new Date().toISOString();
-  const ins = (lessonId: string, q: { key: string; question: string; required: boolean }) =>
-    db.prepare('INSERT OR IGNORE INTO academy_course_briefs (id, course_id, lesson_id, qkey, question, required, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(crypto.randomUUID(), courseId, lessonId, q.key, q.question, q.required ? 1 : 0, 'standard', now);
-  const stmts = [...COURSE_QUESTIONS.map(q => ins('', q)), ...lessonIds.flatMap(id => LESSON_QUESTIONS.map(q => ins(id, q)))];
-  await batched(db, stmts);
+async function discoveryFor(db: D1Database, courseId: string, lessonId: string): Promise<string> {
+  try {
+    const d = await db.prepare('SELECT id, doc FROM academy_discovery WHERE course_id = ? ORDER BY updated_at DESC LIMIT 1').bind(courseId).first() as any;
+    if (!d) return '';
+    const { results } = await db.prepare('SELECT id, kind, name, url, mime, size, text, note FROM academy_discovery_resources WHERE discovery_id = ?').bind(d.id).all();
+    const resources = ((results || []) as any[]).map(r => ({ ...r, url: r.url || '', mime: r.mime || '', text: r.text || '', note: r.note || '' })) as DResource[];
+    return discoveryText(JSON.parse(d.doc) as DiscoveryDoc, resources, lessonId).text;
+  } catch { return ''; }                      // the discovery tables may not exist yet on an older database; the brief alone still works
 }
 
 const rowsOf = async (db: D1Database, courseId: string) =>
@@ -55,7 +51,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const rows = await rowsOf(db, courseId);
   if (p.get('text') === '1') {
     const lessonId = p.get('lessonId') || '';
-    return corsResponse(briefText(rows, ID.test(lessonId) ? lessonId : ''));
+    const brief = briefText(rows, ID.test(lessonId) ? lessonId : '');
+    // When the course was made from a discovery, the engine also gets the outline entry, the requirements and the creator's sources for this lesson.
+    const disc = ID.test(lessonId) ? await discoveryFor(db, courseId, lessonId) : '';
+    if (!disc) return corsResponse(brief);
+    const text = [brief.text, disc].filter(Boolean).join('\n\n');
+    return corsResponse({ text, chars: text.length, cut: brief.cut });
   }
   // how much of each lesson's brief the AI will see, so a creator can tell when they have pasted more than it uses
   const meter: Record<string, { chars: number; cut: boolean }> = {};

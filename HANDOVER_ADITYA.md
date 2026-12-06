@@ -43,7 +43,7 @@ There are two Cloudflare accounts and they have confusing names.
 | Cloudflare account | id starts `4bffca0f`, login `aroy86606@gmail.com` | Satyam's, id starts `231fbeee`, login `satyamraj620@gmail.com` |
 | Pages project | `spotclm-academy`, https://spotclm-academy.pages.dev (no custom domain) | owns academy.spotclm.com and the marketing site, running an old commit |
 | D1 database | `spotclm-admin`, id starts `23e5d70f` | `spotclm-admin` (same name, different id `af49f9e3…`) and it is SHARED with the marketing site |
-| State | migrated through `0037` | missing newer migrations; do not touch |
+| State | migrated through `0038` | missing newer migrations; do not touch |
 
 **Traps**
 - Both databases are named `spotclm-admin`. Always check which account you are logged into first.
@@ -112,7 +112,7 @@ functions/api/
                                     gamification, certificates, feedback.ts (new)
   admin/                            admin API behind Access: middleware.ts (auth), service-keys.ts, users ...
   admin/academy/                    course, lesson, quiz, AI and video endpoints (see section 6)
-migrations/0001 ... 0037            D1 schema, applied by hand on dev (section 8)
+migrations/0001 ... 0038            D1 schema, applied by hand on dev (section 8)
 oracle-runner/                      AI course and video engine (section 6)
 mcp-server/                         MCP wrapper over the admin API
 course-content/course-01/           authored material and review notes for the first course
@@ -142,6 +142,25 @@ Nothing renders until a person approves. A direct "create video" request is refu
 - **Required questions**: audience, outcome, level. The server answers 409 with the list of missing ones if you try to write earlier. The AI is given up to 8,000 characters of the creator's answers per lesson (`BRIEF_BUDGET`); answers may be 20,000 characters.
 - **Revisions**: comments are attached to scenes; only commented scenes are rewritten, every other scene is kept exactly (tested in `oracle-runner/test/quality.test.mjs`).
 - **Learner feedback**: Feedback button in `CoursePlayer.tsx` (`LessonFeedback.tsx`) attaches the video time and chapter. In the inbox, picking items and choosing "Improve" turns them into scene comments for a new draft.
+
+### Course discovery (built 2026-12-06): plan the course before it exists
+
+The **Create Course** button in the course manager now opens `/admin/academy/courses/discovery` (the AI wizard and "empty course" are links on that page). A discovery is a plan the creator builds first and the video engine later reads.
+
+```
+brief + requirements -> outline (modules, lessons, key points, examples) -> notes, glossary, resources
+   -> agent: interview / outline draft / alignment check  ->  export zip <-> import zip  ->  create the course
+```
+
+- **What is stored**: one JSON document per discovery (`academy_discovery.doc`, schema in `functions/api/admin/academy/_discovery.ts`) and the attached resources (`academy_discovery_resources`, migration `0038`). Files go to R2 under `discovery/<id>/`, are not public, and download only through the authenticated `discovery-resources?download=1`.
+- **Saving**: the screen autosaves 1.2 s after typing stops and sends the version it loaded. A save on an old version gets 409 and the screen offers "Load the newer version" or "Keep my version". The local text is never replaced by the saved copy while typing (the server trims text).
+- **Reading files**: `_extract.ts` reads text, subtitles, HTML, Word and PowerPoint (JSZip). A PDF goes to Cloudflare `env.AI.toMarkdown`; **that path is written but was not exercised against the live service yet**. If it fails the resource shows "Text could not be read: paste it" and the creator pastes the text.
+- **Agent** (`discovery-agent.ts`, free chain through `_aiText.ts`, daily cap 200 on Workers AI): `interview` (asks questions; answers become notes), `outline` (proposes modules), `align` (findings; each may carry one operation that the creator applies, validated by `cleanOps`/`applyOps`). It is told never to invent facts.
+- **Export/import** (`discovery-zip.ts`): GET builds a zip: readable markdown per module/lesson/note, `resources/` with extracted text and the original files, `README.md`, `AI-INSTRUCTIONS.md` (rules for the creator's own AI), `manifest.json`. POST with a zip previews every change (nothing saved) or, with `apply=1&version=N`, saves it. Round trip is tested: an untouched export imports as zero changes. Matching is by the `id:` in each file's front block, then by title; lessons moved between module folders are followed; removals only apply when the creator ticks the box; unknown `##` headings are kept as notes.
+- **Create the course** (`discovery.ts` action `create-course`): needs `readiness().ready`; creates the draft course, modules, lessons (first text from the outline entry), and **answers the video studio's required questions** from the brief, so the creator is not asked twice. The lessons and modules are linked back in the document (`lessonId`, `moduleId`). It claims the discovery first (status `converting`) so a double click cannot make two courses, and undoes everything if a step fails.
+- **How the video engine gets it**: no engine change. `course-brief.ts` `?text=1` (which the cloud worker already calls for each lesson) now appends `discoveryText()`: the lesson's outline entry, the module, glossary terms it uses, and excerpts of its linked resources (and resources no lesson uses). Budget 10,000 characters on top of the 8,000 for the brief answers. Requirements are not repeated there because they were copied into the brief.
+- **Tests**: `src/test/discovery.test.ts` (document, files, merge, operations, engine text), `discoveryExtract.test.ts`, `discoveryScreens.test.tsx`. Verified end to end on dev on 2026-12-06 with a script that created a discovery, uploaded a real docx, ran all three agent actions, exported, edited and re-imported the zip, created a course and read back the engine text. The test course was removed from the dev database by hand (there is no course delete endpoint).
+- **Not done**: no live click-through by a person yet (needs the Access login); PDF text via `toMarkdown` unverified; a created course does not follow later outline edits (only the engine text does); quizzes and assignments are not part of discovery.
 
 ### The engine (`oracle-runner/`)
 
@@ -187,9 +206,12 @@ To test the admin API from a script, use `oracle-runner/src/api.mjs` (`api(path,
 
 **Done and live on dev**: the full video workflow above (questions, drafts, scene feedback, approval, render, learner feedback, inbox), verified end to end on lesson 6 of the intro course (script in 4 minutes, one-scene revision changed only that scene, approval rendered a 329 second video with 11 chapters and 3 questions). Free-only AI chain lock. Corrected time wording.
 
+**Course discovery** (section 6) is built and live on dev: the Create Course button opens it, with the export/import zip and the engine hand-over. Tested end to end on 2026-12-06.
+
 **Everything is committed and pushed**: the video workflow, batch queue, engine tuning and tests are in `main` on GitHub (`satyamraj2101/academy`). Run `git pull` and you have it. Not in git by design: `oracle-runner/.env`, `.dev.vars` and `oracle-runner/batch/` (see section 3). The course wizard (`src/admin/pages/academy/CourseWizardPage.tsx`) has per-field info buttons, a feature guide and a brief strength meter; its wording lives in `src/admin/components/builder/courseWizardInfo.ts`.
 
 **Open items, roughly in priority order**
+0. **Click through course discovery on the live dev site** and upload a real PDF to see whether `toMarkdown` reads it; then try the zip loop with your own AI. Nothing has been checked by a person on the live screens yet.
 1. **Click through the Video Studio on the live dev site** (tracker ISS-055). It was verified only with component tests and API calls, because the site needs an Access login. Also test the student Feedback button with a real student account and watch the feedback appear in the inbox and turn into a revision.
 2. **Replace the placeholder answers** to the course questions (audience, outcome, level, tone) in the intro course. They were test values.
 3. **Lesson 6 now has a new video** (it replaced an older 68-second one in place). Review it.
