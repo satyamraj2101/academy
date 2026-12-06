@@ -2,3 +2,6 @@ out-stage/
 batch/
 bench-out/
 test-out/
+
+# scratch scripts used while developing; never part of the project
+*-tmp.mjs

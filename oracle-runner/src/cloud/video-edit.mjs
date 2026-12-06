@@ -82,7 +82,7 @@ export async function buildStageScript(job, onProgress) {
     if (saved?.engine === 'stage') base = { title: saved.title, unit: saved.unit, scenes: saved.scenes };
   }
   const r = await writeStageScript(found, { instruction: String(instruction || '').trim(), base, onProgress });
-  return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: `${r.ai.provider}:${r.ai.model}`, usedSavedScript: !!base, engine: 'stage' } };
+  return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: aiLabel(r.ai), usedSavedScript: !!base, engine: 'stage' } };
 }
 
 export async function buildEditedScript(job, onProgress) {
@@ -93,7 +93,7 @@ export async function buildEditedScript(job, onProgress) {
     if ((found.lesson.sections || []).some(s => s.section_type === 'interactive_video')) throw new Error('This lesson already has a video. Use "Change video" to redo it.');
     const structure = (await api(`/academy/courses/${encodeURIComponent(courseId)}/structure`)).structure;
     const r = await lessonToScript(found, { intro: firstLessonId(structure) === lessonId, instruction: String(instruction || '').trim(), onProgress });
-    return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: `${r.ai.provider}:${r.ai.model}`, usedSavedScript: false, created: true } };
+    return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: aiLabel(r.ai), usedSavedScript: false, created: true } };
   }
   const video = findVideo(found.lesson, videoId);
   if (!video) throw new Error('That video is no longer in the lesson (it may have been replaced or removed). Open the lesson again.');
@@ -104,7 +104,7 @@ export async function buildEditedScript(job, onProgress) {
   const base = await fetchBaseScript(video);
   const intro = video.chapters?.[0]?.title === INTRO_SCENE.slide.title; // the welcome scene is the first chapter
   const r = await lessonToScript(found, { intro, instruction: String(instruction || '').trim(), base, onProgress });
-  return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: `${r.ai.provider}:${r.ai.model}`, usedSavedScript: !!base } };
+  return { script: r.script, info: { title: r.script.title, scenes: r.script.scenes.length, warnings: r.warnings, ai: aiLabel(r.ai), usedSavedScript: !!base } };
 }
 
 
@@ -159,7 +159,7 @@ export async function buildDraft(job, onProgress) {
     flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan }),
   };
   await api('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, status: 'review', script: out.script, parts: out.parts, plan: out.plan, review, briefChars: brief.chars || 0, error: null } });
-  return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: `${out.ai.provider}:${out.ai.model}`, engine: 'stage', draftId, minutes, revised: !!resume } };
+  return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: aiLabel(out.ai), engine: 'stage', draftId, minutes, revised: !!resume } };
 }
 
 /** Step 2: the approved script, as the cloud renderer takes it. Only a draft that a person approved (it is "rendering" once approved) can be rendered. */
@@ -171,8 +171,24 @@ export async function loadApprovedDraft(job) {
   return { script: { ...d.script, engine: 'stage' }, info: { title: d.script.title, scenes: d.script.scenes.length, warnings: d.review?.warnings || [], ai: `approved draft v${d.version}`, engine: 'stage', draftId, usedSavedScript: true } };
 }
 
+/**
+ * When the free AI limits ran out, the job goes back in the queue to start again once they do, instead of failing and losing the wait.
+ * Returns true when it was put back. Any other error, or a queue that cannot be reached, returns false and the job fails as before.
+ */
+export async function deferIfExhausted(jobId, e, patch = patchJob) {
+  if (e?.code !== 'AI_EXHAUSTED' || !e.retryAt) return false;
+  try {
+    await patch(jobId, { status: 'queued', runAfter: e.retryAt, progress: { step: `Waiting for the free AI limit to start again (after ${new Date(e.retryAt).toISOString().slice(0, 16).replace('T', ' ')} UTC)` } });
+    return true;
+  } catch { return false; }
+}
+
+/** Which model wrote a script, for the record. A revision that kept every scene made no model call at all, so there may be none. */
+export const aiLabel = (ai) => (ai && ai.provider ? `${ai.provider}:${ai.model}` : 'no model call: the earlier version was kept');
+
 if (process.argv[1]?.endsWith('video-edit.mjs')) {
   const [cmd, a, b, c] = process.argv.slice(2);
+  let deferId = '';        // the script job being written: if the free AI limits run out, it waits for them instead of failing
   try {
     if (cmd === 'claim') {
       console.log(JSON.stringify({ job: await claimJob(VIDEO_JOBS) }));
@@ -187,7 +203,7 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
       writeFileSync(b, JSON.stringify(script));
       console.log(JSON.stringify(info));
     } else if (cmd === 'draft-script') {
-      const job = JSON.parse(readFileSync(a, 'utf8'));
+      const job = JSON.parse(readFileSync(a, 'utf8')); deferId = job.id;
       let chain = Promise.resolve();       // each step is shown in the admin, in order, without slowing the writer
       const { script, info } = await buildDraft(job, (m) => { console.error(m); chain = chain.then(() => patchJob(job.id, { progress: { step: m } })).catch(() => {}); });
       await chain;
@@ -202,6 +218,8 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
       await api('/academy/video-drafts', { method: 'PATCH', body: { id: a, status: 'published', ...(b ? { videoId: b } : {}) } });
     } else if (cmd === 'draft-failed') {
       await api('/academy/video-drafts', { method: 'PATCH', body: { id: a, status: 'failed', error: String(b || 'The video could not be made.').slice(0, 1500) } }).catch(() => {});
+    } else if (cmd === 'due') {
+      console.log(String((await api('/academy/ai-jobs?due=1')).due || 0));
     } else if (cmd === 'progress') {
       await patchJob(a, { progress: { step: [b, c].filter(Boolean).join(' ') } });
     } else if (cmd === 'finish') {
@@ -209,6 +227,7 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
       else await patchJob(a, { status: 'failed', error: String(c || 'The video could not be rebuilt.').slice(0, 1500) });
     } else { console.error('usage: video-edit.mjs claim | script <job.json> <out.json> | progress <jobId> <step> | finish <jobId> done|failed <file|message>'); process.exit(2); }
   } catch (e) {
+    if (deferId && await deferIfExhausted(deferId, e)) { console.log(JSON.stringify({ deferred: true, runAfter: e.retryAt })); process.exit(0); }
     console.error(explain(e));
     process.exit(1);
   }

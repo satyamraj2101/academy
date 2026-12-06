@@ -22,6 +22,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { db } = auth.context;
 
   const params = new URL(request.url).searchParams;
+  // GET /ai-jobs?due=1 -> how many jobs that were waiting for the free AI limit are ready to start again (for the worker's half-hourly wake-up)
+  if (params.get('due') === '1') {
+    if (auth.context.admin.role !== 'service' && auth.context.admin.role !== 'superadmin') return errorResponse('Forbidden — workers only', 403);
+    const row = await db.prepare("SELECT COUNT(*) AS n FROM academy_ai_jobs WHERE status = 'queued' AND run_after IS NOT NULL AND run_after <= ?").bind(new Date().toISOString()).first() as any;
+    return corsResponse({ due: row?.n || 0 });
+  }
   const id = params.get('id');
   // GET /ai-jobs?lessonId=<id> -> the latest video-edit jobs for that lesson, so the editor can show one that is still running
   // GET /ai-jobs?courseId=<id> -> the latest video jobs of a course (with the lesson each is for), to show bulk progress

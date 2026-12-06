@@ -138,13 +138,21 @@ export function parseDuration(v) {
 }
 
 const untilMidnightUtc = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - d.getTime() + 1000; };
+// Google's daily request limit starts again at midnight Pacific time (08:00 UTC in winter, 07:00 in summer), not at midnight UTC.
+// Waiting for UTC midnight would try again too early, get refused again, and then wait a whole extra day.
+export const untilPacificMidnight = (now = new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now).map(x => [x.type, Number(x.value)]));
+  return 86_400_000 - ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 - now.getMilliseconds() + 1000;
+};
+/** How long until a provider's daily limit starts again. */
+export const untilReset = (provider) => (/gemini/i.test(provider || '') ? untilPacificMidnight() : untilMidnightUtc());
 
 async function failure(res, name) {
   const body = await res.text().catch(() => '');
   if (res.status === 429) {
     const daily = /per[ _-]?day|\bTPD\b|\bRPD\b|daily|PerDay/i.test(body);
     const hinted = parseDuration(res.headers.get('retry-after')) ?? parseDuration(/"retryDelay"\s*:\s*"([^"]+)"/.exec(body)?.[1]) ?? parseDuration(res.headers.get('x-ratelimit-reset-requests'));
-    return new AiError(`${name} 429${daily ? ' (daily limit)' : ''}`, { status: 429, daily, retryAfterMs: daily ? Math.max(hinted ?? 0, untilMidnightUtc()) : (hinted ?? 60_000), detail: body.replace(/\s+/g, ' ').slice(0, 220) });
+    return new AiError(`${name} 429${daily ? ' (daily limit)' : ''}`, { status: 429, daily, retryAfterMs: daily ? Math.max(hinted ?? 0, untilReset(name)) : (hinted ?? 60_000), detail: body.replace(/\s+/g, ' ').slice(0, 220) });
   }
   if (res.status >= 500) return new AiError(`${name} ${res.status}`, { status: res.status });
   return new AiError(`${name} ${res.status}: ${body.slice(0, 200)}`, { status: res.status, fatal: true });
@@ -325,7 +333,7 @@ export function readiness(entry, est, env, now) {
   if (u.day !== today) { u.day = today; u.dayCount = 0; }
   if (u.cooldownUntil > now) return { ok: false, waitMs: u.cooldownUntil - now, why: u.cooldownReason };
   if (lim.tpm && est > lim.tpm) return { ok: false, skip: true, why: `needs about ${est} tokens, over its ${lim.tpm} a minute` };
-  if (lim.rpd && u.dayCount >= lim.rpd) return { ok: false, waitMs: untilMidnightUtc(), why: 'daily request limit reached' };
+  if (lim.rpd && u.dayCount >= lim.rpd) return { ok: false, waitMs: untilReset(entry.provider), why: 'daily request limit reached' };
   u.starts = u.starts.filter(t => now - t < win);
   u.tokens = u.tokens.filter(t => now - t[0] < win);
   if (lim.rpm && u.starts.length >= lim.rpm) return { ok: false, waitMs: u.starts[0] + win - now + 1, why: 'requests per minute' };
@@ -375,7 +383,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
   if (!all.length) throw new Error(`No configured AI provider for role "${role}" — check AI_${role.toUpperCase()} and the matching API key`);
   if (!route.length) throw new Error(`Every AI account for role "${role}" is switched off in the engine console`);
   const est = estimateTokens(prompt, maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
-  const errors = [], failed = new Set();
+  const errors = [], failed = new Set(), hard = new Set();      // hard: a model that really failed for this call (not just one that cannot take it right now)
 
   for (;;) {
     const now = Date.now();
@@ -400,7 +408,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
         errors.push(`${key} — ${e.message}`);
         if (e.status === 429) continue; // cooled; the loop picks another or waits
         console.error(`[ai] ${key} failed for this call: ${String(e.message).slice(0, 240)}`);
-        failed.add(entry.mkey); // a real failure for this call: do not try this model again for it
+        failed.add(entry.mkey); hard.add(entry.mkey); // a real failure for this call: do not try this model again for it
       }
     }
     const live = route.filter(e => !failed.has(e.mkey));
@@ -410,7 +418,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
     if (Date.now() - started + soonest > maxWait) {
       // Some providers failed for THIS call and the rest are rate limited: that is a failed call, not "out of capacity".
       // Only when every provider is limited is the whole role exhausted (and a job may pause until retryAt).
-      if (failed.size) throw new Error(`All usable providers failed for "${role}": ${errors.join('; ')}; the rest are limited (${soonestWhy})`);
+      if (hard.size) throw new Error(`All usable providers failed for "${role}": ${errors.join('; ')}; the rest are limited (${soonestWhy})`);
       const err = new Error(`AI capacity for "${role}" is used up for now (${soonestWhy}); next slot in about ${Math.ceil(soonest / 60000)} min`);
       err.code = 'AI_EXHAUSTED'; err.retryAt = new Date(Date.now() + soonest).toISOString();
       throw err;

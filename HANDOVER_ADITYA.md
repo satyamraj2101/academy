@@ -43,7 +43,7 @@ There are two Cloudflare accounts and they have confusing names.
 | Cloudflare account | id starts `4bffca0f`, login `aroy86606@gmail.com` | Satyam's, id starts `231fbeee`, login `satyamraj620@gmail.com` |
 | Pages project | `spotclm-academy`, https://spotclm-academy.pages.dev (no custom domain) | owns academy.spotclm.com and the marketing site, running an old commit |
 | D1 database | `spotclm-admin`, id starts `23e5d70f` | `spotclm-admin` (same name, different id `af49f9e3…`) and it is SHARED with the marketing site |
-| State | migrated through `0041` | missing newer migrations; do not touch |
+| State | migrated through `0042` | missing newer migrations; do not touch |
 
 **Traps**
 - Both databases are named `spotclm-admin`. Always check which account you are logged into first.
@@ -112,7 +112,7 @@ functions/api/
                                     gamification, certificates, feedback.ts (new)
   admin/                            admin API behind Access: middleware.ts (auth), service-keys.ts, users ...
   admin/academy/                    course, lesson, quiz, AI and video endpoints (see section 6)
-migrations/0001 ... 0041            D1 schema, applied by hand on dev (section 8)
+migrations/0001 ... 0042            D1 schema, applied by hand on dev (section 8)
 oracle-runner/                      AI course and video engine (section 6)
 mcp-server/                         MCP wrapper over the admin API
 course-content/course-01/           authored material and review notes for the first course
@@ -184,6 +184,10 @@ Admin, Academy, **AI Engine** (`/admin/academy/ai-engine`, `AiEnginePage.tsx`, s
 - **Capacity numbers are estimates**: a lesson script is about 25 requests (`LESSON` in `_aiEngine.ts`); a render is about 16 minutes and $0.62 (`RENDER`), 2 at once per workspace. Gemini 3.1 Flash Lite is paced at 450 requests a day per project.
 - **Tests**: `src/test/aiEngine.test.ts`, `aiEngineScreen.test.tsx`, `keyVault.test.ts` (shape, encryption, testing), `aiKeyEndpoint.test.ts` (the real endpoint on an in-memory database: who may add, what is stored, what is sent back); engine `oracle-runner/test/engine.test.mjs`.
 
+- **When the free AI limit runs out, a script job waits instead of failing** (added 2026-12-06, migration `0042`, column `academy_ai_jobs.run_after`). The writer raises `AI_EXHAUSTED` with a `retryAt`; `video-edit.mjs` (`deferIfExhausted`) puts the job back in the queue with `PATCH /ai-jobs/:id { status: 'queued', runAfter }`; `claim` skips queued jobs until `run_after`; a Modal function `wake_deferred` (every 30 minutes, a quarter core) asks `GET /ai-jobs?due=1` and starts the video worker when some are due. The draft stays "writing" with "Waiting for the free AI limit..." as its step. Before this, 32 of 54 scripts failed on 2026-12-06 when Gemini ran out. Google's daily limit starts again at **midnight Pacific time (08:00 UTC in winter)**, not midnight UTC; `ai.mjs` `untilReset()` knows this.
+- **Fixed on the same day**: a revision that kept every scene crashed on `out.ai.provider` (no model call, so no `ai`; now `aiLabel`); the spell check no longer rejects the front of a hyphenated word such as "pre-approval".
+- **Re-run of 2026-12-06**: the 34 scripts that failed in the 53-lesson course `eb71c521-...` were queued again and are waiting; they start at 2026-12-07 08:00 UTC and write about 18 a day while the one Gemini project lasts.
+
 ### The engine (`oracle-runner/`)
 
 - Job queue lives in D1 (`academy_ai_jobs`). The Pages API kicks the Modal web endpoint; the Modal worker claims jobs through `/academy/ai-jobs/claim`. Job types: `lesson_script_write`, `lesson_video_render`, legacy `lesson_video_edit` (used only for "Change video" on an existing video), and the course jobs `course_from_prompt|document|transcript`.
@@ -209,7 +213,7 @@ Dev Pages project `spotclm-academy` has these set as secrets: `GEMINI_API_KEY`, 
 npx vitest run
 # type check (expect the 74 known baseline errors, nothing new)
 npm run lint
-# engine tests (191 pass)
+# engine tests (196 pass)
 cd oracle-runner; npm test; cd ..
 # build and deploy the site to DEV (confirm `npx wrangler whoami` shows 4bffca0f first)
 npm run build

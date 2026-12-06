@@ -38,11 +38,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     SET status = 'running', attempts = attempts + 1, locked_until = ?, started_at = COALESCE(started_at, ?)
     WHERE id = (
       SELECT id FROM academy_ai_jobs
-      WHERE (status = 'queued' OR (status = 'running' AND locked_until < ? AND attempts < ?))${typeFilter}
+      WHERE ((status = 'queued' AND (run_after IS NULL OR run_after <= ?)) OR (status = 'running' AND locked_until < ? AND attempts < ?))${typeFilter}
       ORDER BY created_at LIMIT 1
     )
     RETURNING *
-  `).bind(lease, nowIso, nowIso, MAX_ATTEMPTS, ...types).first() as any;
+  `).bind(lease, nowIso, nowIso, nowIso, MAX_ATTEMPTS, ...types).first() as any;
 
   if (!job) return corsResponse({ job: null });
   const j = (s: string | null) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };

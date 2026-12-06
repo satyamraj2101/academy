@@ -11,6 +11,9 @@ const ALLOW = new Set(('clm spotclm soomy indoo lily ai okay ok yay hooray wow o
   + 'procurement indemnity indemnities sla slas nda ndas msa msas sow sows kpi kpis saas api apis crm erp erps cpq vendor vendors upsell renewals autorenewal '
   + 'unsigned preapproved intake templating templated clause clauses amendment amendments addendum addenda subcontract subcontractor subcontractors').split(/\s+/));
 
+// the front of a hyphenated word is a real prefix, not a word cut off: pre-approval, non-binding, co-signer, self-service
+const PREFIXES = new Set('pre post non re co sub multi semi inter over under mis dis anti self cross pro ex vice de un out'.split(' '));
+
 const strings = (o, out = []) => {
   if (typeof o === 'string') out.push(o);
   else if (Array.isArray(o)) o.forEach(v => strings(v, out));
@@ -26,7 +29,9 @@ export function misspelled(text, known = new Set()) {
   for (const m of clean.matchAll(/\b([A-Z][a-z]+)\b/g)) { const before = clean.slice(0, m.index); if (!/\n\s*$/.test(before) && /[a-z,;]/.test(before.trimEnd().slice(-1))) names.add(m[1].toLowerCase()); }
   for (const raw of clean.match(/[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]/g) || []) {
     const w = raw.replace(/['’]s$/i, '').replace(/['’]$/, '');
-    for (const part of w.split('-')) {
+    const pieces = w.split('-');
+    for (const [i, part] of pieces.entries()) {
+      if (i < pieces.length - 1 && PREFIXES.has(part.toLowerCase())) continue;
       if (part.length <= 2 || /^[A-Z0-9]+$/.test(part) || /[a-z][A-Z]/.test(part)) continue;     // short, ACRONYM, or a joined name such as SpotCLM
       const low = part.toLowerCase();
       if (ALLOW.has(low) || known.has(low) || names.has(low) || sp.correct(part) || sp.correct(low)) continue;

@@ -132,3 +132,54 @@ test('the report says which accounts run on a key from the console and which on 
   assert.equal(p.find(a => a.provider === 'gemini' && a.slot === 1).source, 'secret');
   assert.doesNotMatch(JSON.stringify(p), /secret-one|vault-two/);
 });
+
+// ---------------------------------------------------------------- jobs that run out of the free AI limit, and the crash with no model call
+import { aiLabel, deferIfExhausted } from '../src/cloud/video-edit.mjs';
+import { untilPacificMidnight, untilReset } from '../src/ai.mjs';
+
+test('a script that needed no model call (every scene kept) is labelled, not a crash', () => {
+  assert.equal(aiLabel({ provider: 'gemini', model: 'gemini-3.1-flash-lite' }), 'gemini:gemini-3.1-flash-lite');
+  assert.match(aiLabel(null), /no model call/);
+  assert.match(aiLabel(undefined), /no model call/);
+  assert.match(aiLabel({}), /no model call/);
+});
+
+test('a job that ran out of the free AI limit goes back in the queue for later; any other failure still fails', async () => {
+  const sent = [];
+  const patch = async (id, body) => { sent.push([id, body]); };
+  const retryAt = new Date(Date.now() + 6 * 3600_000).toISOString();
+  const e = Object.assign(new Error('AI capacity is used up'), { code: 'AI_EXHAUSTED', retryAt });
+  assert.equal(await deferIfExhausted('j1', e, patch), true);
+  assert.equal(sent[0][0], 'j1'); assert.equal(sent[0][1].status, 'queued'); assert.equal(sent[0][1].runAfter, retryAt);
+  assert.match(sent[0][1].progress.step, /Waiting for the free AI limit to start again/);
+  assert.equal(await deferIfExhausted('j2', new Error('the model returned nonsense'), patch), false);
+  assert.equal(await deferIfExhausted('j3', Object.assign(new Error('x'), { code: 'AI_EXHAUSTED' }), patch), false, 'no time to wait until: it fails');
+  assert.equal(sent.length, 1);
+  assert.equal(await deferIfExhausted('j4', e, async () => { throw new Error('the queue is unreachable'); }), false, 'if it cannot be put back it fails, as before');
+});
+
+test('Google\'s daily limit starts again at midnight Pacific time, others at midnight UTC', () => {
+  const h = (ms) => Math.round(ms / 360_000) / 10;
+  assert.equal(h(untilPacificMidnight(new Date('2026-12-06T14:10:00Z'))), 17.8);     // winter: 08:00 UTC
+  assert.equal(h(untilPacificMidnight(new Date('2026-07-01T14:10:00Z'))), 16.8);     // summer: 07:00 UTC
+  assert.equal(h(untilPacificMidnight(new Date('2026-12-06T07:59:00Z'))), 0);        // a minute before the reset
+  assert.ok(untilReset('gemini') > 0 && untilReset('gemini') <= 86_401_000);
+  assert.notEqual(Math.round(untilReset('gemini') / 60000), Math.round(untilReset('groq') / 60000));
+});
+
+test('when the only models left cannot take the prompt and the rest are limited, the call says the quota is used up (so a job can wait)', async () => {
+  const env = { GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q', AI_SHARED_QUOTA: 'off', AI_REGISTRY: 'off', AI_SCRIPT: 'gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b', AI_MAX_WAIT_MS: '1000' };
+  const now = Date.now(), g = entriesFor('gemini', 'gemini-3.1-flash-lite', env)[0];
+  usageOf(g).day = new Date(now).toISOString().slice(0, 10); usageOf(g).dayCount = 450;          // Gemini has used its whole day
+  const err = await complete('script', 'x'.repeat(60_000), { env }).catch(e => e);               // a prompt too big for Groq's per-minute limit
+  assert.equal(err.code, 'AI_EXHAUSTED'); assert.ok(err.retryAt && Date.parse(err.retryAt) > now);
+});
+
+import { misspelled } from '../src/stage/spell.mjs';
+test('the front of a hyphenated word is a prefix, not a word that was cut off, but a lone cut-off fragment is still caught', () => {
+  assert.deepEqual(misspelled('Send the pre-approval and the non-binding quote to the co-signer.'), []);
+  assert.deepEqual(misspelled('A self-service step, then a re-check.'), []);
+  assert.deepEqual(misspelled('The pre- signature step'), ['pre']);                   // a dangling prefix with nothing after it
+  assert.deepEqual(misspelled('Review the pre step'), ['pre']);                         // "pre" on its own is a cut-off word
+  assert.ok(misspelled('Review the zzzqx-approval step').includes('zzzqx'));            // a real misspelling after a hyphen is still found
+});

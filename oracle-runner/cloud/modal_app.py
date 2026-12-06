@@ -295,6 +295,8 @@ def _run_video_edit(job: dict) -> dict:
         if jtype == "lesson_script_write":
             step("Writing the script")
             info = json.loads(_node(["src/cloud/video-edit.mjs", "draft-script", job_file, script_file]).strip().splitlines()[-1])
+            if info.get("deferred"):  # the free AI limit ran out: the job was put back in the queue to start when it starts again, so nothing is lost or marked failed
+                return {"job": jid, "ok": True, "deferred": True}
             with open(result_file, "w") as f:
                 json.dump({"draftId": p.get("draftId"), "lessonId": p["lessonId"], "scenes": info.get("scenes"), "minutes": info.get("minutes"), "ai": info.get("ai"), "revised": info.get("revised")}, f)
             _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
@@ -344,6 +346,19 @@ def drain_video_jobs() -> str:
             break
         out.append(_run_video_edit(job))
     return json.dumps(out)
+
+
+@app.function(schedule=modal.Period(minutes=30), cpu=0.25, memory=512, timeout=120)
+def wake_deferred() -> int:
+    """Every half hour: are there jobs that were waiting for a free AI limit to start again, and is it time? If so, start the video worker.
+    Costs a few seconds of a quarter core when there is nothing to do."""
+    try:
+        due = int(_node(["src/cloud/video-edit.mjs", "due"]).strip().splitlines()[-1])
+    except Exception:
+        return 0
+    if due:
+        drain_video_jobs.spawn()
+    return due
 
 
 @app.function(max_containers=2)

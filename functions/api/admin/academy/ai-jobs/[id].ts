@@ -16,7 +16,17 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
 
   let body: any;
   try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
-  if (body.status && !['done', 'failed'].includes(body.status)) return errorResponse("status must be 'done' or 'failed'", 400);
+  if (body.status && !['done', 'failed', 'queued'].includes(body.status)) return errorResponse("status must be 'done', 'failed' or 'queued'", 400);
+
+  // A job that ran out of the free AI limit goes back to the queue, to start again after `runAfter` (when the limit starts again).
+  if (body.status === 'queued') {
+    const at = typeof body.runAfter === 'string' ? Date.parse(body.runAfter) : NaN;
+    if (!Number.isFinite(at) || at < Date.now() - 60_000 || at > Date.now() + 48 * 3600_000) return errorResponse('runAfter must be a time within the next 48 hours', 400);
+    const back = await db.prepare("UPDATE academy_ai_jobs SET status = 'queued', run_after = ?, locked_until = NULL, error = NULL, progress = COALESCE(?, progress) WHERE id = ? AND status = 'running'")
+      .bind(new Date(at).toISOString(), body.progress ? JSON.stringify(body.progress) : null, params.id).run();
+    if (!back.meta.changes) return errorResponse('Job not found or not running', 404);
+    return corsResponse({ success: true, runAfter: new Date(at).toISOString() });
+  }
 
   const now = new Date();
   const res = await db.prepare(`
