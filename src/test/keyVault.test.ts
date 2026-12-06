@@ -37,6 +37,14 @@ describe('what a pasted key may look like', () => {
     expect(bad('modal', 1, { MODAL_LLM_URL: 'http://x.modal.run', MODAL_LLM_KEY: 'k'.repeat(12) })).toMatch(/https/);
     for (const v of [{ GEMINI_API_KEY: 'AIza' + 'q'.repeat(10) }, { GEMINI_API_KEY: `${GEM} x` }]) expect(bad('gemini', 1, v)).not.toContain('qqqq');
   });
+  it('takes Gemini keys in both formats Google issues (the older AIza and the newer AQ.)', () => {
+    const NEW = 'AQ.' + 'Ab8RN6' + 'w'.repeat(44);
+    expect(validateKeyValues('gemini', 2, { GEMINI_API_KEY_2: NEW })).toEqual({ ok: true, values: { GEMINI_API_KEY_2: NEW } });
+    expect(validateKeyValues('gemini', 1, { GEMINI_API_KEY: GEM }).ok).toBe(true);
+    const err = (validateKeyValues('gemini', 1, { GEMINI_API_KEY: 'AQ' + 'w'.repeat(40) }) as any).error as string;
+    expect(err).toMatch(/does not look right.*AIza.*AQ\./);
+    expect(err).not.toContain('wwww');
+  });
   it('shows only the last four characters of the main secret', () => {
     expect(last4('gemini', 1, { GEMINI_API_KEY: GEM })).toBe('xxxx');
     expect(last4('cloudflare', 1, { CF_ACCOUNT_ID: 'a'.repeat(32), CF_API_TOKEN: 'tokentokentokentokenWXYZ' })).toBe('WXYZ');
