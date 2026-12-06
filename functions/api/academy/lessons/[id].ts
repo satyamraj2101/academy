@@ -69,12 +69,18 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     ORDER BY sort_order ASC
   `).bind(lessonId).all();
 
+  // the address of a video's script is for editors; a learner's player never reads it
+  const forLearner = ((sections || []) as any[]).map(s => {
+    if (s.section_type !== 'interactive_video' || typeof s.content !== 'string' || !s.content.includes('scriptSrc')) return s;
+    try { const { scriptSrc: _hidden, ...rest } = JSON.parse(s.content); return { ...s, content: JSON.stringify(rest) }; } catch { return s; }
+  });
+
   return new Response(JSON.stringify({
     success: true,
     lesson: {
       ...lesson,
       completed: progress ? !!progress.completed : false,
-      sections: sections || []
+      sections: forLearner
     }
   }), { status: 200, headers: CORS_HEADERS });
 };

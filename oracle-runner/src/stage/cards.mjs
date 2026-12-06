@@ -6,18 +6,20 @@ import { C, COLOR, T, R, glass, fx, ICONS, frame, esc } from './theme.mjs';
 import { lilyInner } from './lily.mjs';
 import { lockup } from '../video/brand.mjs';
 import { fitLine, fitParagraph, collectOverflows } from './measure.mjs';
+import { S, sheet, greek, signature, contractPage, P, pageH, SERIF } from './paper.mjs';
 
 // text that is made to fit its box: it shrinks a little, and if it still does not fit the overflow is reported (see overflowsOfScene)
 const TF = (x, y, s, size, o = {}) => { const f = fitLine(s, size, o.w ?? 400, o.maxW, o.min ?? 0.78); return T(x, y, f.text, f.size, o); };
 
 const hook = (d, st) => {
-  const lines = Array.from({ length: 9 }, (_, i) => R(1090, 330 + i * 52, [440, 480, 380, 470, 420, 480, 360, 450, 300][i], 14, 7, C.line)).join('');
-  const paper = `<g transform="rotate(-5 1330 560)" filter="url(#shadow)">
-    ${R(1050, 180, 560, 760, 30, C.paper)}${R(1050, 180, 560, 110, 30, C.navy)}${R(1050, 240, 560, 50, 0, C.navy)}
-    ${T(1090, 252, d.paper?.heading || 'Service Agreement', 38, { w: 700 })}
-    ${R(1076, 436, 508, 92, 12, C.amber, 'fill-opacity="0.38"')}${R(1076, 592, 508, 60, 12, C.sky, 'fill-opacity="0.35"')}${lines}
-    <path d="M1096 880 q26 -62 46 -6 t52 -8 t60 2 t52 -10" fill="none" stroke="${C.navy}" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="1528" cy="850" r="44" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1508 850 l14 15 l26 -30" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  // a contract page, tilted a little on the desk: serif title, a rule, faint ordinary wording with two highlighter marks, a signature
+  const g = greek(1090, 352, 480, 12, 19, { op: 0.55 });
+  const paper = `<g transform="rotate(-5 1330 560)">${sheet(1050, 180, 560, pageH(560))}
+    ${S(1330, 262, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 30, { w: 600, anchor: 'middle', ls: 2 })}
+    <line x1="1090" y1="288" x2="1570" y2="288" stroke="${P.rule}" stroke-width="2"/><line x1="1090" y1="293" x2="1570" y2="293" stroke="${P.rule}" stroke-width="1"/>
+    ${R(1080, 388, 500, 56, 5, C.amber, 'fill-opacity="0.38"')}${R(1080, 520, 500, 30, 5, C.sky, 'fill-opacity="0.35"')}${g.svg}
+    ${signature(1096, 842, 150)}<line x1="1090" y1="858" x2="1300" y2="858" stroke="${P.ink}" stroke-width="1.5"/>
+    <circle cx="1528" cy="838" r="40" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1509 838 l13 14 l24 -29" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
   const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#0A255C', 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}
     ${TF(866, 806, d.chip.label, 22, { w: 600, fill: C.sky, maxW: 380 })}${TF(866, 856, d.chip.title, 46, { w: 700, maxW: 380 })}${TF(866, 896, d.chip.line, 28, { fill: C.soft, maxW: 380 })}</g>` : '';
   // a picture of the idea, in a white photo frame, in place of the paper
@@ -61,20 +63,15 @@ const steps = (d, st) => {
 
 const anatomy = (d, st) => {
   const blocks = d.blocks || [];
-  let y = 316;
-  const lay = blocks.map(b => { const h = 36 + 40 * (b.lines?.length || 1) + 16; const o = { ...b, y, h }; y += h + 22; return o; });
-  const paper = lay.map(b => fx(st.r(b.id), `${R(124, b.y, 672, b.h, 14, COLOR[b.color] || C.sky, 'fill-opacity="0.3"')}${R(124, b.y, 8, b.h, 4, COLOR[b.color] || C.sky)}` +
-    (b.lines || []).map((ln, i) => TF(150, b.y + 46 + i * 40, ln, 25, { w: 600, fill: C.navy, maxW: 620 })).join(''), { dy: 14 })).join('');
-  const calls = lay.map((b, i) => {
-    const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, mid = b.y + b.h / 2;
-    return fx(st.r(b.id), `<path d="M804 ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="804" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
+  const pg = contractPage(d, st, { x: 146, y: 168, w: 620 });            // a real contract page; each block is a clause, with a tab on the page edge
+  const calls = blocks.map((b, i) => {
+    const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, a = pg.anchors[b.id] || { x: 786, y: 560 }, mid = a.y;
+    return fx(st.r(b.id), `<path d="M${a.x + 10} ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="${a.x + 10}" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
       ${glass(1010, cy, 814, 156, 30, col, st.focus === b.id ? 0.95 : 0.55)}${R(1010, cy + 28, 8, 100, 4, col)}
       ${TF(1052, cy + 66, b.title, 46, { w: 700, maxW: b.chip ? 420 : 740 })}${TF(1052, cy + 110, b.sub, 29, { fill: C.soft, maxW: b.chip ? 420 : 740 })}
       ${b.chip ? R(1500, cy + 54, 290, 48, 24, col, 'fill-opacity="0.2" stroke-opacity="0.7" stroke-width="2"') + TF(1645, cy + 86, b.chip, 22, { w: 600, anchor: 'middle', maxW: 250 }) : ''}`, { dx: 40, dy: 0 });
   }).join('');
-  return frame(`
-  <g filter="url(#shadow)">${R(96, 168, 720, 800, 30, C.paper)}${R(96, 168, 720, 100, 30, C.navy)}${R(96, 228, 720, 40, 0, C.navy)}
-    ${TF(136, 232, d.heading || 'Service Agreement', 38, { w: 700, maxW: 480 })}${T(780, 232, d.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${paper}</g>${calls}`, d);
+  return frame(`${pg.svg}${calls}`, d);
 };
 
 const timeline = (d, st) => {
@@ -102,10 +99,14 @@ const timeline = (d, st) => {
 
 const story = (d, st) => {
   const rows = d.paper?.rows || [];
+  // the page rises from the bottom of the area: only its top part is seen, as a document lying on the desk
+  let ry = 580;
   const rowSvg = rows.map((r, i) => {
-    const y = 552 + i * 182, col = COLOR[r.color] || C.sky;
-    return fx(st.r(r.id), `${R(878, y, 918, 86, 14, col, 'fill-opacity="0.3"')}${R(878, y, 8, 86, 4, col)}${TF(910, y + 52, r.text, 29, { w: 600, fill: C.navy, maxW: r.chip ? 720 : 860 })}
-      ${R(878, y + 114, 700, 12, 6, C.line)}${R(878, y + 140, 520, 12, 6, C.line)}${r.chip ? R(1650, y + 20, 130, 46, 23, col, 'fill-opacity="0.95"') + T(1715, y + 51, r.chip, 22, { w: 700, fill: C.navy, anchor: 'middle' }) : ''}`, { dy: 14 });
+    const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 600 : 740, 2, SERIF), lh = Math.round(p.size * 1.4), bh = 26 + p.lines.length * lh + 14;
+    const y = ry; ry += bh + 78;
+    const more = greek(950, y + bh + 36, 780, 2, 20, { op: 0.5, seed: i + 1 });
+    return fx(st.r(r.id), `${R(938, y, 806, bh, 5, col, 'fill-opacity="0.32"')}${R(938, y, 6, bh, 3, col)}${p.lines.map((l, k) => S(956, y + 12 + p.size + k * lh, l, p.size)).join('')}
+      ${r.chip ? R(1604, y + (bh - 40) / 2, 124, 40, 20, col, 'fill-opacity="0.95"') + T(1666, y + (bh - 40) / 2 + 28, r.chip, 20, { w: 700, fill: P.ink, anchor: 'middle' }) : ''}${more.svg}`, { dy: 14 });
   }).join('');
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
   const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
@@ -119,8 +120,10 @@ const story = (d, st) => {
   ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile')}</g></g>
   ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}${bars}
   ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
-  <g filter="url(#shadow)">${R(850, 430, 974, 540, 30, C.paper)}${R(850, 430, 974, 90, 30, C.navy)}${R(850, 480, 974, 40, 0, C.navy)}
-    ${TF(890, 490, d.paper?.heading || 'Service Agreement', 34, { w: 700, maxW: 600 })}${T(1784, 490, d.paper?.date || '', 24, { w: 600, fill: C.ice, anchor: 'end' })}${rowSvg}</g>`, d);
+  <clipPath id="stpage"><rect x="850" y="430" width="974" height="540"/></clipPath>
+  <g clip-path="url(#stpage)">${sheet(907, 452, 860, pageH(860))}
+    ${S(1337, 508, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 28, { w: 600, anchor: 'middle', ls: 2 })}${d.paper?.date ? S(1337, 540, d.paper.date, 21, { anchor: 'middle', i: true, fill: P.soft }) : ''}
+    <line x1="947" y1="556" x2="1727" y2="556" stroke="${P.rule}" stroke-width="2"/>${rowSvg}</g>`, d);
 };
 
 // A question scene. The video says only "Quiz time" and waits; the question, the options and the answer are drawn by the player from the lesson's data
@@ -205,7 +208,7 @@ const SHAPE = {
   hook: { keys: ['title1', 'title2', 'subtitle', 'learn', 'paper', 'chip'], max: { learn: 3 } },
   define: { keys: ['term', 'full', 'meaning', 'example', 'why'], nested: { example: ['label', 'l1', 'l2'] } },
   steps: { keys: ['title', 'panels', 'details'], max: { panels: 4 }, min: { panels: 2 }, each: { panels: ['id', 'name', 'l1', 'l2', 'icon'] } },
-  anatomy: { keys: ['heading', 'date', 'blocks'], max: { blocks: 4 }, min: { blocks: 2 }, each: { blocks: ['id', 'color', 'title', 'sub', 'chip', 'lines'] } },
+  anatomy: { keys: ['heading', 'date', 'blocks', 'signers'], max: { blocks: 4, signers: 2 }, min: { blocks: 2 }, each: { blocks: ['id', 'color', 'title', 'sub', 'chip', 'lines', 'no', 'text', 'redline'] } },
   timeline: { keys: ['title', 'subtitle', 'zones', 'markers', 'bracket', 'stats'], max: { markers: 5, stats: 3, zones: 4 } },
   story: { keys: ['line', 'paper'], nested: { paper: ['heading', 'date', 'rows'] }, rowsMax: 2 },
   cast: { keys: ['title', 'people'], max: { people: 3 } },
@@ -220,7 +223,15 @@ export function shapeProblems(card) {
   for (const [k, keys] of Object.entries(sh.each || {})) for (const it of d[k] || []) { const extra = Object.keys(it || {}).filter(x => !keys.includes(x)); if (extra.length) out.push(`an item in "${k}" has fields the screen cannot draw (${extra.join(', ')})`); }
   for (const [k, keys] of Object.entries(sh.nested || {})) if (d[k] && typeof d[k] === 'object') { const extra = Object.keys(d[k]).filter(x => !keys.includes(x)); if (extra.length) out.push(`"${k}" has fields the screen cannot draw (${extra.join(', ')}); the screen draws only ${keys.join(', ')}`); }
   if (card.type === 'story' && (d.paper?.rows || []).length > sh.rowsMax) out.push(`the story card shows at most ${sh.rowsMax} rows but the script has ${d.paper.rows.length}; the extra ones would be dropped`);
-  if (card.type === 'anatomy') for (const b of d.blocks || []) if ((b.lines || []).length > 2) out.push(`the block "${b.title}" has ${b.lines.length} lines but the screen draws 2`);
+  if (card.type === 'anatomy') {
+    for (const b of d.blocks || []) {
+      if ((b.lines || []).length > 2) out.push(`the block "${b.title}" has ${b.lines.length} lines but the screen draws 2`);
+      if (typeof b.text === 'string' && b.text.length > 140) out.push(`the block "${b.title}" has clause text of ${b.text.length} characters; the page holds at most 140`);
+      if (b.redline && (!b.redline.del || !b.redline.ins || b.redline.del.length > 36 || b.redline.ins.length > 36)) out.push(`the block "${b.title}" has a redline that needs "del" and "ins", each at most 36 characters`);
+    }
+    if ((d.signers || []).some(x => String(x).length > 26)) out.push('a signer name is at most 26 characters');
+    if ((d.blocks || []).length > 3 && (d.signers || []).length) out.push('a page with four clauses has no room for a signature block; use at most three clauses, or leave out the signers');
+  }
   return out;
 }
 

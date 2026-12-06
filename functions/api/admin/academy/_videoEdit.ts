@@ -2,6 +2,7 @@
 // ai-jobs.ts applies them when a job is queued.
 
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
+import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
 export const VIDEO_EDIT_JOB = 'lesson_video_edit';
 export const COURSE_JOB_TYPES = ['course_from_prompt', 'course_from_document', 'course_from_transcript'] as const;
@@ -39,7 +40,7 @@ export function validateVideoEdit(payload: any): { ok: true; payload: VideoEditP
 
 /** Which job types a caller may ask to claim. Anything unknown is dropped; an empty result means "any" (the old behaviour). */
 export function claimTypes(raw: unknown): string[] {
-  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, 'discovery_draft', 'ai_engine_check']);
+  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, TRANSLATE_JOB, VOICE_JOB, 'discovery_draft', 'ai_engine_check']);
   return (Array.isArray(raw) ? raw : []).filter((t): t is string => typeof t === 'string' && known.has(t));
 }
 

@@ -12,6 +12,18 @@ const proposal = (): any => ({
 });
 
 describe('using a drafted outline', () => {
+  it('replacing keeps the links to the real course for modules and lessons with the same title', () => {
+    const d = base();
+    d.modules = [{ ...newModule('b'), id: 'old_b', moduleId: 'M-real', wantQuiz: false, lessons: [{ ...lesson('old_l', ' two '), lessonId: 'L-real', wantVideo: false }, { ...lesson('old_x', 'Gone'), lessonId: 'L-gone' }] }];
+    const r = applyProposal(d, proposal(), { mode: 'replace', moduleIds: ['a', 'b'], addGlossary: false, addQuestions: false });
+    const b = r.doc.modules.find(m => m.id === 'b')!;
+    expect(b.moduleId).toBe('M-real');
+    expect(b.wantQuiz).toBe(false);
+    expect(b.lessons[0]).toMatchObject({ id: 'l2', lessonId: 'L-real', wantVideo: false });
+    expect(r.doc.modules.find(m => m.id === 'a')!.moduleId).toBeUndefined();
+    // a link is used once only
+    expect(JSON.stringify(r.doc).match(/L-real/g)).toHaveLength(1);
+  });
   it('replaces the outline with the chosen modules and drops the engine\'s extra fields', () => {
     const d = base(); d.modules = [{ ...newModule('Old'), id: 'old' }];
     const r = applyProposal(d, proposal(), { mode: 'replace', moduleIds: ['b'], addGlossary: true, addQuestions: true });

@@ -1,8 +1,10 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { kickAll } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB, briefProgress, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
+import { applyScriptEdit, isStageScript } from './_scriptEdit';
+import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
-interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
+interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -56,7 +58,7 @@ async function startWrite(db: D1Database, admin: { email: string }, req: { cours
 const busyLesson = async (db: D1Database, lessonId: string) => {
   const d = await db.prepare("SELECT id FROM academy_video_drafts WHERE lesson_id = ? AND status IN ('writing', 'rendering')").bind(lessonId).first();
   if (d) return true;
-  const j = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(lessonId).first();
+  const j = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}', '${TRANSLATE_JOB}', '${VOICE_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(lessonId).first();
   return !!j;
 };
 
@@ -94,7 +96,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   return errorResponse('Send id, lessonId or courseId', 400);
 };
 
-// POST /video-drafts { action: 'write' | 'write-all' | 'approve' | 'reject', ... }
+// POST /video-drafts { action: 'write' | 'write-all' | 'approve' | 'reject' | 'edit' | 'import', ... }
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
@@ -154,7 +156,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const d = await db.prepare('SELECT id, course_id, lesson_id, status, script FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
       if (!d) { refused.push({ draftId, why: 'not found' }); continue; }
       if (!canMove(d.status, 'approved') || !d.script) { refused.push({ draftId, why: `it is "${d.status}", only a script in review can be approved` }); continue; }
-      const jobBusy = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(d.lesson_id).first();
+      const jobBusy = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}', '${TRANSLATE_JOB}', '${VOICE_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(d.lesson_id).first();
       if (jobBusy) { refused.push({ draftId, why: 'something else is already running for this lesson' }); continue; }
       const info = await lessonInfo(db, d.course_id, d.lesson_id);
       const now = new Date().toISOString(), jobId = crypto.randomUUID();
@@ -169,17 +171,83 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return corsResponse({ approved: done.length, refused, started: done.length ? wake(env, waitUntil) : false }, done.length ? 202 : 409);
   }
 
+  // Make the script of a video that already exists editable: the published block keeps the address of its script (scriptSrc); this reads it
+  // and keeps it as a draft, so it can be edited, translated and rendered again like any other script.
+  if (body?.action === 'import') {
+    const lessonId = typeof body?.lessonId === 'string' && ID.test(body.lessonId) ? body.lessonId : '';
+    if (!lessonId) return errorResponse('lessonId is required', 400);
+    const lesson = await db.prepare('SELECT l.id, m.course_id FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id WHERE l.id = ?').bind(lessonId).first() as any;
+    if (!lesson) return errorResponse('Lesson not found', 404);
+    const { results } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video' ORDER BY sort_order").bind(lessonId).all();
+    let videoId = '', scriptSrc = '';
+    for (const r of (results || []) as any[]) { const c = J(r.content); if (c?.videoId && c?.scriptSrc) { videoId = c.videoId; scriptSrc = c.scriptSrc; break; } }
+    if (!videoId) return corsResponse({ error: 'This lesson has no video with a saved script. Make the video again once to get one.', code: 'no_script' }, 409);
+    const have = await db.prepare('SELECT id FROM academy_video_drafts WHERE lesson_id = ? AND video_id = ?').bind(lessonId, videoId).first() as any;
+    if (have) return corsResponse({ draftId: have.id, imported: false });
+    let raw = '';
+    try {
+      const key = scriptSrc.startsWith('/api/assets/') ? decodeURIComponent(scriptSrc.slice('/api/assets/'.length).split('?')[0]) : '';
+      if (key && env.ASSETS_BUCKET) raw = await (await env.ASSETS_BUCKET.get(key))?.text() || '';
+      else if (/^https:\/\//.test(scriptSrc)) raw = await (await fetch(scriptSrc)).text();
+    } catch { raw = ''; }
+    const script = J(raw);
+    if (!script) return corsResponse({ error: 'The saved script could not be read.', code: 'unreadable' }, 502);
+    if (!isStageScript(script)) return corsResponse({ error: 'This video was made by the older video maker, whose scripts have a different shape. Make the video again once to get an editable script.', code: 'legacy' }, 409);
+    if (JSON.stringify(script).length > MAX_JSON) return errorResponse('The script is too large to import', 413);
+    const last = await db.prepare('SELECT MAX(version) AS v FROM academy_video_drafts WHERE lesson_id = ?').bind(lessonId).first() as any;
+    const draftId = crypto.randomUUID(), now = new Date().toISOString();
+    await db.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, script, note, video_id, created_by, created_at, updated_at, published_at) VALUES (?, ?, ?, ?, 'published', ?, 'Read from the published video', ?, ?, ?, ?, ?)")
+      .bind(draftId, lesson.course_id, lessonId, ((last?.v as number) || 0) + 1, JSON.stringify(script), videoId, admin.email, now, now, now).run();
+    await logAdminAction(db, admin.email, 'academy.video_draft.import', 'lesson', lessonId, { draftId, videoId }, request);
+    return corsResponse({ draftId, imported: true }, 201);
+  }
+
+  // Edit the words of a script by hand. A script in review is changed in place. A published one becomes a new version in review, so the
+  // video that students watch is untouched until the new version is approved and made.
+  if (body?.action === 'edit') {
+    const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
+    const d = draftId ? await db.prepare('SELECT * FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    if (!d) return errorResponse('Draft not found', 404);
+    if (d.status !== 'review' && d.status !== 'published') return errorResponse(`A script that is "${d.status}" cannot be edited. Only a script in review, or a published one, can.`, 409);
+    const script = J(d.script);
+    if (!isStageScript(script)) return corsResponse({ error: 'This script was made by the older video maker and cannot be edited here. Make the video again once.', code: 'legacy' }, 409);
+    const r = applyScriptEdit(script, J(d.parts), { title: body.title, unit: body.unit, scenes: body.scenes && typeof body.scenes === 'object' ? body.scenes : {} });
+    if (r.problems.length) return corsResponse({ error: 'The edit breaks a rule of the video.', problems: r.problems }, 422);
+    if (!r.changed.length) return corsResponse({ ok: true, changed: 0, draftId });
+    const sj = JSON.stringify(r.script), pj = r.parts ? JSON.stringify(r.parts) : null;
+    if (sj.length > MAX_JSON || (pj && pj.length > MAX_JSON)) return errorResponse('The script is too large', 413);
+    const now = new Date().toISOString();
+    if (d.status === 'review') {
+      await db.prepare("UPDATE academy_video_drafts SET script = ?, parts = ?, updated_at = ?, note = COALESCE(note, ?) WHERE id = ? AND status = 'review'").bind(sj, pj, now, `Edited by ${admin.email}`, draftId).run();
+      await logAdminAction(db, admin.email, 'academy.video_draft.edit', 'draft', draftId, { changed: r.changed.length }, request);
+      return corsResponse({ ok: true, changed: r.changed.length, draftId });
+    }
+    if (await busyLesson(db, d.lesson_id)) return errorResponse('A script or video for this lesson is already being made. Wait for it to finish.', 409);
+    const last = await db.prepare('SELECT MAX(version) AS v FROM academy_video_drafts WHERE lesson_id = ?').bind(d.lesson_id).first() as any;
+    const nid = crypto.randomUUID();
+    await db.batch([
+      db.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, script, parts, plan, based_on, note, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'review', ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(nid, d.course_id, d.lesson_id, ((last?.v as number) || 0) + 1, sj, pj, d.plan, d.id, `Edited by ${admin.email}`, admin.email, now, now),
+      db.prepare("UPDATE academy_video_drafts SET status = 'superseded', updated_at = ? WHERE id = ? AND status = 'published'").bind(now, d.id),
+    ]);
+    await logAdminAction(db, admin.email, 'academy.video_draft.edit', 'draft', nid, { changed: r.changed.length, basedOn: d.id }, request);
+    return corsResponse({ ok: true, changed: r.changed.length, draftId: nid, newVersion: true }, 201);
+  }
+
   if (body?.action === 'reject') {
     const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
-    const d = draftId ? await db.prepare('SELECT status FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    const d = draftId ? await db.prepare('SELECT status, based_on FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
     if (!d) return errorResponse('Draft not found', 404);
     if (!canMove(d.status, 'rejected')) return errorResponse(`A draft that is "${d.status}" cannot be rejected.`, 409);
-    await db.prepare("UPDATE academy_video_drafts SET status = 'rejected', note = COALESCE(?, note), updated_at = ? WHERE id = ?").bind(typeof body?.note === 'string' ? body.note.slice(0, 1500) : null, new Date().toISOString(), draftId).run();
+    const now = new Date().toISOString();
+    await db.prepare("UPDATE academy_video_drafts SET status = 'rejected', note = COALESCE(?, note), updated_at = ? WHERE id = ?").bind(typeof body?.note === 'string' ? body.note.slice(0, 1500) : null, now, draftId).run();
+    // a rejected revision leaves the video that is live as it was: its script becomes the current one again
+    if (d.based_on) await db.prepare("UPDATE academy_video_drafts SET status = 'published', updated_at = ? WHERE id = ? AND status = 'superseded' AND video_id IS NOT NULL").bind(now, d.based_on).run();
     await logAdminAction(db, admin.email, 'academy.video_draft.reject', 'draft', draftId, {}, request);
     return corsResponse({ ok: true });
   }
 
-  return errorResponse('action must be write, write-all, approve or reject', 400);
+  return errorResponse('action must be write, write-all, approve, reject, edit or import', 400);
 };
 
 // PATCH /video-drafts { id, status?, script?, parts?, plan?, review?, error?, videoId?, briefChars? }  — the cloud worker only

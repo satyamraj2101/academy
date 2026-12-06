@@ -128,3 +128,51 @@ describe('course questions screen', () => {
     expect(required.textContent).not.toMatch(/Not relevant/);
   });
 });
+
+describe('editing the words of a script', () => {
+  const body = () => JSON.parse(admin.fetch.mock.calls.find(c => c[1]?.method === 'POST')![1].body);
+
+  it('saves a hand edit of one scene in place while the script is in review', async () => {
+    admin.fetch.mockImplementation(async (_p: string, opts?: any) => (opts?.method === 'POST' ? { ok: true, changed: 1, draftId: 'd1' } : draft()));
+    const onChanged = vi.fn();
+    wrap(<DraftReview draftId="d1" lessonTitle="Lesson" onBack={vi.fn()} onChanged={onChanged} />);
+    fireEvent.click(await screen.findByLabelText('Edit the words of scene 2'));
+    fireEvent.change(screen.getByLabelText('What Soomy says'), { target: { value: 'A better second scene.' } });
+    expect(screen.getByText('Close (changed)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /save my edits/i }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(body()).toEqual({ action: 'edit', draftId: 'd1', scenes: { s2: { narration: 'A better second scene.' } } });
+  });
+
+  it('a published script is saved as a new version and opened', async () => {
+    admin.fetch.mockImplementation(async (_p: string, opts?: any) => (opts?.method === 'POST' ? { ok: true, changed: 1, draftId: 'd9', newVersion: true } : draft('published')));
+    const onOpen = vi.fn();
+    wrap(<DraftReview draftId="d1" lessonTitle="Lesson" onBack={vi.fn()} onChanged={vi.fn()} onOpen={onOpen} />);
+    expect(await screen.findByText(/script of the video students watch/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /approve/i })).toBeNull();
+    fireEvent.click(screen.getByLabelText('Edit the words of scene 1'));
+    fireEvent.change(screen.getByLabelText('What Soomy says'), { target: { value: 'New first scene.' } });
+    fireEvent.click(screen.getByRole('button', { name: /save as a new version/i }));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('d9'));
+  });
+
+  it('shows what breaks a rule as you type, and what the server refuses', async () => {
+    admin.fetch.mockImplementation(async (_p: string, opts?: any) => { if (opts?.method === 'POST') throw new Error(JSON.stringify({ error: 'The edit breaks a rule of the video.', problems: ['scene 2 (s2): narration is longer than 900 characters; split it into two scenes'] })); return draft(); });
+    wrap(<DraftReview draftId="d1" lessonTitle="Lesson" onBack={vi.fn()} onChanged={vi.fn()} />);
+    fireEvent.click(await screen.findByLabelText('Edit the words of scene 2'));
+    fireEvent.change(screen.getByLabelText('What Soomy says'), { target: { value: '   ' } });
+    expect(screen.getAllByRole('alert')[0].textContent).toMatch(/no narration/);
+    fireEvent.change(screen.getByLabelText('What Soomy says'), { target: { value: 'ok' } });
+    fireEvent.click(screen.getByRole('button', { name: /save my edits/i }));
+    expect((await screen.findAllByRole('alert')).some(a => /longer than 900/.test(a.textContent || ''))).toBe(true);
+  });
+
+  it('edits a question through its options and the right answer', async () => {
+    admin.fetch.mockImplementation(async (_p: string, opts?: any) => (opts?.method === 'POST' ? { ok: true, changed: 1, draftId: 'd1' } : draft()));
+    wrap(<DraftReview draftId="d1" lessonTitle="Lesson" onBack={vi.fn()} onChanged={vi.fn()} />);
+    fireEvent.click(await screen.findByLabelText('Edit the words of scene 3'));
+    expect(screen.queryByLabelText('What Soomy says')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Which one?' } });
+    expect(screen.getAllByRole('alert')[0].textContent).toMatch(/exactly 3 options/);   // the sample question has two options
+  });
+});

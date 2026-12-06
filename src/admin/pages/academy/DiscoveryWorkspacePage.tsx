@@ -12,6 +12,7 @@ import { FinishTab } from '../../components/discovery/FinishTab';
 import { BriefUpload } from '../../components/discovery/BriefUpload';
 import { DraftStudio } from '../../components/discovery/DraftStudio';
 import { useDraftJob } from '../../components/discovery/useDraftJob';
+import { usePlanStatus } from '../../components/discovery/usePlanStatus';
 import { nextStep, type TabKey } from '../../components/discovery/nextStep';
 import { lessonsOf } from '../../components/discovery/discoveryApi';
 import { hours } from '../../components/discovery/draftApply';
@@ -32,6 +33,7 @@ export default function DiscoveryWorkspacePage() {
   const [tab, setTab] = useState<Tab>('overview');
   const agent = useAgentStore();
   const job = useDraftJob(id);
+  const planStatus = usePlanStatus(id, s.session?.course_id ?? null);
   const wasActive = useRef(false);
   // when the background draft finishes, the documents have been read: show what was found
   useEffect(() => { if (wasActive.current && !job.active) void s.refreshResources(); wasActive.current = job.active; }, [job.active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,7 +46,8 @@ export default function DiscoveryWorkspacePage() {
   );
   if (!s.session || !s.doc || !s.ready) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Loading the discovery</div>;
   const { doc, ready } = s;
-  const step = nextStep(doc, s.resources, ready, job.active);
+  const sum = planStatus.plan?.summary;
+  const step = nextStep(doc, s.resources, ready, job.active, sum ? { percent: sum.percent, drift: sum.drift, extra: sum.extra, planned: sum.planned } : null);
   const lessons = lessonsOf(doc).length;
   // a finished "read the documents" job has no draft settings, so the minutes per lesson fall back to the default
   const perLesson = job.proposal?.options?.lessonMinutes || 8;
@@ -59,7 +62,8 @@ export default function DiscoveryWorkspacePage() {
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
             <span role="status" className={s.state === 'error' || s.state === 'conflict' ? 'text-rose-700' : ''}>{SAVE_TEXT[s.state]}</span>
             <span className="inline-flex items-center gap-2">Ready for the video engine <span className="w-24"><Meter value={ready.score} label="Ready for the video engine" /></span> <span className="tabular-nums">{ready.score}</span></span>
-            {s.session.status === 'converted' && <Chip tone="green">Course created</Chip>}
+            {s.session.status === 'converted' && <Chip tone="green">Course created{sum ? `, ${sum.percent}% complete` : ''}</Chip>}
+            {sum && sum.drift + sum.extra > 0 && <button type="button" className="underline underline-offset-2 text-amber-800" onClick={() => setTab('finish')}>The course differs from this plan</button>}
           </div>
         </div>
       </div>
@@ -76,12 +80,12 @@ export default function DiscoveryWorkspacePage() {
       {s.state === 'error' && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">Your changes could not be saved: {s.error} <button className="underline ml-1" onClick={() => void s.save()}>Try again</button></p>}
 
       <div role="tablist" aria-label="Discovery sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
-        {TABS.map(([k, label]) => (
+        {TABS.map(([k, name]) => { const label = k === 'finish' && s.session?.course_id ? 'Course status' : name; return (
           <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="d-panel" onClick={() => setTab(k)}
             className={`shrink-0 min-h-[44px] px-3 text-sm border-b-2 -mb-px ${tab === k ? 'border-indigo-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
             {label}{k === 'outline' && doc.modules.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{doc.modules.length}</span> : null}{k === 'resources' && s.resources.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{s.resources.length}</span> : null}
           </button>
-        ))}
+        ); })}
       </div>
 
       <div className="xl:hidden"><NextCard step={step} onGo={setTab} /></div>
@@ -93,12 +97,12 @@ export default function DiscoveryWorkspacePage() {
               <OverviewTab doc={doc} update={s.update} />
             </div>
           )}
-          {tab === 'outline' && <OutlineTab doc={doc} update={s.update} ready={ready} resources={s.resources} draftBusy={job.active || !!job.proposal} draft={<DraftStudio doc={doc} resources={s.resources} job={job} update={s.update} flush={s.save} />} />}
+          {tab === 'outline' && <OutlineTab doc={doc} update={s.update} plan={planStatus.plan} ready={ready} resources={s.resources} draftBusy={job.active || !!job.proposal} draft={<DraftStudio doc={doc} resources={s.resources} job={job} update={s.update} flush={s.save} />} />}
           {tab === 'notes' && <NotesTab doc={doc} update={s.update} />}
           {tab === 'resources' && <ResourcesTab id={id} resources={s.resources} refresh={s.refreshResources} update={s.update} job={job} flush={s.save} />}
           {tab === 'agent' && <AgentTab id={id} doc={doc} update={s.update} flush={s.save} store={agent} />}
           {tab === 'export' && <ExportTab id={id} flush={s.save} version={s.version} replaceDoc={s.replaceDoc} refreshResources={s.refreshResources} />}
-          {tab === 'finish' && <FinishTab id={id} doc={doc} ready={ready} status={s.session.status} courseId={s.session.course_id} flush={s.save} version={s.version} reload={s.reload} onOpenOutline={() => setTab('outline')} />}
+          {tab === 'finish' && <FinishTab id={id} doc={doc} ready={ready} status={s.session.status} courseId={s.session.course_id} flush={s.save} version={s.version} reload={s.reload} onOpenOutline={() => setTab('outline')} plan={planStatus.plan} planLoading={planStatus.loading} planError={planStatus.error} refreshPlan={planStatus.refresh} />}
         </div>
 
         <aside aria-label="Where you are" className="hidden xl:block xl:sticky xl:top-4 space-y-4">

@@ -1,7 +1,9 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { batched, seed } from './_briefStore';
 import { RES_META } from './_discoveryDb';
-import { cleanDoc, emptyDoc, linkResources, readiness, lessonsOf, lessonBody, briefAnswersFrom, type DiscoveryDoc } from './_discovery';
+import { cleanDoc, emptyDoc, linkResources, readiness, lessonsOf, briefAnswersFrom, lessonBody, type DiscoveryDoc } from './_discovery';
+import { comparePlan, planToCourse, courseToPlan, type SyncOp } from './_plan';
+import { collectPlanFacts } from './_planDb';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket }
 
@@ -30,7 +32,10 @@ const parseDoc = (raw: string): DiscoveryDoc => { try { return cleanDoc(JSON.par
 
 // GET    /discovery            the sessions, newest first
 // GET    /discovery?id=        one session with its document, resources (without their text) and readiness
+// GET    /discovery?id=&compare=1   the plan against the real course: status per item, drift, what exists only in the course
 // POST   /discovery            { title?, doc? } start a session  |  { action: 'create-course', id, version } make the course from it
+//                              { action: 'sync-course', id, version, direction?: 'push'|'pull', dryRun? } bring course and plan in line
+//                              { action: 'adopt-course', courseId } make a plan for a course that has none
 // PUT    /discovery            { id, version, title?, doc } save; refused (409) if someone saved a newer version
 // DELETE /discovery?id=        remove a session and its files (a course made from it stays)
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -44,6 +49,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const row = await db.prepare('SELECT id, title, status, doc, version, course_id, created_by, created_at, updated_by, updated_at FROM academy_discovery WHERE id = ?').bind(id).first() as any;
     if (!row) return errorResponse('Discovery not found', 404);
     const doc = parseDoc(row.doc);
+    // ?compare=1: the plan against the real course (status per item, what drifted, what exists only in the course)
+    if (new URL(request.url).searchParams.get('compare') === '1') {
+      if (!row.course_id) return corsResponse({ id, courseId: null, version: row.version, plan: null });
+      const facts = await collectPlanFacts(db, row.course_id);
+      if (!facts) return corsResponse({ id, courseId: row.course_id, version: row.version, plan: null, error: 'The course no longer exists.' });
+      return corsResponse({ id, courseId: row.course_id, version: row.version, plan: comparePlan(doc, facts) });
+    }
     // the worker (service key) asks for ?full=1 to read the documents; a person never needs the text in this call
     if (new URL(request.url).searchParams.get('full') === '1') {
       if (auth.context.admin.role !== 'service' && auth.context.admin.role !== 'superadmin') return errorResponse('Forbidden', 403);
@@ -122,6 +134,85 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
     await logAdminAction(db, admin.email, 'academy.discovery.create_course', 'discovery', id, { courseId, modules: moduleIds.length, lessons: lessonIds.length }, request);
     return corsResponse({ courseId, modules: moduleIds.length, lessons: lessonIds.length }, 201);
+  }
+
+  // keep the course and its plan in line. direction 'push' (default): the plan decides, 'pull': the course decides. dryRun shows what would change.
+  if (body?.action === 'sync-course') {
+    const id = idOf(body?.id);
+    if (!id) return errorResponse('id is required', 400);
+    const row = await db.prepare('SELECT id, doc, version, course_id FROM academy_discovery WHERE id = ?').bind(id).first() as any;
+    if (!row) return errorResponse('Discovery not found', 404);
+    if (!row.course_id) return errorResponse('No course has been created from this discovery yet.', 409);
+    if (Number.isInteger(body?.version) && body.version !== row.version) return corsResponse({ error: 'This discovery changed since you opened it. Reload it first.', version: row.version }, 409);
+    const facts = await collectPlanFacts(db, row.course_id);
+    if (!facts) return errorResponse('The course no longer exists.', 404);
+    const doc = parseDoc(row.doc), dryRun = body?.dryRun === true, courseId = row.course_id as string;
+
+    if (body?.direction === 'pull') {
+      const res = courseToPlan(doc, facts);
+      if (dryRun) return corsResponse({ dryRun: true, direction: 'pull', added: res.added, updated: res.updated, notes: res.notes });
+      const done = await db.prepare('UPDATE academy_discovery SET doc = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?')
+        .bind(JSON.stringify(res.doc), admin.email, now, id, row.version).run();
+      if (!done.meta?.changes) return corsResponse({ error: 'Someone saved a newer version. Reload to see it.' }, 409);
+      await logAdminAction(db, admin.email, 'academy.discovery.sync_pull', 'discovery', id, { added: res.added, updated: res.updated }, request);
+      return corsResponse({ direction: 'pull', added: res.added, updated: res.updated, notes: res.notes, version: row.version + 1 });
+    }
+
+    const res = planToCourse(doc, facts);
+    if (dryRun) return corsResponse({ dryRun: true, direction: 'push', created: res.created, updated: res.updated, notes: res.notes });
+    const inserted: SyncOp[] = res.ops.filter(o => o.t === 'module.insert' || o.t === 'lesson.insert');
+    const stmts: D1PreparedStatement[] = res.ops.map(o => {
+      switch (o.t) {
+        case 'module.insert': return db.prepare('INSERT INTO academy_modules (id, course_id, title, description, sort_order, is_published) VALUES (?, ?, ?, ?, ?, 1)').bind(o.id, courseId, o.title, o.description, o.sort);
+        case 'module.update': return db.prepare('UPDATE academy_modules SET title = ?, description = ?, sort_order = ? WHERE id = ? AND course_id = ?').bind(o.title, o.description, o.sort, o.id, courseId);
+        case 'lesson.insert': return db.prepare("INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published) VALUES (?, ?, ?, 'blocks', ?, 1)").bind(o.id, o.moduleId, o.title, o.sort);
+        case 'lesson.update': return db.prepare('UPDATE academy_lessons SET title = ?, sort_order = ?, module_id = ? WHERE id = ?').bind(o.title, o.sort, o.moduleId, o.id);
+      }
+    });
+    for (const o of res.ops) if (o.t === 'lesson.insert') stmts.push(db.prepare(`INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES (?, ?, 'markdown', 1, ?, 1, ?)`).bind(crypto.randomUUID(), o.id, o.body, now));
+    try {
+      await batched(db, stmts);
+      const newLessons = inserted.filter(o => o.t === 'lesson.insert').map(o => o.id);
+      if (newLessons.length) {
+        await seed(db, courseId, newLessons);
+        const map: Record<string, string> = {};
+        for (const m of res.doc.modules) for (const l of m.lessons) if (l.lessonId && newLessons.includes(l.lessonId)) map[l.id] = l.lessonId;
+        const answers = briefAnswersFrom(res.doc, map);
+        await batched(db, answers.map(a => db.prepare('UPDATE academy_course_briefs SET answer = ?, skipped = 0, updated_by = ?, updated_at = ? WHERE course_id = ? AND lesson_id = ? AND qkey = ?').bind(a.answer.slice(0, 20_000), `discovery:${admin.email}`, now, courseId, a.lessonId, a.qkey)));
+      }
+      const done = await db.prepare('UPDATE academy_discovery SET doc = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?')
+        .bind(JSON.stringify(res.doc), admin.email, now, id, row.version).run();
+      if (!done.meta?.changes) throw new Error('Someone saved a newer version while the course was being updated.');
+    } catch (e: any) {
+      // take back only what this call created; the updates are repeatable
+      try {
+        const undo = [
+          ...inserted.filter(o => o.t === 'lesson.insert').flatMap(o => [db.prepare('DELETE FROM academy_lesson_sections WHERE lesson_id = ?').bind(o.id), db.prepare('DELETE FROM academy_course_briefs WHERE lesson_id = ?').bind(o.id), db.prepare('DELETE FROM academy_lessons WHERE id = ?').bind(o.id)]),
+          ...inserted.filter(o => o.t === 'module.insert').map(o => db.prepare('DELETE FROM academy_modules WHERE id = ?').bind(o.id)),
+        ];
+        await batched(db, undo);
+      } catch { /* nothing more can be done */ }
+      return errorResponse(`The course could not be updated: ${String(e?.message || e).slice(0, 120)}. Nothing new was kept; try again.`, 500);
+    }
+    await logAdminAction(db, admin.email, 'academy.discovery.sync_push', 'discovery', id, { created: res.created, updated: res.updated }, request);
+    return corsResponse({ direction: 'push', created: res.created, updated: res.updated, notes: res.notes, version: row.version + 1 });
+  }
+
+  // give a course that was made without a discovery its plan (modules and lessons become the outline)
+  if (body?.action === 'adopt-course') {
+    const courseId = idOf(body?.courseId);
+    if (!courseId) return errorResponse('courseId is required', 400);
+    const have = await db.prepare('SELECT id FROM academy_discovery WHERE course_id = ?').bind(courseId).first() as any;
+    if (have) return corsResponse({ error: 'This course already has a plan.', id: have.id }, 409);
+    const facts = await collectPlanFacts(db, courseId);
+    if (!facts) return errorResponse('Course not found', 404);
+    const res = courseToPlan(emptyDoc(), facts);
+    const id = crypto.randomUUID();
+    const title = (facts.course.title || 'Course plan').slice(0, 200);
+    await db.prepare("INSERT INTO academy_discovery (id, title, status, doc, version, course_id, created_by, created_at, updated_by, updated_at) VALUES (?, ?, 'converted', ?, 1, ?, ?, ?, ?, ?)")
+      .bind(id, title, JSON.stringify(res.doc), courseId, admin.email, now, admin.email, now).run();
+    await logAdminAction(db, admin.email, 'academy.discovery.adopt_course', 'discovery', id, { courseId, modules: res.added.modules, lessons: res.added.lessons }, request);
+    return corsResponse({ id, version: 1, added: res.added }, 201);
   }
 
   // start a session

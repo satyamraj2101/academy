@@ -16,7 +16,7 @@ import { flagsOf, estimateMinutes } from '../batch.mjs';
 export const JOB_TYPE = 'lesson_video_edit';
 export const SCRIPT_JOB = 'lesson_script_write';
 export const RENDER_JOB = 'lesson_video_render';
-export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB];
+export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB, 'lesson_script_translate', 'lesson_voice_render'];
 
 /** The interactive-video section of a lesson that holds this video, parsed; or null. */
 export function findVideo(lesson, videoId) {

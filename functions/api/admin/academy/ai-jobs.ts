@@ -2,6 +2,7 @@ import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, h
 
 import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, kickAll, validateVideoEdit } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
+import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
 
@@ -85,7 +86,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const hasVideo = ((results || []) as any[]).some(r => { try { return JSON.parse(r.content).videoId === videoId; } catch { return false; } });
     if (create && ((results || []) as any[]).length > 0) return errorResponse('This lesson already has a video. Use "Change video" to redo it.', 409);
     if (!create && !hasVideo) return errorResponse('That video is not in this lesson any more. Reload the lesson and try again.', 404);
-    const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type IN (?, ?, ?) AND status IN ('queued','running') AND json_extract(payload, '$.lessonId') = ?").bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, lessonId).first();
+    const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type IN (?, ?, ?, ?, ?) AND status IN ('queued','running') AND json_extract(payload, '$.lessonId') = ?").bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, TRANSLATE_JOB, VOICE_JOB, lessonId).first();
     if (busy) return errorResponse('This video is already being rebuilt. Wait for it to finish.', 409);
     jobPayload = v.payload;
   }

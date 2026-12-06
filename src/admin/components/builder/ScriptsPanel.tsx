@@ -48,7 +48,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
   const published = drafts?.filter(d => d.status === 'published').length || 0;
   const [seenPublished, setSeenPublished] = useState<number | null>(null);
   useEffect(() => { if (drafts === null) return; if (seenPublished !== null && published > seenPublished) onChanged(); setSeenPublished(published); }, [published]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (openLessonId && drafts) { const d = drafts.find(x => x.lesson_id === openLessonId && x.status === 'review'); if (d) setReview(d.id); } }, [openLessonId, drafts]);
+  useEffect(() => { if (openLessonId && drafts) { const d = drafts.find(x => x.lesson_id === openLessonId && x.status === 'review') || drafts.find(x => x.lesson_id === openLessonId && x.status === 'published'); if (d) setReview(d.id); } }, [openLessonId, drafts]);
 
   const latest = useMemo(() => new Map((drafts || []).map(d => [d.lesson_id, d])), [drafts]);
   const briefReady = !!brief && brief.missingRequired.length === 0;
@@ -82,7 +82,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
 
   if (review) {
     const d = drafts?.find(x => x.id === review);
-    return <DraftReview draftId={review} lessonTitle={lessons.find(l => l.id === d?.lesson_id)?.title || 'Lesson'} onBack={() => setReview(null)} onChanged={() => { void load(); }} />;
+    return <DraftReview draftId={review} lessonTitle={lessons.find(l => l.id === d?.lesson_id)?.title || 'Lesson'} onBack={() => setReview(null)} onChanged={() => { void load(); }} onOpen={id => setReview(id)} />;
   }
   if (error) return <p className="p-6 text-sm text-rose-700" role="alert">{error}</p>;
   if (!drafts) return <div className="p-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" aria-label="Loading" /></div>;
@@ -137,7 +137,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
               <span className={`text-xs font-medium px-2 py-1 rounded-md ${TONE_CLASS[st.tone]}`}>{st.label}{(d?.status === 'writing' || d?.status === 'rendering') && step ? `: ${step}` : ''}</span>
               {(d?.status === 'writing' || d?.status === 'rendering') && <Loader2 className="w-4 h-4 animate-spin text-slate-400" aria-hidden="true" />}
               {d?.status === 'review' && <button type="button" onClick={() => setReview(d.id)} className="min-h-[40px] px-3 rounded-lg border border-slate-300 text-sm font-medium text-slate-800 hover:bg-slate-50">Review script</button>}
-              {d?.status === 'published' && <button type="button" onClick={() => setReview(d.id)} className="min-h-[40px] inline-flex items-center gap-1 px-3 text-sm text-slate-700"><Play className="w-4 h-4" aria-hidden="true" /> View script</button>}
+              {d?.status === 'published' && <button type="button" onClick={() => setReview(d.id)} className="min-h-[40px] inline-flex items-center gap-1 px-3 text-sm text-slate-700"><Play className="w-4 h-4" aria-hidden="true" /> Read or edit script</button>}
               {(!d || ['failed', 'rejected', 'published'].includes(d.status)) && !tooShort && (
                 <button type="button" onClick={() => writeOne(l.id)} disabled={busy === l.id || !briefReady} className="min-h-[40px] px-3 rounded-lg text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">
                   {busy === l.id ? 'Starting…' : d?.status === 'published' ? 'Write a new version' : d ? 'Write again' : 'Write script'}

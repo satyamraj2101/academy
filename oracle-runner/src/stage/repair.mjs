@@ -52,7 +52,14 @@ function fitCard(card) {
     d.title = fit(d.title || 'Meet your classroom', 28);
     d.people = (d.people || []).filter(p => ['soomy', 'indoo', 'lily'].includes(p?.id)).slice(0, 3).map(p => ({ id: p.id, name: fit(p.name, 12), role: fit(p.role, 30), help: fit(p.help, 130) }));
   }
-  if (card.type === 'anatomy') { d.heading = fit(d.heading, 28); d.blocks = (d.blocks || []).slice(0, 4).map((b, i) => ({ ...b, id: b.id || `b${i + 1}`, title: fit(b.title, 14), sub: fit(b.sub, 34), chip: b.chip ? fit(b.chip, 20) : b.chip, lines: (b.lines || []).slice(0, 2).map(l => fit(l, 38)) })); }
+  if (card.type === 'anatomy') {
+    d.heading = fit(d.heading, 28);
+    d.blocks = (d.blocks || []).slice(0, 4).map((b, i) => ({ ...b, id: b.id || `b${i + 1}`, title: fit(b.title, 14), sub: fit(b.sub, 34), chip: b.chip ? fit(b.chip, 20) : b.chip, lines: (b.lines || []).slice(0, 2).map(l => fit(l, 38)),
+      ...(b.no ? { no: fit(String(b.no), 4) } : {}), ...(b.text ? { text: fit(b.text, 140) } : {}),
+      ...(b.redline?.del && b.redline?.ins ? { redline: { del: fit(b.redline.del, 36), ins: fit(b.redline.ins, 36) } } : {}) }));
+    if (d.redline !== undefined) delete d.redline;
+    if (Array.isArray(d.signers)) { d.signers = d.signers.slice(0, 2).map(x => fit(String(x), 26)).filter(Boolean); if (d.blocks.length > 3 || !d.signers.length) delete d.signers; }
+  }
   if (card.type === 'timeline') {
     d.title = fit(d.title, 38); d.subtitle = d.subtitle ? fit(d.subtitle, 60) : d.subtitle;
     d.markers = (d.markers || []).slice(0, 4).map((m, i) => ({ ...m, id: m.id || `m${i + 1}`, label: fit(m.label, 22), date: m.date ? fit(m.date, 18) : m.date }));

@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Circle, Loader2 } from 'lucide-react';
 import { toast } from '../../../lib/toast';
-import { discoveryApi, parseError, lessonsOf, type DiscoveryDoc, type Readiness } from './discoveryApi';
+import { discoveryApi, parseError, lessonsOf, type DiscoveryDoc, type PlanCompare, type Readiness } from './discoveryApi';
+import { PlanPanel } from './PlanPanel';
 import { BTN_PRIMARY, CARD, Chip, Meter } from './ui';
 
 interface Props {
   id: string; doc: DiscoveryDoc; ready: Readiness; status: string; courseId: string | null;
   flush: () => Promise<boolean>; version: () => number; reload: () => Promise<void>; onOpenOutline: () => void;
+  plan: PlanCompare | null; planLoading: boolean; planError: string; refreshPlan: () => Promise<void>;
 }
 
 /** Is there enough to hand over, what will be created, and the button that creates the course. */
-export function FinishTab({ id, doc, ready, status, courseId, flush, version, reload, onOpenOutline }: Props) {
+export function FinishTab({ id, doc, ready, status, courseId, flush, version, reload, onOpenOutline, plan, planLoading, planError, refreshPlan }: Props) {
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<{ courseId: string; lessons: number } | null>(null);
   const lessons = lessonsOf(doc).length;
@@ -64,17 +66,10 @@ export function FinishTab({ id, doc, ready, status, courseId, flush, version, re
         )}
       </section>
 
-      <section className={`${CARD} space-y-3`}>
-        {cid ? (
-          <>
-            <h2 className="text-base font-medium text-slate-900">The course exists</h2>
-            <p className="text-sm text-slate-600">It was created as a draft. The video studio already has its questions answered from this discovery, and for every lesson the engine reads the outline entry, the requirements and your resources from here. Changes made in the outline now are passed to the engine, but they do not change the lessons already created.</p>
-            <div className="flex flex-wrap gap-2">
-              <Link className={BTN_PRIMARY} to={`/admin/academy/courses/${cid}`}>Open the course</Link>
-            </div>
-          </>
-        ) : (
-          <>
+      {cid && <PlanPanel id={id} courseId={cid} plan={plan} loading={planLoading} error={planError} flush={flush} version={version} reload={reload} refresh={refreshPlan} />}
+      {cid && <p className="text-sm text-slate-600 px-1">This plan stays the project plan of the course. The video studio reads each lesson's entry, the requirements and your resources from here whenever a script is written, so changes you make in the outline reach the next script. Use the buttons above to bring the lessons themselves in line.</p>}
+      {!cid && (
+        <section className={`${CARD} space-y-3`}>
             <h2 className="text-base font-medium text-slate-900">Create the course</h2>
             <p className="text-sm text-slate-600">Creates {doc.modules.length} modules and {lessons} lessons from the outline, as a draft that learners cannot see. Each lesson starts from its summary, objectives, key points and example. The course questions in the video studio are filled in from the brief and requirements, so nobody is asked twice. The AI studio can then expand every lesson.</p>
             <button type="button" className={BTN_PRIMARY} disabled={busy || !ready.ready || status === 'converting'} onClick={() => void create()}>
@@ -82,9 +77,8 @@ export function FinishTab({ id, doc, ready, status, courseId, flush, version, re
             </button>
             {!ready.ready && <p className="text-xs text-slate-500">Finish the items above first.</p>}
             {status === 'converting' && <p className="text-xs text-slate-500">A course is being created from this discovery. Reload in a minute.</p>}
-          </>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

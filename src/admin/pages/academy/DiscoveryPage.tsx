@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2, Trash2 } from 'lucide-react';
 import { toast } from '../../../lib/toast';
+import { adminFetch } from '../../hooks/useD1Query';
 import { discoveryApi, parseError, type SessionRow } from '../../components/discovery/discoveryApi';
 import { BTN_PRIMARY, CARD, Chip, INPUT } from '../../components/discovery/ui';
 
@@ -23,13 +24,22 @@ export default function DiscoveryPage() {
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = async () => { try { setRows(await discoveryApi.list()); setError(''); } catch (e) { setError(parseError(e).message); } };
+  const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
+  const load = async () => {
+    try { setRows(await discoveryApi.list()); setError(''); } catch (e) { setError(parseError(e).message); }
+    try { const r = await adminFetch('/academy/courses?pageSize=100') as { courses?: { id: string; title: string }[] }; setCourses(r.courses || []); } catch { setCourses([]); }
+  };
   useEffect(() => { void load(); }, []);
 
   const start = async () => {
     setBusy(true);
     try { const r = await discoveryApi.create(title.trim() || 'Untitled discovery', title.trim() ? { brief: { topic: title.trim() } as any } : undefined); navigate(`/admin/academy/courses/discovery/${r.id}`); }
     catch (e) { toast.error('Could not start the discovery', parseError(e).message); setBusy(false); }
+  };
+  const adopt = async (c: { id: string; title: string }) => {
+    setBusy(true);
+    try { const r = await discoveryApi.adoptCourse(c.id); navigate(`/admin/academy/courses/discovery/${r.id}`); }
+    catch (e) { const err = parseError(e); if (err.status === 409 && err.detail.id) navigate(`/admin/academy/courses/discovery/${err.detail.id}`); else toast.error('Could not make a plan', err.message); setBusy(false); }
   };
   const remove = async (r: SessionRow) => {
     if (!window.confirm(`Delete the discovery "${r.title}" and its resources?${r.course_id ? ' The course made from it stays.' : ''}`)) return;
@@ -79,6 +89,17 @@ export default function DiscoveryPage() {
             </li>
           ))}
         </ul>
+        {rows && courses.filter(c => !rows.some(r => r.course_id === c.id)).length > 0 && (
+          <div className={`${CARD} space-y-2`}>
+            <h3 className="text-sm font-medium text-slate-900">Courses without a plan</h3>
+            <p className="text-xs text-slate-500">A plan is made from the modules and lessons the course already has. From then on the plan shows how far each lesson is.</p>
+            <ul className="divide-y divide-slate-100">
+              {courses.filter(c => !rows.some(r => r.course_id === c.id)).map(c => (
+                <li key={c.id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1 truncate text-sm text-slate-800">{c.title}</span><button type="button" className="text-sm font-medium text-indigo-700 underline underline-offset-2 min-h-[32px] disabled:opacity-50" disabled={busy} aria-label={`Make a plan for ${c.title}`} onClick={() => void adopt(c)}>Make a plan</button></li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
       </div>
     </div>

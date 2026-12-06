@@ -9,10 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { renderCard, IDLE_CARD } from './cards.mjs';
 import { cameraAt } from './timeline.mjs';
 import { esc } from './theme.mjs';
+import { FONT_FILES } from './measure.mjs';
 
 const DIR = fileURLToPath(new URL('../../assets/studio/', import.meta.url));
 const FONT_DIR = fileURLToPath(new URL('../../assets/fonts/', import.meta.url));
-const FONTS = ['400Regular', '600SemiBold', '700Bold', '800ExtraBold'].map(w => join(FONT_DIR, `Inter_${w}.ttf`));
+const FONTS = FONT_FILES;
 export const W = 1920, H = 1080;
 const WIN = { x: 340, y: 50, w: 1560 };               // where the lesson card sits in the teaching layout
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);

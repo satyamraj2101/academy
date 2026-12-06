@@ -7,6 +7,7 @@ import { AssignmentBlockEditor } from './AssignmentBlockEditor';
 import { AssetManagerModal } from './AssetManagerModal';
 import { VideoQuestionsEditor } from './VideoQuestionsEditor';
 import { VideoAiEditPanel } from './VideoAiEditPanel';
+import { VideoScriptButton } from './VideoScriptButton';
 import { VideoCreatePanel } from './VideoCreatePanel';
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
@@ -208,6 +209,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
             </div>
             <video src={v.src} controls preload="metadata" className="w-full max-w-xl rounded-lg bg-black aspect-video" />
             <p className="text-xs text-slate-500">Students must watch at least 90% and answer the questions to complete the lesson.</p>
+            <VideoScriptButton lessonId={lessonId} videoId={v.videoId} />
             <VideoQuestionsEditor value={block.content} onChange={(json) => updateBlock(block.id, json)} />
             <VideoAiEditPanel
               key={v.videoId}

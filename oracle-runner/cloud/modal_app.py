@@ -271,8 +271,10 @@ def _reason(e: Exception) -> str:
 
 
 def _run_video_edit(job: dict) -> dict:
-    """One video job. Three kinds: 'lesson_script_write' writes a script and saves it as a draft for a person to review (nothing is rendered);
-    'lesson_video_render' renders a script a person APPROVED and publishes it; 'lesson_video_edit' is the older one-step path (write, render, publish)."""
+    """One video job. Five kinds: 'lesson_script_write' writes a script and saves it as a draft for a person to review (nothing is rendered);
+    'lesson_video_render' renders a script a person APPROVED and publishes it; 'lesson_video_edit' is the older one-step path (write, render, publish);
+    'lesson_script_translate' translates the narration into another language for a person to review; 'lesson_voice_render' makes the voice and the
+    captions of an approved translation and puts them on the existing video (the picture is not made again)."""
     jid, p = job["id"], job["payload"]
     jtype = job.get("type") or "lesson_video_edit"
     state = {"step": "Starting"}
@@ -299,6 +301,36 @@ def _run_video_edit(job: dict) -> dict:
                 return {"job": jid, "ok": True, "deferred": True}
             with open(result_file, "w") as f:
                 json.dump({"draftId": p.get("draftId"), "lessonId": p["lessonId"], "scenes": info.get("scenes"), "minutes": info.get("minutes"), "ai": info.get("ai"), "revised": info.get("revised")}, f)
+            _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
+            return {"job": jid, "ok": True}
+        if jtype == "lesson_script_translate":
+            step("Translating the narration")
+            info = json.loads(_node(["src/cloud/locale.mjs", "translate", job_file]).strip().splitlines()[-1])
+            if info.get("deferred"):  # the free AI limit ran out: the job was put back in the queue to start when it starts again
+                return {"job": jid, "ok": True, "deferred": True}
+            with open(result_file, "w") as f:
+                json.dump({**info, "lessonId": p["lessonId"]}, f)
+            _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
+            return {"job": jid, "ok": True}
+        if jtype == "lesson_voice_render":
+            vdir = os.path.join(d, "voice")
+            step("Reading the approved text")
+            plan = json.loads(_node(["src/cloud/locale.mjs", "plan", job_file, vdir]).strip().splitlines()[-1])
+            if plan.get("voice") and plan.get("lines"):
+                step("Speaking the lines")
+                with open(os.path.join(vdir, "items.json")) as f:
+                    req = json.load(f)
+                os.makedirs(os.path.join(vdir, "raw"), exist_ok=True)
+                speak_lang = modal.Function.from_name("academy-studio-tts-lang", "speak_lang")
+                for r in speak_lang.remote(req["items"], req["language_id"]):
+                    with open(os.path.join(vdir, "raw", f"{r['id']}.wav"), "wb") as f:
+                        f.write(r["wav"])
+            step("Fitting the voice to the scenes")
+            asm = json.loads(_node(["src/cloud/locale.mjs", "assemble", job_file, vdir]).strip().splitlines()[-1])
+            step("Putting it on the video")
+            pub = json.loads(_node(["src/cloud/locale.mjs", "publish", job_file, vdir]).strip().splitlines()[-1])
+            with open(result_file, "w") as f:
+                json.dump({**asm, **pub, "lessonId": p["lessonId"], "locale": p.get("locale")}, f)
             _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
             return {"job": jid, "ok": True}
         if jtype == "lesson_video_render":
@@ -328,7 +360,9 @@ def _run_video_edit(job: dict) -> dict:
         _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
         return {"job": jid, "ok": True}
     except Exception as e:  # report to the admin instead of leaving the job running until its lease runs out
-        if p.get("draftId"):  # the draft shows the reason too, so the person reviewing it is not left waiting
+        if jtype in ("lesson_script_translate", "lesson_voice_render"):  # the language shows the reason too, and goes back to be fixed
+            _node(["src/cloud/locale.mjs", "fail", job_file, _reason(e)], check=False)
+        elif p.get("draftId"):  # the draft shows the reason too, so the person reviewing it is not left waiting
             _node(["src/cloud/video-edit.mjs", "draft-failed", p["draftId"], _reason(e)], check=False)
         _node(["src/cloud/video-edit.mjs", "finish", jid, "failed", _reason(e)], check=False)
         return {"job": jid, "ok": False, "error": _reason(e)}

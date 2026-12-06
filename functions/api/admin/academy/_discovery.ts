@@ -18,8 +18,9 @@ export interface DLesson {
   id: string; lessonId?: string;               // lessonId: the real lesson, once the course has been created
   title: string; summary: string; objectives: string[]; keyPoints: string[];
   mistake: string; example: string; include: string; notes: string; resourceIds: string[];
+  wantVideo?: boolean; wantAssignment?: boolean;   // what the plan expects this lesson to have (video: yes unless false, assignment: only if true)
 }
-export interface DModule { id: string; moduleId?: string; title: string; description: string; objectives: string[]; lessons: DLesson[] }
+export interface DModule { id: string; moduleId?: string; title: string; description: string; objectives: string[]; lessons: DLesson[]; wantQuiz?: boolean }
 export interface DNote { id: string; title: string; text: string }
 export interface DTerm { term: string; definition: string }
 export interface DBrief { topic: string; audience: string; level: string; goal: string; duration: string; tone: string }
@@ -92,12 +93,15 @@ export function cleanDoc(raw: unknown): CleanResult {
         summary: str(l?.summary, 1500), objectives: list(l?.objectives), keyPoints: list(l?.keyPoints),
         mistake: str(l?.mistake, 1500), example: str(l?.example, 3000), include: str(l?.include, 1500), notes: str(l?.notes, 5000),
         resourceIds: (Array.isArray(l?.resourceIds) ? l.resourceIds : []).filter((x: unknown) => typeof x === 'string' && ID.test(x)).slice(0, 10),
+        ...(typeof l?.wantVideo === 'boolean' ? { wantVideo: l.wantVideo } : {}),
+        ...(typeof l?.wantAssignment === 'boolean' ? { wantAssignment: l.wantAssignment } : {}),
       });
     }
     doc.modules.push({
       id: uniqueId(m?.id, 'mod', seen),
       ...(typeof m?.moduleId === 'string' && ID.test(m.moduleId) ? { moduleId: m.moduleId } : {}),
       title: oneLine(m?.title, LIMITS.title) || 'Untitled module', description: str(m?.description, 1500), objectives: list(m?.objectives), lessons,
+      ...(typeof m?.wantQuiz === 'boolean' ? { wantQuiz: m.wantQuiz } : {}),
     });
   }
   const notes = Array.isArray(r.notes) ? r.notes : [];

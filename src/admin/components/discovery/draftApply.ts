@@ -8,6 +8,30 @@ const asModule = (m: DraftModule): DModule => ({
   lessons: m.lessons.map(({ minutes: _m, ...l }) => ({ ...l })),
 });
 
+const norm = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Replace swaps the outline but must not cut the plan from the real course: a drafted module or lesson with the same title as an old one
+ * keeps the old one's links (moduleId, lessonId) and what the plan expects of it, so the course and the plan stay tied together.
+ */
+function keepLinks(old: DModule[], next: DModule[]): DModule[] {
+  const used = new Set<string>();
+  const byTitle = new Map(old.map(m => [norm(m.title), m]));
+  return next.map(m => {
+    const o = byTitle.get(norm(m.title));
+    const ol = new Map((o?.lessons || []).map(l => [norm(l.title), l]));
+    const lessons = m.lessons.map(l => {
+      const x = ol.get(norm(l.title));
+      if (!x?.lessonId || used.has(x.lessonId)) return l;
+      used.add(x.lessonId);
+      return { ...l, lessonId: x.lessonId, ...(x.wantVideo !== undefined ? { wantVideo: x.wantVideo } : {}), ...(x.wantAssignment !== undefined ? { wantAssignment: x.wantAssignment } : {}) };
+    });
+    if (!o?.moduleId || used.has(o.moduleId)) return { ...m, lessons };
+    used.add(o.moduleId);
+    return { ...m, lessons, moduleId: o.moduleId, ...(o.wantQuiz !== undefined ? { wantQuiz: o.wantQuiz } : {}) };
+  });
+}
+
 /**
  * Puts the accepted part of a drafted outline into the document. Replace swaps the whole outline; append adds the chosen modules after
  * the existing ones. New glossary terms are added once, and what the AI could not find in the documents becomes one note for the creator.
@@ -15,7 +39,7 @@ const asModule = (m: DraftModule): DModule => ({
 export function applyProposal(doc: DiscoveryDoc, p: Proposal, choice: ApplyChoice): { doc: DiscoveryDoc; modules: number; lessons: number } {
   const picked = p.modules.filter(m => choice.moduleIds.includes(m.id)).map(asModule);
   const keep = choice.mode === 'append' ? doc.modules : [];
-  const modules = [...keep, ...picked].slice(0, LIMITS.modules);
+  const modules = [...keep, ...(choice.mode === 'replace' ? keepLinks(doc.modules, picked) : picked)].slice(0, LIMITS.modules);
   let notes = doc.notes;
   const pickedTitles = new Set(picked.flatMap(m => m.lessons.map(l => l.title)));
   const qs = choice.addQuestions ? p.questions.filter(q => [...pickedTitles].some(t => q.startsWith(`${t}:`))) : [];

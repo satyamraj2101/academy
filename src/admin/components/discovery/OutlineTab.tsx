@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { LIMITS, newLesson, newModule, lessonsOf, type DiscoveryDoc, type DLesson, type DModule, type Readiness, type ResourceMeta } from './discoveryApi';
+import { LIMITS, newLesson, newModule, lessonsOf, type DiscoveryDoc, type DLesson, type DModule, type PlanCompare, type Readiness, type ResourceMeta } from './discoveryApi';
+import { STAGE_LABEL, stageTone } from './PlanPanel';
 import { BTN_QUIET, CARD, Chip, Field, INPUT, LinesField } from './ui';
 
 interface Props {
   doc: DiscoveryDoc; update: (fn: (d: DiscoveryDoc) => DiscoveryDoc) => void; ready: Readiness; resources: ResourceMeta[];
   /** The "draft with AI" panel. It is shown while there is no outline, while a draft runs, and when asked for. */
   draft: React.ReactNode; draftBusy: boolean;
+  /** The plan against the real course. Present once the course exists: every item then shows how far it is. */
+  plan?: PlanCompare | null;
 }
 
 type Sel = { kind: 'module' | 'lesson'; id: string };
@@ -14,7 +17,7 @@ const move = <T,>(arr: T[], i: number, to: number) => { if (to < 0 || to >= arr.
 const dot = (score: number) => (score >= 100 ? 'bg-emerald-500' : score >= 60 ? 'bg-amber-400' : 'bg-rose-400');
 
 /** Two panes: the outline on the left, the module or lesson being edited on the right. */
-export function OutlineTab({ doc, update, ready, resources, draft, draftBusy }: Props) {
+export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, plan }: Props) {
   const [sel, setSel] = useState<Sel | null>(null);
   const [showDraft, setShowDraft] = useState(false);
   const flat = useMemo(() => doc.modules.flatMap((m, mi) => [{ kind: 'module' as const, id: m.id, mi }, ...m.lessons.map((l, li) => ({ kind: 'lesson' as const, id: l.id, mi, li }))]), [doc.modules]);
@@ -25,6 +28,8 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy }: 
   const patchModule = (mi: number, patch: Partial<DModule>) => update(d => ({ ...d, modules: d.modules.map((m, i) => (i === mi ? { ...m, ...patch } : m)) }));
   const patchLesson = (mi: number, li: number, patch: Partial<DLesson>) => update(d => ({ ...d, modules: d.modules.map((m, i) => (i === mi ? { ...m, lessons: m.lessons.map((l, j) => (j === li ? { ...l, ...patch } : l)) } : m)) }));
   const score = (id: string) => ready.lessons.find(l => l.id === id);
+  const lessonStatus = useMemo(() => new Map((plan?.modules || []).flatMap(m => m.lessons).map(l => [l.itemId, l])), [plan]);
+  const moduleStatus = useMemo(() => new Map((plan?.modules || []).map(m => [m.itemId, m])), [plan]);
   const draftOpen = showDraft || draftBusy || !doc.modules.length;
 
   const mi = current ? flat.find(x => x.id === current.id)!.mi : 0;
@@ -66,7 +71,8 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy }: 
                           <button type="button" aria-current={current?.id === l.id} aria-label={`Open lesson ${i + 1}.${j + 1}`} onClick={() => setSel({ kind: 'lesson', id: l.id })}
                             className={`w-full flex items-center gap-2 rounded-lg px-2 min-h-[32px] text-left text-sm ${current?.id === l.id ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}`}>
                             <span className="w-7 text-xs text-slate-400 tabular-nums">{i + 1}.{j + 1}</span><span className="flex-1 truncate">{l.title}</span>
-                            {sc && <span className={`w-2 h-2 rounded-full ${dot(sc.score)}`} title={sc.score >= 100 ? 'Complete' : `Needs ${sc.missing.join(', ')}`} aria-label={sc.score >= 100 ? 'Complete' : `Needs ${sc.missing.length}`} />}
+                            {lessonStatus.get(l.id) && <span className={`w-2 h-2 rounded-full ${lessonStatus.get(l.id)!.complete ? 'bg-emerald-500' : lessonStatus.get(l.id)!.stage === 'planned' ? 'bg-slate-300' : 'bg-amber-400'}`} title={lessonStatus.get(l.id)!.complete ? 'Complete in the course' : `${STAGE_LABEL[lessonStatus.get(l.id)!.stage]}${lessonStatus.get(l.id)!.missing.length ? `, needs ${lessonStatus.get(l.id)!.missing.join(', ')}` : ''}`} aria-label={`Course status: ${lessonStatus.get(l.id)!.complete ? 'complete' : STAGE_LABEL[lessonStatus.get(l.id)!.stage]}`} />}
+                            {!lessonStatus.size && sc && <span className={`w-2 h-2 rounded-full ${dot(sc.score)}`} title={sc.score >= 100 ? 'Complete' : `Needs ${sc.missing.join(', ')}`} aria-label={sc.score >= 100 ? 'Complete' : `Needs ${sc.missing.length}`} />}
                           </button>
                         </li>
                       );
@@ -91,6 +97,14 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy }: 
                     onClick={() => { if (!mod.lessons.length || window.confirm(`Remove the module "${mod.title}" and its ${mod.lessons.length} lessons from the outline?`)) update(d => ({ ...d, modules: d.modules.filter((_, i) => i !== mi) })); }}><Trash2 className="w-4 h-4" aria-hidden /></button>
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                {moduleStatus.get(mod.id) && <Chip tone={moduleStatus.get(mod.id)!.complete ? 'green' : moduleStatus.get(mod.id)!.stage === 'planned' ? 'slate' : 'amber'}>In the course: {moduleStatus.get(mod.id)!.complete ? 'complete' : moduleStatus.get(mod.id)!.stage === 'planned' ? 'not created' : 'in progress'}</Chip>}
+                {moduleStatus.get(mod.id)?.missing.filter(x => x !== 'module').map(x => <span key={x}>needs a {x}</span>)}
+                {moduleStatus.get(mod.id)?.drift.map(d => <Chip key={d.field} tone="red">{d.field} differs in the course</Chip>)}
+                <label className="inline-flex items-center gap-2 min-h-[32px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={mod.wantQuiz !== false} onChange={e => patchModule(mi, { wantQuiz: e.target.checked })} /> The plan expects a quiz
+                </label>
+              </div>
               <Field label="Description" help="What this module is about and why it comes here." htmlFor={`md-${mod.id}`}><textarea id={`md-${mod.id}`} aria-label={`Module ${mi + 1} description`} rows={3} className={INPUT} value={mod.description} onChange={e => patchModule(mi, { description: e.target.value })} /></Field>
               <LinesField label="Module objectives" help="What a learner can do after this module. Start each with a verb." rows={3} value={mod.objectives} onChange={v => patchModule(mi, { objectives: v })} />
               <div>
@@ -112,9 +126,23 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy }: 
             <section className={`${CARD} space-y-4`} aria-label={`Lesson ${mi + 1}.${li + 1}`}>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 <button type="button" className="underline underline-offset-2" onClick={() => setSel({ kind: 'module', id: mod.id })}>Module {mi + 1}: {mod.title}</button>
+                {lessonStatus.get(lesson.id) && <Chip tone={stageTone(lessonStatus.get(lesson.id)!.stage, lessonStatus.get(lesson.id)!.complete)}>In the course: {lessonStatus.get(lesson.id)!.complete ? 'complete' : STAGE_LABEL[lessonStatus.get(lesson.id)!.stage].toLowerCase()}</Chip>}
+                {lessonStatus.get(lesson.id)?.missing.length ? <span>still needs {lessonStatus.get(lesson.id)!.missing.join(', ')}</span> : null}
+                {lessonStatus.get(lesson.id)?.drift.map(d => <Chip key={d.field} tone="red">{d.field === 'module' ? `moved to ${d.course} in the course` : `${d.field} differs in the course`}</Chip>)}
                 {score(lesson.id) && (score(lesson.id)!.missing.length ? <Chip tone={score(lesson.id)!.score >= 60 ? 'amber' : 'red'}>Needs {score(lesson.id)!.missing.join(', ')}</Chip> : <Chip tone="green">Complete</Chip>)}
               </div>
               <Field label="Lesson title" htmlFor={`lt-${lesson.id}`}><input id={`lt-${lesson.id}`} aria-label={`Lesson ${mi + 1}.${li + 1} title`} className={`${INPUT} font-medium`} value={lesson.title} onChange={e => patchLesson(mi, li, { title: e.target.value })} /></Field>
+              <fieldset>
+                <legend className="text-xs font-medium text-slate-600">The plan expects this lesson to have</legend>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-2 min-h-[32px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={lesson.wantVideo !== false} onChange={e => patchLesson(mi, li, { wantVideo: e.target.checked })} /> A video
+                  </label>
+                  <label className="inline-flex items-center gap-2 min-h-[32px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={lesson.wantAssignment === true} onChange={e => patchLesson(mi, li, { wantAssignment: e.target.checked })} /> An assignment
+                  </label>
+                </div>
+              </fieldset>
               <Field label="Summary" help="One or two sentences on exactly what the lesson teaches." htmlFor={`sum-${lesson.id}`}>
                 <textarea id={`sum-${lesson.id}`} rows={3} className={INPUT} value={lesson.summary} onChange={e => patchLesson(mi, li, { summary: e.target.value })} />
               </Field>

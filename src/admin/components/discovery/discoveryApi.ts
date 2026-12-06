@@ -1,9 +1,11 @@
 import { adminFetch } from '../../hooks/useD1Query';
 import type { DiscoveryDoc, DModule, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
 import type { DraftOptions } from '../../../../functions/api/admin/academy/_discoveryDraft';
+import type { PlanCompare } from '../../../../functions/api/admin/academy/_plan';
 
 export type { DiscoveryDoc, DModule, DLesson, DNote, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
 export { describeOp, readiness, newLesson, newModule, newId, applyOps, lessonsOf, LIMITS, LEVELS } from '../../../../functions/api/admin/academy/_discovery';
+export type { PlanCompare, PlanModuleStatus, PlanLessonStatus, Stage, Drift, ExtraItem } from '../../../../functions/api/admin/academy/_plan';
 export { cleanOptions, targetShape, type DraftOptions, type Shape } from '../../../../functions/api/admin/academy/_discoveryDraft';
 
 export interface SessionRow { id: string; title: string; status: 'draft' | 'converting' | 'converted'; course_id: string | null; version: number; created_by?: string; created_at: string; updated_at?: string; modules: number; lessons: number; score: number; ready: boolean }
@@ -49,6 +51,13 @@ export const discoveryApi = {
   create: (title: string, doc?: Partial<DiscoveryDoc>) => call<{ id: string }>('/academy/discovery', json('POST', { title, doc })),
   save: (id: string, version: number, doc: DiscoveryDoc, title?: string) => call<{ version: number; doc: DiscoveryDoc; readiness: Readiness; updated_at: string }>('/academy/discovery', json('PUT', { id, version, doc, title })),
   remove: (id: string) => call<{ ok: true }>(`/academy/discovery?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** The plan against the real course: status per item, drift, and what exists only in the course. */
+  compare: (id: string) => call<{ id: string; courseId: string | null; version: number; plan: PlanCompare | null; error?: string }>(`/academy/discovery?id=${encodeURIComponent(id)}&compare=1`),
+  /** direction 'push': the plan decides what the course looks like; 'pull': the course decides what the plan looks like. dryRun only reports. */
+  syncCourse: (id: string, version: number, direction: 'push' | 'pull', dryRun: boolean) =>
+    call<{ dryRun?: boolean; direction: 'push' | 'pull'; created?: { modules: number; lessons: number }; added?: { modules: number; lessons: number }; updated: number | { modules: number; lessons: number }; notes: string[]; version?: number }>('/academy/discovery', json('POST', { action: 'sync-course', id, version, direction, dryRun })),
+  /** A plan for a course that was made without a discovery. */
+  adoptCourse: (courseId: string) => call<{ id: string; version: number; added: { modules: number; lessons: number } }>('/academy/discovery', json('POST', { action: 'adopt-course', courseId })),
   createCourse: (id: string, version: number) => call<{ courseId: string; modules: number; lessons: number }>('/academy/discovery', json('POST', { action: 'create-course', id, version })),
 
   addFile: (discoveryId: string, file: File, note = '') => call<{ id: string; extracted: string; chars: number }>('/academy/discovery-resources', form({ discoveryId, file, note })),
