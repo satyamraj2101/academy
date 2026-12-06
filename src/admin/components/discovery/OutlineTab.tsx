@@ -1,137 +1,172 @@
-import { useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2, Wand2, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { LIMITS, newLesson, newModule, lessonsOf, type DiscoveryDoc, type DLesson, type DModule, type Readiness, type ResourceMeta } from './discoveryApi';
 import { BTN_QUIET, CARD, Chip, Field, INPUT, LinesField } from './ui';
 
 interface Props {
   doc: DiscoveryDoc; update: (fn: (d: DiscoveryDoc) => DiscoveryDoc) => void; ready: Readiness; resources: ResourceMeta[];
-  locked?: boolean; onDraft: () => Promise<void>; drafting: boolean;
+  /** The "draft with AI" panel. It is shown while there is no outline, while a draft runs, and when asked for. */
+  draft: React.ReactNode; draftBusy: boolean;
 }
 
+type Sel = { kind: 'module' | 'lesson'; id: string };
 const move = <T,>(arr: T[], i: number, to: number) => { if (to < 0 || to >= arr.length) return arr; const a = [...arr]; const [x] = a.splice(i, 1); a.splice(to, 0, x); return a; };
+const dot = (score: number) => (score >= 100 ? 'bg-emerald-500' : score >= 60 ? 'bg-amber-400' : 'bg-rose-400');
 
-export function OutlineTab({ doc, update, ready, resources, onDraft, drafting }: Props) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+/** Two panes: the outline on the left, the module or lesson being edited on the right. */
+export function OutlineTab({ doc, update, ready, resources, draft, draftBusy }: Props) {
+  const [sel, setSel] = useState<Sel | null>(null);
+  const [showDraft, setShowDraft] = useState(false);
+  const flat = useMemo(() => doc.modules.flatMap((m, mi) => [{ kind: 'module' as const, id: m.id, mi }, ...m.lessons.map((l, li) => ({ kind: 'lesson' as const, id: l.id, mi, li }))]), [doc.modules]);
+  const current = sel && flat.find(x => x.id === sel.id) ? sel : flat[0] ? { kind: flat[0].kind, id: flat[0].id } : null;
+  useEffect(() => { if (current && (!sel || sel.id !== current.id)) setSel(current); }, [current, sel]);
+
   const total = lessonsOf(doc).length;
   const patchModule = (mi: number, patch: Partial<DModule>) => update(d => ({ ...d, modules: d.modules.map((m, i) => (i === mi ? { ...m, ...patch } : m)) }));
   const patchLesson = (mi: number, li: number, patch: Partial<DLesson>) => update(d => ({ ...d, modules: d.modules.map((m, i) => (i === mi ? { ...m, lessons: m.lessons.map((l, j) => (j === li ? { ...l, ...patch } : l)) } : m)) }));
   const score = (id: string) => ready.lessons.find(l => l.id === id);
+  const draftOpen = showDraft || draftBusy || !doc.modules.length;
+
+  const mi = current ? flat.find(x => x.id === current.id)!.mi : 0;
+  const li = current?.kind === 'lesson' ? (flat.find(x => x.id === current.id) as { li: number }).li : -1;
+  const mod = doc.modules[mi], lesson = li >= 0 ? mod?.lessons[li] : undefined;
+  const order = flat.filter(x => x.kind === 'lesson'), at = order.findIndex(x => x.id === current?.id);
+
+  const addLesson = (m: number) => { const l = newLesson(); patchModule(m, { lessons: [...doc.modules[m].lessons, l] }); setSel({ kind: 'lesson', id: l.id }); };
+  const addModule = () => { const m = newModule(); update(d => ({ ...d, modules: [...d.modules, m] })); setSel({ kind: 'module', id: m.id }); };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">{doc.modules.length} modules, {total} lessons. Give each lesson a summary, an objective, two key points and an example so the video engine does not have to guess.</p>
-        <div className="flex gap-2">
-          <button type="button" className={BTN_QUIET} onClick={() => void onDraft()} disabled={drafting}>
-            {drafting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Wand2 className="w-4 h-4" aria-hidden />}
-            {doc.modules.length ? 'Suggest more modules' : 'Draft an outline from my brief'}
-          </button>
-          <button type="button" className={BTN_QUIET} disabled={doc.modules.length >= LIMITS.modules} onClick={() => update(d => ({ ...d, modules: [...d.modules, newModule()] }))}>
-            <Plus className="w-4 h-4" aria-hidden /> Add a module
-          </button>
-        </div>
+        <p className="text-sm text-slate-600">{doc.modules.length} modules, {total} lessons. A lesson is complete with a summary, an objective, two key points and an example.</p>
+        {doc.modules.length > 0 && !draftBusy && <button type="button" className={BTN_QUIET} aria-expanded={draftOpen} onClick={() => setShowDraft(s => !s)}><Sparkles className="w-4 h-4" aria-hidden /> {draftOpen ? 'Hide the AI draft panel' : 'Draft more with AI'}</button>}
       </div>
+      {draftOpen && draft}
 
-      {!doc.modules.length && (
-        <div className={`${CARD} text-sm text-slate-600`}>
-          There is no outline yet. Write the brief first, then draft an outline from it, or add modules yourself. Whatever the AI drafts is a proposal you can change.
+      {!doc.modules.length ? (
+        <div className={`${CARD} flex flex-wrap items-center gap-3 text-sm text-slate-600`}>
+          <span className="flex-1 min-w-[16rem]">There is no outline yet. Draft one with AI above, or start it yourself.</span>
+          <button type="button" className={BTN_QUIET} onClick={addModule}><Plus className="w-4 h-4" aria-hidden /> Add a module</button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)] gap-5 items-start">
+          <nav aria-label="Outline" className={`${CARD} !p-2 lg:sticky lg:top-4 lg:max-h-[calc(100vh-8rem)] overflow-auto`}>
+            <ul className="space-y-1">
+              {doc.modules.map((m, i) => (
+                <li key={m.id}>
+                  <button type="button" aria-current={current?.id === m.id} aria-label={`Open module ${i + 1}`} onClick={() => setSel({ kind: 'module', id: m.id })}
+                    className={`w-full flex items-center gap-2 rounded-lg px-2 min-h-[36px] text-left text-sm font-medium ${current?.id === m.id ? 'bg-slate-100 text-slate-900' : 'text-slate-800 hover:bg-slate-50'}`}>
+                    <span className="w-5 text-xs text-slate-400 tabular-nums">{i + 1}</span><span className="flex-1 truncate">{m.title}</span><span className="text-xs font-normal text-slate-400 tabular-nums">{m.lessons.length}</span>
+                  </button>
+                  <ul className="ml-3 border-l border-slate-100 pl-1 space-y-0.5">
+                    {m.lessons.map((l, j) => {
+                      const sc = score(l.id);
+                      return (
+                        <li key={l.id}>
+                          <button type="button" aria-current={current?.id === l.id} aria-label={`Open lesson ${i + 1}.${j + 1}`} onClick={() => setSel({ kind: 'lesson', id: l.id })}
+                            className={`w-full flex items-center gap-2 rounded-lg px-2 min-h-[32px] text-left text-sm ${current?.id === l.id ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50'}`}>
+                            <span className="w-7 text-xs text-slate-400 tabular-nums">{i + 1}.{j + 1}</span><span className="flex-1 truncate">{l.title}</span>
+                            {sc && <span className={`w-2 h-2 rounded-full ${dot(sc.score)}`} title={sc.score >= 100 ? 'Complete' : `Needs ${sc.missing.join(', ')}`} aria-label={sc.score >= 100 ? 'Complete' : `Needs ${sc.missing.length}`} />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 pt-2 border-t border-slate-100">
+              <button type="button" className={`${BTN_QUIET} w-full`} disabled={doc.modules.length >= LIMITS.modules} onClick={addModule}><Plus className="w-4 h-4" aria-hidden /> Add a module</button>
+            </div>
+          </nav>
+
+          {mod && !lesson && (
+            <section className={`${CARD} space-y-4`} aria-label={`Module ${mi + 1}`}>
+              <div className="flex items-start gap-2">
+                <div className="flex-1 min-w-0"><Field label="Module title" htmlFor={`mt-${mod.id}`}><input id={`mt-${mod.id}`} aria-label={`Module ${mi + 1} title`} className={`${INPUT} font-medium`} value={mod.title} onChange={e => patchModule(mi, { title: e.target.value })} /></Field></div>
+                <div className="flex gap-1 pt-6">
+                  <button type="button" aria-label={`Move module ${mi + 1} up`} disabled={mi === 0} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => update(d => ({ ...d, modules: move(d.modules, mi, mi - 1) }))}><ArrowUp className="w-4 h-4" aria-hidden /></button>
+                  <button type="button" aria-label={`Move module ${mi + 1} down`} disabled={mi === doc.modules.length - 1} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => update(d => ({ ...d, modules: move(d.modules, mi, mi + 1) }))}><ArrowDown className="w-4 h-4" aria-hidden /></button>
+                  <button type="button" aria-label={`Remove module ${mi + 1}`} className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+                    onClick={() => { if (!mod.lessons.length || window.confirm(`Remove the module "${mod.title}" and its ${mod.lessons.length} lessons from the outline?`)) update(d => ({ ...d, modules: d.modules.filter((_, i) => i !== mi) })); }}><Trash2 className="w-4 h-4" aria-hidden /></button>
+                </div>
+              </div>
+              <Field label="Description" help="What this module is about and why it comes here." htmlFor={`md-${mod.id}`}><textarea id={`md-${mod.id}`} aria-label={`Module ${mi + 1} description`} rows={3} className={INPUT} value={mod.description} onChange={e => patchModule(mi, { description: e.target.value })} /></Field>
+              <LinesField label="Module objectives" help="What a learner can do after this module. Start each with a verb." rows={3} value={mod.objectives} onChange={v => patchModule(mi, { objectives: v })} />
+              <div>
+                <h3 className="text-xs font-medium text-slate-600 mb-1.5">Lessons in this module</h3>
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {mod.lessons.map((l, j) => (
+                    <li key={l.id}><button type="button" className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-start gap-3" onClick={() => setSel({ kind: 'lesson', id: l.id })}>
+                      <span className="w-8 text-xs text-slate-400 tabular-nums pt-0.5">{mi + 1}.{j + 1}</span><span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-900">{l.title}</span><span className="block text-xs text-slate-500 truncate">{l.summary || 'No summary yet'}</span></span>
+                      {score(l.id) && <Chip tone={score(l.id)!.score >= 100 ? 'green' : score(l.id)!.score >= 60 ? 'amber' : 'red'}>{score(l.id)!.score >= 100 ? 'Complete' : `Needs ${score(l.id)!.missing.length}`}</Chip>}
+                    </button></li>
+                  ))}
+                </ul>
+                <button type="button" className={`${BTN_QUIET} mt-2`} disabled={mod.lessons.length >= LIMITS.lessonsPerModule || total >= LIMITS.lessons} onClick={() => addLesson(mi)}><Plus className="w-4 h-4" aria-hidden /> Add a lesson</button>
+              </div>
+            </section>
+          )}
+
+          {mod && lesson && (
+            <section className={`${CARD} space-y-4`} aria-label={`Lesson ${mi + 1}.${li + 1}`}>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <button type="button" className="underline underline-offset-2" onClick={() => setSel({ kind: 'module', id: mod.id })}>Module {mi + 1}: {mod.title}</button>
+                {score(lesson.id) && (score(lesson.id)!.missing.length ? <Chip tone={score(lesson.id)!.score >= 60 ? 'amber' : 'red'}>Needs {score(lesson.id)!.missing.join(', ')}</Chip> : <Chip tone="green">Complete</Chip>)}
+              </div>
+              <Field label="Lesson title" htmlFor={`lt-${lesson.id}`}><input id={`lt-${lesson.id}`} aria-label={`Lesson ${mi + 1}.${li + 1} title`} className={`${INPUT} font-medium`} value={lesson.title} onChange={e => patchLesson(mi, li, { title: e.target.value })} /></Field>
+              <Field label="Summary" help="One or two sentences on exactly what the lesson teaches." htmlFor={`sum-${lesson.id}`}>
+                <textarea id={`sum-${lesson.id}`} rows={3} className={INPUT} value={lesson.summary} onChange={e => patchLesson(mi, li, { summary: e.target.value })} />
+              </Field>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <LinesField label="Objectives" help="What a learner can do afterwards. Start each with a verb." rows={5} value={lesson.objectives} onChange={v => patchLesson(mi, li, { objectives: v })} />
+                <LinesField label="Key points" help="Three to five concrete things to remember: rules, steps, values." rows={5} value={lesson.keyPoints} onChange={v => patchLesson(mi, li, { keyPoints: v })} />
+              </div>
+              <Field label="Example" help="One real example, scenario or sample. Names and numbers are allowed here." htmlFor={`ex-${lesson.id}`}>
+                <textarea id={`ex-${lesson.id}`} rows={3} className={INPUT} value={lesson.example} onChange={e => patchLesson(mi, li, { example: e.target.value })} />
+              </Field>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <Field label="Common mistake" help="What learners most often get wrong here." htmlFor={`mi-${lesson.id}`}><textarea id={`mi-${lesson.id}`} rows={3} className={INPUT} value={lesson.mistake} onChange={e => patchLesson(mi, li, { mistake: e.target.value })} /></Field>
+                <Field label="Must include or leave out" help="Anything specific for this lesson." htmlFor={`in-${lesson.id}`}><textarea id={`in-${lesson.id}`} rows={3} className={INPUT} value={lesson.include} onChange={e => patchLesson(mi, li, { include: e.target.value })} /></Field>
+              </div>
+              <Field label="Notes" help="Where this was drafted from and what is still open. Not shown to learners." htmlFor={`no-${lesson.id}`}>
+                <textarea id={`no-${lesson.id}`} rows={3} className={INPUT} value={lesson.notes} onChange={e => patchLesson(mi, li, { notes: e.target.value })} />
+              </Field>
+              {resources.length > 0 && (
+                <fieldset>
+                  <legend className="text-xs font-medium text-slate-600">Source material for this lesson</legend>
+                  <p className="mt-0.5 mb-1.5 text-xs text-slate-500">The video engine reads the parts you tick for this lesson. Material no lesson uses is offered to all of them.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {resources.map(r => (
+                      <label key={r.id} className="inline-flex items-center gap-2 min-h-[32px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                        <input type="checkbox" checked={lesson.resourceIds.includes(r.id)} onChange={e => patchLesson(mi, li, { resourceIds: e.target.checked ? [...lesson.resourceIds, r.id] : lesson.resourceIds.filter(x => x !== r.id) })} /> {r.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+                <button type="button" className={BTN_QUIET} aria-label={`Move lesson ${mi + 1}.${li + 1} up`} disabled={li === 0} onClick={() => patchModule(mi, { lessons: move(mod.lessons, li, li - 1) })}><ArrowUp className="w-4 h-4" aria-hidden /></button>
+                <button type="button" className={BTN_QUIET} aria-label={`Move lesson ${mi + 1}.${li + 1} down`} disabled={li === mod.lessons.length - 1} onClick={() => patchModule(mi, { lessons: move(mod.lessons, li, li + 1) })}><ArrowDown className="w-4 h-4" aria-hidden /></button>
+                {doc.modules.length > 1 && (
+                  <select aria-label={`Move lesson ${mi + 1}.${li + 1} to another module`} className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-2 text-sm" value="" onChange={e => {
+                    const to = e.target.value; if (!to) return;
+                    update(d => { const moved = d.modules[mi].lessons[li]; return { ...d, modules: d.modules.map(x => x.id === mod.id ? { ...x, lessons: x.lessons.filter(y => y.id !== moved.id) } : x.id === to ? { ...x, lessons: [...x.lessons, moved] } : x) }; });
+                  }}>
+                    <option value="">Move to module...</option>
+                    {doc.modules.filter(x => x.id !== mod.id).map(x => <option key={x.id} value={x.id} disabled={x.lessons.length >= LIMITS.lessonsPerModule}>{x.title}</option>)}
+                  </select>
+                )}
+                <button type="button" className={`${BTN_QUIET} text-rose-700`} aria-label={`Remove lesson ${mi + 1}.${li + 1}`} onClick={() => { patchModule(mi, { lessons: mod.lessons.filter((_, j) => j !== li) }); setSel({ kind: 'module', id: mod.id }); }}><Trash2 className="w-4 h-4" aria-hidden /> Remove</button>
+                <span className="ml-auto flex gap-2">
+                  <button type="button" className={BTN_QUIET} disabled={at <= 0} onClick={() => setSel({ kind: 'lesson', id: order[at - 1].id })}><ArrowLeft className="w-4 h-4" aria-hidden /> Previous lesson</button>
+                  <button type="button" className={BTN_QUIET} disabled={at < 0 || at >= order.length - 1} onClick={() => setSel({ kind: 'lesson', id: order[at + 1].id })}>Next lesson <ArrowRight className="w-4 h-4" aria-hidden /></button>
+                </span>
+              </div>
+            </section>
+          )}
         </div>
       )}
-
-      {doc.modules.map((m, mi) => (
-        <section key={m.id} className={`${CARD} space-y-3`} aria-label={`Module ${mi + 1}`}>
-          <div className="flex items-start gap-2">
-            <span className="mt-2 w-6 h-6 shrink-0 rounded-full bg-slate-100 text-xs font-medium text-slate-700 flex items-center justify-center tabular-nums">{mi + 1}</span>
-            <div className="flex-1 min-w-0 space-y-2">
-              <input aria-label={`Module ${mi + 1} title`} className={`${INPUT} font-medium`} value={m.title} onChange={e => patchModule(mi, { title: e.target.value })} />
-              <textarea aria-label={`Module ${mi + 1} description`} rows={2} className={INPUT} value={m.description} placeholder="What this module is about and why it comes here" onChange={e => patchModule(mi, { description: e.target.value })} />
-              <LinesField label="Module objectives" help="What a learner can do after this module." rows={2} value={m.objectives} onChange={v => patchModule(mi, { objectives: v })} />
-            </div>
-            <div className="flex flex-col gap-1 shrink-0">
-              <button type="button" aria-label={`Move module ${mi + 1} up`} disabled={mi === 0} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => update(d => ({ ...d, modules: move(d.modules, mi, mi - 1) }))}><ArrowUp className="w-4 h-4" aria-hidden /></button>
-              <button type="button" aria-label={`Move module ${mi + 1} down`} disabled={mi === doc.modules.length - 1} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={() => update(d => ({ ...d, modules: move(d.modules, mi, mi + 1) }))}><ArrowDown className="w-4 h-4" aria-hidden /></button>
-              <button type="button" aria-label={`Remove module ${mi + 1}`} className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100"
-                onClick={() => { if (!m.lessons.length || window.confirm(`Remove the module "${m.title}" and its ${m.lessons.length} lessons from the outline?`)) update(d => ({ ...d, modules: d.modules.filter((_, i) => i !== mi) })); }}><Trash2 className="w-4 h-4" aria-hidden /></button>
-            </div>
-          </div>
-
-          <ul className="space-y-2 sm:pl-8">
-            {m.lessons.map((l, li) => {
-              const s = score(l.id), isOpen = !!open[l.id];
-              return (
-                <li key={l.id} className="rounded-lg border border-slate-200 bg-slate-50">
-                  <div className="flex items-center gap-2 p-2">
-                    <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Open'} lesson ${mi + 1}.${li + 1}`} className="p-1.5 rounded-lg text-slate-500 hover:bg-white" onClick={() => setOpen(o => ({ ...o, [l.id]: !isOpen }))}>
-                      {isOpen ? <ChevronDown className="w-4 h-4" aria-hidden /> : <ChevronRight className="w-4 h-4" aria-hidden />}
-                    </button>
-                    <span className="text-xs text-slate-400 tabular-nums w-8 shrink-0">{mi + 1}.{li + 1}</span>
-                    <input aria-label={`Lesson ${mi + 1}.${li + 1} title`} className="flex-1 min-w-0 bg-transparent text-sm font-medium text-slate-800 focus:outline-none" value={l.title} onChange={e => patchLesson(mi, li, { title: e.target.value })} />
-                    {s && <Chip tone={s.score >= 100 ? 'green' : s.score >= 60 ? 'amber' : 'red'}>{s.score >= 100 ? 'Complete' : `Needs ${s.missing.length}`}</Chip>}
-                  </div>
-                  {isOpen && (
-                    <div className="space-y-3 border-t border-slate-200 p-3 bg-white rounded-b-lg">
-                      <Field label="Summary" help="One or two sentences on what the lesson teaches." htmlFor={`sum-${l.id}`}>
-                        <textarea id={`sum-${l.id}`} rows={2} className={INPUT} value={l.summary} onChange={e => patchLesson(mi, li, { summary: e.target.value })} />
-                      </Field>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <LinesField label="Objectives" help="What a learner can do afterwards. Start each with a verb." rows={3} value={l.objectives} onChange={v => patchLesson(mi, li, { objectives: v })} />
-                        <LinesField label="Key points" help="The two to five things a learner must remember." rows={3} value={l.keyPoints} onChange={v => patchLesson(mi, li, { keyPoints: v })} />
-                      </div>
-                      <Field label="Example" help="One real example or story. Names and numbers are allowed here." htmlFor={`ex-${l.id}`}>
-                        <textarea id={`ex-${l.id}`} rows={2} className={INPUT} value={l.example} onChange={e => patchLesson(mi, li, { example: e.target.value })} />
-                      </Field>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <Field label="Common mistake" help="What beginners most often get wrong here." htmlFor={`mi-${l.id}`}>
-                          <textarea id={`mi-${l.id}`} rows={2} className={INPUT} value={l.mistake} onChange={e => patchLesson(mi, li, { mistake: e.target.value })} />
-                        </Field>
-                        <Field label="Must include or leave out" help="Anything specific for this lesson." htmlFor={`in-${l.id}`}>
-                          <textarea id={`in-${l.id}`} rows={2} className={INPUT} value={l.include} onChange={e => patchLesson(mi, li, { include: e.target.value })} />
-                        </Field>
-                      </div>
-                      <Field label="Notes" help="Anything for whoever reads this lesson next. Not shown to learners." htmlFor={`no-${l.id}`}>
-                        <textarea id={`no-${l.id}`} rows={2} className={INPUT} value={l.notes} onChange={e => patchLesson(mi, li, { notes: e.target.value })} />
-                      </Field>
-                      {resources.length > 0 && (
-                        <fieldset>
-                          <legend className="text-xs font-medium text-slate-600">Source material for this lesson</legend>
-                          <p className="mt-0.5 mb-1.5 text-xs text-slate-500">The video engine reads the parts you tick for this lesson. Material no lesson uses is offered to all of them.</p>
-                          <div className="flex flex-wrap gap-2">
-                            {resources.map(r => (
-                              <label key={r.id} className="inline-flex items-center gap-2 min-h-[32px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 cursor-pointer">
-                                <input type="checkbox" checked={l.resourceIds.includes(r.id)} onChange={e => patchLesson(mi, li, { resourceIds: e.target.checked ? [...l.resourceIds, r.id] : l.resourceIds.filter(x => x !== r.id) })} /> {r.name}
-                              </label>
-                            ))}
-                          </div>
-                        </fieldset>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <button type="button" className={BTN_QUIET} aria-label={`Move lesson ${mi + 1}.${li + 1} up`} disabled={li === 0} onClick={() => patchModule(mi, { lessons: move(m.lessons, li, li - 1) })}><ArrowUp className="w-4 h-4" aria-hidden /></button>
-                        <button type="button" className={BTN_QUIET} aria-label={`Move lesson ${mi + 1}.${li + 1} down`} disabled={li === m.lessons.length - 1} onClick={() => patchModule(mi, { lessons: move(m.lessons, li, li + 1) })}><ArrowDown className="w-4 h-4" aria-hidden /></button>
-                        {doc.modules.length > 1 && (
-                          <select aria-label={`Move lesson ${mi + 1}.${li + 1} to another module`} className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-2 text-sm" value="" onChange={e => {
-                            const to = e.target.value; if (!to) return;
-                            update(d => { const lesson = d.modules[mi].lessons[li]; return { ...d, modules: d.modules.map(x => x.id === m.id ? { ...x, lessons: x.lessons.filter(y => y.id !== lesson.id) } : x.id === to ? { ...x, lessons: [...x.lessons, lesson] } : x) }; });
-                          }}>
-                            <option value="">Move to module...</option>
-                            {doc.modules.filter(x => x.id !== m.id).map(x => <option key={x.id} value={x.id} disabled={x.lessons.length >= LIMITS.lessonsPerModule}>{x.title}</option>)}
-                          </select>
-                        )}
-                        <button type="button" className={`${BTN_QUIET} ml-auto text-rose-700`} aria-label={`Remove lesson ${mi + 1}.${li + 1}`} onClick={() => patchModule(mi, { lessons: m.lessons.filter((_, j) => j !== li) })}><Trash2 className="w-4 h-4" aria-hidden /> Remove</button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="sm:pl-8">
-            <button type="button" className={BTN_QUIET} disabled={m.lessons.length >= LIMITS.lessonsPerModule || total >= LIMITS.lessons}
-              onClick={() => { const l = newLesson(); patchModule(mi, { lessons: [...m.lessons, l] }); setOpen(o => ({ ...o, [l.id]: true })); }}>
-              <Plus className="w-4 h-4" aria-hidden /> Add a lesson
-            </button>
-          </div>
-        </section>
-      ))}
     </div>
   );
 }

@@ -43,7 +43,7 @@ There are two Cloudflare accounts and they have confusing names.
 | Cloudflare account | id starts `4bffca0f`, login `aroy86606@gmail.com` | Satyam's, id starts `231fbeee`, login `satyamraj620@gmail.com` |
 | Pages project | `spotclm-academy`, https://spotclm-academy.pages.dev (no custom domain) | owns academy.spotclm.com and the marketing site, running an old commit |
 | D1 database | `spotclm-admin`, id starts `23e5d70f` | `spotclm-admin` (same name, different id `af49f9e3…`) and it is SHARED with the marketing site |
-| State | migrated through `0038` | missing newer migrations; do not touch |
+| State | migrated through `0039` | missing newer migrations; do not touch |
 
 **Traps**
 - Both databases are named `spotclm-admin`. Always check which account you are logged into first.
@@ -112,7 +112,7 @@ functions/api/
                                     gamification, certificates, feedback.ts (new)
   admin/                            admin API behind Access: middleware.ts (auth), service-keys.ts, users ...
   admin/academy/                    course, lesson, quiz, AI and video endpoints (see section 6)
-migrations/0001 ... 0038            D1 schema, applied by hand on dev (section 8)
+migrations/0001 ... 0039            D1 schema, applied by hand on dev (section 8)
 oracle-runner/                      AI course and video engine (section 6)
 mcp-server/                         MCP wrapper over the admin API
 course-content/course-01/           authored material and review notes for the first course
@@ -155,11 +155,19 @@ brief + requirements -> outline (modules, lessons, key points, examples) -> note
 - **What is stored**: one JSON document per discovery (`academy_discovery.doc`, schema in `functions/api/admin/academy/_discovery.ts`) and the attached resources (`academy_discovery_resources`, migration `0038`). Files go to R2 under `discovery/<id>/`, are not public, and download only through the authenticated `discovery-resources?download=1`.
 - **Saving**: the screen autosaves 1.2 s after typing stops and sends the version it loaded. A save on an old version gets 409 and the screen offers "Load the newer version" or "Keep my version". The local text is never replaced by the saved copy while typing (the server trims text).
 - **Reading files**: `_extract.ts` reads text, subtitles, HTML, Word and PowerPoint (JSZip). A PDF goes to Cloudflare `env.AI.toMarkdown`; **that path is written but was not exercised against the live service yet**. If it fails the resource shows "Text could not be read: paste it" and the creator pastes the text.
-- **Agent** (`discovery-agent.ts`, free chain through `_aiText.ts`, daily cap 200 on Workers AI): `interview` (asks questions; answers become notes), `outline` (proposes modules), `align` (findings; each may carry one operation that the creator applies, validated by `cleanOps`/`applyOps`). It is told never to invent facts.
+- **Drafting the outline is a background job, not a web request** (`discovery_draft`, added 2026-12-06). `discovery-draft.ts` queues it and wakes the worker; `oracle-runner/src/discovery/` does the work with the same free provider chain as the video scripts (new roles `analyze` and `outline` in `ai.mjs`):
+  1. **Ask the basics** (screen: `DraftStudio.tsx`): modules, lessons per module, minutes per lesson, total hours, depth, teaching approach, which documents, replace or add after, free guidance. The size is worked out by `shape.mjs` (mirrored in `_discoveryDraft.ts`; a test compares them).
+  2. **Read every document in full** (`analyze.mjs`): chunks of 14,000 characters, up to 40 per document; each chunk gives sections, topics, terms, procedures, facts, examples, warnings. A PDF the page could not read is re-read on the worker (`pdf-parse`). The result is saved on the resource (`analysis`, migration `0039`) and reused while the text is unchanged.
+  3. **Plan** (`outline.mjs`): modules and lessons in teaching order from the analysis, sized to the request, each tied to a document and section; a plan of the wrong size is sent back with the problem named (up to 3 tries).
+  4. **Detail** per module from the exact passages that belong to it (`chunk.mjs` retrieval): summary, objectives, key points, example, mistake, and questions for the creator where the documents are silent. The prompt forbids inventing facts.
+  5. **Cover and repair**: every "must cover" item is looked for; a missing one becomes a lesson; thin lessons get one more try (a worse answer never replaces a better one).
+  The result is a **proposal** stored in the job result; nothing changes in the discovery until the creator ticks modules and clicks "Use this outline". "Only read the documents first" runs the same job with `analyzeOnly`, so the creator can open "What the AI found" on each document before drafting.
+- **Other agent actions** (`discovery-agent.ts`, request/response through `_aiText.ts`, Gemini then Workers AI, daily cap 200): `interview`, `align` (findings with one applicable operation each, validated by `cleanOps`/`applyOps`), `outline` (a quick one-call outline, kept as a fallback), `fill-brief` (fills the brief, requirements, glossary and notes from an uploaded Markdown/Word/text file; the creator ticks what to use).
 - **Export/import** (`discovery-zip.ts`): GET builds a zip: readable markdown per module/lesson/note, `resources/` with extracted text and the original files, `README.md`, `AI-INSTRUCTIONS.md` (rules for the creator's own AI), `manifest.json`. POST with a zip previews every change (nothing saved) or, with `apply=1&version=N`, saves it. Round trip is tested: an untouched export imports as zero changes. Matching is by the `id:` in each file's front block, then by title; lessons moved between module folders are followed; removals only apply when the creator ticks the box; unknown `##` headings are kept as notes.
 - **Create the course** (`discovery.ts` action `create-course`): needs `readiness().ready`; creates the draft course, modules, lessons (first text from the outline entry), and **answers the video studio's required questions** from the brief, so the creator is not asked twice. The lessons and modules are linked back in the document (`lessonId`, `moduleId`). It claims the discovery first (status `converting`) so a double click cannot make two courses, and undoes everything if a step fails.
 - **How the video engine gets it**: no engine change. `course-brief.ts` `?text=1` (which the cloud worker already calls for each lesson) now appends `discoveryText()`: the lesson's outline entry, the module, glossary terms it uses, and excerpts of its linked resources (and resources no lesson uses). Budget 10,000 characters on top of the 8,000 for the brief answers. Requirements are not repeated there because they were copied into the brief.
-- **Tests**: `src/test/discovery.test.ts` (document, files, merge, operations, engine text), `discoveryExtract.test.ts`, `discoveryScreens.test.tsx`. Verified end to end on dev on 2026-12-06 with a script that created a discovery, uploaded a real docx, ran all three agent actions, exported, edited and re-imported the zip, created a course and read back the engine text. The test course was removed from the dev database by hand (there is no course delete endpoint).
+- **Screens** (widened on 2026-12-06, max 1600 px): the outline tab is a navigator plus an editor; a right rail shows readiness and the next step (`nextStep.ts`); the brief tab starts with the document upload. The AI course wizard has the feature guide beside the form.
+- **Tests**: `src/test/discovery.test.ts` (document, files, merge, operations, engine text), `discoveryExtract.test.ts`, `discoveryScreens.test.tsx`, `discoveryDraft.test.ts` (sizing parity with the worker), `discoveryDraftApply.test.ts`; engine: `oracle-runner/test/discovery.test.mjs` (24 tests with a fake model). Verified end to end on dev on 2026-12-06 with a script that created a discovery, uploaded a real docx, ran all three agent actions, exported, edited and re-imported the zip, created a course and read back the engine text. The test course was removed from the dev database by hand (there is no course delete endpoint).
 - **Not done**: no live click-through by a person yet (needs the Access login); PDF text via `toMarkdown` unverified; a created course does not follow later outline edits (only the engine text does); quizzes and assignments are not part of discovery.
 
 ### The engine (`oracle-runner/`)
@@ -187,7 +195,7 @@ Dev Pages project `spotclm-academy` has these set as secrets: `GEMINI_API_KEY`, 
 npx vitest run
 # type check (expect the 74 known baseline errors, nothing new)
 npm run lint
-# engine tests (153 pass)
+# engine tests (177 pass)
 cd oracle-runner; npm test; cd ..
 # build and deploy the site to DEV (confirm `npx wrangler whoami` shows 4bffca0f first)
 npm run build

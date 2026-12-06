@@ -37,6 +37,15 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+// A file the admin API serves (not JSON). Used to read the documents a creator attached to a course discovery.
+export async function apiBinary(path) {
+  const headers = { Authorization: `Bearer ${KEY}` };
+  if (CF_ID && CF_SECRET) { headers['CF-Access-Client-Id'] = CF_ID; headers['CF-Access-Client-Secret'] = CF_SECRET; }
+  const res = await fetch(`${BASE}${path}`, { headers, signal: AbortSignal.timeout(Number(process.env.ACADEMY_API_TIMEOUT_MS) || 60_000) });
+  if (!res.ok) throw new Error(`GET ${path} -> ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 // `types` limits the claim to some kinds of job, so a course writer and a video builder never take each other's work.
 export const claimJob = (types) => api('/academy/ai-jobs/claim', { method: 'POST', body: types?.length ? { types } : {} }).then(r => r.job);
 export const patchJob = (id, patch) => api(`/academy/ai-jobs/${id}`, { method: 'PATCH', body: patch });

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), create: vi.fn(), save: vi.fn(), remove: vi.fn(), createCourse: vi.fn(), outline: vi.fn(), align: vi.fn(), interview: vi.fn(),
-  previewImport: vi.fn(), applyImport: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
+  previewImport: vi.fn(), applyImport: vi.fn(), startDraft: vi.fn(), latestDraft: vi.fn(), fillBrief: vi.fn(), analysis: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
   downloadUrl: (id: string) => `/dl/${id}`,
 }));
 vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), discoveryApi: api }));
@@ -30,7 +30,7 @@ const workspace = () => render(
     <Routes><Route path="/admin/academy/courses/discovery/:id" element={<DiscoveryWorkspacePage />} /><Route path="*" element={<Where />} /></Routes>
   </MemoryRouter>);
 
-beforeEach(() => { vi.clearAllMocks(); api.resources.mockResolvedValue([]); api.save.mockImplementation(async (_i: string, v: number) => ({ version: v + 1 })); });
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); api.latestDraft.mockResolvedValue(null); api.resources.mockResolvedValue([]); api.save.mockImplementation(async (_i: string, v: number) => ({ version: v + 1 })); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('discovery list', () => {
@@ -107,41 +107,184 @@ describe('discovery workspace', () => {
     api.get.mockResolvedValue(session(d));
     workspace();
     fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
+    fireEvent.click(screen.getByRole('button', { name: /open lesson 1\.1/i }));
     expect(screen.getByText('Complete')).toBeInTheDocument();
-    expect(screen.getByText('Needs 4')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /open lesson 1\.2/i }));
+    expect(screen.getByText(/needs a summary of what the lesson teaches, a learning objective, at least two key points, an example/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Summary'), { target: { value: 'How a cap on liability limits what a vendor owes after a failure.' } });
-    expect(screen.getByText('Needs 3')).toBeInTheDocument();
+    expect(screen.getByText(/needs a learning objective, at least two key points, an example/i)).toBeInTheDocument();
   });
-
   it('adds and removes modules and lessons, and moves a lesson to another module', async () => {
     const d = doc(); d.modules.push({ ...newModule('Negotiation'), id: 'mod_b', lessons: [] });
     api.get.mockResolvedValue(session(d));
     workspace();
     fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
-    fireEvent.click(screen.getAllByRole('button', { name: /add a lesson/i })[1]);
-    expect(screen.getByLabelText('Lesson 2.1 title')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open module 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /add a lesson/i }));
+    expect(screen.getByLabelText('Lesson 2.1 title')).toBeInTheDocument();       // the new lesson opens for editing
     fireEvent.click(screen.getByRole('button', { name: /open lesson 1\.1/i }));
     fireEvent.change(screen.getByLabelText(/move lesson 1\.1 to another module/i), { target: { value: 'mod_b' } });
-    expect(screen.queryByLabelText('Lesson 1.1 title')).toBeNull();
-    expect(screen.getByLabelText('Lesson 2.2 title')).toHaveValue('Indemnity');
+    expect(screen.queryByRole('button', { name: /open lesson 1\.2/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /open lesson 2\.2/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /add a module/i }));
     expect(screen.getByLabelText('Module 3 title')).toBeInTheDocument();
     window.confirm = vi.fn(() => true);
     fireEvent.click(screen.getByRole('button', { name: /remove module 3/i }));
-    expect(screen.queryByLabelText('Module 3 title')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open module 3' })).toBeNull();
   });
-
-  it('drafts an outline from the brief and adds it after what is there', async () => {
-    api.get.mockResolvedValue(session(doc({ modules: [] })));
-    api.outline.mockResolvedValue({ modules: [{ ...newModule('Spotting risk'), id: 'mod_x', lessons: [goodLesson('les_x', 'Indemnity')] }], model: 'm' });
+  it('asks the basic questions, starts the draft in the background and shows its progress', async () => {
+    api.get.mockResolvedValue(session(doc({ modules: [] }), { resources: [{ id: 'r1', kind: 'file', name: 'api.docx', url: '', mime: '', size: 1, note: '', extracted: 'ok', chars: 40000, created_at: '', analyzed_at: '2026-12-06', a_topics: 20, a_terms: 8 }] }));
+    api.startDraft.mockResolvedValue({ jobId: 'j1', started: true });
     workspace();
     fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
-    fireEvent.click(screen.getByRole('button', { name: /draft an outline from my brief/i }));
-    expect(await screen.findByLabelText('Module 1 title')).toHaveValue('Spotting risk');
-    expect(api.outline).toHaveBeenCalledWith('d1');
+    expect(screen.getByText(/The documents hold about 20 topics/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Modules'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Lessons per module'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText('Minutes per lesson'), { target: { value: '10' } });
+    expect(screen.getByText(/5 modules/).closest('p')).toHaveTextContent('5 modules with 4 lessons each, 20 lessons in all, 3 h 20 min of video');
+    fireEvent.click(screen.getByRole('radio', { name: /hands-on/i }));
+    fireEvent.change(screen.getByLabelText(/anything else the ai should know/i), { target: { value: 'Skip authentication basics' } });
+    api.latestDraft.mockResolvedValue({ id: 'j1', status: 'running', progress: { step: 'Reading "api.docx" (part 2 of 3)', done: 1, total: 3 }, result: null, error: null, created_at: '' });
+    fireEvent.click(screen.getByRole('button', { name: /^draft the outline$/i }));
+    await waitFor(() => expect(api.startDraft).toHaveBeenCalled());
+    const [id, options, analyzeOnly] = api.startDraft.mock.calls[0];
+    expect(id).toBe('d1'); expect(analyzeOnly).toBe(false);
+    expect(options).toMatchObject({ modules: 5, lessonsPerModule: 4, lessonMinutes: 10, approach: 'hands-on', guidance: 'Skip authentication basics', depth: 'standard', mode: 'replace', resourceIds: [] });
+    expect(await screen.findByText('Reading "api.docx" (part 2 of 3)')).toBeInTheDocument();
+    expect(screen.getAllByText(/you can leave this page/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^draft the outline$/i })).toBeNull();
   });
 
+  const proposal = () => ({
+    title: 'API course', modules: [
+      { ...newModule('Getting in'), id: 'pm1', lessons: [{ ...goodLesson('pl1', 'Get a token'), minutes: 8 }, { ...goodLesson('pl2', 'Refresh a token'), minutes: 8 }] },
+      { ...newModule('Sending'), id: 'pm2', lessons: [{ ...goodLesson('pl3', 'Send an envelope'), minutes: 8, notes: 'Drafted from: api.docx.' }] },
+    ],
+    glossary: [{ term: 'Token', definition: 'A short-lived credential.' }], questions: ['Get a token: Which environment should the example use?', 'Send an envelope: Who signs?'], unusedResources: ['old.docx'], weak: ['Refresh a token'],
+    coverage: [{ item: 'Authenticate', covered: true, lessons: [] }, { item: 'Handle webhooks', covered: false, lessons: [] }],
+    shape: { modules: 2, lessonsPerModule: 2, lessons: 3, minutes: 24 }, options: { modules: 2, lessonsPerModule: 2, lessonMinutes: 8, totalHours: 0, depth: 'standard', approach: 'concepts', mode: 'replace', guidance: '', resourceIds: [] },
+    stats: { aiCalls: 9, plannedLessons: 3, repaired: 1, addedForCoverage: 0 }, resources: [],
+  });
+  const doneJob = () => ({ id: 'j9', status: 'done', progress: null, result: proposal(), error: null, created_at: '' });
+
+  it('shows the proposed outline with what is missing, and uses only the modules that are ticked', async () => {
+    api.get.mockResolvedValue(session(doc()));
+    api.latestDraft.mockResolvedValue(doneJob());
+    workspace();
+    fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
+    expect(await screen.findByText(/The proposed outline: API course/)).toBeInTheDocument();
+    expect(screen.getByText(/Not taught by any lesson: Handle webhooks/)).toBeInTheDocument();
+    expect(screen.getByText(/These documents were not used: old\.docx/)).toBeInTheDocument();
+    expect(screen.getByText(/Still thin after a second try: Refresh a token/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sending/ }));                                // open module 2 to read its lessons
+    expect(screen.getByText('Drafted from: api.docx.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /use module 1: getting in/i })).toBeChecked();
+  });
+
+  it('replaces the outline with the chosen modules, adds the new terms once, and keeps the open questions as a note', async () => {
+    api.get.mockResolvedValue(session(doc()));
+    api.latestDraft.mockResolvedValue(doneJob());
+    workspace();
+    fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
+    await screen.findByText(/The proposed outline/);
+    fireEvent.click(screen.getByRole('checkbox', { name: /use module 2: sending/i }));                    // leave module 2 out
+    fireEvent.click(screen.getByRole('radio', { name: /replace the current outline/i }));
+    fireEvent.click(screen.getByRole('button', { name: /use 1 of 2 modules/i }));
+    expect(screen.getByRole('button', { name: 'Open module 1' })).toHaveTextContent('Getting in');
+    expect(screen.queryByRole('button', { name: 'Open module 2' })).toBeNull();                          // the old module and the unticked one are gone
+    fireEvent.click(screen.getByRole('tab', { name: /notes/i }));
+    expect(screen.getByLabelText('Note 1 title')).toHaveValue('Open questions from the outline draft');
+    expect(screen.getByLabelText('Note 1 text')).toHaveValue('- Get a token: Which environment should the example use?');   // only the question of a kept lesson
+    expect(screen.getByDisplayValue('A short-lived credential.')).toBeInTheDocument();
+  });
+
+  it('adds the new modules after the ones already there', async () => {
+    api.get.mockResolvedValue(session(doc()));
+    api.latestDraft.mockResolvedValue({ ...doneJob(), result: { ...proposal(), options: { ...proposal().options, mode: 'append' } } });
+    workspace();
+    fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
+    await screen.findByText(/The proposed outline/);
+    fireEvent.click(screen.getByRole('button', { name: /use this outline/i }));
+    expect(screen.getByRole('button', { name: 'Open module 1' })).toHaveTextContent('Risk clauses');
+    expect(screen.getByRole('button', { name: 'Open module 3' })).toHaveTextContent('Sending');
+  });
+
+  it('lets a finished proposal be discarded, and does not show it again', async () => {
+    api.get.mockResolvedValue(session(doc()));
+    api.latestDraft.mockResolvedValue(doneJob());
+    localStorage.clear();
+    workspace();
+    fireEvent.click(await screen.findByRole('tab', { name: /outline/i }));
+    await screen.findByText(/The proposed outline/);
+    fireEvent.click(screen.getByRole('button', { name: /^discard$/i }));
+    expect(screen.queryByText(/The proposed outline/)).toBeNull();
+    expect(localStorage.getItem('discovery:proposal-closed:j9')).toBe('1');
+  });
+
+  it('fills the brief from an uploaded Markdown or Word file, ticking only what is new', async () => {
+    const d = doc(); d.brief.audience = 'Already written audience here';
+    api.get.mockResolvedValue(session(d));
+    api.addFile.mockResolvedValue({ id: 'r9', extracted: 'ok', chars: 5000 });
+    api.fillBrief.mockResolvedValue({ model: 'm', sampled: false, brief: { topic: 'Contract redlining', audience: 'Someone else entirely', level: 'advanced', goal: 'Negotiate the riskiest clauses in a vendor contract', duration: '3 weeks', tone: '' }, requirements: { must: ['Indemnity', 'Termination'], avoid: [], examples: [], facts: [] }, glossary: [{ term: 'Indemnity', definition: 'A promise.' }], notes: [] });
+    workspace();
+    await screen.findByLabelText('Topic');
+    const file = new File(['# Spec'], 'spec.md', { type: 'text/markdown' });
+    fireEvent.change(screen.getByLabelText(/upload a markdown or word file/i), { target: { files: [file] } });
+    expect(await screen.findByText(/Found in/)).toBeInTheDocument();
+    expect(api.addFile).toHaveBeenCalledWith('d1', file, 'Brief document');
+    expect(api.fillBrief).toHaveBeenCalledWith('d1', 'r9');
+    expect(screen.getByRole('checkbox', { name: /Audience/ })).not.toBeChecked();                       // already has text: not ticked
+    expect(screen.getByRole('checkbox', { name: /Goal/ })).not.toBeChecked();                           // the form has a goal already
+    fireEvent.click(screen.getByRole('checkbox', { name: /Goal/ }));                                      // the creator prefers the document's
+    expect(screen.getByRole('checkbox', { name: /Level/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: /use the ticked parts/i }));
+    expect(screen.getByLabelText('Goal')).toHaveValue('Negotiate the riskiest clauses in a vendor contract');
+    expect(screen.getByLabelText('Audience')).toHaveValue('Already written audience here');
+    expect(screen.getByLabelText('Level')).toHaveValue('Advanced');
+    expect(screen.getByLabelText('Duration')).toHaveValue('3 weeks');
+    expect(screen.getByDisplayValue(/Termination/)).toBeInTheDocument();                                  // added to "must cover"
+  });
+
+  it('says plainly when a file gave no text', async () => {
+    api.get.mockResolvedValue(session(doc()));
+    api.addFile.mockResolvedValue({ id: 'r9', extracted: 'failed', chars: 0 });
+    workspace();
+    await screen.findByLabelText('Topic');
+    fireEvent.change(screen.getByLabelText(/upload a markdown or word file/i), { target: { files: [new File(['x'], 'scan.docx')] } });
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(api.fillBrief).not.toHaveBeenCalled();
+  });
+
+  it('points to the next step from where the discovery stands', async () => {
+    const empty = emptyDoc(); empty.brief.level = 'Beginner';
+    api.get.mockResolvedValue(session(empty));
+    workspace();
+    expect((await screen.findAllByText('Describe the course')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('tab', { name: /resources/i })[0]);
+    expect(screen.getAllByText('Describe the course').length).toBeGreaterThan(0);
+  });
+
+  it('shows what the AI found in a document it has read', async () => {
+    api.get.mockResolvedValue(session(doc(), { resources: [{ id: 'r1', kind: 'file', name: 'api.docx', url: '', mime: '', size: 9, note: '', extracted: 'ok', chars: 9000, created_at: '', analyzed_at: '2026-12-06', a_topics: 2, a_terms: 1, a_procedures: 1, a_minutes: 12, a_summary: 'About the API.' }] }));
+    api.analysis.mockResolvedValue({ id: 'r1', name: 'api.docx', analyzed_at: 'x', analysis: { title: 'API guide', summary: 'How to use it.', level: 'basic', minutesToRead: 12, words: 2600, partsRead: 2, partsFailed: 0, truncated: false, sections: [{ title: 'Auth', summary: 'Tokens' }], topics: [{ name: 'Tokens', summary: 'Get one', level: 'basic' }], terms: [{ term: 'JWT', definition: 'A token.' }], procedures: [], facts: ['Tokens last one hour'], examples: [], warnings: ['Do not share keys'] } });
+    workspace();
+    fireEvent.click(await screen.findByRole('tab', { name: /resources/i }));
+    expect(screen.getByText('Read in full: 2 topics, 1 terms, about 12 min')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /what the ai found/i }));
+    expect(await screen.findByText('Tokens last one hour')).toBeInTheDocument();
+    expect(screen.getByText('Do not share keys')).toBeInTheDocument();
+    expect(screen.getByText(/JWT: A token\./)).toBeInTheDocument();
+    expect(screen.getByText(/2,600 words, 2 parts read/)).toBeInTheDocument();
+  });
+
+  it('offers to read documents that have not been read, in the background', async () => {
+    api.get.mockResolvedValue(session(doc(), { resources: [{ id: 'r1', kind: 'file', name: 'api.docx', url: '', mime: '', size: 9, note: '', extracted: 'ok', chars: 9000, created_at: '' }] }));
+    api.startDraft.mockResolvedValue({ jobId: 'j2', started: true });
+    workspace();
+    fireEvent.click(await screen.findByRole('tab', { name: /resources/i }));
+    fireEvent.click(screen.getByRole('button', { name: /read the new document now/i }));
+    await waitFor(() => expect(api.startDraft).toHaveBeenCalledWith('d1', {}, true));
+  });
   it('applies the fixes the agent proposes, one at a time or all at once', async () => {
     api.get.mockResolvedValue(session(doc()));
     api.align.mockResolvedValue({ summary: 'Mostly aligned.', model: 'm', findings: [
@@ -226,7 +369,7 @@ describe('discovery workspace', () => {
     workspace();
     fireEvent.click(await screen.findByRole('tab', { name: /create the course/i }));
     expect(screen.getByRole('button', { name: /^create the course$/i })).toBeDisabled();
-    expect(screen.getByText(/what a learner can do after the course/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/what a learner can do after the course/i).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: /brief/i }));
     fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'Identify and negotiate the ten riskiest clauses in a vendor contract' } });
     fireEvent.click(screen.getByRole('tab', { name: /create the course/i }));

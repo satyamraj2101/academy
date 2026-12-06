@@ -17,6 +17,11 @@ const OUTLINE = `You are a curriculum designer. From the creator's brief, requir
 Use only what the plan and the source material support; do not invent facts, numbers or names. Every lesson needs a title and a summary of one or two plain sentences, and two to four learning objectives that start with a verb and describe something a learner can do. Add two to five key points when the material gives them. Respect the requested number of modules when one is given, and each module holds 2 to 5 lessons. Cover everything under "must cover". No exclamation marks, no marketing words.
 Reply with ONLY JSON: {"modules":[{"title":"","description":"","objectives":["..."],"lessons":[{"title":"","summary":"","objectives":["..."],"keyPoints":["..."]}]}]}`;
 
+const FILL = `You are reading a document a course creator wrote or collected, to fill in the planning form of a new video course. Take only what the document states or clearly implies. Never invent. Leave a field empty when the document does not give it.
+Reply with ONLY JSON:
+{"brief":{"topic":"the course subject in a few words","audience":"who it is for, if the document says","level":"Beginner|Intermediate|Advanced|Expert, if it can be told","goal":"what a learner can do afterwards, one sentence","duration":"if stated","tone":"if stated"},"requirements":{"must":["topics that must be covered"],"avoid":["things to avoid"],"examples":["real examples or scenarios the document gives"],"facts":["specific facts, rules, numbers the document states"]},"glossary":[{"term":"","definition":"as the document defines it"}],"notes":[{"title":"","text":"anything else the planner should know, such as constraints, open questions or the document's own structure"}]}
+At most 12 must items, 8 avoid, 8 examples, 15 facts, 25 glossary terms and 5 notes. Plain sentences.`;
+
 const ALIGN = `You are a careful course editor. You are given a course discovery plan: a brief, requirements, modules and lessons (each with an id in square brackets), notes, a glossary and the creator's source material.
 Check that the plan is aligned and complete enough for a team to make a short teaching video for every lesson from it. Look for: lessons without a clear summary, objective or key points; objectives that are not things a learner can do; modules or lessons in the wrong teaching order or overlapping; a term used before it is explained; a mismatch between the audience, the level and the content; requirements or source material that no lesson uses; a goal that no lesson serves; missing glossary terms.
 Rules: never invent facts, numbers, names, laws or quotations. Only propose text you can build from the plan, the notes or the source material. When something is missing and you cannot fill it from them, report it as a finding with no fix, so the creator can answer it. Write plain sentences, no exclamation marks, no marketing words.
@@ -44,16 +49,45 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   const id = typeof body?.id === 'string' && ID.test(body.id) ? body.id : '';
   const action = body?.action;
-  if (!id || !['interview', 'align', 'outline'].includes(action)) return errorResponse('Send { id, action: "interview" | "align" | "outline" }', 400);
+  if (!id || !['interview', 'align', 'outline', 'fill-brief'].includes(action)) return errorResponse('Send { id, action: "interview" | "align" | "outline" | "fill-brief" }', 400);
   const row = await db.prepare('SELECT doc FROM academy_discovery WHERE id = ?').bind(id).first() as any;
   if (!row) return errorResponse('Discovery not found', 404);
   let doc; try { doc = cleanDoc(JSON.parse(row.doc)).doc; } catch { return errorResponse('The discovery is damaged', 500); }
   const { results } = await db.prepare('SELECT id, kind, name, url, mime, size, text, note FROM academy_discovery_resources WHERE discovery_id = ? ORDER BY created_at').bind(id).all();
   const resources = ((results || []) as any[]).map(r => ({ ...r, url: r.url || '', mime: r.mime || '', text: r.text || '', note: r.note || '' })) as DResource[];
 
-  const empty = !doc.brief.topic && !doc.brief.audience && !doc.brief.goal && !doc.modules.length && !resources.length && !doc.notes.length;
+  const empty = action !== 'fill-brief' && !doc.brief.topic && !doc.brief.audience && !doc.brief.goal && !doc.modules.length && !resources.length && !doc.notes.length;
   if (empty) return errorResponse('Write at least a topic, or add a note or a resource, so there is something to work from.', 409);
   const plan = digest(doc, resources);
+
+  if (action === 'fill-brief') {
+    const rid = typeof body?.resourceId === 'string' && ID.test(body.resourceId) ? body.resourceId : '';
+    const r = resources.find(x => x.id === rid);
+    if (!r || !r.text.trim()) return errorResponse('That document has no readable text to fill the form from.', 409);
+    const parse = (raw: string) => {
+      const j = parseJsonLoose(raw);
+      if (!j || typeof j !== 'object') return null;
+      const c = cleanDoc({ brief: j.brief, requirements: j.requirements, glossary: j.glossary, notes: (Array.isArray(j.notes) ? j.notes : []).map((n: any) => ({ title: n?.title, text: n?.text })) });
+      return c.doc;
+    };
+    // the start of the document usually says what it is; a long one is sampled from its start, middle and end
+    const t = r.text.length > 26_000 ? `${r.text.slice(0, 16_000)}
+
+[...]
+
+${r.text.slice(Math.floor(r.text.length / 2) - 3000, Math.floor(r.text.length / 2) + 3000)}
+
+[...]
+
+${r.text.slice(-4000)}` : r.text;
+    const out = await runAi(env, db, [{ role: 'system', content: FILL }, { role: 'user', content: `DOCUMENT "${r.name}":
+${t}` }], parse, { kind: 'discovery', workersDailyCap: 200, json: true });
+    if ('unavailable' in out) return errorResponse(out.unavailable, 503);
+    const d = out.result;
+    await logAdminAction(db, admin.email, 'academy.discovery.fill_brief', 'discovery', id, { resource: r.name, model: out.model }, request);
+    return corsResponse({ brief: d.brief, requirements: d.requirements, glossary: d.glossary, notes: d.notes, model: out.model, sampled: r.text.length > 26_000 });
+  }
+
 
   if (action === 'interview') {
     const parse = (raw: string) => {

@@ -1,13 +1,26 @@
 import { adminFetch } from '../../hooks/useD1Query';
-import type { DiscoveryDoc, DModule, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
+import type { DiscoveryDoc, DModule, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
+import type { DraftOptions } from '../../../../functions/api/admin/academy/_discoveryDraft';
 
 export type { DiscoveryDoc, DModule, DLesson, DNote, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
 export { describeOp, readiness, newLesson, newModule, newId, applyOps, lessonsOf, LIMITS, LEVELS } from '../../../../functions/api/admin/academy/_discovery';
+export { cleanOptions, targetShape, type DraftOptions, type Shape } from '../../../../functions/api/admin/academy/_discoveryDraft';
 
 export interface SessionRow { id: string; title: string; status: 'draft' | 'converting' | 'converted'; course_id: string | null; version: number; created_by?: string; created_at: string; updated_at?: string; modules: number; lessons: number; score: number; ready: boolean }
-export interface ResourceMeta { id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number; note: string; extracted: 'ok' | 'none' | 'failed' | ''; chars: number; created_at: string }
+export interface ResourceMeta { id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number; note: string; extracted: 'ok' | 'none' | 'failed' | ''; chars: number; created_at: string; analyzed_at?: string | null; a_topics?: number | null; a_terms?: number | null; a_procedures?: number | null; a_minutes?: number | null; a_summary?: string | null }
 export interface Session { id: string; title: string; status: SessionRow['status']; version: number; course_id: string | null; doc: DiscoveryDoc; resources: ResourceMeta[]; readiness: Readiness; updated_at?: string }
 export interface Finding { id: string; severity: 'gap' | 'conflict' | 'order' | 'tip'; text: string; lessonId?: string; op?: Op; label?: string }
+export interface Analysis { title: string; summary: string; level: string; minutesToRead: number; words: number; partsRead: number; partsFailed: number; truncated: boolean; sections: { title: string; summary: string }[]; topics: { name: string; summary: string; level: string }[]; terms: { term: string; definition: string }[]; procedures: { name: string; steps: string[] }[]; facts: string[]; examples: string[]; warnings: string[] }
+export interface DraftModule extends Omit<DModule, 'lessons'> { lessons: (DModule['lessons'][number] & { minutes?: number })[] }
+export interface Proposal {
+  title: string; modules: DraftModule[]; glossary: DTerm[]; questions: string[]; unusedResources: string[]; weak: string[];
+  coverage: { item: string; covered: boolean; lessons: { module: string; lesson: string }[] }[];
+  shape: { modules: number; lessonsPerModule: number; lessons: number; minutes: number }; options: DraftOptions;
+  stats: { aiCalls: number; plannedLessons: number; repaired: number; addedForCoverage: number; planWarnings?: string[] };
+  resources: { id: string; name: string; analysed: boolean; summary: string }[]; analyzedOnly?: boolean; note?: string;
+}
+export interface DraftJob { id: string; status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; progress: { step?: string; done?: number; total?: number } | null; result: Proposal | null; error: string | null; created_at: string; started_at?: string | null; finished_at?: string | null }
+export interface BriefFill { brief: Partial<DiscoveryDoc['brief']>; requirements: DiscoveryDoc['requirements']; glossary: DTerm[]; notes: { id: string; title: string; text: string }[]; model: string; sampled: boolean }
 export interface Question { q: string; why: string; area: 'brief' | 'requirements' | 'outline' | 'resources' }
 export interface ImportChange { kind: 'added' | 'changed' | 'removed'; area: string; label: string; detail?: string }
 export interface ImportPreview { changes: ImportChange[]; issues: string[]; readiness: { score: number; ready: boolean }; baseVersion: number; fromVersion: number | null; newResources: number; applied: boolean; nothing?: boolean; version?: number; doc?: DiscoveryDoc; skippedResources?: number }
@@ -48,6 +61,10 @@ export const discoveryApi = {
 
   interview: (id: string) => call<{ questions: Question[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'interview' })),
   outline: (id: string, modules?: number) => call<{ modules: DModule[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'outline', modules })),
+  fillBrief: (id: string, resourceId: string) => call<BriefFill>('/academy/discovery-agent', json('POST', { id, action: 'fill-brief', resourceId })),
+  analysis: (resourceId: string) => call<{ id: string; name: string; analyzed_at: string | null; analysis: Analysis | null }>(`/academy/discovery-resources?id=${encodeURIComponent(resourceId)}&analysis=1`),
+  startDraft: (id: string, options: Partial<DraftOptions>, analyzeOnly = false) => call<{ jobId: string; started: boolean }>('/academy/discovery-draft', json('POST', { id, options, analyzeOnly })),
+  latestDraft: (id: string) => call<{ job: DraftJob | null }>(`/academy/discovery-draft?discoveryId=${encodeURIComponent(id)}`).then(r => r.job),
   align: (id: string) => call<{ summary: string; findings: Finding[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'align' })),
 
   previewImport: (id: string, file: File, applyRemovals: boolean) => call<ImportPreview>('/academy/discovery-zip', form({ id, file, applyRemovals: applyRemovals ? '1' : '0' })),

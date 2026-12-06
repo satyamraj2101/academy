@@ -9,7 +9,7 @@ export function OverviewTab({ doc, update }: Props) {
   const setBrief = (patch: Partial<DiscoveryDoc['brief']>) => update(d => ({ ...d, brief: { ...d.brief, ...patch } }));
   const setReq = (patch: Partial<DiscoveryDoc['requirements']>) => update(d => ({ ...d, requirements: { ...d.requirements, ...patch } }));
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-5 items-start">
       <section className={`${CARD} space-y-4`} aria-labelledby="d-brief">
         <div>
           <h2 id="d-brief" className="text-base font-medium text-slate-900">The brief</h2>

@@ -7,7 +7,7 @@ import { BTN_PRIMARY, CARD, Chip, INPUT } from '../../components/discovery/ui';
 
 const STEPS = [
   ['Describe', 'Write the brief: who the course is for, the goal, what it must and must not cover.'],
-  ['Outline', 'Draft the modules and lessons. Each lesson gets a summary, objectives, key points and an example.'],
+  ['Outline', 'Say how many modules and how long each lesson is. The AI reads every document in full and drafts the modules and lessons, each with a summary, objectives, key points and an example.'],
   ['Add your material', 'Attach documents, slides, transcripts and notes. The agent and the video engine read them.'],
   ['Align', 'The discovery agent asks what is missing and checks that everything lines up.'],
   ['Export or create', 'Export a zip to improve with your own AI and import it back, or create the course. The video engine receives all of it.'],
@@ -37,7 +37,7 @@ export default function DiscoveryPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-16">
+    <div className="w-full max-w-[1600px] mx-auto space-y-6 pb-16">
       <div className="flex items-center gap-3">
         <button aria-label="Back to courses" onClick={() => navigate('/admin/academy/courses')} className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"><ArrowLeft className="w-5 h-5" /></button>
         <div className="min-w-0">
@@ -46,6 +46,7 @@ export default function DiscoveryPage() {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] gap-6 items-start">
       <section className={`${CARD} space-y-4`} aria-labelledby="d-start">
         <h2 id="d-start" className="text-base font-medium text-slate-900">Start a discovery</h2>
         <ol className="space-y-2">
@@ -61,7 +62,7 @@ export default function DiscoveryPage() {
         <p className="text-xs text-slate-500">Already have a plan, or want it quick? <Link className="underline underline-offset-2" to="/admin/academy/courses/wizard">Generate a course with AI</Link> or <Link className="underline underline-offset-2" to="/admin/academy/courses/new">create an empty course</Link>.</p>
       </section>
 
-      <section aria-labelledby="d-list" className="space-y-3">
+      <section aria-labelledby="d-list" className="space-y-3 xl:sticky xl:top-4">
         <h2 id="d-list" className="text-base font-medium text-slate-900">Your discoveries</h2>
         {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
         {!rows && !error && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Loading</p>}
@@ -79,6 +80,7 @@ export default function DiscoveryPage() {
           ))}
         </ul>
       </section>
+      </div>
     </div>
   );
 }

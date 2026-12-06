@@ -1,13 +1,13 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { LIMITS, cleanLine, cleanText, newId } from './_discovery';
 import { extractText, clipText, extOf, ACCEPT } from './_extract';
+import { RES_META } from './_discoveryDb';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; AI?: any }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 const ID = /^[\w-]{1,80}$/;
-const META = 'id, kind, name, url, mime, size, note, extracted, LENGTH(COALESCE(text, \'\')) AS chars, created_at';
 
 async function room(db: D1Database, discoveryId: string, extra: number) {
   const t = await db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(COALESCE(text, \'\'))), 0) AS chars FROM academy_discovery_resources WHERE discovery_id = ?').bind(discoveryId).first() as any;
@@ -32,7 +32,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const id = p.get('id');
   if (id) {
     if (!ID.test(id)) return errorResponse('Invalid id', 400);
-    const r = await db.prepare('SELECT id, discovery_id, kind, name, url, r2_key, mime, size, text, extracted, note, created_at FROM academy_discovery_resources WHERE id = ?').bind(id).first() as any;
+    const r = await db.prepare('SELECT id, discovery_id, kind, name, url, r2_key, mime, size, text, extracted, note, created_at, analysis, analyzed_at FROM academy_discovery_resources WHERE id = ?').bind(id).first() as any;
     if (!r) return errorResponse('Resource not found', 404);
     if (p.get('download') === '1') {
       if (!r.r2_key || !env.ASSETS_BUCKET) return errorResponse('This resource has no stored file', 404);
@@ -40,12 +40,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       if (!obj) return errorResponse('The stored file is missing', 404);
       return new Response(obj.body, { headers: { 'Content-Type': r.mime || 'application/octet-stream', 'Content-Disposition': `attachment; filename="${String(r.name).replace(/[^\w. -]/g, '_')}"`, 'Cache-Control': 'private, no-store' } });
     }
-    const { r2_key: _k, ...rest } = r;
+    const { r2_key: _k, analysis, ...rest } = r;
+    let parsed: unknown = null; try { parsed = analysis ? JSON.parse(analysis) : null; } catch { /* damaged analysis: shown as none */ }
+    if (p.get('analysis') === '1') return corsResponse({ id: r.id, name: r.name, analyzed_at: r.analyzed_at, analysis: parsed });
     return corsResponse(p.get('text') === '1' ? rest : { ...rest, text: undefined });
   }
   const discoveryId = p.get('discoveryId') || '';
   if (!ID.test(discoveryId)) return errorResponse('discoveryId is required', 400);
-  const { results } = await db.prepare(`SELECT ${META} FROM academy_discovery_resources WHERE discovery_id = ? ORDER BY created_at, id`).bind(discoveryId).all();
+  const { results } = await db.prepare(`SELECT ${RES_META} FROM academy_discovery_resources WHERE discovery_id = ? ORDER BY created_at, id`).bind(discoveryId).all();
   return corsResponse({ resources: results || [] });
 };
 
@@ -124,6 +126,14 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     const full = await room(db, r.discovery_id, Math.max(0, t.length - String(r.text || '').length));
     if (full) return errorResponse(full, 409);
     sets.push('text = ?', 'extracted = CASE WHEN extracted = \'\' THEN \'\' ELSE \'ok\' END'); vals.push(t);
+  }
+  // what the cloud worker saves after reading a document (service key only)
+  const isWorker = admin.role === 'service' || admin.role === 'superadmin';
+  if (body.analysis && typeof body.analysis === 'object') {
+    if (!isWorker) return errorResponse('Forbidden', 403);
+    const json = JSON.stringify(body.analysis);
+    if (json.length > 120_000) return errorResponse('The analysis is too large', 413);
+    sets.push('analysis = ?', 'analysis_hash = ?', 'analyzed_at = ?'); vals.push(json, typeof body.analysisHash === 'string' ? body.analysisHash.slice(0, 40) : null, new Date().toISOString());
   }
   if (!sets.length) return errorResponse('Nothing to change', 400);
   await db.prepare(`UPDATE academy_discovery_resources SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();

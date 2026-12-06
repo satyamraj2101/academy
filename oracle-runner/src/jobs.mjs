@@ -4,6 +4,7 @@
 import { api, patchJob } from './api.mjs';
 import { generateJson, generateText, complete, reviewEnabled, stripFences } from './ai.mjs';
 import { fetchSource, toText, cleanTranscript } from './parse.mjs';
+import { DISCOVERY_JOB, runDiscoveryJob } from './discovery/draft.mjs';
 
 const OUTLINE_SHAPE = `{
   "title": "a compelling course title",
@@ -88,6 +89,7 @@ function validateOutline(o) {
 }
 
 export async function runJob(job, report) {
+  if (job.type === DISCOVERY_JOB) return runDiscoveryJob(job, report);
   const p = job.payload || {};
   report.setStep('Reading source');
 

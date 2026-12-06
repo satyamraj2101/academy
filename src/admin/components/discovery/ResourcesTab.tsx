@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { Download, FileText, Link2, Loader2, Trash2, Upload } from 'lucide-react';
+import { Download, FileText, Link2, Loader2, ScanText, Trash2, Upload } from 'lucide-react';
 import { toast } from '../../../lib/toast';
-import { discoveryApi, parseError, LIMITS, type DiscoveryDoc, type ResourceMeta } from './discoveryApi';
+import { discoveryApi, parseError, LIMITS, type Analysis, type DiscoveryDoc, type ResourceMeta } from './discoveryApi';
+import type { DraftJobState } from './useDraftJob';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT } from './ui';
 
-interface Props { id: string; resources: ResourceMeta[]; refresh: () => Promise<void>; update: (fn: (d: DiscoveryDoc) => DiscoveryDoc) => void }
+interface Props { id: string; resources: ResourceMeta[]; refresh: () => Promise<void>; update: (fn: (d: DiscoveryDoc) => DiscoveryDoc) => void; job: DraftJobState; flush: () => Promise<boolean> }
 
 const size = (n: number) => (n > 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : n > 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 const state = (r: ResourceMeta) => r.kind === 'link' ? (r.chars ? { t: 'Your summary is read', tone: 'green' as const } : { t: 'Link only: add a summary so the AI can use it', tone: 'amber' as const })
@@ -12,11 +13,13 @@ const state = (r: ResourceMeta) => r.kind === 'link' ? (r.chars ? { t: 'Your sum
   : r.extracted === 'failed' ? { t: 'Text could not be read: paste it below', tone: 'red' as const } : { t: 'Kept as a file, no text to read', tone: 'amber' as const };
 
 /** What the creator attaches: files, pasted text and links. The text is what the agent and the video engine read. */
-export function ResourcesTab({ id, resources, refresh, update }: Props) {
+export function ResourcesTab({ id, resources, refresh, update, job, flush }: Props) {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'text' | 'link' | null>(null);
   const [name, setName] = useState(''), [text, setText] = useState(''), [url, setUrl] = useState(''), [note, setNote] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [found, setFound] = useState<{ id: string; a: Analysis | null } | null>(null);
+  const unread = resources.filter(r => r.chars > 0 && !r.analyzed_at).length;
   const file = useRef<HTMLInputElement>(null);
   const chars = resources.reduce((n, r) => n + r.chars, 0);
 
@@ -53,7 +56,13 @@ export function ResourcesTab({ id, resources, refresh, update }: Props) {
           <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Upload className="w-4 h-4" aria-hidden />} Add files</button>
           <button type="button" className={BTN_QUIET} onClick={() => setMode(mode === 'text' ? null : 'text')}><FileText className="w-4 h-4" aria-hidden /> Paste text</button>
           <button type="button" className={BTN_QUIET} onClick={() => setMode(mode === 'link' ? null : 'link')}><Link2 className="w-4 h-4" aria-hidden /> Add a link</button>
+          {unread > 0 && (
+            <button type="button" className={`${BTN_QUIET} sm:ml-auto`} disabled={job.active || job.starting} onClick={async () => { if (await flush()) await job.start({}, true); }}>
+              {job.active ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <ScanText className="w-4 h-4" aria-hidden />} {job.active ? 'Reading the documents' : `Read ${unread === 1 ? 'the new document' : `the ${unread} unread documents`} now`}
+            </button>
+          )}
         </div>
+        {job.active && <p className="text-xs text-slate-500" aria-live="polite">{job.job?.progress?.step || 'Starting'}. This goes on if you leave the page.</p>}
         <p className="text-xs text-slate-500">PDF, Word, PowerPoint, text, subtitles and HTML are read. Up to 15 MB each.</p>
 
         {mode && (
@@ -83,6 +92,7 @@ export function ResourcesTab({ id, resources, refresh, update }: Props) {
                 <span className="font-medium text-sm text-slate-900 break-all">{r.name}</span>
                 <Chip>{r.kind === 'file' ? `File, ${size(r.size)}` : r.kind === 'link' ? 'Link' : 'Pasted text'}</Chip>
                 <Chip tone={s.tone}>{s.t}</Chip>
+                {r.analyzed_at && <Chip tone="green">Read in full: {r.a_topics ?? 0} topics, {r.a_terms ?? 0} terms, about {r.a_minutes ?? 1} min</Chip>}
                 <span className="ml-auto flex items-center gap-1">
                   {r.kind === 'file' && <a className="p-2 rounded-lg text-slate-500 hover:bg-slate-100" aria-label={`Download ${r.name}`} href={discoveryApi.downloadUrl(r.id)}><Download className="w-4 h-4" aria-hidden /></a>}
                   <button type="button" className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100" aria-label={`Remove ${r.name}`}
@@ -100,10 +110,19 @@ export function ResourcesTab({ id, resources, refresh, update }: Props) {
                   </div>
                 </div>
               ) : (
-                <button type="button" className="text-xs font-medium text-indigo-700 underline underline-offset-2 min-h-[32px]" onClick={async () => { try { setEditing({ id: r.id, text: (await discoveryApi.resourceText(r.id)).text || '' }); } catch (e) { toast.error(parseError(e).message); } }}>
-                  {r.chars ? 'View or edit the text' : 'Paste the text'}
-                </button>
+                <div className="flex flex-wrap gap-x-4">
+                  <button type="button" className="text-xs font-medium text-indigo-700 underline underline-offset-2 min-h-[32px]" onClick={async () => { try { setEditing({ id: r.id, text: (await discoveryApi.resourceText(r.id)).text || '' }); } catch (e) { toast.error(parseError(e).message); } }}>
+                    {r.chars ? 'View or edit the text' : 'Paste the text'}
+                  </button>
+                  {r.analyzed_at && (
+                    <button type="button" className="text-xs font-medium text-indigo-700 underline underline-offset-2 min-h-[32px]" aria-expanded={found?.id === r.id}
+                      onClick={async () => { if (found?.id === r.id) { setFound(null); return; } try { setFound({ id: r.id, a: (await discoveryApi.analysis(r.id)).analysis }); } catch (e) { toast.error(parseError(e).message); } }}>
+                      {found?.id === r.id ? 'Hide what the AI found' : 'What the AI found'}
+                    </button>
+                  )}
+                </div>
               )}
+              {found?.id === r.id && <Findings a={found.a} />}
             </li>
           );
         })}
@@ -115,4 +134,24 @@ export function ResourcesTab({ id, resources, refresh, update }: Props) {
 function ResourceNote({ r, onSave }: { r: ResourceMeta; onSave: (n: string) => Promise<unknown> }) {
   const [v, setV] = useState(r.note);
   return <input aria-label={`Note for ${r.name}`} className={INPUT} placeholder="Note: why this matters" value={v} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== r.note) void onSave(v); }} />;
+}
+
+function Findings({ a }: { a: Analysis | null }) {
+  if (!a) return <p className="text-sm text-slate-500">The analysis could not be read. Read the documents again.</p>;
+  const group = (title: string, items: string[]) => items.length ? <div><h4 className="text-xs font-medium text-slate-600">{title} ({items.length})</h4><ul className="mt-1 list-disc pl-5 text-sm text-slate-700 space-y-0.5">{items.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3" aria-label="What the AI found">
+      <p className="text-sm text-slate-800"><strong className="font-medium">{a.title}.</strong> {a.summary}</p>
+      <p className="text-xs text-slate-500">{a.words.toLocaleString('en-US')} words, {a.partsRead} part{a.partsRead === 1 ? '' : 's'} read{a.partsFailed ? `, ${a.partsFailed} could not be read` : ''}{a.truncated ? '. Only the first part of a very long document was read' : ''}.</p>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {group('Sections', a.sections.map(s => `${s.title}${s.summary ? `: ${s.summary}` : ''}`))}
+        {group('Topics', a.topics.map(t => `${t.name} (${t.level}): ${t.summary}`))}
+        {group('Tasks it explains', a.procedures.map(p => `${p.name}: ${p.steps.length} steps`))}
+        {group('Terms it defines', a.terms.map(t => `${t.term}: ${t.definition}`))}
+        {group('Facts it states', a.facts)}
+        {group('Examples it gives', a.examples)}
+        {group('Warnings it gives', a.warnings)}
+      </div>
+    </div>
+  );
 }

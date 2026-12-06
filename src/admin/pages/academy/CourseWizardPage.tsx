@@ -317,7 +317,7 @@ export default function CourseWizardPage() {
   const pathInfo = PATHS[path];
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-16">
+    <div className="w-full max-w-[1400px] mx-auto space-y-6 pb-16">
       <div className="flex items-center gap-3">
         <button
           onClick={() => navigate('/admin/academy/courses')}
@@ -334,9 +334,8 @@ export default function CourseWizardPage() {
 
       <Steps path={path} current={stepIndex} />
 
-      {step === 'brief' && <WizardGuide />}
-
       {step === 'brief' && (
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className={`${CARD} space-y-5`}>
           {wasRestored && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -345,13 +344,16 @@ export default function CourseWizardPage() {
             </div>
           )}
 
-          <Field id="wz-topic" label="Topic" field="topic" required>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Field id="wz-topic" label="Topic" field="topic" required>
             <input id="wz-topic" value={topic} onChange={e => setTopic(e.target.value)} placeholder="Contract redlining fundamentals" className={INPUT} />
           </Field>
 
-          <Field id="wz-audience" label="Target audience" field="audience" required={path === 'outline'}>
+            <Field id="wz-audience" label="Target audience" field="audience" required={path === 'outline'}>
             <input id="wz-audience" value={audience} onChange={e => setAudience(e.target.value)} placeholder="In-house legal counsel new to CLM tools" className={INPUT} />
           </Field>
+
+          </div>
 
           <Field id="wz-goal" label="Primary goal" field="goal" required={path === 'outline'}>
             <textarea id="wz-goal" value={goal} onChange={e => setGoal(e.target.value)} rows={2} placeholder="Learners can identify and negotiate the ten riskiest clauses in a vendor contract" className={INPUT} />
@@ -486,6 +488,8 @@ export default function CourseWizardPage() {
           {missing.length > 0 && (
             <p className="text-xs text-slate-500 -mt-2">To continue, add {missing.join(' and ')}.</p>
           )}
+        </div>
+        <aside aria-label="About this wizard" className="space-y-4 xl:sticky xl:top-4"><WizardGuide defaultOpen /></aside>
         </div>
       )}
 

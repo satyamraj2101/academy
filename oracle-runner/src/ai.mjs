@@ -39,6 +39,11 @@ const ROLE_DEFAULTS = {
   // model is the last resort. Never our own GPU: a review is not worth a rented H200.
   judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash',
+  // Course discovery (src/discovery). Reading a long document part by part needs a big context and many cheap calls: Gemini Flash Lite first
+  // (free, large window), then the free gpt-oss-120b on Cloudflare and Groq. Designing the outline wants the strongest free reasoning:
+  // the same families, with Groq's gpt-oss-120b second (a prompt too big for its per-minute limit goes to the next one automatically).
+  analyze: 'gemini:gemini-3.1-flash-lite,cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
+  outline: 'gemini:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b,cloudflare:@cf/openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite',
 };
 
 // Deliberately a little under each plan's real limit. Groq's free limits are per MODEL (1,000 requests a day, 8,000 tokens a

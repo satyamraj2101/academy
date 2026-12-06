@@ -75,11 +75,11 @@ describe('course wizard screen', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
-  it('lists every feature in the guide on request', () => {
+  it('lists every feature in the guide beside the form, and can hide it', () => {
     page();
-    expect(screen.queryByText('Lesson videos')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /everything this wizard can do/i }));
     for (const g of GUIDE) expect(screen.getByText(g.title)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /everything this wizard can do/i }));
+    expect(screen.queryByText(GUIDE[0].title)).toBeNull();
   });
 
   it('shows each path with what you get, and swaps the action button when the path changes', () => {

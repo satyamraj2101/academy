@@ -1,5 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { batched, seed } from './_briefStore';
+import { RES_META } from './_discoveryDb';
 import { cleanDoc, emptyDoc, linkResources, readiness, lessonsOf, lessonBody, briefAnswersFrom, type DiscoveryDoc } from './_discovery';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket }
@@ -9,10 +10,14 @@ export const onRequestOptions: PagesFunction = async () => corsOptionsResponse()
 const ID = /^[\w-]{1,80}$/;
 const idOf = (v: unknown) => (typeof v === 'string' && ID.test(v) ? v : '');
 
-const RES_META = 'id, kind, name, url, mime, size, note, extracted, LENGTH(COALESCE(text, \'\')) AS chars, created_at';
 async function resourcesOf(db: D1Database, id: string) {
   const { results } = await db.prepare(`SELECT ${RES_META} FROM academy_discovery_resources WHERE discovery_id = ? ORDER BY created_at, id`).bind(id).all();
   return ((results || []) as any[]).map(r => ({ ...r, url: r.url || '', mime: r.mime || '', note: r.note || '', extracted: r.extracted || '' }));
+}
+/** For the cloud worker only: every resource with its full text and its saved analysis. */
+async function resourcesFull(db: D1Database, id: string) {
+  const { results } = await db.prepare('SELECT id, kind, name, url, mime, size, note, extracted, text, analysis, analysis_hash FROM academy_discovery_resources WHERE discovery_id = ? ORDER BY created_at, id').bind(id).all();
+  return ((results || []) as any[]).map(r => ({ ...r, url: r.url || '', mime: r.mime || '', note: r.note || '', text: r.text || '', analysis: (() => { try { return r.analysis ? JSON.parse(r.analysis) : null; } catch { return null; } })() }));
 }
 
 /** Keeps the links from the outline to the real course (lessonId, moduleId) when a save did not send them. */
@@ -39,6 +44,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const row = await db.prepare('SELECT id, title, status, doc, version, course_id, created_by, created_at, updated_by, updated_at FROM academy_discovery WHERE id = ?').bind(id).first() as any;
     if (!row) return errorResponse('Discovery not found', 404);
     const doc = parseDoc(row.doc);
+    // the worker (service key) asks for ?full=1 to read the documents; a person never needs the text in this call
+    if (new URL(request.url).searchParams.get('full') === '1') {
+      if (auth.context.admin.role !== 'service' && auth.context.admin.role !== 'superadmin') return errorResponse('Forbidden', 403);
+      return corsResponse({ ...row, doc, resources: await resourcesFull(db, id) });
+    }
     return corsResponse({ ...row, doc, resources: await resourcesOf(db, id), readiness: readiness(doc) });
   }
   const { results } = await db.prepare('SELECT id, title, status, doc, version, course_id, created_by, created_at, updated_at FROM academy_discovery ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 100').all();
