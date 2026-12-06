@@ -370,12 +370,35 @@ def _run_video_edit(job: dict) -> dict:
         stop.set()
 
 
+def _claimable_types() -> list:
+    """The video jobs THIS workspace can really do. A video needs the GPU voice apps ('academy-studio-tts', and 'academy-studio-tts-lang' for another
+    language) to be deployed in the same Modal workspace. A workspace that lacks one must leave those jobs in the queue for a workspace that has it,
+    instead of taking them and failing ("App 'academy-studio-tts' not found")."""
+    def has(app_name: str, fn: str) -> bool:
+        try:
+            modal.Function.from_name(app_name, fn).hydrate()
+            return True
+        except Exception:
+            return False
+    types = ["lesson_script_write", "lesson_script_translate"]               # these only need the AI, not a GPU
+    if has("academy-studio-tts", "speak"):
+        types += ["lesson_video_render", "lesson_video_edit"]
+    else:
+        print("academy-studio-tts is not deployed in this workspace: video renders are left for another workspace")
+    if has("academy-studio-tts-lang", "speak_lang"):
+        types += ["lesson_voice_render"]
+    else:
+        print("academy-studio-tts-lang is not deployed in this workspace: language voices are left for another workspace")
+    return types
+
+
 @app.function(cpu=1, memory=2048, timeout=3600, max_containers=2)
 def drain_video_jobs() -> str:
     """Works through the queued lesson-video edit jobs one after another, then stops (so nothing sits idle and costs credit)."""
     out = []
+    types = _claimable_types()
     while True:
-        job = json.loads(_node(["src/cloud/video-edit.mjs", "claim"]).strip().splitlines()[-1])["job"]
+        job = json.loads(_node(["src/cloud/video-edit.mjs", "claim", ",".join(types)]).strip().splitlines()[-1])["job"]
         if not job:
             break
         out.append(_run_video_edit(job))

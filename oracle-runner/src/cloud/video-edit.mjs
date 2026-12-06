@@ -191,7 +191,7 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
   let deferId = '';        // the script job being written: if the free AI limits run out, it waits for them instead of failing
   try {
     if (cmd === 'claim') {
-      console.log(JSON.stringify({ job: await claimJob(VIDEO_JOBS) }));
+      console.log(JSON.stringify({ job: await claimJob(a ? a.split(',').filter(t => VIDEO_JOBS.includes(t)) : VIDEO_JOBS) }));       // a worker may offer only the kinds it can do (see _claimable_types in modal_app.py)
     } else if (cmd === 'script') {
       const job = JSON.parse(readFileSync(a, 'utf8'));
       const { script, info } = await buildEditedScript(job, (m) => console.error(m));
