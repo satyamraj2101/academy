@@ -4,7 +4,7 @@
 import { takeSlot } from './_aiUsage';
 
 export interface AiEnv {
-  GEMINI_API_KEY?: string;
+  GEMINI_API_KEY?: string; GEMINI_API_KEY_2?: string; GEMINI_API_KEY_3?: string; GEMINI_API_KEY_4?: string; GEMINI_API_KEY_5?: string;
   GEMINI_EDIT_MODELS?: string;
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<any> };
 }
@@ -34,15 +34,19 @@ export async function runAi<T>(
   opts: { kind: string; workersDailyCap: number; json?: boolean },
 ): Promise<{ result: T; model: string } | { unavailable: string }> {
   const tried: string[] = [];
-  if (env.GEMINI_API_KEY) {
+  // Every Gemini key that is set, in order (GEMINI_API_KEY, then _2 to _5): a key that is out of quota or refused hands over to the next one.
+  const keys = [env.GEMINI_API_KEY, env.GEMINI_API_KEY_2, env.GEMINI_API_KEY_3, env.GEMINI_API_KEY_4, env.GEMINI_API_KEY_5].filter((k): k is string => !!k);
+  if (keys.length) {
     const models = env.GEMINI_EDIT_MODELS ? env.GEMINI_EDIT_MODELS.split(',').map(s => s.trim()).filter(Boolean) : GEMINI_MODELS;
     for (const model of models) {
-      try {
-        const raw = await gemini(model, env.GEMINI_API_KEY, messages, !!opts.json);
-        const result = raw ? parse(raw) : null;
-        if (result) return { result, model };
-        tried.push(`${model}: unusable reply`);
-      } catch (e: any) { tried.push(`${model}: ${String(e?.message || e).slice(0, 60)}`); }
+      for (const [i, key] of keys.entries()) {
+        try {
+          const raw = await gemini(model, key, messages, !!opts.json);
+          const result = raw ? parse(raw) : null;
+          if (result) return { result, model };
+          tried.push(`${model}${keys.length > 1 ? `#${i + 1}` : ''}: unusable reply`);
+        } catch (e: any) { tried.push(`${model}${keys.length > 1 ? `#${i + 1}` : ''}: ${String(e?.message || e).slice(0, 60)}`); }
+      }
     }
   }
   if (env.AI) {

@@ -43,7 +43,7 @@ There are two Cloudflare accounts and they have confusing names.
 | Cloudflare account | id starts `4bffca0f`, login `aroy86606@gmail.com` | Satyam's, id starts `231fbeee`, login `satyamraj620@gmail.com` |
 | Pages project | `spotclm-academy`, https://spotclm-academy.pages.dev (no custom domain) | owns academy.spotclm.com and the marketing site, running an old commit |
 | D1 database | `spotclm-admin`, id starts `23e5d70f` | `spotclm-admin` (same name, different id `af49f9e3…`) and it is SHARED with the marketing site |
-| State | migrated through `0039` | missing newer migrations; do not touch |
+| State | migrated through `0040` | missing newer migrations; do not touch |
 
 **Traps**
 - Both databases are named `spotclm-admin`. Always check which account you are logged into first.
@@ -112,7 +112,7 @@ functions/api/
                                     gamification, certificates, feedback.ts (new)
   admin/                            admin API behind Access: middleware.ts (auth), service-keys.ts, users ...
   admin/academy/                    course, lesson, quiz, AI and video endpoints (see section 6)
-migrations/0001 ... 0039            D1 schema, applied by hand on dev (section 8)
+migrations/0001 ... 0040            D1 schema, applied by hand on dev (section 8)
 oracle-runner/                      AI course and video engine (section 6)
 mcp-server/                         MCP wrapper over the admin API
 course-content/course-01/           authored material and review notes for the first course
@@ -170,6 +170,18 @@ brief + requirements -> outline (modules, lessons, key points, examples) -> note
 - **Tests**: `src/test/discovery.test.ts` (document, files, merge, operations, engine text), `discoveryExtract.test.ts`, `discoveryScreens.test.tsx`, `discoveryDraft.test.ts` (sizing parity with the worker), `discoveryDraftApply.test.ts`; engine: `oracle-runner/test/discovery.test.mjs` (24 tests with a fake model). Verified end to end on dev on 2026-12-06 with a script that created a discovery, uploaded a real docx, ran all three agent actions, exported, edited and re-imported the zip, created a course and read back the engine text. The test course was removed from the dev database by hand (there is no course delete endpoint).
 - **Not done**: no live click-through by a person yet (needs the Access login); PDF text via `toMarkdown` unverified; a created course does not follow later outline edits (only the engine text does); quizzes and assignments are not part of discovery.
 
+### The AI engine console (built 2026-12-06): see, switch and plan the accounts
+
+Admin, Academy, **AI Engine** (`/admin/academy/ai-engine`, `AiEnginePage.tsx`, server `ai-engine.ts`, pure rules `_aiEngine.ts`, migration `0040`).
+
+- **What it shows**: the connected accounts (name, slot, whether the key is on the worker, a live test, calls used today against the limit, cooldown), the order each task tries the accounts, 14 days of use, recent jobs, the queue, an estimate of Modal spend, and **what we can make**: lesson scripts a day, what is left today, and how long the waiting queue takes to clear. A batch planner turns "N lessons" into days of writing, hours of rendering and credit.
+- **What it manages** (no secrets): switch an account off, set a daily cap below the provider's limit, name it, and list a key the worker holds but nobody has named. The worker reads this every 5 minutes (`src/engine-registry.mjs`, used in `ai.mjs`) and obeys it. If every account of a role is off the call fails with a clear message instead of waiting.
+- **Keys never go through the page.** Adding an account shows the exact steps and commands (`modal secret create academy-cloud --from-dotenv .env --force`, `wrangler pages secret put ...`). Groq allows one account only and the server refuses a second.
+- **"Check everything"** queues an `ai_engine_check` job: the worker lists which key variables it holds (names only), tries each account with a tiny request (never the rented GPU), and reports; the page waits for the new report.
+- **Several accounts**: Gemini keys `GEMINI_API_KEY`, `_2` to `_9` on the worker, each paced separately (shared counters are keyed `provider#2:model`); the website's helper uses `GEMINI_API_KEY` to `_5` (`_aiText.ts`). Cloudflare `CF_ACCOUNT_ID_2` + `CF_API_TOKEN_2` work for text roles; **picture generation (`stage/images.mjs`) still uses only the first Cloudflare account**. Several Modal workspaces: deploy the worker to each, and set `MODAL_JOBS_URL_2`/`MODAL_JOBS_TOKEN_2` (to `_5`) on the website; every new job wakes all of them and a job is claimed by exactly one. Read Modal's "No-Fee Use Limitations" before opening workspaces for free credit.
+- **Capacity numbers are estimates**: a lesson script is about 25 requests (`LESSON` in `_aiEngine.ts`); a render is about 16 minutes and $0.62 (`RENDER`), 2 at once per workspace. Gemini 3.1 Flash Lite is paced at 450 requests a day per project.
+- **Tests**: `src/test/aiEngine.test.ts`, `aiEngineScreen.test.tsx`; engine `oracle-runner/test/engine.test.mjs`.
+
 ### The engine (`oracle-runner/`)
 
 - Job queue lives in D1 (`academy_ai_jobs`). The Pages API kicks the Modal web endpoint; the Modal worker claims jobs through `/academy/ai-jobs/claim`. Job types: `lesson_script_write`, `lesson_video_render`, legacy `lesson_video_edit` (used only for "Change video" on an existing video), and the course jobs `course_from_prompt|document|transcript`.
@@ -195,7 +207,7 @@ Dev Pages project `spotclm-academy` has these set as secrets: `GEMINI_API_KEY`, 
 npx vitest run
 # type check (expect the 74 known baseline errors, nothing new)
 npm run lint
-# engine tests (177 pass)
+# engine tests (187 pass)
 cd oracle-runner; npm test; cd ..
 # build and deploy the site to DEV (confirm `npx wrangler whoami` shows 4bffca0f first)
 npm run build

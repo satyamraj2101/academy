@@ -1,8 +1,8 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { kickConfig } from './_videoEdit';
+import { kickAll } from './_videoEdit';
 import { DISCOVERY_JOB, cleanOptions, targetShape } from './_discoveryDraft';
 
-interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
+interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -54,7 +54,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     .bind(jobId, DISCOVERY_JOB, JSON.stringify({ discoveryId: id, options, ...(body?.analyzeOnly === true ? { analyzeOnly: true } : {}) }), admin.email, new Date().toISOString()).run();
   await logAdminAction(db, admin.email, 'academy.discovery.draft', 'discovery', id, { jobId, ...options, guidance: options.guidance ? 'given' : '' }, request);
 
-  const kick = kickConfig(env);
-  if (kick) waitUntil(fetch(kick.url, { method: 'POST', headers: { Authorization: `Bearer ${kick.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
-  return corsResponse({ jobId, started: !!kick, shape: targetShape(options) }, 202);
+  const kicked = kickAll(env as any, waitUntil);
+  return corsResponse({ jobId, started: kicked > 0, shape: targetShape(options) }, 202);
 };

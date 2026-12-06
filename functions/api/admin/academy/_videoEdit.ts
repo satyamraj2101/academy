@@ -39,7 +39,7 @@ export function validateVideoEdit(payload: any): { ok: true; payload: VideoEditP
 
 /** Which job types a caller may ask to claim. Anything unknown is dropped; an empty result means "any" (the old behaviour). */
 export function claimTypes(raw: unknown): string[] {
-  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, 'discovery_draft']);
+  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, 'discovery_draft', 'ai_engine_check']);
   return (Array.isArray(raw) ? raw : []).filter((t): t is string => typeof t === 'string' && known.has(t));
 }
 
@@ -48,4 +48,25 @@ export function kickConfig(env: { MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: st
   const url = (env.MODAL_JOBS_URL || '').trim(), token = (env.MODAL_JOBS_TOKEN || '').trim();
   if (!token || !/^https:\/\/[^\s]+$/.test(url)) return null;
   return { url, token };
+}
+
+/**
+ * Every worker that should be woken: the first Modal workspace (MODAL_JOBS_URL / MODAL_JOBS_TOKEN) and any more (the same names with _2 to _5).
+ * They all take jobs from the same queue, and a job is claimed by one statement, so several workspaces never take the same job.
+ */
+export function kickConfigs(env: Record<string, unknown>): { url: string; token: string; slot: number }[] {
+  const out: { url: string; token: string; slot: number }[] = [];
+  for (let n = 1; n <= 5; n++) {
+    const sfx = n === 1 ? '' : `_${n}`;
+    const c = kickConfig({ MODAL_JOBS_URL: String(env[`MODAL_JOBS_URL${sfx}`] || ''), MODAL_JOBS_TOKEN: String(env[`MODAL_JOBS_TOKEN${sfx}`] || '') });
+    if (c) out.push({ ...c, slot: n });
+  }
+  return out;
+}
+
+/** Wakes every configured worker without waiting for them. Returns how many were asked. */
+export function kickAll(env: Record<string, unknown>, waitUntil: (p: Promise<unknown>) => void): number {
+  const all = kickConfigs(env);
+  for (const k of all) waitUntil(fetch(k.url, { method: 'POST', headers: { Authorization: `Bearer ${k.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
+  return all.length;
 }

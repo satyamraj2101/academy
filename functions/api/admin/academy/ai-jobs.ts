@@ -1,9 +1,9 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
-import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, kickConfig, validateVideoEdit } from './_videoEdit';
+import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, kickAll, validateVideoEdit } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 
-interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
+interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
 
 const JOB_TYPES: string[] = [...COURSE_JOB_TYPES, VIDEO_EDIT_JOB];
 const MAX_PAYLOAD_BYTES = 900_000; // D1 row limit is 1MB; leave headroom for the other columns
@@ -96,9 +96,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
   // Wake the cloud worker so the job starts now. If it is not configured or does not answer, the job simply waits in the queue
   // (the worker also drains the queue whenever it is started by hand).
-  const kick = kickConfig(env);
-  if (kick) {
-    waitUntil(fetch(kick.url, { method: 'POST', headers: { Authorization: `Bearer ${kick.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
-  }
-  return corsResponse({ id, status: 'queued', started: !!kick }, 202);
+  const kicked = kickAll(env as any, waitUntil);
+  return corsResponse({ id, status: 'queued', started: kicked > 0 }, 202);
 };

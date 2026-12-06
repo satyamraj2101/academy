@@ -50,5 +50,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       day = excluded.day,
       updated_at = excluded.updated_at
   `).bind(key, day, calls, tokens, cooldownUntil, reason, now).run();
+  // the same use, kept per day for the engine console's charts (the table above only holds today)
+  if (calls > 0 || tokens > 0) await db.prepare(`INSERT INTO academy_ai_usage_daily (key, day, calls, tokens) VALUES (?, ?, ?, ?) ON CONFLICT(key, day) DO UPDATE SET calls = calls + excluded.calls, tokens = tokens + excluded.tokens`).bind(key, day, calls, tokens).run().catch(() => {});
   return corsResponse({ success: true });
 };

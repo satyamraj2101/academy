@@ -1,5 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { kickConfig } from './_videoEdit';
+import { kickAll } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB, briefProgress, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
@@ -60,11 +60,7 @@ const busyLesson = async (db: D1Database, lessonId: string) => {
   return !!j;
 };
 
-const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void) => {
-  const kick = kickConfig(env);
-  if (kick) waitUntil(fetch(kick.url, { method: 'POST', headers: { Authorization: `Bearer ${kick.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
-  return !!kick;
-};
+const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void) => kickAll(env as any, waitUntil) > 0;
 
 // GET /video-drafts?id=            one draft with its script, plan and review
 // GET /video-drafts?lessonId=      the versions of a lesson's script, newest first

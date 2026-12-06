@@ -26,6 +26,7 @@ import CouponsPage from './pages/academy/CouponsPage';
 import LibraryPage from './pages/academy/LibraryPage';
 import CourseWizardPage from './pages/academy/CourseWizardPage';
 import DiscoveryPage from './pages/academy/DiscoveryPage';
+import AiEnginePage from './pages/academy/AiEnginePage';
 import DiscoveryWorkspacePage from './pages/academy/DiscoveryWorkspacePage';
 import NotificationsPage from './pages/academy/NotificationsPage';
 import InstructorApplicationsPage from './pages/academy/InstructorApplicationsPage';
@@ -99,6 +100,7 @@ function AdminAppInner() {
         <Route path="academy/courses/discovery" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryPage /></ProtectedRoute>} />
         <Route path="academy/courses/discovery/:id" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryWorkspacePage /></ProtectedRoute>} />
         <Route path="academy/courses/:id" element={<ProtectedRoute requireAdmin permission="academy"><CourseBuilderPage /></ProtectedRoute>} />
+        <Route path="academy/ai-engine" element={<ProtectedRoute requireAdmin permission="academy"><AiEnginePage /></ProtectedRoute>} />
         <Route path="academy/grading" element={<ProtectedRoute requireAdmin permission="academy"><GradingDeskPage /></ProtectedRoute>} />
         <Route path="academy/certificates" element={<ProtectedRoute requireAdmin permission="academy"><CertificatesPage /></ProtectedRoute>} />
         <Route path="academy/users" element={<ProtectedRoute requireAdmin permission="academy"><UserManagementPage /></ProtectedRoute>} />

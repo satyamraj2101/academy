@@ -22,6 +22,7 @@
 // or using several organisations to get past its rate limits, so only the first Groq key is ever used (see ONE_ACCOUNT_ONLY).
 import { sharedQuota } from './shared-quota.mjs';
 import { autoRoute } from './catalog.mjs';
+import { isOff, capFor, refreshRegistry } from './engine-registry.mjs';
 
 const ROLE_DEFAULTS = {
   draft: 'gemini:gemini-2.5-flash',
@@ -252,6 +253,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // ---- pacing: what each provider+model has used, in this process ----
 const usage = new Map();
 const slot = (e) => { const k = e.key; if (!usage.has(k)) usage.set(k, { starts: [], tokens: [], day: '', dayCount: 0, cooldownUntil: 0, cooldownReason: '', active: 0, tokensIn: 0, tokensCached: 0, tokensOut: 0, listUsd: 0, learned: null }); return usage.get(k); };
+/** The usage record of one account (for tests and the status report). */
+export const usageOf = slot;
 export const resetAiState = () => usage.clear();
 
 /** The limits a provider reports in its response headers (Groq: x-ratelimit-limit-tokens per minute, x-ratelimit-limit-requests per day).
@@ -316,6 +319,8 @@ async function foldInShared(route, env, now) {
 export function readiness(entry, est, env, now) {
   const u = slot(entry), win = windowMs(env);
   const lim = { ...limitsFor(entry.provider, env, entry.model), ...(u.learned?.limits || {}), ...explicitLimits(entry.provider, env) };   // defaults, then what the provider reported, then an explicit AI_LIMITS
+  const cap = capFor(entry);                                                       // a daily cap set in the engine console, lower than the provider's own
+  if (cap) lim.rpd = Math.min(lim.rpd || Infinity, cap);
   const today = new Date(now).toISOString().slice(0, 10);
   if (u.day !== today) { u.day = today; u.dayCount = 0; }
   if (u.cooldownUntil > now) return { ok: false, waitMs: u.cooldownUntil - now, why: u.cooldownReason };
@@ -364,8 +369,11 @@ async function attempt(entry, args, env, est, retries) {
 }
 
 export async function complete(role, prompt, { json = false, env = process.env, maxOut } = {}) {
-  const route = routeFor(role, env);
-  if (!route.length) throw new Error(`No configured AI provider for role "${role}" — check AI_${role.toUpperCase()} and the matching API key`);
+  await refreshRegistry(env);
+  const all = routeFor(role, env);
+  const route = Object.assign(all.filter(e => !isOff(e)), { auto: all.auto });       // accounts switched off in the engine console are not used
+  if (!all.length) throw new Error(`No configured AI provider for role "${role}" — check AI_${role.toUpperCase()} and the matching API key`);
+  if (!route.length) throw new Error(`Every AI account for role "${role}" is switched off in the engine console`);
   const est = estimateTokens(prompt, maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
   const errors = [], failed = new Set();
 

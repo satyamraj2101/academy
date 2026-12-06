@@ -8,7 +8,7 @@ const HEARTBEAT_MS = 60_000;
 // --once: work through whatever is queued, then exit (how the cloud runs it, so nothing sits idle and costs credit).
 const ONCE = process.argv.includes('--once');
 // This runner writes courses. Lesson-video edits are rendered by the cloud video worker (cloud/video-edit.mjs).
-const COURSE_JOBS = ['course_from_prompt', 'course_from_document', 'course_from_transcript', DISCOVERY_JOB];
+const COURSE_JOBS = ['course_from_prompt', 'course_from_document', 'course_from_transcript', DISCOVERY_JOB, 'ai_engine_check'];
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopping = true; console.log(`${sig} — finishing current job then exiting`); });
 
