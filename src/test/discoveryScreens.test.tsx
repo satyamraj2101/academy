@@ -209,6 +209,18 @@ describe('discovery workspace', () => {
     expect(screen.getByRole('button', { name: 'Open module 3' })).toHaveTextContent('Sending');
   });
 
+  it('does not break when a finished job only read the documents (it has no draft settings or modules)', async () => {
+    api.get.mockResolvedValue(session(doc()));
+    api.latestDraft.mockResolvedValue({ id: 'j7', status: 'done', progress: null, error: null, created_at: '', result: { analyzedOnly: true, resources: [{ id: 'r1', name: 'api.docx', analysed: true, summary: '6 topics' }], note: 'The documents were read.' } });
+    workspace();
+    expect(await screen.findByLabelText('Topic')).toBeInTheDocument();                                    // the page opened
+    fireEvent.click(screen.getByRole('tab', { name: /outline/i }));
+    expect(await screen.findByText(/The documents were read\./)).toBeInTheDocument();      // the panel opens by itself for a finished job
+    expect(screen.getAllByText(/at 8 minutes a lesson/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /dismiss/i }));
+    expect(screen.queryByText(/The documents were read\./)).toBeNull();
+  });
+
   it('lets a finished proposal be discarded, and does not show it again', async () => {
     api.get.mockResolvedValue(session(doc()));
     api.latestDraft.mockResolvedValue(doneJob());

@@ -33,7 +33,7 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
   const readOnly = async () => { if (await flush()) await job.start({ resourceIds: picked }, true); };
 
   if (job.active) return <Progress job={job} />;
-  if (job.proposal && !job.proposal.analyzedOnly) return <ProposalReview key={job.jobId} p={job.proposal} doc={doc} update={update} onClose={() => job.close(job.jobId)} onRedo={() => job.close(job.jobId)} />;
+  if (job.proposal && !job.proposal.analyzedOnly && job.proposal.modules?.length) return <ProposalReview key={job.jobId} p={job.proposal} doc={doc} update={update} onClose={() => job.close(job.jobId)} onRedo={() => job.close(job.jobId)} />;
   const failed = job.job?.status === 'failed' ? job.job.error : '';
 
   return (

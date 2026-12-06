@@ -46,7 +46,9 @@ export default function DiscoveryWorkspacePage() {
   const { doc, ready } = s;
   const step = nextStep(doc, s.resources, ready, job.active);
   const lessons = lessonsOf(doc).length;
-  const minutes = lessons * (job.proposal?.options.lessonMinutes || 8);
+  // a finished "read the documents" job has no draft settings, so the minutes per lesson fall back to the default
+  const perLesson = job.proposal?.options?.lessonMinutes || 8;
+  const minutes = lessons * perLesson;
 
   return (
     <div className="w-full max-w-[1600px] mx-auto space-y-4 pb-16">
@@ -107,7 +109,7 @@ export default function DiscoveryWorkspacePage() {
             <dl className="grid grid-cols-3 gap-2 text-center">
               {([['Modules', doc.modules.length], ['Lessons', lessons], ['Documents', s.resources.length]] as const).map(([k, v]) => <div key={k}><dd className="text-lg font-medium text-slate-900 tabular-nums">{v}</dd><dt className="text-xs text-slate-500">{k}</dt></div>)}
             </dl>
-            {lessons > 0 && <p className="text-xs text-slate-500 tabular-nums">About {hours(minutes)} of video at {job.proposal?.options.lessonMinutes || 8} minutes a lesson.</p>}
+            {lessons > 0 && <p className="text-xs text-slate-500 tabular-nums">About {hours(minutes)} of video at {perLesson} minutes a lesson.</p>}
             {ready.blocking.length > 0 && <ul className="space-y-1 text-xs text-slate-700">{ready.blocking.slice(0, 4).map(b => <li key={b} className="flex gap-2"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" aria-hidden />{b}</li>)}</ul>}
             {!ready.blocking.length && ready.warnings.length > 0 && <ul className="space-y-1 text-xs text-slate-600">{ready.warnings.slice(0, 3).map(b => <li key={b} className="flex gap-2"><span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden />{b}</li>)}</ul>}
           </section>
