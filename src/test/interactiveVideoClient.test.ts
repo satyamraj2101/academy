@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseContent, stopsOf, stopIndexAt, chapterAt, hintFor, mergeRanges, WatchTracker, formatTime, type IVContent } from '../lib/interactiveVideo';
+import { parseContent, stopsOf, stopIndexAt, chapterAt, hintFor, mergeRanges, WatchTracker, firstUnwatched, formatTime, type IVContent } from '../lib/interactiveVideo';
 
 const content: IVContent = {
   v: 1, videoId: 'v', title: 'T', src: '/api/assets/x.mp4', duration: 100,
@@ -75,6 +75,53 @@ describe('WatchTracker', () => {
     expect(tr.seconds()).toBeCloseTo(40, 0);
   });
   it('merges touching ranges', () => expect(mergeRanges([[0, 10], [10.2, 20], [50, 60]])).toEqual([[0, 20], [50, 60]]));
+
+  // ISS-063: a lesson stuck at 99% with "100% watched" although the whole video was played.
+  const playTimed = (tr: WatchTracker, from: number, to: number, stepS: number, wallStepMs: number, wall0 = 0) => {
+    let wall = wall0;
+    for (let t = from; t <= to + 1e-9; t += stepS) { tr.tick(t, true, wall); wall += wallStepMs; }
+    return wall;
+  };
+  it('a late timer (busy page, background tab, 2x speed) does not lose the seconds in between', () => {
+    const tr = new WatchTracker();
+    const wall = playTimed(tr, 0, 60, 2, 1000); // 2x speed, ticks a full second apart: 2 s of video per tick
+    tr.tick(60, false, wall);
+    expect(tr.seconds()).toBeCloseTo(60, 0);
+    expect(tr.snapshot()).toHaveLength(1);
+  });
+  it('a background tab ticking once a minute still counts what was played', () => {
+    const tr = new WatchTracker();
+    const wall = playTimed(tr, 0, 300, 60, 60_000);
+    tr.tick(300, false, wall);
+    expect(tr.seconds()).toBeCloseTo(300, 0);
+  });
+  it('a jump faster than real time is still a seek', () => {
+    const tr = new WatchTracker();
+    const wall = playTimed(tr, 0, 5, 0.2, 200);
+    playTimed(tr, 60, 65, 0.2, 200, wall); // 55 s further after 0.2 s of real time
+    expect(tr.seconds()).toBeCloseTo(10, 0);
+    expect(tr.snapshot()).toHaveLength(2);
+  });
+  it('a reported seek closes the stretch even when the jump is small', () => {
+    const tr = new WatchTracker();
+    const wall = playTimed(tr, 0, 5, 0.2, 200);
+    tr.seek();
+    playTimed(tr, 6.2, 10, 0.2, 200, wall);
+    expect(tr.snapshot()).toEqual([[0, expect.closeTo(5, 1)], [6.2, expect.closeTo(10, 1)]]);
+  });
+  it('pausing or reaching the end keeps the last fraction of a second', () => {
+    const tr = new WatchTracker();
+    const wall = playTimed(tr, 0, 119.8, 0.2, 200);
+    tr.tick(120, false, wall); // 'ended' at the real end, after the last tick saw 119.8
+    expect(tr.snapshot()).toEqual([[0, 120]]);
+  });
+});
+
+describe('firstUnwatched', () => {
+  it('finds the start of the first part not played', () => expect(firstUnwatched([[0, 40], [52, 120]], 120)).toBe(40));
+  it('finds a missing start', () => expect(firstUnwatched([[51, 120]], 120)).toBe(0));
+  it('finds a missing end', () => expect(firstUnwatched([[0, 100]], 120)).toBe(100));
+  it('ignores gaps under a second and returns null when all was played', () => expect(firstUnwatched([[0, 50], [50.6, 119.5]], 120)).toBeNull());
 });
 
 import { captionAt } from '../lib/interactiveVideo';

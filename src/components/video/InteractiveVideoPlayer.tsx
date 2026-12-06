@@ -217,9 +217,10 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
     }, tickMs);
     const saveId = window.setInterval(() => { if (!v.paused) void save(); }, 10000);
     const flush = () => { tracker.current.tick(v.currentTime, false); void save(); };
-    v.addEventListener('pause', flush); v.addEventListener('ended', flush);
+    const onSeek = () => tracker.current.seek();
+    v.addEventListener('pause', flush); v.addEventListener('ended', flush); v.addEventListener('seeking', onSeek);
     window.addEventListener('pagehide', flush);
-    return () => { clearVideoClock(lessonId); clearInterval(id); clearInterval(saveId); v.removeEventListener('pause', flush); v.removeEventListener('ended', flush); window.removeEventListener('pagehide', flush); flush(); };
+    return () => { clearVideoClock(lessonId); clearInterval(id); clearInterval(saveId); v.removeEventListener('pause', flush); v.removeEventListener('ended', flush); v.removeEventListener('seeking', onSeek); window.removeEventListener('pagehide', flush); flush(); };
   }, [content, quiz, save]);
 
   useEffect(() => {

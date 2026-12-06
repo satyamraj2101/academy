@@ -81,16 +81,30 @@ export function mergeRanges(rs: Range[]): Range[] {
 
 // Records only time that was actually played: a seek (jump) closes the current stretch and starts a new one, so skipping
 // ahead never counts as watching.
+// Seeks are reported by the player (`seek()`, from the video's 'seeking' event). Between two ticks the picture may move on
+// further than one tick's worth when the browser runs the timer late (a busy page, a background tab, 2x speed), so a forward
+// step counts as played as long as real time allows it; anything faster is a jump.
+const TOP_SPEED = Math.max(...SPEEDS);
 export class WatchTracker {
   private ranges: Range[];
   private openStart: number | null = null;
   private last = 0;
+  private lastWall = 0;
   constructor(initial: Range[] = []) { this.ranges = mergeRanges(initial); }
-  tick(t: number, playing: boolean) {
-    if (!playing) { this.flush(); this.last = t; return; }
-    if (this.openStart === null || Math.abs(t - this.last) > 1.5 || t < this.last - 0.1) { this.flush(); this.openStart = t; }
-    this.last = t;
+  private continues(t: number, now: number) {
+    const allowed = Math.max(1.5, ((now - this.lastWall) / 1000) * TOP_SPEED * 1.1 + 0.5);
+    return t >= this.last - 0.1 && t - this.last <= allowed;
   }
+  tick(t: number, playing: boolean, now: number = Date.now()) {
+    if (!playing) {
+      if (this.openStart !== null && this.continues(t, now)) this.last = Math.max(this.last, t); // the bit played since the last tick (up to the very end)
+      this.flush(); this.last = t; this.lastWall = now; return;
+    }
+    if (this.openStart === null || !this.continues(t, now)) { this.flush(); this.openStart = t; }
+    this.last = t; this.lastWall = now;
+  }
+  /** The student jumped: what was playing up to the last tick counts, the jump does not. */
+  seek() { this.flush(); }
   flush() {
     if (this.openStart !== null && this.last - this.openStart > 0.2) this.ranges = mergeRanges([...this.ranges, [this.openStart, this.last]]);
     this.openStart = null;
@@ -100,4 +114,14 @@ export class WatchTracker {
     return mergeRanges([...this.ranges, ...open]);
   }
   seconds() { return this.snapshot().reduce((n, r) => n + (r[1] - r[0]), 0); }
+}
+
+/** Where the first part not yet played starts (gaps under a second are ignored), or null when the whole video was played. */
+export function firstUnwatched(watched: Range[], duration: number): number | null {
+  let at = 0;
+  for (const [a, b] of mergeRanges(watched)) {
+    if (a - at >= 1) return at;
+    at = Math.max(at, b);
+  }
+  return duration - at >= 1 ? at : null;
 }
