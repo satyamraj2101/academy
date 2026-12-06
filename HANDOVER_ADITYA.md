@@ -211,7 +211,7 @@ Dev Pages project `spotclm-academy` has these set as secrets: `GEMINI_API_KEY`, 
 ```powershell
 # front-end tests (about 300 tests, all pass as of 2026-12-06)
 npx vitest run
-# type check (expect the 74 known baseline errors, nothing new)
+# type check (expect about 72 known baseline errors, nothing new. Run `npm ci` inside mcp-server/ and oracle-runner/ too, or 7 more errors from mcp-server appear: it has its own dependencies)
 npm run lint
 # engine tests (196 pass)
 cd oracle-runner; npm test; cd ..
