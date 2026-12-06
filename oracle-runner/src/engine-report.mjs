@@ -3,7 +3,7 @@
 // the result of one tiny live request per account. A rented GPU model is never probed (a request would start it and cost money).
 import os from 'node:os';
 import { accountsFor, routeFor, limitsFor, probeEntry, stateOf } from './ai.mjs';
-import { isOff } from './engine-registry.mjs';
+import { isOff, refreshRegistry, vaultNames } from './engine-registry.mjs';
 import { api } from './api.mjs';
 
 const ROLES = ['script', 'script_strong', 'judge', 'analyze', 'outline', 'fast'];
@@ -17,7 +17,7 @@ export function presence(env = process.env) {
     for (let slot = 1; slot <= 9; slot++) {
       const names = vars(slot === 1 ? '' : `_${slot}`);
       const present = names.every(n => !!env[n]);
-      if (present || slot === 1) out.push({ provider, slot, vars: names, present });
+      if (present || slot === 1) out.push({ provider, slot, vars: names, present, source: present && vaultNames().has(names[0]) ? 'vault' : 'secret' });
     }
   }
   return out;
@@ -58,6 +58,8 @@ export async function buildSnapshot(env = process.env, { probe = probeEntry, wor
 /** The job: look, probe, report. */
 export async function runEngineCheck(job, report, deps = {}) {
   const { call = api, build = buildSnapshot } = deps;
+  report.setStep('Fetching the keys stored in the console');
+  await refreshRegistry(process.env, fetch, { force: true });
   report.setStep('Looking at the accounts this worker holds');
   const snapshot = await build(process.env, { probe: deps.probe === null ? null : (deps.probe || probeEntry) });
   report.setStep('Reporting what was found');

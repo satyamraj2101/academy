@@ -190,14 +190,14 @@ export function setupSteps(provider: Provider, slot: number): SetupStep[] {
 
 // ---------------------------------------------------------------- the report a worker sends
 export interface EntryReport { key: string; provider: string; slot: number; model: string; roles: string[]; configured: true; ok: boolean | null; ms: number | null; error: string | null; limits: Record<string, number>; callsToday: number; cooldownUntil: string | null; reason: string }
-export interface Snapshot { reportedAt: string; workerId: string; accounts: { provider: string; slot: number; vars: string[]; present: boolean }[]; entries: EntryReport[]; routes: Record<string, string[]> }
+export interface Snapshot { reportedAt: string; workerId: string; accounts: { provider: string; slot: number; vars: string[]; present: boolean; source?: 'vault' | 'secret' }[]; entries: EntryReport[]; routes: Record<string, string[]> }
 
 /** Keeps what a worker reports within bounds and drops anything that could be a secret (long unbroken strings next to key-like names). */
 export function cleanSnapshot(raw: any): Snapshot | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  const accounts = (Array.isArray(raw.accounts) ? raw.accounts : []).slice(0, 80).map((a: any) => ({ provider: s(a?.provider, 20), slot: Math.min(9, Math.max(1, Math.round(num(a?.slot)) || 1)), vars: (Array.isArray(a?.vars) ? a.vars : []).slice(0, 4).map((x: unknown) => s(x, 40)), present: a?.present === true }));
+  const accounts = (Array.isArray(raw.accounts) ? raw.accounts : []).slice(0, 80).map((a: any) => ({ provider: s(a?.provider, 20), slot: Math.min(9, Math.max(1, Math.round(num(a?.slot)) || 1)), vars: (Array.isArray(a?.vars) ? a.vars : []).slice(0, 4).map((x: unknown) => s(x, 40)), present: a?.present === true, source: a?.source === 'vault' ? 'vault' as const : 'secret' as const }));
   const entries = (Array.isArray(raw.entries) ? raw.entries : []).slice(0, 120).map((e: any) => ({
     key: s(e?.key, 120), provider: s(e?.provider, 20), slot: Math.min(9, Math.max(1, Math.round(num(e?.slot)) || 1)), model: s(e?.model, 120), roles: (Array.isArray(e?.roles) ? e.roles : []).slice(0, 12).map((r: unknown) => s(r, 20)), configured: true as const,
     ok: e?.ok === true ? true : e?.ok === false ? false : null, ms: e?.ms == null ? null : num(e.ms), error: e?.error ? s(e.error, 200) : null,

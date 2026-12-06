@@ -3,13 +3,18 @@ import type { Capacity, RenderCapacity, SetupStep, Snapshot, Provider } from '..
 
 export { PROVIDER_INFO, PROVIDERS, LESSON, RENDER, planBatch, setupSteps, accountCapacity, quotaKey } from '../../../../functions/api/admin/academy/_aiEngine';
 export type { Provider, SetupStep, Snapshot } from '../../../../functions/api/admin/academy/_aiEngine';
+export { fieldsFor, type KeyField } from '../../../../functions/api/admin/academy/_keyVault';
+export type { KeyMeta } from '../../../../functions/api/admin/academy/_keyVaultStore';
+import type { KeyMeta } from '../../../../functions/api/admin/academy/_keyVaultStore';
 
-export interface EngineAccount { id: string; provider: Provider; slot: number; label: string; enabled: boolean; cap: number | null; notes: string; updatedBy?: string; updatedAt?: string }
+export interface EngineAccount { id: string; provider: Provider; slot: number; label: string; enabled: boolean; cap: number | null; notes: string; updatedBy?: string; updatedAt?: string; key?: KeyMeta | null }
+export interface KeyTestResult { ok: boolean | null; ms: number; message: string }
 export interface UsageRow { key: string; provider?: string; slot?: number; model?: string; day: string; calls: number; tokens: number }
 export interface TodayRow { key: string; calls: number; tokens: number; cooldownUntil: string | null; reason: string | null }
 export interface EngineJob { id: string; type: string; status: string; progress: { step?: string; done?: number; total?: number } | null; error: string | null; attempts: number; created_by?: string; created_at: string; started_at?: string | null; finished_at?: string | null }
 export interface Engine {
   accounts: EngineAccount[];
+  vault: { ready: boolean; problem: string; canEdit: boolean };
   snapshot: (Snapshot & { updatedAt?: string; reportedBy?: string }) | null;
   pages: { geminiKeys: number; workersAi: boolean; workers: number };
   usage: UsageRow[]; today: TodayRow[]; jobs: EngineJob[]; queue: { waiting: number; running: number };
@@ -24,5 +29,9 @@ export const engineApi = {
   get: () => adminFetch('/academy/ai-engine') as Promise<Engine>,
   saveAccount: (a: Partial<EngineAccount> & { provider: Provider; slot: number; label: string }) => post({ action: 'save-account', ...a }) as Promise<{ id: string; steps: SetupStep[] }>,
   deleteAccount: (id: string) => post({ action: 'delete-account', id }) as Promise<{ ok: true; note: string }>,
+  /** The key goes to the server over HTTPS and is never returned. `values` is keyed by the variable name (GEMINI_API_KEY_2). */
+  saveKey: (provider: Provider, slot: number, values: Record<string, string>, label?: string) => post({ action: 'save-key', provider, slot, values, label }) as Promise<{ ok: true; replaced: boolean; last4: string; test: KeyTestResult; note: string }>,
+  testKey: (provider: Provider, slot: number) => post({ action: 'test-key', provider, slot }) as Promise<{ test: KeyTestResult }>,
+  deleteKey: (provider: Provider, slot: number) => post({ action: 'delete-key', provider, slot }) as Promise<{ ok: true; note: string }>,
   check: () => post({ action: 'check' }) as Promise<{ jobId: string; started?: boolean; already?: boolean; workers?: number }>,
 };

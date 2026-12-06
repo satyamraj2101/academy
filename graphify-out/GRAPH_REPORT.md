@@ -1,25 +1,25 @@
 # Graph Report - academy-main  (2026-12-06)
 
 ## Corpus Check
-- 531 files · ~441,183 words
+- 547 files · ~461,513 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 24 file(s) not represented in the graph (top: (none) 10, .ttf 4, .stackdump 3)
 
 ## Summary
-- 3441 nodes · 9669 edges · 158 communities (129 shown, 29 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 49 edges (avg confidence: 0.85)
+- 3582 nodes · 10108 edges · 155 communities (123 shown, 32 thin omitted)
+- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 50 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `52449406`
+- Built from commit: `01b8e6e1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - CoursePlayer.tsx
 - prune
-- react-router-dom
-- errorResponse
+- HapticButton
+- verifyAcademyUser
 - App.tsx
 - corsOptionsResponse
 - src/index.ts
@@ -38,7 +38,7 @@
 - corsOptionsResponse
 - discovery.test.mjs
 - progress.ts
-- DiscoveryWorkspacePage.tsx
+- discoveryApi.ts
 - AdminLayout.tsx
 - InstructorCourseBuilder.tsx
 - CourseWizardPage.tsx
@@ -49,13 +49,13 @@
 - academy_users
 - academy_lessons
 - adminFetch
-- HapticButton
+- Settings.tsx
 - modal_app.py
 - 0026_learning_paths.sql
 - scripts
 - jobs
 - service-keys.ts
-- verifyAccessJwt.ts
+- ai-engine.ts
 - assess.ts
 - write-chunked.mjs
 - LessonPath.tsx
@@ -75,10 +75,10 @@
 - track.ts
 - 0007_lms_expanded.sql
 - 0019_course_builder_modules.sql
-- Certifications.tsx
+- video-edit.mjs
 - _interactiveVideo.ts
 - server.mjs
-- DiscoveryDoc
+- discovery-draft.ts
 - [[path]].ts
 - tawkto.ts
 - academy_quiz_sessions
@@ -96,16 +96,16 @@
 - web
 - videoWorkflowApi.ts
 - react
-- discovery.ts
+- DiscussionPanel.tsx
 - oracle-runner/package.json
 - ai-jobs.ts
 - voice-demo.mjs
-- edits.mjs
-- course-brief.ts
+- prerender.mjs
+- AiEnginePage.tsx
 - video-edit.mjs
 - _courseChecklist.ts
 - sfx.mjs
-- DashboardPage.tsx
+- robot.mjs
 - scripts/batch.mjs
 - LessonFeedback.tsx
 - ReaderProse.tsx
@@ -119,7 +119,7 @@
 - 0031_video_progress.sql
 - 0032_ai_usage.sql
 - stage/cards.mjs
-- _improvePrompt.ts
+- discovery-resources.ts
 - stage.mjs
 - modal
 - _lessonVersions.ts
@@ -127,12 +127,12 @@
 - studio3d/cards.mjs
 - build_page.py
 - auth/middleware.ts
-- _lessonEdit.ts
+- AIAssistantWidget.tsx
 - 0033_ai_quota.sql
 - compose.mjs
-- discoveryApi.ts
+- DiscoveryWorkspacePage.tsx
 - provider-test.mjs
-- video-drafts.ts
+- exercise-progress.ts
 - ref_node_fs
 - 0034_lesson_reviews_versions.sql
 - QuizRunner.tsx
@@ -152,34 +152,31 @@
 - make-video.mjs
 - download/[credentialId].ts
 - server.ts
-- DraftStudio.tsx
-- vite
+- lesson-videos.ts
+- WatchTracker
 - i18n.ts
-- Button.tsx
-- _aiText.ts
-- @headlessui/react
-- content-feedback.ts
-- CloudCourseBuild.tsx
-- gemini-generate-course.ts
-- @testing-library/react
+- 0040_ai_engine_console.sql
+- feedback.ts
+- @sentry/react
+- 0041_ai_key_vault.sql
 - TawkWidget.tsx
 - ContractLine.tsx
 
 ## God Nodes (most connected - your core abstractions)
-1. `verifyAdminRequest()` - 193 edges
-2. `corsResponse()` - 187 edges
-3. `errorResponse()` - 180 edges
-4. `hasPermission()` - 153 edges
+1. `verifyAdminRequest()` - 196 edges
+2. `corsResponse()` - 190 edges
+3. `errorResponse()` - 183 edges
+4. `hasPermission()` - 156 edges
 5. `errorResponse()` - 138 edges
 6. `verifyAcademyUser()` - 129 edges
-7. `logAdminAction()` - 126 edges
-8. `corsOptionsResponse()` - 125 edges
-9. `react` - 124 edges
+7. `logAdminAction()` - 128 edges
+8. `corsOptionsResponse()` - 127 edges
+9. `react` - 125 edges
 10. `corsOptionsResponse()` - 121 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Props` --references--> `DiscoveryDoc`  [EXTRACTED]
-  src/admin/components/discovery/AgentTab.tsx → functions/api/admin/academy/_discovery.ts
+- `base()` --calls--> `emptyDoc()`  [EXTRACTED]
+  src/test/discoveryDraftApply.test.ts → functions/api/admin/academy/_discovery.ts
 - `session()` --calls--> `readiness()`  [EXTRACTED]
   src/test/discoveryScreens.test.tsx → functions/api/admin/academy/_discovery.ts
 - `QuizAiPanel()` --indirect_call--> `toQuizQ()`  [INFERRED]
@@ -192,71 +189,71 @@
 ## Import Cycles
 - None detected.
 
-## Communities (158 total, 29 thin omitted)
+## Communities (155 total, 32 thin omitted)
 
 ### Community 0 - "CoursePlayer.tsx"
-Cohesion: 0.12
-Nodes (29): firstOpenLesson(), lessonAvailable(), dompurify, react-markdown, remark-gfm, AIAssistantWidgetProps, Message, OPEN_VIDEO_QUESTION (+21 more)
+Cohesion: 0.20
+Nodes (21): firstOpenLesson(), @headlessui/react@^2.2.10, dompurify, @headlessui/react, @tanstack/react-query, parseContent(), AIAssistantPanel(), CoursePlayerComponent() (+13 more)
 
 ### Community 1 - "prune"
 Cohesion: 0.21
 Nodes (4): prune(), _size(), PruneTest, scene()
 
-### Community 2 - "react-router-dom"
+### Community 2 - "HapticButton"
 Cohesion: 0.11
-Nodes (20): react-router-dom, academyAPI, API_BASE, APIError, fetchAPI(), AcademyContext, AcademyContextType, User (+12 more)
+Nodes (35): react-helmet-async, academyAPI, API_BASE, APIError, fetchAPI(), AcademyContext, AcademyContextType, useAcademy() (+27 more)
 
-### Community 3 - "errorResponse"
-Cohesion: 0.07
-Nodes (48): onRequestDelete(), onRequestPut(), onRequestGet(), onRequestOptions(), GeneratedQuestion, onRequestOptions(), onRequestPost(), onRequestGet() (+40 more)
+### Community 3 - "verifyAcademyUser"
+Cohesion: 0.08
+Nodes (27): onRequestDelete(), onRequestOptions(), onRequestPut(), verifyAcademyUser(), onRequestGet(), onRequestOptions(), onRequestPost(), onRequestOptions() (+19 more)
 
 ### Community 4 - "App.tsx"
-Cohesion: 0.11
-Nodes (31): AcademyProvider(), AcademyHomeComponent, AdminAppComponent, App(), AppLayout(), BARE_LAYOUT_ROUTES, CertificationsComponent, CheckoutComponent (+23 more)
+Cohesion: 0.10
+Nodes (34): AcademyProvider(), AcademyHomeComponent, AdminAppComponent, App(), AppLayout(), BARE_LAYOUT_ROUTES, CertificationsComponent, CheckoutComponent (+26 more)
 
 ### Community 5 - "corsOptionsResponse"
-Cohesion: 0.04
-Nodes (59): Env, onRequestOptions(), onRequestPatch(), onRequestOptions(), Env, onRequestGet(), onRequestOptions(), onRequestOptions() (+51 more)
+Cohesion: 0.03
+Nodes (67): onRequestOptions(), Env, onRequestOptions(), onRequestPatch(), onRequestOptions(), Env, onRequestGet(), onRequestOptions() (+59 more)
 
 ### Community 6 - "src/index.ts"
 Cohesion: 0.06
 Nodes (45): bin, spotclm-academy-mcp, dependencies, @modelcontextprotocol/sdk@^1.12.0, zod@^3.23.8, description, devDependencies, @types/node@^20.14.0 (+37 more)
 
 ### Community 7 - "NotFound.tsx"
-Cohesion: 0.12
-Nodes (32): motion, AssessmentTool(), AssessmentToolProps, EnquiryForm(), EnquiryFormProps, playPremiumHapticSound(), LiveChatModal(), LiveChatProps (+24 more)
+Cohesion: 0.09
+Nodes (42): motion, AssessmentTool(), AssessmentToolProps, Button(), ButtonProps, Size, sizes, Variant (+34 more)
 
 ### Community 8 - "_exercises.ts"
 Cohesion: 0.05
 Nodes (77): addDays(), Base, calcDiscount(), calcRenewal(), choiceLetter(), clamp(), CLOSING_SOON_DAYS, DiscountResult (+69 more)
 
 ### Community 9 - "dependencies"
-Cohesion: 0.05
-Nodes (41): dependencies, bcryptjs@^3.0.3, canvas-confetti@^1.9.4, dompurify@^3.4.11, @hookform/resolvers@^5.4.0, jose@^6.2.3, jszip@^3.10.1, katex@^0.17.0 (+33 more)
+Cohesion: 0.04
+Nodes (46): dependencies, bcryptjs@^3.0.3, canvas-confetti@^1.9.4, dompurify@^3.4.11, @hookform/resolvers@^5.4.0, jose@^6.2.3, jszip@^3.10.1, katex@^0.17.0 (+38 more)
 
 ### Community 10 - "errorResponse"
-Cohesion: 0.17
-Nodes (26): corsResponse(), onRequestPost(), onRequestPost(), onRequestGet(), onRequestGet(), onRequestPost(), assertOwnsCourse(), assertOwnsLesson() (+18 more)
+Cohesion: 0.12
+Nodes (40): onRequestGet(), onRequestOptions(), onRequestPost(), corsResponse(), errorResponse(), onRequestGet(), onRequestOptions(), onRequestPost() (+32 more)
 
 ### Community 11 - "register.ts"
 Cohesion: 0.11
 Nodes (28): onRequestOptions(), onRequestPost(), handleFailedLogin(), onRequestOptions(), onRequestPost(), onRequestGet(), onRequestOptions(), onRequestPatch() (+20 more)
 
 ### Community 12 - "package.json"
-Cohesion: 0.07
-Nodes (37): devDependencies, autoprefixer@^10.4.21, @cloudflare/workers-types@^4.20260629.1, esbuild@^0.25.0, jsdom@^29.1.1, @playwright/test@^1.61.1, tailwindcss@^4.1.14, tsx@^4.21.0 (+29 more)
+Cohesion: 0.06
+Nodes (43): devDependencies, autoprefixer@^10.4.21, @cloudflare/workers-types@^4.20260629.1, esbuild@^0.25.0, jsdom@^29.1.1, @playwright/test@^1.61.1, tailwindcss@^4.1.14, @testing-library/jest-dom@^6.9.1 (+35 more)
 
 ### Community 13 - "repair.mjs"
 Cohesion: 0.07
-Nodes (56): auditScript(), keyTerms(), onScreen(), REPEATS_WELCOME, screenText(), SHOW_NAMES, SKIP_ACRONYMS, stem() (+48 more)
+Nodes (55): auditScript(), keyTerms(), onScreen(), REPEATS_WELCOME, screenText(), SHOW_NAMES, SKIP_ACRONYMS, stem() (+47 more)
 
 ### Community 14 - "verifyAdminRequest"
-Cohesion: 0.08
-Nodes (32): Env, onRequestGet(), onRequestOptions(), onRequestPost(), recomputeQuizAttemptScore(), Env, onRequestDelete(), onRequestGet() (+24 more)
+Cohesion: 0.06
+Nodes (37): Env, onRequestDelete(), onRequestGet(), onRequestPost(), onRequestPut(), Env, onRequestGet(), onRequestOptions() (+29 more)
 
 ### Community 15 - "errorResponse"
 Cohesion: 0.06
-Nodes (95): Env, onRequestDelete(), onRequestGet(), onRequestOptions(), onRequestPost(), Env, onRequestDelete(), onRequestGet() (+87 more)
+Nodes (97): Env, onRequestDelete(), onRequestGet(), onRequestOptions(), onRequestPost(), Env, onRequestDelete(), onRequestGet() (+89 more)
 
 ### Community 16 - "0003_academy_schema.sql"
 Cohesion: 0.14
@@ -267,12 +264,12 @@ Cohesion: 0.12
 Nodes (22): activity_events, admin_audit_log, admin_users, assessment_submissions, chat_messages, chat_sessions, email_audit, email_templates (+14 more)
 
 ### Community 18 - "CurriculumBuilder.tsx"
-Cohesion: 0.09
-Nodes (31): CourseVideosBar(), DraftLite, LessonLite, lessonsNeedingVideo(), MIN_TEXT, ModuleLite, Row, summarise() (+23 more)
+Cohesion: 0.08
+Nodes (33): CourseVideosBar(), DraftLite, LessonLite, lessonsNeedingVideo(), MIN_TEXT, ModuleLite, Row, summarise() (+25 more)
 
 ### Community 19 - "corsOptionsResponse"
 Cohesion: 0.06
-Nodes (33): onRequestOptions(), onRequestOptions(), onRequestPost(), corsOptionsResponse(), onRequestGet(), onRequestOptions(), onRequestGet(), onRequestOptions() (+25 more)
+Nodes (32): onRequestGet(), onRequestOptions(), onRequestOptions(), onRequestPost(), corsOptionsResponse(), onRequestGet(), onRequestOptions(), onRequestGet() (+24 more)
 
 ### Community 20 - "discovery.test.mjs"
 Cohesion: 0.08
@@ -282,29 +279,29 @@ Nodes (57): analyzeResource(), arr(), CHUNK_CHARS, cleanPiece(), dedupe(), fnv()
 Cohesion: 0.18
 Nodes (20): awardBadge(), awardPoints(), BADGE_SLUGS, onCertificateIssued(), onCourseCompleted(), onLessonCompleted(), onQuizPassed(), POINTS (+12 more)
 
-### Community 22 - "DiscoveryWorkspacePage.tsx"
-Cohesion: 0.12
-Nodes (38): applyOps(), AgentStore, AgentTab(), Asked, Props, Review, SEVERITY, useAgentStore() (+30 more)
+### Community 22 - "discoveryApi.ts"
+Cohesion: 0.07
+Nodes (52): DiscoveryDoc, DLesson, DNote, DTerm, LEVELS, Op, Readiness, AgentStore (+44 more)
 
 ### Community 23 - "AdminLayout.tsx"
 Cohesion: 0.13
 Nodes (18): academyNavItems, AdminLayout(), bottomNavItems, navItems, PermissionGate(), RoleGate(), AdminAuthContext, AdminAuthProvider() (+10 more)
 
 ### Community 24 - "InstructorCourseBuilder.tsx"
-Cohesion: 0.23
-Nodes (11): Block, BlockType, Course, InstructorAssignmentBlock(), InstructorCourseBuilderComponent(), InstructorLessonEditor(), InstructorQuizBlock(), Lesson (+3 more)
+Cohesion: 0.13
+Nodes (16): instructorAPI, Block, BlockType, Course, InstructorAssignmentBlock(), InstructorCourseBuilderComponent(), InstructorLessonEditor(), InstructorQuizBlock() (+8 more)
 
 ### Community 25 - "CourseWizardPage.tsx"
-Cohesion: 0.06
-Nodes (47): content, lines, services, baseHtml, buildHtml(), distDir, indexPath, pages (+39 more)
+Cohesion: 0.09
+Nodes (40): CloudCourseBuild(), CourseJob, KIND, mins(), RecentBuilds(), BriefFields, BriefStrength, briefStrength() (+32 more)
 
 ### Community 26 - "compilerOptions"
 Cohesion: 0.12
 Nodes (16): compilerOptions, allowImportingTsExtensions, allowJs, experimentalDecorators, isolatedModules, jsx, lib, module (+8 more)
 
 ### Community 27 - "Env"
-Cohesion: 0.20
-Nodes (12): Env, onRequestGet(), onRequestOptions(), lessonIsOpenFor(), onRequestGet(), onRequestOptions(), onRequestOptions(), onRequestPost() (+4 more)
+Cohesion: 0.21
+Nodes (11): Env, onRequestGet(), onRequestOptions(), onRequestOptions(), onRequestPost(), onRequestOptions(), onRequestPost(), awardReferralCommission() (+3 more)
 
 ### Community 28 - "import-zip.ts"
 Cohesion: 0.22
@@ -323,12 +320,12 @@ Cohesion: 0.26
 Nodes (11): academy_lesson_progress, academy_lessons, idx_lessons_module, academy_lesson_knowledge_check_responses, academy_lesson_knowledge_checks, academy_lesson_notes, academy_user_preferences, idx_check_responses_user (+3 more)
 
 ### Community 32 - "adminFetch"
-Cohesion: 0.07
-Nodes (57): GeneratedQuestion, LessonOption, Mode, Module, AiTextChange(), Props, Asset, AssetManagerModal() (+49 more)
+Cohesion: 0.09
+Nodes (43): AiTextChange(), Props, AssignmentBlockEditor(), AssignmentBlockEditorProps, AssignmentTemplate, BlockType, LessonBlockEditor(), LessonBlockEditorProps (+35 more)
 
-### Community 33 - "HapticButton"
-Cohesion: 0.11
-Nodes (23): react-helmet-async, instructorAPI, getAudioContext(), HapticButton(), HapticButtonProps, hapticSettings, apply(), current (+15 more)
+### Community 33 - "Settings.tsx"
+Cohesion: 0.27
+Nodes (8): apply(), current, listeners, setTheme(), subscribe(), Theme, useTheme(), SettingsComponent()
 
 ### Community 34 - "modal_app.py"
 Cohesion: 0.10
@@ -346,21 +343,21 @@ Nodes (9): scripts, build, build:pages, clean, deploy:dev, deploy:prod, dev, lin
 Cohesion: 0.32
 Nodes (7): Env, generateApiKey(), hashApiKey(), onRequestDelete(), onRequestGet(), onRequestOptions(), onRequestPost()
 
-### Community 39 - "verifyAccessJwt.ts"
-Cohesion: 0.36
-Nodes (7): base64UrlDecodeJson(), base64UrlToUint8Array(), getJwks(), Jwk, JwksCache, VerifiedAccessPayload, verifyAccessJwt()
+### Community 39 - "ai-engine.ts"
+Cohesion: 0.06
+Nodes (78): CHECK_JOB, day(), Env, isService(), j(), onRequestGet(), onRequestPost(), AccountCapacity (+70 more)
 
 ### Community 40 - "assess.ts"
 Cohesion: 0.29
 Nodes (6): CORS, Env, generateLocalMockAssessment(), onRequestPost(), @google/genai@^2.4.0, @google/genai
 
 ### Community 41 - "write-chunked.mjs"
-Cohesion: 0.08
-Nodes (57): args, BENCH_SPECS, compare(), GATES, kindOf(), median(), opt(), outDir (+49 more)
+Cohesion: 0.07
+Nodes (60): args, BENCH_SPECS, compare(), GATES, kindOf(), median(), opt(), outDir (+52 more)
 
 ### Community 42 - "LessonPath.tsx"
-Cohesion: 0.26
-Nodes (11): activeStepAt(), buildPath(), doneCount(), PathInput, PathStep, STEP_LABEL, StepId, StepState (+3 more)
+Cohesion: 0.25
+Nodes (12): activeStepAt(), buildPath(), doneCount(), PathInput, PathStep, STEP_LABEL, StepId, StepState (+4 more)
 
 ### Community 43 - "academy_audit_log"
 Cohesion: 0.29
@@ -371,12 +368,12 @@ Cohesion: 0.31
 Nodes (6): academy_discussions, idx_discussions_course, idx_discussions_lesson, academy_discussion_upvotes, idx_discussion_upvotes_discussion, idx_discussions_lesson_time
 
 ### Community 45 - "main.tsx"
-Cohesion: 0.16
-Nodes (8): react-dom@^19.0.1, react-dom, @tanstack/react-query, ErrorBoundary, Props, State, Toast(), queryClient
+Cohesion: 0.13
+Nodes (9): react-dom, react-router-dom, ErrorBoundary, Props, State, Toast(), getSessionId(), useTracking() (+1 more)
 
 ### Community 46 - "InteractiveVideoPlayer.tsx"
-Cohesion: 0.10
-Nodes (38): IndooFace(), InteractiveVideoPlayer(), Props, SHORTCUTS, Side, SkipIcon(), useChirp(), CaptionTrack (+30 more)
+Cohesion: 0.11
+Nodes (35): IndooFace(), InteractiveVideoPlayer(), OPEN_VIDEO_QUESTION, Props, SavePayload, SHORTCUTS, Side, SkipIcon() (+27 more)
 
 ### Community 47 - "gemini-generate.ts"
 Cohesion: 0.40
@@ -387,24 +384,24 @@ Cohesion: 0.13
 Nodes (23): args, opts, scriptPath, { timeline }, { item, opts }, [itemPath, cacheRoot], buildVideo(), ff() (+15 more)
 
 ### Community 49 - "_quizEdit.ts"
-Cohesion: 0.16
-Nodes (22): onRequestOptions(), onRequestPost(), buildQuizMessages(), cleanQuestion(), extractJson(), MAX_QUESTIONS, MAX_REQUEST, parseQuizEdit() (+14 more)
+Cohesion: 0.05
+Nodes (59): AiEnv, gemini(), GEMINI_MODELS, Messages, runAi(), takeSlot(), Env, Env (+51 more)
 
 ### Community 50 - "academy_orders"
 Cohesion: 0.60
 Nodes (5): academy_coupons, academy_orders, idx_coupons_code, idx_orders_provider_id, idx_orders_user
 
 ### Community 51 - "VideoAiEditPanel.tsx"
-Cohesion: 0.22
-Nodes (10): Job, Props, QUICK, Field(), isWelcome(), Props, Scene, Script (+2 more)
+Cohesion: 0.31
+Nodes (7): Field(), isWelcome(), Props, Scene, Script, setIn(), VideoScenesEditor()
 
 ### Community 52 - "ai.mjs"
 Cohesion: 0.05
-Nodes (62): args, est, probe, accountsFor(), adapters, addUsage(), AiError, attempt() (+54 more)
+Nodes (71): args, est, probe, accountsFor(), adapters, addUsage(), AiError, attempt() (+63 more)
 
 ### Community 53 - "lucide-react"
-Cohesion: 0.12
-Nodes (29): useAcademy(), CertificateSheet(), Props, CourseThumbnail(), CourseThumbnailProps, Cover(), Motif, motifFor() (+21 more)
+Cohesion: 0.11
+Nodes (23): ACADEMY_CERTIFICATIONS, ACADEMY_COURSES, Certification, Course, CertificateSheet(), Props, LIFECYCLE_STOPS, LifecycleLine() (+15 more)
 
 ### Community 57 - "0007_lms_expanded.sql"
 Cohesion: 0.60
@@ -414,21 +411,21 @@ Nodes (4): academy_assignment_submissions, academy_assignments, academy_certific
 Cohesion: 0.60
 Nodes (4): academy_assets, academy_lesson_sections, idx_assets_instructor, idx_sections_lesson
 
-### Community 59 - "Certifications.tsx"
-Cohesion: 0.24
-Nodes (8): ACADEMY_CERTIFICATIONS, ACADEMY_COURSES, Certification, Course, CertificationCard(), CertificationsComponent(), STEPS, VerifyResult
+### Community 59 - "video-edit.mjs"
+Cohesion: 0.07
+Nodes (39): all, args, course, api(), apiBinary(), BASE, claimJob(), patchJob() (+31 more)
 
 ### Community 60 - "_interactiveVideo.ts"
 Cohesion: 0.08
-Nodes (53): parseExercise(), buildVideoContent(), evaluate(), gradeAnswers(), GradedAnswers, isNum(), MAX_RANGES, mergeRanges() (+45 more)
+Nodes (52): evaluate(), gradeAnswers(), GradedAnswers, isNum(), MAX_RANGES, mergeRanges(), MIN_WATCHED, normaliseRanges() (+44 more)
 
 ### Community 61 - "server.mjs"
-Cohesion: 0.18
-Nodes (25): ACADEMY_BASE, academyConfigured(), body(), CACHE, createProject(), genJobs, HERE, jobs (+17 more)
+Cohesion: 0.19
+Nodes (24): ACADEMY_BASE, academyConfigured(), body(), CACHE, createProject(), genJobs, HERE, jobs (+16 more)
 
-### Community 62 - "DiscoveryDoc"
-Cohesion: 0.12
-Nodes (21): DiscoveryDoc, Props, discoveryApi, DraftJob, ImportPreview, ResourceMeta, Session, Props (+13 more)
+### Community 62 - "discovery-draft.ts"
+Cohesion: 0.18
+Nodes (16): Env, onRequestOptions(), onRequestPost(), APPROACHES, clamp(), cleanOptions(), DEPTH_FACTOR, DEPTHS (+8 more)
 
 ### Community 63 - "[[path]].ts"
 Cohesion: 0.67
@@ -455,52 +452,52 @@ Cohesion: 0.26
 Nodes (12): Env, onRequestGet(), onRequestOptions(), onRequestPost(), today(), MAX_COOLDOWN_MS, MAX_KEYS, parseKeys() (+4 more)
 
 ### Community 70 - "scene.test.mjs"
-Cohesion: 0.11
-Nodes (26): clem(), GESTURES, indoo(), joint(), limb(), NAMES, reach(), reaction() (+18 more)
+Cohesion: 0.27
+Nodes (12): WAVE_POINTS, HOLD, stationSvg(), clamp01(), routeCard(), ship(), smooth(), streaks() (+4 more)
 
 ### Community 73 - "lesson-to-script.mjs"
-Cohesion: 0.07
-Nodes (49): api(), BASE, [courseId, dir], headers(), upload(), args, [courseId, lessonId, out], args (+41 more)
+Cohesion: 0.06
+Nodes (45): args, [courseId, lessonId, out], args, [courseId, outDir, ids], introAt, results, sleepMax, checkEditedScript() (+37 more)
 
 ### Community 74 - "video/scene.mjs"
-Cohesion: 0.22
-Nodes (26): indooEye(), bullets(), clamp01(), compare(), ease(), esc(), fitFs(), fitList() (+18 more)
+Cohesion: 0.23
+Nodes (26): bullets(), clamp01(), compare(), ease(), esc(), fitFs(), fitList(), fitTitle() (+18 more)
 
 ### Community 87 - "videoWorkflowApi.ts"
-Cohesion: 0.10
-Nodes (41): DraftStatus, MAX_COMMENT, MAX_NOTE, CourseBriefPanel(), filled(), key(), cardLine(), DraftReview() (+33 more)
+Cohesion: 0.09
+Nodes (42): BRIEF_BUDGET, commentsFromLearnerFeedback(), DraftStatus, MAX_ANSWER, MAX_COMMENT, MAX_NOTE, CourseBriefPanel(), filled() (+34 more)
 
 ### Community 88 - "react"
-Cohesion: 0.08
-Nodes (53): lucide-react, react, AdminApp(), AdminAppInner(), Column, DataTable(), DataTableProps, EmailComposer() (+45 more)
+Cohesion: 0.07
+Nodes (63): lucide-react, react, AdminApp(), AdminAppInner(), ActivityFeed(), Event, eventConfig, timeAgo() (+55 more)
 
-### Community 89 - "discovery.ts"
-Cohesion: 0.16
-Nodes (21): briefAnswersFrom(), emptyDoc(), Env, idOf(), keepLinks(), lessonsOf(), linkResources(), onRequestDelete() (+13 more)
+### Community 89 - "DiscussionPanel.tsx"
+Cohesion: 0.22
+Nodes (13): cleanVideoId(), cleanVideoTime(), MAX_MESSAGE, MAX_VIDEO_SECONDS, nearMoment(), orderThreads(), postTiming(), ThreadOrder (+5 more)
 
 ### Community 90 - "oracle-runner/package.json"
 Cohesion: 0.08
 Nodes (32): dependencies, @dicebear/core@^9.4.3, @dicebear/open-peeps@^9.4.2, dictionary-en@^4.0.0, jszip@^3.10.1, kokoro-js@^1.2.1, mammoth@^1.8.0, nspell@^2.1.5 (+24 more)
 
 ### Community 91 - "ai-jobs.ts"
-Cohesion: 0.07
-Nodes (38): Env, onRequestOptions(), onRequestPost(), Env, j(), JOB_TYPES, onRequestGet(), onRequestOptions() (+30 more)
+Cohesion: 0.12
+Nodes (21): Env, onRequestOptions(), onRequestPost(), Env, j(), JOB_TYPES, onRequestGet(), onRequestOptions() (+13 more)
 
 ### Community 92 - "voice-demo.mjs"
 Cohesion: 0.16
 Nodes (14): chunkText(), load(), synth(), wavBuffer(), SAMPLES, t0, [voice, out], CLEAN (+6 more)
 
-### Community 93 - "edits.mjs"
-Cohesion: 0.20
-Nodes (12): cleanTerms(), GESTURES, LAYOUTS, NOTE_KINDS, prompt(), proposeEdits(), sceneForTime(), SFX (+4 more)
+### Community 93 - "prerender.mjs"
+Cohesion: 0.15
+Nodes (12): content, lines, services, baseHtml, buildHtml(), distDir, indexPath, pages (+4 more)
 
-### Community 94 - "course-brief.ts"
+### Community 94 - "AiEnginePage.tsx"
 Cohesion: 0.29
-Nodes (14): batched(), seed(), discoveryFor(), lessonsOf(), onRequestGet(), onRequestPost(), onRequestPut(), rowsOf() (+6 more)
+Nodes (16): Chip(), errorText(), AddAccount(), ago(), AiEnginePage(), CapField(), Jobs(), KeyCell() (+8 more)
 
 ### Community 95 - "video-edit.mjs"
-Cohesion: 0.05
-Nodes (44): all, args, course, generateJson(), generateText(), reviewEnabled(), stripFences(), apiBinary() (+36 more)
+Cohesion: 0.08
+Nodes (35): complete(), estimateTokens(), generateJson(), generateText(), GROQ_DEVELOPER, reviewEnabled(), stripFences(), assertConfigured() (+27 more)
 
 ### Community 96 - "_courseChecklist.ts"
 Cohesion: 0.14
@@ -510,57 +507,57 @@ Nodes (21): Env, onRequestGet(), onRequestOptions(), onRequestPost(), buildCheck
 Cohesion: 0.23
 Nodes (10): BUILD, mixSfx(), placeEvents(), RATE, rmsAt(), sceneEvents(), sound(), SOUNDS (+2 more)
 
-### Community 98 - "DashboardPage.tsx"
-Cohesion: 0.22
-Nodes (10): ActivityFeed(), Event, eventConfig, timeAgo(), colorMap, StatCard(), StatCardProps, DashboardData (+2 more)
+### Community 98 - "robot.mjs"
+Cohesion: 0.26
+Nodes (12): clem(), GESTURES, indoo(), indooEye(), joint(), limb(), NAMES, reach() (+4 more)
 
 ### Community 99 - "scripts/batch.mjs"
-Cohesion: 0.10
-Nodes (30): [cmd, ...rest], course, dir, ids(), lessons, opt(), root, save() (+22 more)
+Cohesion: 0.12
+Nodes (27): [cmd, ...rest], course, dir, ids(), lessons, opt(), root, save() (+19 more)
 
 ### Community 100 - "LessonFeedback.tsx"
-Cohesion: 0.08
-Nodes (30): cleanVideoId(), cleanVideoTime(), MAX_MESSAGE, MAX_VIDEO_SECONDS, nearMoment(), orderThreads(), postTiming(), ThreadOrder (+22 more)
+Cohesion: 0.10
+Nodes (20): FEEDBACK_CATEGORIES, MAX_FEEDBACK, chapterAt(), formatTime(), ASK_IN_QA, clearVideoClock(), idle, listeners (+12 more)
 
 ### Community 101 - "ReaderProse.tsx"
-Cohesion: 0.16
-Nodes (18): rehype-katex, remark-math, draw(), hydrateDiagrams(), MermaidDiagram(), renderMermaid(), themeFor(), useIsDark() (+10 more)
+Cohesion: 0.17
+Nodes (17): draw(), hydrateDiagrams(), MermaidDiagram(), renderMermaid(), themeFor(), useIsDark(), naturalSize(), normalizeMermaid() (+9 more)
 
 ### Community 102 - "enrollments/index.ts"
 Cohesion: 0.29
 Nodes (7): onRequestGet(), onRequestOptions(), onRequestGet(), onRequestOptions(), onRequestPost(), getUnmetPrerequisites(), UnmetPrerequisite
 
 ### Community 103 - "_discovery.ts"
-Cohesion: 0.07
-Nodes (60): onRequestOptions(), onRequestPost(), AI_INSTRUCTIONS, BriefAnswer, bullets(), Change, cleanDoc(), cleanOps() (+52 more)
+Cohesion: 0.06
+Nodes (76): onRequestOptions(), onRequestPost(), AI_INSTRUCTIONS, applyOps(), BriefAnswer, briefAnswersFrom(), bullets(), Change (+68 more)
 
 ### Community 104 - "_videoWorkflow.ts"
-Cohesion: 0.12
-Nodes (20): BRIEF_BUDGET, BriefRow, clip(), clock(), commentsFromLearnerFeedback(), COURSE_QUESTIONS, DRAFT_STATUS, FEEDBACK_PER_HOUR (+12 more)
+Cohesion: 0.08
+Nodes (48): batched(), seed(), discoveryFor(), lessonsOf(), onRequestGet(), onRequestOptions(), onRequestPost(), onRequestPut() (+40 more)
 
 ### Community 105 - "classroom.py"
 Cohesion: 0.18
 Nodes (23): _aim(), box(), build_indoo(), build_lights(), build_lily(), build_room(), build_ship_lights(), build_ship_room() (+15 more)
 
 ### Community 106 - "LessonReader.tsx"
-Cohesion: 0.13
-Nodes (27): ChecklistRow, LessonChecklist(), Props, ProgressRing(), Props, Card, LessonReader(), loadRead() (+19 more)
+Cohesion: 0.14
+Nodes (25): ChecklistRow, LessonChecklist(), Props, ProgressRing(), Props, Card, LessonReader(), loadRead() (+17 more)
 
 ### Community 107 - "discovery-resources.ts"
-Cohesion: 0.15
-Nodes (23): Env, onRequestDelete(), onRequestGet(), onRequestOptions(), onRequestPatch(), onRequestPost(), room(), str() (+15 more)
+Cohesion: 0.19
+Nodes (13): LIMITS, ACCEPT, AiBinding, cleanSubtitles(), decodeEntities(), docxText(), ENTITIES, Extracted (+5 more)
 
 ### Community 111 - "stage/cards.mjs"
-Cohesion: 0.24
-Nodes (25): anatomy(), AVATAR, cast(), define(), hook(), idle(), quiz(), SHAPE (+17 more)
+Cohesion: 0.27
+Nodes (24): anatomy(), AVATAR, cast(), define(), hook(), idle(), quiz(), SHAPE (+16 more)
 
-### Community 112 - "_improvePrompt.ts"
-Cohesion: 0.18
-Nodes (15): Env, MODELS, onRequestOptions(), onRequestPost(), BRIEF_FIELDS, buildMessages(), Change, extractJson() (+7 more)
+### Community 112 - "discovery-resources.ts"
+Cohesion: 0.32
+Nodes (11): Env, onRequestDelete(), onRequestGet(), onRequestOptions(), onRequestPatch(), onRequestPost(), room(), str() (+3 more)
 
 ### Community 113 - "stage.mjs"
-Cohesion: 0.14
-Nodes (17): IDLE_CARD, overflowsOfScene(), renderCard(), collectOverflows(), clamp(), DIR, ease(), FONT_DIR (+9 more)
+Cohesion: 0.13
+Nodes (17): IDLE_CARD, clamp(), DIR, ease(), FONT_DIR, FONTS, H, png() (+9 more)
 
 ### Community 114 - "modal"
 Cohesion: 0.19
@@ -575,36 +572,36 @@ Cohesion: 0.13
 Nodes (9): main(), _seed(), _similarity(), speak(), heard(), make(), _speech_seconds(), _stretch() (+1 more)
 
 ### Community 117 - "studio3d/cards.mjs"
-Cohesion: 0.23
-Nodes (18): cometMark(), anatomy(), badge(), C, cards, consoleTex(), FONTS, frame() (+10 more)
+Cohesion: 0.21
+Nodes (19): BRAND, cometMark(), anatomy(), badge(), C, cards, consoleTex(), FONTS (+11 more)
 
 ### Community 119 - "auth/middleware.ts"
-Cohesion: 0.11
-Nodes (18): onRequestOptions(), onRequestPost(), AcademyContext, AcademyUser, getCookie(), getCorsHeaders(), requireRole(), onRequestOptions() (+10 more)
+Cohesion: 0.10
+Nodes (19): GeneratedQuestion, onRequestOptions(), onRequestPost(), onRequestOptions(), onRequestPost(), AcademyContext, AcademyUser, getCookie() (+11 more)
 
-### Community 120 - "_lessonEdit.ts"
-Cohesion: 0.18
-Nodes (16): AiEnv, Env, Env, Env, onRequestOptions(), onRequestPost(), buildEditMessages(), LessonEdit (+8 more)
+### Community 120 - "AIAssistantWidget.tsx"
+Cohesion: 0.25
+Nodes (7): react-markdown, remark-gfm, AIAssistantWidgetProps, Message, AIAssistantPanelProps, Message, PracticeQuestion
 
 ### Community 122 - "compose.mjs"
 Cohesion: 0.13
 Nodes (17): cards, clamp(), ease(), FONTS, frame(), frames, here(), plateE (+9 more)
 
-### Community 123 - "discoveryApi.ts"
-Cohesion: 0.09
-Nodes (27): DLesson, DModule, DNote, DTerm, LEVELS, LIMITS, newId(), Op (+19 more)
+### Community 123 - "DiscoveryWorkspacePage.tsx"
+Cohesion: 0.08
+Nodes (45): DModule, newId(), uniqueId(), DraftOptions, AgentTab(), useAgentStore(), applyFill(), BriefUpload() (+37 more)
 
 ### Community 124 - "provider-test.mjs"
 Cohesion: 0.12
 Nodes (13): all, args, counts, course, env, n, outDir, report (+5 more)
 
-### Community 125 - "video-drafts.ts"
-Cohesion: 0.23
-Nodes (15): briefGate(), busyLesson(), Env, full(), J(), lessonInfo(), onRequestGet(), onRequestOptions() (+7 more)
+### Community 125 - "exercise-progress.ts"
+Cohesion: 0.52
+Nodes (6): parseExercise(), lessonExercises(), onRequestGet(), onRequestOptions(), onRequestPost(), view()
 
 ### Community 126 - "ref_node_fs"
-Cohesion: 0.07
-Nodes (38): r, scenes, st, t0, tl, v, assemble(), args (+30 more)
+Cohesion: 0.08
+Nodes (37): r, scenes, st, t0, tl, v, assemble(), args (+29 more)
 
 ### Community 127 - "0034_lesson_reviews_versions.sql"
 Cohesion: 0.67
@@ -616,15 +613,15 @@ Nodes (11): Answers, Props, QuizRunner(), Result, answeredCount(), isAnswered(),
 
 ### Community 130 - "readingPrefs.ts"
 Cohesion: 0.21
-Nodes (16): CAPTION_STEPS, clampStep(), DEFAULT_CAPTION_STEP, DEFAULT_PREFS, DEFAULT_TEXT_STEP, emit(), listeners, load() (+8 more)
+Nodes (17): CAPTION_STEPS, clampStep(), DEFAULT_CAPTION_STEP, DEFAULT_PREFS, DEFAULT_TEXT_STEP, emit(), listeners, load() (+9 more)
 
 ### Community 131 - "render.py"
 Cohesion: 0.24
 Nodes (6): bubble(), finish(), font(), main(), make_textures(), render()
 
 ### Community 132 - "VideoQuestionsEditor.tsx"
-Cohesion: 0.29
-Nodes (11): vitest@^4.1.9, vitest, QuestionCard(), VideoQuestionsEditor(), MAX_OPTIONS, MIN_OPTIONS, Question, questionProblems() (+3 more)
+Cohesion: 0.36
+Nodes (9): QuestionCard(), VideoQuestionsEditor(), MAX_OPTIONS, MIN_OPTIONS, Question, questionProblems(), removeOption(), withQuestion() (+1 more)
 
 ### Community 133 - "voice_lab.py"
 Cohesion: 0.31
@@ -635,8 +632,8 @@ Cohesion: 0.33
 Nodes (9): academy_content_feedback, academy_course_briefs, academy_video_drafts, idx_content_feedback_course, idx_content_feedback_lesson, idx_content_feedback_user, idx_course_briefs_course, idx_video_drafts_course (+1 more)
 
 ### Community 136 - "measure.mjs"
-Cohesion: 0.39
-Nodes (7): cache, fitLine(), FONT_DIR, FONTS, noteOverflow(), textWidth(), wrapPx()
+Cohesion: 0.33
+Nodes (8): cache, collectOverflows(), fitLine(), FONT_DIR, FONTS, noteOverflow(), textWidth(), wrapPx()
 
 ### Community 137 - "manifest.json"
 Cohesion: 0.25
@@ -647,12 +644,12 @@ Cohesion: 0.71
 Nodes (5): captionCues(), cuesForText(), deClm(), squash(), wrapLines()
 
 ### Community 139 - "CourseBuilderPage.tsx"
-Cohesion: 0.21
-Nodes (12): AiStudioTab(), Checklist, Item, PublishChecklist(), Course, CourseBuilderPage(), CoursePrerequisitesEditor(), DEFAULT_GRADING_POLICY (+4 more)
+Cohesion: 0.09
+Nodes (29): AiStudioTab(), GeneratedQuestion, LessonOption, Mode, Module, Asset, AssetManagerModal(), AssetManagerModalProps (+21 more)
 
 ### Community 140 - "OutlineTab.tsx"
-Cohesion: 0.19
-Nodes (16): newLesson(), newModule(), dot(), move(), OutlineTab(), Sel, lesson(), sample() (+8 more)
+Cohesion: 0.22
+Nodes (15): newLesson(), newModule(), dot(), move(), OutlineTab(), Sel, OverviewTab(), Field() (+7 more)
 
 ### Community 141 - "0038_course_discovery.sql"
 Cohesion: 0.53
@@ -667,66 +664,42 @@ Cohesion: 0.70
 Nodes (3): onRequestGet(), escapeHtml(), generateCertificateHtml()
 
 ### Community 144 - "server.ts"
-Cohesion: 0.17
-Nodes (9): compression@^1.8.1, dotenv@^17.2.3, express@^5.2.1, helmet@^8.2.0, compression, dotenv, express, helmet (+1 more)
+Cohesion: 0.10
+Nodes (16): compression@^1.8.1, dotenv@^17.2.3, express@^5.2.1, helmet@^8.2.0, @tailwindcss/vite@^4.1.14, vite@^6.2.3, @vitejs/plugin-react@^5.0.4, vite@^6.2.3 (+8 more)
 
-### Community 145 - "DraftStudio.tsx"
-Cohesion: 0.31
-Nodes (10): estimateWait(), hours(), APPROACHES, Choice(), DEPTHS, DraftStudio(), MINUTES, Progress() (+2 more)
-
-### Community 146 - "vite"
-Cohesion: 0.20
-Nodes (7): @tailwindcss/vite@^4.1.14, vite@^6.2.3, @vitejs/plugin-react@^5.0.4, vite@^6.2.3, @tailwindcss/vite, vite, @vitejs/plugin-react
+### Community 145 - "lesson-videos.ts"
+Cohesion: 0.38
+Nodes (6): buildVideoContent(), safeSrc(), Env, onRequestOptions(), onRequestPatch(), onRequestPost()
 
 ### Community 147 - "i18n.ts"
 Cohesion: 0.25
 Nodes (7): i18next@^26.3.4, i18next-browser-languagedetector@^8.2.1, react-i18next@^17.0.8, i18next, i18next-browser-languagedetector, react-i18next, resources
 
-### Community 148 - "Button.tsx"
-Cohesion: 0.25
-Nodes (7): Button(), ButtonProps, Size, sizes, Variant, variants, NotFoundComponent()
+### Community 148 - "0040_ai_engine_console.sql"
+Cohesion: 0.50
+Nodes (4): academy_ai_accounts, academy_ai_engine_state, academy_ai_usage_daily, idx_ai_usage_daily_day
 
-### Community 149 - "_aiText.ts"
-Cohesion: 0.43
-Nodes (5): gemini(), GEMINI_MODELS, Messages, runAi(), takeSlot()
-
-### Community 150 - "@headlessui/react"
-Cohesion: 0.19
-Nodes (6): @headlessui/react@^2.2.10, @sentry/react@^10.63.0, @types/canvas-confetti@^1.9.0, @headlessui/react, @sentry/react, @types/canvas-confetti
-
-### Community 151 - "content-feedback.ts"
-Cohesion: 0.33
-Nodes (5): Env, onRequestGet(), onRequestOptions(), onRequestPatch(), STATUSES
-
-### Community 152 - "CloudCourseBuild.tsx"
-Cohesion: 0.40
-Nodes (5): CloudCourseBuild(), CourseJob, KIND, mins(), RecentBuilds()
-
-### Community 153 - "gemini-generate-course.ts"
-Cohesion: 0.40
-Nodes (4): Brief, Env, onRequestOptions(), onRequestPost()
-
-### Community 154 - "@testing-library/react"
-Cohesion: 0.40
-Nodes (4): @testing-library/jest-dom@^6.9.1, @testing-library/react@^16.3.2, @testing-library/jest-dom, @testing-library/react
+### Community 149 - "feedback.ts"
+Cohesion: 0.67
+Nodes (3): onRequestOptions(), onRequestPost(), validateFeedback()
 
 ## Knowledge Gaps
-- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **32 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `VideoQuestionsEditor.tsx` to `QuizRunner.tsx`, `readingPrefs.ts`, `_exercises.ts`, `package.json`, `OutlineTab.tsx`, `CurriculumBuilder.tsx`, `vite`, `CourseWizardPage.tsx`, `@testing-library/react`, `HapticButton`, `InteractiveVideoPlayer.tsx`, `_quizEdit.ts`, `VideoAiEditPanel.tsx`, `_interactiveVideo.ts`, `ai-quota.ts`, `videoWorkflowApi.ts`, `discovery.ts`, `ai-jobs.ts`, `_courseChecklist.ts`, `LessonFeedback.tsx`, `_discovery.ts`, `_videoWorkflow.ts`, `LessonReader.tsx`, `discovery-resources.ts`, `_improvePrompt.ts`, `_lessonVersions.ts`, `_lessonEdit.ts`?**
-  _High betweenness centrality (0.140) - this node is a cross-community bridge._
-- **Should `CoursePlayer.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.125 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `CoursePlayer.tsx`, `QuizRunner.tsx`, `react-router-dom`, `readingPrefs.ts`, `VideoQuestionsEditor.tsx`, `App.tsx`, `NotFound.tsx`, `_exercises.ts`, `dependencies`, `CourseBuilderPage.tsx`, `package.json`, `OutlineTab.tsx`, `DraftStudio.tsx`, `CurriculumBuilder.tsx`, `Button.tsx`, `DiscoveryWorkspacePage.tsx`, `AdminLayout.tsx`, `CloudCourseBuild.tsx`, `CourseWizardPage.tsx`, `InstructorCourseBuilder.tsx`, `TawkWidget.tsx`, `ContractLine.tsx`, `adminFetch`, `HapticButton`, `LessonPath.tsx`, `main.tsx`, `InteractiveVideoPlayer.tsx`, `VideoAiEditPanel.tsx`, `lucide-react`, `Certifications.tsx`, `DiscoveryDoc`, `videoWorkflowApi.ts`, `DashboardPage.tsx`, `LessonFeedback.tsx`, `ReaderProse.tsx`, `LessonReader.tsx`, `discoveryApi.ts`?**
-  _High betweenness centrality (0.124) - this node is a cross-community bridge._
-- **Should `react-router-dom` be split into smaller, more focused modules?**
-  _Cohesion score 0.11083743842364532 - nodes in this community are weakly interconnected._
-- **Why does `lucide-react` connect `react` to `CoursePlayer.tsx`, `QuizRunner.tsx`, `react-router-dom`, `VideoQuestionsEditor.tsx`, `App.tsx`, `NotFound.tsx`, `_exercises.ts`, `dependencies`, `CourseBuilderPage.tsx`, `package.json`, `OutlineTab.tsx`, `DraftStudio.tsx`, `CurriculumBuilder.tsx`, `DiscoveryWorkspacePage.tsx`, `AdminLayout.tsx`, `CloudCourseBuild.tsx`, `CourseWizardPage.tsx`, `InstructorCourseBuilder.tsx`, `adminFetch`, `HapticButton`, `LessonPath.tsx`, `main.tsx`, `InteractiveVideoPlayer.tsx`, `VideoAiEditPanel.tsx`, `lucide-react`, `Certifications.tsx`, `DiscoveryDoc`, `videoWorkflowApi.ts`, `DashboardPage.tsx`, `LessonFeedback.tsx`, `ReaderProse.tsx`, `LessonReader.tsx`, `discoveryApi.ts`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
-- **Should `errorResponse` be split into smaller, more focused modules?**
-  _Cohesion score 0.06845238095238096 - nodes in this community are weakly interconnected._
+- **Why does `vitest` connect `package.json` to `QuizRunner.tsx`, `readingPrefs.ts`, `VideoQuestionsEditor.tsx`, `_exercises.ts`, `OutlineTab.tsx`, `server.ts`, `CurriculumBuilder.tsx`, `CourseWizardPage.tsx`, `ai-engine.ts`, `LessonPath.tsx`, `InteractiveVideoPlayer.tsx`, `_quizEdit.ts`, `VideoAiEditPanel.tsx`, `_interactiveVideo.ts`, `discovery-draft.ts`, `ai-quota.ts`, `videoWorkflowApi.ts`, `DiscussionPanel.tsx`, `ai-jobs.ts`, `_courseChecklist.ts`, `LessonFeedback.tsx`, `_discovery.ts`, `_videoWorkflow.ts`, `LessonReader.tsx`, `discovery-resources.ts`, `_lessonVersions.ts`, `DiscoveryWorkspacePage.tsx`?**
+  _High betweenness centrality (0.160) - this node is a cross-community bridge._
+- **Should `HapticButton` be split into smaller, more focused modules?**
+  _Cohesion score 0.10638297872340426 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `react` to `QuizRunner.tsx`, `CoursePlayer.tsx`, `HapticButton`, `readingPrefs.ts`, `VideoQuestionsEditor.tsx`, `App.tsx`, `NotFound.tsx`, `_exercises.ts`, `dependencies`, `CourseBuilderPage.tsx`, `package.json`, `OutlineTab.tsx`, `CurriculumBuilder.tsx`, `discoveryApi.ts`, `AdminLayout.tsx`, `InstructorCourseBuilder.tsx`, `CourseWizardPage.tsx`, `TawkWidget.tsx`, `ContractLine.tsx`, `adminFetch`, `Settings.tsx`, `LessonPath.tsx`, `main.tsx`, `InteractiveVideoPlayer.tsx`, `VideoAiEditPanel.tsx`, `lucide-react`, `videoWorkflowApi.ts`, `DiscussionPanel.tsx`, `AiEnginePage.tsx`, `LessonFeedback.tsx`, `ReaderProse.tsx`, `LessonReader.tsx`, `AIAssistantWidget.tsx`, `DiscoveryWorkspacePage.tsx`?**
+  _High betweenness centrality (0.099) - this node is a cross-community bridge._
+- **Should `verifyAcademyUser` be split into smaller, more focused modules?**
+  _Cohesion score 0.07807807807807808 - nodes in this community are weakly interconnected._
+- **Why does `lucide-react` connect `react` to `QuizRunner.tsx`, `CoursePlayer.tsx`, `HapticButton`, `VideoQuestionsEditor.tsx`, `App.tsx`, `NotFound.tsx`, `_exercises.ts`, `dependencies`, `CourseBuilderPage.tsx`, `package.json`, `OutlineTab.tsx`, `CurriculumBuilder.tsx`, `discoveryApi.ts`, `AdminLayout.tsx`, `InstructorCourseBuilder.tsx`, `CourseWizardPage.tsx`, `adminFetch`, `Settings.tsx`, `LessonPath.tsx`, `main.tsx`, `InteractiveVideoPlayer.tsx`, `VideoAiEditPanel.tsx`, `lucide-react`, `videoWorkflowApi.ts`, `DiscussionPanel.tsx`, `AiEnginePage.tsx`, `LessonFeedback.tsx`, `ReaderProse.tsx`, `LessonReader.tsx`, `AIAssistantWidget.tsx`, `DiscoveryWorkspacePage.tsx`?**
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
 - **Should `App.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.11260504201680673 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10241820768136557 - nodes in this community are weakly interconnected._
+- **Should `corsOptionsResponse` be split into smaller, more focused modules?**
+  _Cohesion score 0.03384968445209409 - nodes in this community are weakly interconnected._

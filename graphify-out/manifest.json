@@ -865,16 +865,16 @@
     "semantic_hash": "96bfcdc729511232b820d2a1d5082705"
   },
   "src/admin/AdminApp.tsx": {
-    "mtime": 1796546768.8015711,
-    "seen": 1796547821.193161,
-    "ast_hash": "223a629fb85945ebab677ab08d0d9d76",
+    "mtime": 1796555780.270725,
+    "seen": 1796557969.4086077,
+    "ast_hash": "1480c8fe5dcca93448128a973f4853ea",
     "semantic_hash": ""
   },
   "src/admin/AdminLayout.tsx": {
-    "mtime": 1784469243.9479055,
-    "seen": 1795557236.734068,
-    "ast_hash": "2e1f4a0e2c163720b649941d97a28332",
-    "semantic_hash": "2e1f4a0e2c163720b649941d97a28332"
+    "mtime": 1796555785.0308821,
+    "seen": 1796557969.4086099,
+    "ast_hash": "fa6040b3f276f2ef87c34abe69ed47e4",
+    "semantic_hash": ""
   },
   "src/admin/components/ActivityFeed.tsx": {
     "mtime": 1783370646.4601338,
@@ -2300,15 +2300,15 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/_videoEdit.ts": {
-    "mtime": 1796550266.0347042,
-    "seen": 1796551833.5278323,
-    "ast_hash": "56a3399db020ec522943123fae797470",
+    "mtime": 1796555403.1997738,
+    "seen": 1796557969.4079943,
+    "ast_hash": "c1ea2a3636dfbe8de1d594380668c03a",
     "semantic_hash": ""
   },
   "functions/api/admin/academy/ai-jobs.ts": {
-    "mtime": 1796498109.3860881,
-    "seen": 1796547821.1926382,
-    "ast_hash": "ebc5d9e8cc55a8cf1a7a824ae17ed621",
+    "mtime": 1796555244.904295,
+    "seen": 1796557969.408001,
+    "ast_hash": "c16b027387cad9075d3074779e21309b",
     "semantic_hash": ""
   },
   "functions/api/admin/academy/ai-jobs/[id].ts": {
@@ -2372,9 +2372,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/package.json": {
-    "mtime": 1796550543.872233,
-    "seen": 1796551833.5281308,
-    "ast_hash": "dacb18c072dc46094f30e438ec1a8654",
+    "mtime": 1796555614.467159,
+    "seen": 1796557969.408341,
+    "ast_hash": "3cc41d18cc096d60a9f650ab4ad1433c",
     "semantic_hash": ""
   },
   "oracle-runner/samples/contract-lifecycle.json": {
@@ -2396,9 +2396,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/ai.mjs": {
-    "mtime": 1796550222.4552968,
-    "seen": 1796551833.5281522,
-    "ast_hash": "a9f5872b65bf7c0082b441c692f6e85c",
+    "mtime": 1796555626.8693864,
+    "seen": 1796557969.4083655,
+    "ast_hash": "e07598cde9ef1e61b14672ac64a3324c",
     "semantic_hash": ""
   },
   "oracle-runner/src/api.mjs": {
@@ -2450,15 +2450,15 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/index.mjs": {
-    "mtime": 1796550239.241003,
-    "seen": 1796551833.528186,
-    "ast_hash": "a17330b3a71ac94929b8075ead7a23ff",
+    "mtime": 1796555614.3660977,
+    "seen": 1796557969.408412,
+    "ast_hash": "7a88f3c4892c8083d05939ee6b0ef35c",
     "semantic_hash": ""
   },
   "oracle-runner/src/jobs.mjs": {
-    "mtime": 1796550239.2446785,
-    "seen": 1796551833.528188,
-    "ast_hash": "ddc5b524d7c45df2dab2d24022ff6e09",
+    "mtime": 1796555614.3660977,
+    "seen": 1796557969.4084136,
+    "ast_hash": "55e69d98f4689b19c1b7db88696cf4b4",
     "semantic_hash": ""
   },
   "oracle-runner/src/parse.mjs": {
@@ -2696,9 +2696,9 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/_aiText.ts": {
-    "mtime": 1795677783.9569328,
-    "seen": 1795679304.3411791,
-    "ast_hash": "aeb630e6a1e0a7ca8f671da9bd86a46f",
+    "mtime": 1796557227.1480546,
+    "seen": 1796557969.4079564,
+    "ast_hash": "13010f4f0045172caf4d63aa3f752871",
     "semantic_hash": ""
   },
   "functions/api/admin/academy/_quizEdit.ts": {
@@ -2774,9 +2774,9 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/ai-quota.ts": {
-    "mtime": 1795704611.6763897,
-    "seen": 1795705185.247638,
-    "ast_hash": "d342928a89d9701bcef9417bf4f8b290",
+    "mtime": 1796555403.1982138,
+    "seen": 1796557969.408008,
+    "ast_hash": "62f52f651ac63bc1fda3100ae4d28cc3",
     "semantic_hash": ""
   },
   "migrations/0033_ai_quota.sql": {
@@ -3068,9 +3068,9 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/video-drafts.ts": {
-    "mtime": 1796496939.211881,
-    "seen": 1796547821.1927547,
-    "ast_hash": "16ce6eb7e2ed2a54e5fca232a607fb34",
+    "mtime": 1796555244.9223058,
+    "seen": 1796557969.4081209,
+    "ast_hash": "95218b6cc06f9fe2f4fec35a00d8ead5",
     "semantic_hash": ""
   },
   "migrations/0036_discussion_video_time.sql": {
@@ -3572,9 +3572,9 @@
     "semantic_hash": ""
   },
   "src/admin/pages/academy/DiscoveryWorkspacePage.tsx": {
-    "mtime": 1796550972.7861187,
-    "seen": 1796551833.5284896,
-    "ast_hash": "c1655c22e96c17502e42d19a5c6b56ca",
+    "mtime": 1796552415.388308,
+    "seen": 1796557969.4087727,
+    "ast_hash": "53426fd2db6e377045b54936194ebe15",
     "semantic_hash": ""
   },
   "src/components/LessonChecklist.tsx": {
@@ -3668,9 +3668,9 @@
     "semantic_hash": ""
   },
   "src/test/discoveryScreens.test.tsx": {
-    "mtime": 1796551204.089812,
-    "seen": 1796551833.528676,
-    "ast_hash": "1165177281c3febc7a495d0f9afaf743",
+    "mtime": 1796552415.3888147,
+    "seen": 1796557969.4089923,
+    "ast_hash": "62787d5c1282546f43a4cd6dd1f5f975",
     "semantic_hash": ""
   },
   "src/test/discussionMoments.test.tsx": {
@@ -3734,9 +3734,9 @@
     "semantic_hash": ""
   },
   "HANDOVER_ADITYA.md": {
-    "mtime": 1796551637.763932,
-    "seen": 1796551833.5287347,
-    "ast_hash": "e294d10d542f345e76fc32738344ae4f",
+    "mtime": 1796557939.0656369,
+    "seen": 1796557969.4090621,
+    "ast_hash": "2bd46d05bedf673ec1133a5df1c23f1f",
     "semantic_hash": ""
   },
   "course-content/course-01/STUDENT_REVIEW.md": {
@@ -3836,9 +3836,9 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/discovery-draft.ts": {
-    "mtime": 1796550583.4129646,
-    "seen": 1796551833.5278761,
-    "ast_hash": "79889bbfb4a203dedf78e15827cd5895",
+    "mtime": 1796555244.905299,
+    "seen": 1796557969.4080443,
+    "ast_hash": "f3bfb8e6cfa93b31e00a93557b39c79c",
     "semantic_hash": ""
   },
   "migrations/0039_discovery_analysis.sql": {
@@ -3890,9 +3890,9 @@
     "semantic_hash": ""
   },
   "src/admin/components/discovery/DraftStudio.tsx": {
-    "mtime": 1796550724.0676806,
-    "seen": 1796551833.5284276,
-    "ast_hash": "9405e9148a97762cc3fde05a05f737db",
+    "mtime": 1796552415.3867946,
+    "seen": 1796557969.4086921,
+    "ast_hash": "d5dc6a14139cfaf4a1576be276cc1f24",
     "semantic_hash": ""
   },
   "src/admin/components/discovery/draftApply.ts": {
@@ -3923,6 +3923,102 @@
     "mtime": 1796551236.921338,
     "seen": 1796551833.5286717,
     "ast_hash": "925082eae46b013de5604bc13ab28452",
+    "semantic_hash": ""
+  },
+  "functions/api/admin/academy/_aiEngine.ts": {
+    "mtime": 1796557303.434949,
+    "seen": 1796557969.4079502,
+    "ast_hash": "cc254d9ea33bf372cd725a3b1ee93986",
+    "semantic_hash": ""
+  },
+  "functions/api/admin/academy/_keyTest.ts": {
+    "mtime": 1796557181.3333762,
+    "seen": 1796557969.4079797,
+    "ast_hash": "66101b2445dda8570a9f16d0031b1e5c",
+    "semantic_hash": ""
+  },
+  "functions/api/admin/academy/_keyVault.ts": {
+    "mtime": 1796557167.0410292,
+    "seen": 1796557969.407982,
+    "ast_hash": "7b5feb30ee893dcb13ad5d4e9d40c9a5",
+    "semantic_hash": ""
+  },
+  "functions/api/admin/academy/_keyVaultStore.ts": {
+    "mtime": 1796557203.551766,
+    "seen": 1796557969.4079845,
+    "ast_hash": "828cd4a54392c738d9699ceb89744070",
+    "semantic_hash": ""
+  },
+  "functions/api/admin/academy/ai-engine.ts": {
+    "mtime": 1796557227.1480546,
+    "seen": 1796557969.4079988,
+    "ast_hash": "685ad56d96d6b67c34e2de0abbec8097",
+    "semantic_hash": ""
+  },
+  "migrations/0040_ai_engine_console.sql": {
+    "mtime": 1796555232.0250142,
+    "seen": 1796557969.4083033,
+    "ast_hash": "f5070c859148c897679b13a7674283ed",
+    "semantic_hash": ""
+  },
+  "migrations/0041_ai_key_vault.sql": {
+    "mtime": 1796557183.9017594,
+    "seen": 1796557969.4083054,
+    "ast_hash": "59cd17f88edd5d8f52a746cb8ed03515",
+    "semantic_hash": ""
+  },
+  "oracle-runner/src/engine-registry.mjs": {
+    "mtime": 1796557303.2156627,
+    "seen": 1796557969.408408,
+    "ast_hash": "ec0a13198245732709e6d71b21bd8591",
+    "semantic_hash": ""
+  },
+  "oracle-runner/src/engine-report.mjs": {
+    "mtime": 1796557351.0622008,
+    "seen": 1796557969.4084098,
+    "ast_hash": "d64c0cf892cc4e85c6b78dc9a37ab2d2",
+    "semantic_hash": ""
+  },
+  "oracle-runner/test/engine.test.mjs": {
+    "mtime": 1796557351.0631983,
+    "seen": 1796557969.4085417,
+    "ast_hash": "a4f821baed2da70291e3cb15e8fb0c77",
+    "semantic_hash": ""
+  },
+  "src/admin/components/engine/engineApi.ts": {
+    "mtime": 1796557366.0975718,
+    "seen": 1796557969.4087217,
+    "ast_hash": "97690ed776ee5989b8fbf5619c30db88",
+    "semantic_hash": ""
+  },
+  "src/admin/pages/academy/AiEnginePage.tsx": {
+    "mtime": 1796557476.0156703,
+    "seen": 1796557969.408756,
+    "ast_hash": "b9f59e5970397ff7d2c58bbc10875121",
+    "semantic_hash": ""
+  },
+  "src/test/aiEngine.test.ts": {
+    "mtime": 1796556681.6220145,
+    "seen": 1796557969.4089682,
+    "ast_hash": "d27e5b27ca7fc073eaf7c9940ae6fae9",
+    "semantic_hash": ""
+  },
+  "src/test/aiEngineScreen.test.tsx": {
+    "mtime": 1796557510.9669073,
+    "seen": 1796557969.4089704,
+    "ast_hash": "1cf12f8c4dc8e14c69cad6e433752076",
+    "semantic_hash": ""
+  },
+  "src/test/aiKeyEndpoint.test.ts": {
+    "mtime": 1796557782.2891326,
+    "seen": 1796557969.408972,
+    "ast_hash": "d0a67875d766963ccc39460beb19c2f3",
+    "semantic_hash": ""
+  },
+  "src/test/keyVault.test.ts": {
+    "mtime": 1796557333.64955,
+    "seen": 1796557969.4090073,
+    "ast_hash": "b4f0583a0d9677554de5641736a20e77",
     "semantic_hash": ""
   },
   "mcp-server/package-lock.json": {

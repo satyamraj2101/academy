@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Copy, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { toast } from '../../../lib/toast';
-import { engineApi, errorText, PROVIDER_INFO, PROVIDERS, LESSON, RENDER, planBatch, setupSteps, type Engine, type EngineAccount, type Provider, type SetupStep } from '../../components/engine/engineApi';
+import { engineApi, errorText, fieldsFor, PROVIDER_INFO, PROVIDERS, LESSON, RENDER, planBatch, setupSteps, type Engine, type EngineAccount, type KeyTestResult, type Provider, type SetupStep } from '../../components/engine/engineApi';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT, Meter } from '../../components/discovery/ui';
 
 const TYPE_LABEL: Record<string, string> = {
@@ -56,7 +56,7 @@ export default function AiEnginePage() {
       const used = e.today.filter(t => t.key.startsWith(a.slot === 1 ? `${a.provider}:` : `${a.provider}#${a.slot}:`)).reduce((n, t) => n + t.calls, 0);
       const limit = Math.max(0, ...es.map(x => x.limits.rpd || 0)) || PROVIDER_INFO[a.provider].callsPerDay;
       const cooling = e.today.filter(t => t.key.startsWith(a.slot === 1 ? `${a.provider}:` : `${a.provider}#${a.slot}:`) && t.cooldownUntil && new Date(t.cooldownUntil) > new Date()).map(t => t.reason || 'limited')[0] || '';
-      return { a, present: present.get(`${a.provider}#${a.slot}`), ok, err: es.find(x => x.error)?.error || null, ms: es.find(x => x.ms)?.ms ?? null, used, limit, cooling };
+      return { a, present: present.get(`${a.provider}#${a.slot}`), source: (e.snapshot?.accounts || []).find(x => x.provider === a.provider && x.slot === a.slot)?.source, ok, err: es.find(x => x.error)?.error || null, ms: es.find(x => x.ms)?.ms ?? null, used, limit, cooling };
     });
     const known = new Set(e.accounts.map(a => `${a.provider}#${a.slot}`));
     const detected = (e.snapshot?.accounts || []).filter(a => a.present && !known.has(`${a.provider}#${a.slot}`) && (PROVIDERS as readonly string[]).includes(a.provider));
@@ -87,6 +87,9 @@ export default function AiEnginePage() {
       </div>
       {!e.snapshot && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Nothing is known about the worker yet. Press "Check everything": the worker looks at the keys it holds, tries each account with a tiny request, and reports here. Keys are never shown or stored on this page.</p>}
 
+      {!e.vault.ready && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Keys cannot be stored on this page yet. {e.vault.problem} Until then, keys go into the worker's secret from a terminal (the steps are shown when you add an account).</p>}
+      {e.vault.ready && !e.vault.canEdit && <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">You can see which keys are stored and whether they work. Only a superadmin can add, replace or remove a key.</p>}
+
       <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {([
           ['Lesson scripts a day', Number.isFinite(cap.scripts.freeLessonsPerDay) ? cap.scripts.freeLessonsPerDay : 0, 'from the free accounts that work'],
@@ -102,21 +105,21 @@ export default function AiEnginePage() {
         <div className="space-y-6 min-w-0">
           <section className={`${CARD} space-y-3`} aria-labelledby="eng-acc">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><h2 id="eng-acc" className="text-base font-medium text-slate-900">Accounts</h2><p className="text-xs text-slate-500">Switch an account off to stop using it, or set a daily cap below the provider's own limit. Keys are not stored here: they live in the worker's secret.</p></div>
+              <div><h2 id="eng-acc" className="text-base font-medium text-slate-900">Accounts</h2><p className="text-xs text-slate-500">Switch an account off to stop using it, or set a daily cap below the provider's own limit. Keys are stored encrypted and never shown again, only their last four characters.</p></div>
               <button type="button" className={BTN_QUIET} onClick={() => setAdding(a => !a)}><Plus className="w-4 h-4" aria-hidden /> Add an account</button>
             </div>
-            {adding && <AddAccount accounts={e.accounts} onCancel={() => setAdding(false)} onSave={async a => { if (await save(a)) setAdding(false); }} />}
+            {adding && <AddAccount accounts={e.accounts} vault={e.vault} onCancel={() => setAdding(false)} onSave={async a => { if (await save(a)) setAdding(false); }} onKeyStored={async () => { await load(); setAdding(false); }} />}
             {!view.rows.length && !view.detected.length && <p className="text-sm text-slate-500">No accounts are listed yet. Add the ones the team has connected, so they can be switched and watched here.</p>}
 
             <div className="overflow-x-auto -mx-1">
               <table className="w-full text-sm">
                 <caption className="sr-only">Connected accounts</caption>
-                <thead><tr className="text-left text-xs text-slate-500"><th scope="col" className="px-2 py-2 font-medium">Account</th><th scope="col" className="px-2 font-medium">Key on the worker</th><th scope="col" className="px-2 font-medium">Live test</th><th scope="col" className="px-2 font-medium w-56">Used today</th><th scope="col" className="px-2 font-medium">Daily cap</th><th scope="col" className="px-2 font-medium">On</th><th scope="col" className="px-2"><span className="sr-only">Remove</span></th></tr></thead>
+                <thead><tr className="text-left text-xs text-slate-500"><th scope="col" className="px-2 py-2 font-medium">Account</th><th scope="col" className="px-2 font-medium w-72">Key</th><th scope="col" className="px-2 font-medium">Live test</th><th scope="col" className="px-2 font-medium w-56">Used today</th><th scope="col" className="px-2 font-medium">Daily cap</th><th scope="col" className="px-2 font-medium">On</th><th scope="col" className="px-2"><span className="sr-only">Remove</span></th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
-                  {view.rows.map(({ a, present, ok, err, ms, used, limit, cooling }) => (
+                  {view.rows.map(({ a, present, source, ok, err, ms, used, limit, cooling }) => (
                     <tr key={a.id} className={a.enabled ? '' : 'opacity-60'}>
                       <td className="px-2 py-2 align-top"><p className="font-medium text-slate-900">{a.label}</p><p className="text-xs text-slate-500">{PROVIDER_INFO[a.provider].name}, slot {a.slot} <span className="font-mono">{PROVIDER_INFO[a.provider].vars(a.slot)[0]}</span></p></td>
-                      <td className="px-2 align-top">{present === undefined ? <Chip>Not checked</Chip> : present ? <Chip tone="green">Present</Chip> : <Chip tone="red">Missing</Chip>}</td>
+                      <td className="px-2 align-top"><KeyCell a={a} present={present} source={source} vault={e.vault} onChanged={load} /></td>
                       <td className="px-2 align-top">{ok === null ? <Chip>Not tested</Chip> : ok ? <Chip tone="green">Works{ms ? `, ${ms} ms` : ''}</Chip> : <span title={err || ''}><Chip tone="red">Failed</Chip></span>}{err && <p className="mt-1 text-xs text-rose-700 max-w-[16rem]">{err}</p>}</td>
                       <td className="px-2 align-top"><p className="text-xs tabular-nums text-slate-700">{used.toLocaleString('en-US')}{limit ? ` of ${(a.cap ? Math.min(a.cap, limit) : limit).toLocaleString('en-US')} calls` : ' calls'}</p>{limit > 0 && <div className="mt-1"><Meter value={Math.round((used / (a.cap ? Math.min(a.cap, limit) : limit)) * 100)} label={`${a.label} used today`} /></div>}{cooling && <p className="mt-1 text-xs text-amber-800">Waiting: {cooling}</p>}</td>
                       <td className="px-2 align-top"><CapField a={a} onSave={cap => save({ ...a, cap }, true)} /></td>
@@ -185,7 +188,7 @@ export default function AiEnginePage() {
               <li>Google may use free-tier Gemini content to improve its products, and people may read it. Use paid or Cloudflare accounts if the content must stay private.</li>
               <li>Modal's terms point to a "No-Fee Use Limitations" document that has not been read. Read it before opening more workspaces for the free credit.</li>
               <li>NVIDIA's trial is for evaluation only and is never used for real lessons.</li>
-              <li>Never paste a key into this page. It goes into the worker's secret from a terminal.</li>
+              <li>A key entered here is stored encrypted, tried with the provider first, and never shown again. Only a superadmin can add, replace or remove one. Never send a key by chat or email.</li>
             </ul>
           </section>
         </aside>
@@ -201,13 +204,14 @@ function CapField({ a, onSave }: { a: EngineAccount; onSave: (cap: number | null
     onBlur={() => { const n = v ? Number(v) : null; if (n !== a.cap) void onSave(n); }} />;
 }
 
-function AddAccount({ accounts, onSave, onCancel }: { accounts: EngineAccount[]; onSave: (a: { provider: Provider; slot: number; label: string; cap: number | null; notes: string }) => Promise<void>; onCancel: () => void }) {
+function AddAccount({ accounts, vault, onSave, onKeyStored, onCancel }: { accounts: EngineAccount[]; vault: Engine['vault']; onSave: (a: { provider: Provider; slot: number; label: string; cap: number | null; notes: string }) => Promise<void>; onKeyStored: () => Promise<void>; onCancel: () => void }) {
   const [provider, setProvider] = useState<Provider>('gemini');
   const next = (p: Provider) => { for (let n = 1; n <= 9; n++) if (!accounts.some(a => a.provider === p && a.slot === n)) return n; return 9; };
   const [slot, setSlot] = useState(next('gemini'));
   const [label, setLabel] = useState(''), [cap, setCap] = useState(''), [notes, setNotes] = useState('');
   const info = PROVIDER_INFO[provider];
   const blocked = info.oneAccountOnly && accounts.some(a => a.provider === provider);
+  const canKey = vault.ready && vault.canEdit && !blocked;
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3" role="group" aria-label="Add an account">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -218,10 +222,82 @@ function AddAccount({ accounts, onSave, onCancel }: { accounts: EngineAccount[];
       </div>
       <p className="text-xs text-slate-600"><strong className="font-medium">{info.name}.</strong> {info.limits}</p>
       <p className={`text-xs ${blocked ? 'text-rose-700' : 'text-slate-500'}`}>{blocked ? `${info.name} already has an account, and its terms allow only one.` : info.terms}</p>
-      <div className="flex gap-2">
-        <button type="button" className={BTN_PRIMARY} disabled={!label.trim() || blocked} onClick={() => void onSave({ provider, slot, label, cap: cap ? Number(cap) : null, notes })}>Add and show the steps</button>
+      {canKey && <KeyForm provider={provider} slot={slot} label={label} submitLabel="Test and store the key" onStored={onKeyStored} />}
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+        <button type="button" className={canKey ? BTN_QUIET : BTN_PRIMARY} disabled={!label.trim() || blocked} onClick={() => void onSave({ provider, slot, label, cap: cap ? Number(cap) : null, notes })}>{canKey ? 'Only list it, I will set the key from a terminal' : 'Add and show the steps'}</button>
         <button type="button" className={BTN_QUIET} onClick={onCancel}>Cancel</button>
       </div>
+    </div>
+  );
+}
+
+/** The fields of one account's key. The key is typed here, sent once over HTTPS, tried by the server, stored encrypted, and never shown again. */
+function KeyForm({ provider, slot, label, submitLabel, onStored }: { provider: Provider; slot: number; label?: string; submitLabel: string; onStored: () => Promise<void> }) {
+  const fields = fieldsFor(provider, slot);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  useEffect(() => { setVals({}); setErr(''); }, [provider, slot]);
+  const filled = fields.every(f => (vals[f.env] || '').trim());
+  const submit = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await engineApi.saveKey(provider, slot, vals, label?.trim() || undefined);
+      setVals({});
+      toast.success(r.replaced ? 'The key was replaced' : 'The key was stored', `${r.test.message} It ends in ${r.last4 || 'hidden'}.`);
+      await onStored();
+    } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+  };
+  return (
+    <form className="space-y-3 rounded-lg border border-slate-200 bg-white p-3" aria-label={`Key for ${PROVIDER_INFO[provider].name}, slot ${slot}`} autoComplete="off" onSubmit={ev => { ev.preventDefault(); if (filled && !busy) void submit(); }}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {fields.map(f => (
+          <Field key={f.env} label={f.label} help={f.hint} htmlFor={`k-${f.env}`}>
+            <input id={`k-${f.env}`} name={`k-${f.env}-${slot}`} type={f.secret ? 'password' : 'text'} autoComplete="off" autoCorrect="off" spellCheck={false} data-1p-ignore data-lpignore="true" className={`${INPUT} font-mono`} value={vals[f.env] || ''} onChange={ev => setVals(v => ({ ...v, [f.env]: ev.target.value }))} />
+          </Field>
+        ))}
+      </div>
+      <p className="text-xs text-slate-500">The key is sent once, tried with the provider, and kept encrypted. It is never shown again, only its last four characters.</p>
+      {err && <p role="alert" className="text-sm text-rose-700">{err}</p>}
+      <button type="submit" className={BTN_PRIMARY} disabled={!filled || busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <KeyRound className="w-4 h-4" aria-hidden />} {busy ? 'Trying the key' : submitLabel}</button>
+    </form>
+  );
+}
+
+const testChip = (t: { ok: boolean | null; message?: string | null; at?: string | null; ms?: number | null }) => (
+  <span title={t.message || ''}><Chip tone={t.ok === true ? 'green' : t.ok === false ? 'red' : 'amber'}>{t.ok === true ? `Accepted${t.ms ? `, ${t.ms} ms` : ''}` : t.ok === false ? 'Refused' : 'Not verified'}{t.at ? `, ${ago(t.at)}` : ''}</Chip></span>
+);
+
+function KeyCell({ a, present, source, vault, onChanged }: { a: EngineAccount; present: boolean | undefined; source?: 'vault' | 'secret'; vault: Engine['vault']; onChanged: () => Promise<unknown> }) {
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
+  const k = a.key;
+  const edit = vault.ready && vault.canEdit;
+  const test = async () => {
+    setBusy(true);
+    try { const r = await engineApi.testKey(a.provider, a.slot); r.test.ok === false ? toast.error('The provider refused the key', r.test.message) : toast.success('Tested', r.test.message); await onChanged(); } catch (x) { toast.error(errorText(x)); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm(`Remove the stored key of "${a.label}"? Workers stop using it within 5 minutes unless the same key is still in the worker's own secret.`)) return;
+    try { const r = await engineApi.deleteKey(a.provider, a.slot); toast.success('The key was removed', r.note); await onChanged(); } catch (x) { toast.error(errorText(x)); }
+  };
+  return (
+    <div className="space-y-1.5">
+      {k ? (
+        <>
+          <p className="text-sm text-slate-800"><span className="font-mono text-xs">{k.last4 ? `…${k.last4}` : 'stored'}</span> <span className="text-xs text-slate-500">stored here</span></p>
+          <div className="flex flex-wrap items-center gap-1.5">{testChip({ ok: k.test.ok, message: k.test.message, at: k.test.at, ms: k.test.ms })}{present === false && <Chip tone="amber">Worker has not picked it up yet</Chip>}{present && source === 'vault' && <Chip tone="green">Worker uses it</Chip>}{present && source === 'secret' && <Chip tone="amber">Worker still uses its own secret</Chip>}</div>
+          <p className="text-xs text-slate-500">Added by {k.addedBy || 'unknown'}, {ago(k.replacedAt || k.addedAt)}{k.replacedAt ? ' (replaced)' : ''}</p>
+        </>
+      ) : present === undefined ? <Chip>Not checked</Chip> : present ? (
+        <><Chip tone="green">On the worker</Chip><p className="text-xs text-slate-500">Set from a terminal, so it is not managed here. {edit ? 'Store it here to test and replace it from this page.' : ''}</p></>
+      ) : <Chip tone="red">No key</Chip>}
+      {edit && (
+        <div className="flex flex-wrap gap-x-3">
+          {k && <button type="button" className="text-xs font-medium text-indigo-700 underline underline-offset-2 min-h-[32px] disabled:opacity-50" disabled={busy} onClick={() => void test()}>{busy ? 'Testing' : 'Test now'}</button>}
+          <button type="button" className="text-xs font-medium text-indigo-700 underline underline-offset-2 min-h-[32px]" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Close' : k ? 'Replace the key' : 'Add the key here'}</button>
+          {k && <button type="button" className="text-xs font-medium text-rose-700 underline underline-offset-2 min-h-[32px]" onClick={() => void remove()}>Remove the key</button>}
+        </div>
+      )}
+      {open && edit && <KeyForm provider={a.provider} slot={a.slot} submitLabel={k ? 'Test and replace the key' : 'Test and store the key'} onStored={async () => { setOpen(false); await onChanged(); }} />}
     </div>
   );
 }

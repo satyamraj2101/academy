@@ -43,14 +43,14 @@ test('with no Academy configured the registry is left alone, and a network failu
   assert.equal(isOff({ provider: 'groq', account: { n: 1 } }), true);
   resetRegistry();
   let asked;
-  await refreshRegistry({ ACADEMY_ADMIN_BASE_URL: 'https://x/api/admin/', ACADEMY_SERVICE_API_KEY: 'k' }, async (url, o) => { asked = [url, o.headers.Authorization]; return { ok: true, json: async () => ({ accounts: [{ provider: 'gemini', slot: 2, enabled: false }] }) }; });
+  await refreshRegistry({ ACADEMY_ADMIN_BASE_URL: 'https://x/api/admin/', ACADEMY_SERVICE_API_KEY: 'k' }, async (url, o) => { asked ||= [url, o.headers.Authorization]; return { ok: true, json: async () => ({ accounts: [{ provider: 'gemini', slot: 2, enabled: false }] }) }; });
   assert.deepEqual(asked, ['https://x/api/admin/academy/ai-engine?registry=1', 'Bearer k']);
   assert.equal(isOff(gem(2)), true);
 });
 
 test('the report lists which key variables are present, by name, and never a value', async () => {
   const p = presence(env);
-  assert.deepEqual(p.find(a => a.provider === 'gemini' && a.slot === 2), { provider: 'gemini', slot: 2, vars: ['GEMINI_API_KEY_2'], present: true });
+  assert.deepEqual(p.find(a => a.provider === 'gemini' && a.slot === 2), { provider: 'gemini', slot: 2, vars: ['GEMINI_API_KEY_2'], present: true, source: 'secret' });
   assert.equal(p.find(a => a.provider === 'cloudflare' && a.slot === 1).present, true);
   assert.equal(p.find(a => a.provider === 'meta' && a.slot === 1).present, false);          // slot 1 is always listed, so a missing provider shows as missing
   assert.equal(p.some(a => a.provider === 'gemini' && a.slot === 3), false);
@@ -86,4 +86,49 @@ test('the check job sends the snapshot and says how many accounts work', async (
   });
   assert.deepEqual(sent, ['/academy/ai-engine', 'report']);
   assert.deepEqual(r, { checked: 3, working: 1, failing: 1, accountsPresent: 1 });
+});
+
+// ---------------------------------------------------------------- keys stored in the console
+import { applyKeys, vaultNames } from '../src/engine-registry.mjs';
+
+test('a stored key is put in the environment under the name the worker reads, and replaces a secret of that name while it is stored', () => {
+  const e = { GEMINI_API_KEY: 'from-secret' };
+  applyKeys([{ provider: 'gemini', slot: 1, values: { GEMINI_API_KEY: 'from-vault' } }, { provider: 'gemini', slot: 2, values: { GEMINI_API_KEY_2: 'second' } }], e);
+  assert.equal(e.GEMINI_API_KEY, 'from-vault'); assert.equal(e.GEMINI_API_KEY_2, 'second');
+  assert.deepEqual([...vaultNames()].sort(), ['GEMINI_API_KEY', 'GEMINI_API_KEY_2']);
+  // slot 2 is removed from the vault, slot 1 too: the original secret comes back and the other name goes
+  applyKeys([], e);
+  assert.equal(e.GEMINI_API_KEY, 'from-secret'); assert.equal('GEMINI_API_KEY_2' in e, false);
+  assert.equal(vaultNames().size, 0);
+});
+
+test('only well-formed names and text values are taken', () => {
+  const e = {};
+  applyKeys([{ values: { 'lower_case': 'x', 'PATH;rm': 'x', GROQ_API_KEY: 12, EMPTY_KEY_NAME: '', GEMINI_API_KEY_3: 'ok' } }, null, { values: null }], e);
+  assert.deepEqual(Object.keys(e), ['GEMINI_API_KEY_3']);
+});
+
+test('the refresh fetches the switches and the keys together, can be forced, and a failure keeps what is in place', async () => {
+  const e = { ACADEMY_ADMIN_BASE_URL: 'https://x/api/admin', ACADEMY_SERVICE_API_KEY: 'svc' };
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url.replace('https://x/api/admin', ''));
+    return { ok: true, json: async () => (url.includes('keys=1') ? { keys: [{ provider: 'gemini', slot: 2, values: { GEMINI_API_KEY_2: 'k2' } }] } : { accounts: [{ provider: 'gemini', slot: 2, enabled: false }] }) };
+  };
+  await refreshRegistry(e, fetcher);
+  assert.deepEqual(asked, ['/academy/ai-engine?registry=1', '/academy/ai-engine?keys=1']);
+  assert.equal(e.GEMINI_API_KEY_2, 'k2'); assert.equal(isOff({ provider: 'gemini', account: { n: 2 } }), true);
+  await refreshRegistry(e, async () => { throw new Error('should be inside the five minutes'); });      // not asked again so soon
+  await refreshRegistry(e, async () => { throw new Error('offline'); }, { force: true });                  // forced, but the network is down: what is in place stays
+  assert.equal(e.GEMINI_API_KEY_2, 'k2');
+  assert.equal(asked.length, 2);
+});
+
+test('the report says which accounts run on a key from the console and which on the worker\'s own secret, and never carries a value', () => {
+  const e = { GEMINI_API_KEY: 'secret-one', AI_REGISTRY: 'off' };
+  applyKeys([{ values: { GEMINI_API_KEY_2: 'vault-two' } }], e);
+  const p = presence(e);
+  assert.equal(p.find(a => a.provider === 'gemini' && a.slot === 2).source, 'vault');
+  assert.equal(p.find(a => a.provider === 'gemini' && a.slot === 1).source, 'secret');
+  assert.doesNotMatch(JSON.stringify(p), /secret-one|vault-two/);
 });

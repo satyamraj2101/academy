@@ -43,7 +43,7 @@ There are two Cloudflare accounts and they have confusing names.
 | Cloudflare account | id starts `4bffca0f`, login `aroy86606@gmail.com` | Satyam's, id starts `231fbeee`, login `satyamraj620@gmail.com` |
 | Pages project | `spotclm-academy`, https://spotclm-academy.pages.dev (no custom domain) | owns academy.spotclm.com and the marketing site, running an old commit |
 | D1 database | `spotclm-admin`, id starts `23e5d70f` | `spotclm-admin` (same name, different id `af49f9e3…`) and it is SHARED with the marketing site |
-| State | migrated through `0040` | missing newer migrations; do not touch |
+| State | migrated through `0041` | missing newer migrations; do not touch |
 
 **Traps**
 - Both databases are named `spotclm-admin`. Always check which account you are logged into first.
@@ -112,7 +112,7 @@ functions/api/
                                     gamification, certificates, feedback.ts (new)
   admin/                            admin API behind Access: middleware.ts (auth), service-keys.ts, users ...
   admin/academy/                    course, lesson, quiz, AI and video endpoints (see section 6)
-migrations/0001 ... 0040            D1 schema, applied by hand on dev (section 8)
+migrations/0001 ... 0041            D1 schema, applied by hand on dev (section 8)
 oracle-runner/                      AI course and video engine (section 6)
 mcp-server/                         MCP wrapper over the admin API
 course-content/course-01/           authored material and review notes for the first course
@@ -176,11 +176,13 @@ Admin, Academy, **AI Engine** (`/admin/academy/ai-engine`, `AiEnginePage.tsx`, s
 
 - **What it shows**: the connected accounts (name, slot, whether the key is on the worker, a live test, calls used today against the limit, cooldown), the order each task tries the accounts, 14 days of use, recent jobs, the queue, an estimate of Modal spend, and **what we can make**: lesson scripts a day, what is left today, and how long the waiting queue takes to clear. A batch planner turns "N lessons" into days of writing, hours of rendering and credit.
 - **What it manages** (no secrets): switch an account off, set a daily cap below the provider's limit, name it, and list a key the worker holds but nobody has named. The worker reads this every 5 minutes (`src/engine-registry.mjs`, used in `ai.mjs`) and obeys it. If every account of a role is off the call fails with a clear message instead of waiting.
-- **Keys never go through the page.** Adding an account shows the exact steps and commands (`modal secret create academy-cloud --from-dotenv .env --force`, `wrangler pages secret put ...`). Groq allows one account only and the server refuses a second.
+- **Keys can be added on the page (the key vault, migration `0041`).** A superadmin types a key into a password box; the website checks its shape (`_keyVault.ts`), asks the provider if it works (`_keyTest.ts`: one request that lists models, no quota used; a key the provider refuses is not stored), encrypts it with AES-256-GCM and stores it in `academy_ai_keys`. The master key is the website secret `KEYVAULT_MASTER_KEY` (32 random bytes, base64), **never in the database**; each record is bound to its provider and slot. A key is never sent to any browser again: the page shows only its last four characters, who added it, when, and the last test. Replace, test and remove are on each account. The same key in two slots is refused (it would be counted twice), and a second Groq key is refused (its policy). Every add, replace and delete is in the audit log with the provider, slot and last four only.
+- **How a stored key reaches the workers**: `GET /academy/ai-engine?keys=1` opens them for the service key only (a person, even a superadmin, gets 403; never cached). The worker fetches them with the switches every 5 minutes (`src/engine-registry.mjs`) and puts each into its environment under the usual name (`GEMINI_API_KEY_2`); it replaces a secret of the same name while stored and the original comes back if the stored key is removed. The website's own AI helper (`_aiText.ts`) uses the stored Gemini keys too. The report says per account whether the worker runs on the vault key or its own secret.
+- **The master key**: set on the DEV website with `wrangler pages secret put KEYVAULT_MASTER_KEY` and copied to your local `.dev.vars`. **If it is lost the stored keys cannot be opened and must be entered again.** Production needs its own master key before any key is stored there; do not copy the dev one. Keys can still be set from a terminal (worker secret) as before; the page shows those as "On the worker".
 - **"Check everything"** queues an `ai_engine_check` job: the worker lists which key variables it holds (names only), tries each account with a tiny request (never the rented GPU), and reports; the page waits for the new report.
 - **Several accounts**: Gemini keys `GEMINI_API_KEY`, `_2` to `_9` on the worker, each paced separately (shared counters are keyed `provider#2:model`); the website's helper uses `GEMINI_API_KEY` to `_5` (`_aiText.ts`). Cloudflare `CF_ACCOUNT_ID_2` + `CF_API_TOKEN_2` work for text roles; **picture generation (`stage/images.mjs`) still uses only the first Cloudflare account**. Several Modal workspaces: deploy the worker to each, and set `MODAL_JOBS_URL_2`/`MODAL_JOBS_TOKEN_2` (to `_5`) on the website; every new job wakes all of them and a job is claimed by exactly one. Read Modal's "No-Fee Use Limitations" before opening workspaces for free credit.
 - **Capacity numbers are estimates**: a lesson script is about 25 requests (`LESSON` in `_aiEngine.ts`); a render is about 16 minutes and $0.62 (`RENDER`), 2 at once per workspace. Gemini 3.1 Flash Lite is paced at 450 requests a day per project.
-- **Tests**: `src/test/aiEngine.test.ts`, `aiEngineScreen.test.tsx`; engine `oracle-runner/test/engine.test.mjs`.
+- **Tests**: `src/test/aiEngine.test.ts`, `aiEngineScreen.test.tsx`, `keyVault.test.ts` (shape, encryption, testing), `aiKeyEndpoint.test.ts` (the real endpoint on an in-memory database: who may add, what is stored, what is sent back); engine `oracle-runner/test/engine.test.mjs`.
 
 ### The engine (`oracle-runner/`)
 
@@ -207,7 +209,7 @@ Dev Pages project `spotclm-academy` has these set as secrets: `GEMINI_API_KEY`, 
 npx vitest run
 # type check (expect the 74 known baseline errors, nothing new)
 npm run lint
-# engine tests (187 pass)
+# engine tests (191 pass)
 cd oracle-runner; npm test; cd ..
 # build and deploy the site to DEV (confirm `npx wrangler whoami` shows 4bffca0f first)
 npm run build

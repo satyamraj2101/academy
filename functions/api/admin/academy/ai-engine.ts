@@ -1,8 +1,11 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { kickAll, kickConfigs } from './_videoEdit';
+import { keyMetas, openAll, forgetVaultCache } from './_keyVaultStore';
+import { fieldsFor, last4, masterKeyProblem, openValues, sealValues, validateKeyValues } from './_keyVault';
+import { testKey } from './_keyTest';
 import { PROVIDER_INFO, RENDER, accountCapacity, cleanSnapshot, daysToClear, lessonsLeft, parseQuotaKey, planBatch, renderCapacity, scriptCapacity, setupSteps, validateAccount, type AccountRow, type Provider } from './_aiEngine';
 
-interface Env { DB?: D1Database; GEMINI_API_KEY?: string; AI?: unknown; [more: string]: unknown }
+interface Env { DB?: D1Database; GEMINI_API_KEY?: string; AI?: unknown; KEYVAULT_MASTER_KEY?: string; [more: string]: unknown }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -28,6 +31,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const { results } = await db.prepare('SELECT provider, slot, enabled, daily_calls_cap FROM academy_ai_accounts').all();
     return corsResponse({ accounts: ((results || []) as any[]).map(r => ({ provider: r.provider, slot: r.slot, enabled: !!r.enabled, cap: r.daily_calls_cap })) });
   }
+  if (p.get('keys') === '1') {
+    // the stored keys, opened, for a worker only (the service key). Never for a person's browser, never cached.
+    if (admin.role !== 'service') return errorResponse('Forbidden — workers only', 403);
+    const keys = await openAll(db, env.KEYVAULT_MASTER_KEY);
+    return new Response(JSON.stringify({ keys }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  }
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
 
   const [acc, snap, usage, quota, jobs, month, waitingBy] = await Promise.all([
@@ -40,7 +49,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     db.prepare(`SELECT type, status, COUNT(*) AS n FROM academy_ai_jobs WHERE status IN ('queued', 'running') GROUP BY type, status`).all(),
   ]);
 
-  const accounts = ((acc.results || []) as any[]).map(r => ({ id: r.id, provider: r.provider, slot: r.slot, label: r.label, enabled: !!r.enabled, cap: r.daily_calls_cap, notes: r.notes || '', updatedBy: r.updated_by, updatedAt: r.updated_at }));
+  const metas = await keyMetas(db);
+  const accounts = ((acc.results || []) as any[]).map(r => ({ id: r.id, provider: r.provider, slot: r.slot, label: r.label, enabled: !!r.enabled, cap: r.daily_calls_cap, notes: r.notes || '', updatedBy: r.updated_by, updatedAt: r.updated_at, key: metas.find(m => m.provider === r.provider && m.slot === r.slot) || null }));
   const snapshot = snap ? { ...cleanSnapshot(j(snap.snapshot)), updatedAt: snap.updated_at, reportedBy: snap.reported_by } : null;
 
   const probeOf = (provider: string, slot: number) => {
@@ -70,7 +80,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const pagesGemini = ['', '_2', '_3', '_4', '_5'].filter(s => !!env[`GEMINI_API_KEY${s}`]).length;
   const active = ((jobs.results || []) as any[]).filter(r => r.status === 'queued' || r.status === 'running');
   return corsResponse({
-    accounts, snapshot,
+    accounts, snapshot, vault: { ready: !masterKeyProblem(env.KEYVAULT_MASTER_KEY), problem: masterKeyProblem(env.KEYVAULT_MASTER_KEY), canEdit: admin.role === 'superadmin', fields: Object.fromEntries((Object.keys(PROVIDER_INFO) as Provider[]).map(pv => [pv, fieldsFor(pv, 1).map(f => ({ label: f.label, hint: f.hint, secret: f.secret }))])) },
     pages: { geminiKeys: pagesGemini, workersAi: !!env.AI, workers: workspaces },
     usage: ((usage.results || []) as any[]).map(r => ({ ...parseQuotaKey(r.key), key: r.key, day: r.day, calls: r.calls, tokens: r.tokens })),
     today: ((quota.results || []) as any[]).map(r => ({ key: r.key, calls: r.calls, tokens: r.tokens, cooldownUntil: r.cooldown_until, reason: r.reason })),
@@ -120,6 +130,57 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return corsResponse({ id, steps: setupSteps(a.provider, a.slot) }, 201);
   }
 
+  // ---- the key vault: only a superadmin may add, test or remove a key. A key is never sent back to any browser.
+  if (body?.action === 'save-key' || body?.action === 'test-key' || body?.action === 'delete-key') {
+    if (admin.role !== 'superadmin') return errorResponse('Only a superadmin can add, test or remove keys.', 403);
+    const problem = masterKeyProblem(env.KEYVAULT_MASTER_KEY);
+    if (problem) return errorResponse(problem, 503);
+    const master = String(env.KEYVAULT_MASTER_KEY);
+    const provider = body?.provider as Provider, slot = Number(body?.slot);
+    if (!PROVIDER_INFO[provider] || !Number.isInteger(slot) || slot < 1 || slot > 9) return errorResponse('provider and slot are required', 400);
+    const row = await db.prepare('SELECT id, ciphertext, iv FROM academy_ai_keys WHERE provider = ? AND slot = ?').bind(provider, slot).first() as any;
+
+    if (body.action === 'delete-key') {
+      if (!row) return errorResponse('No key is stored for that account.', 404);
+      await db.prepare('DELETE FROM academy_ai_keys WHERE id = ?').bind(row.id).run();
+      forgetVaultCache();
+      await logAdminAction(db, admin.email, 'academy.ai_key.delete', 'ai_key', row.id, { provider, slot }, request);
+      return corsResponse({ ok: true, note: 'The stored key was removed. A worker stops using it within 5 minutes, unless the same key is still in the worker\'s own secret.' });
+    }
+
+    if (body.action === 'test-key') {
+      if (!row) return errorResponse('No key is stored for that account.', 404);
+      const values = await openValues(master, provider, slot, { ciphertext: row.ciphertext, iv: row.iv });
+      if (!values) return errorResponse('The stored key could not be opened. The master key may have changed. Enter the key again.', 409);
+      const t = await testKey(provider, values);
+      await db.prepare('UPDATE academy_ai_keys SET last_test_at = ?, last_test_ok = ?, last_test_ms = ?, last_test_message = ? WHERE id = ?').bind(now, t.ok === null ? null : t.ok ? 1 : 0, t.ms, t.message, row.id).run();
+      return corsResponse({ test: t });
+    }
+
+    // save-key
+    const v = validateKeyValues(provider, slot, body?.values && typeof body.values === 'object' ? body.values : {});
+    if ('error' in v) return errorResponse(v.error, 400);
+    // the same key twice would be counted as two accounts, so it is refused
+    const others = (await openAll(db, master, provider)).filter(k => k.slot !== slot);
+    const main = fieldsFor(provider, slot).filter(f => f.secret).slice(-1)[0].env, mainOf = (k: { slot: number }) => fieldsFor(provider, k.slot).filter(f => f.secret).slice(-1)[0].env;
+    const dup = others.find(k => k.values[mainOf(k)] === v.values[main]);
+    if (dup) return errorResponse(`That key is already stored for ${PROVIDER_INFO[provider].name}, slot ${dup.slot}. Each slot needs its own key, or its capacity is counted twice.`, 409);
+    const t = body?.skipTest === true ? { ok: null as boolean | null, ms: 0, message: 'Not tested.' } : await testKey(provider, v.values);
+    if (t.ok === false) return corsResponse({ error: t.message, test: t }, 422);
+    const sealed = await sealValues(master, provider, slot, v.values);
+    const l4 = last4(provider, slot, v.values);
+    if (row) await db.prepare('UPDATE academy_ai_keys SET ciphertext = ?, iv = ?, last4 = ?, replaced_by = ?, replaced_at = ?, last_test_at = ?, last_test_ok = ?, last_test_ms = ?, last_test_message = ? WHERE id = ?').bind(sealed.ciphertext, sealed.iv, l4, admin.email, now, now, t.ok === null ? null : t.ok ? 1 : 0, t.ms, t.message, row.id).run();
+    else await db.prepare('INSERT INTO academy_ai_keys (id, provider, slot, ciphertext, iv, last4, added_by, added_at, last_test_at, last_test_ok, last_test_ms, last_test_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), provider, slot, sealed.ciphertext, sealed.iv, l4, admin.email, now, now, t.ok === null ? null : t.ok ? 1 : 0, t.ms, t.message).run();
+    forgetVaultCache();
+    // the account is listed too, so it can be named, capped and switched
+    const acct = await db.prepare('SELECT id, label FROM academy_ai_accounts WHERE provider = ? AND slot = ?').bind(provider, slot).first() as any;
+    const label = typeof body?.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 80) : '';
+    if (!acct) await db.prepare('INSERT INTO academy_ai_accounts (id, provider, slot, label, enabled, daily_calls_cap, notes, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, 1, NULL, \'\', ?, ?, ?, ?)').bind(crypto.randomUUID(), provider, slot, label || `${PROVIDER_INFO[provider].name} ${slot}`, admin.email, now, admin.email, now).run();
+    else if (label) await db.prepare('UPDATE academy_ai_accounts SET label = ?, updated_by = ?, updated_at = ? WHERE id = ?').bind(label, admin.email, now, acct.id).run();
+    await logAdminAction(db, admin.email, row ? 'academy.ai_key.replace' : 'academy.ai_key.add', 'ai_key', `${provider}#${slot}`, { provider, slot, last4: l4, test: t.ok }, request);
+    return corsResponse({ ok: true, replaced: !!row, last4: l4, test: t, note: 'Stored encrypted. Workers pick it up within 5 minutes; press "Check everything" to have a worker try it now.' }, row ? 200 : 201);
+  }
+
   if (body?.action === 'delete-account') {
     const id = typeof body?.id === 'string' && ID.test(body.id) ? body.id : '';
     const row = id ? await db.prepare('SELECT provider, slot FROM academy_ai_accounts WHERE id = ?').bind(id).first() as any : null;
@@ -139,5 +200,5 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return corsResponse({ jobId: id, started: started > 0, workers: started }, 202);
   }
 
-  return errorResponse('action must be save-account, delete-account or check', 400);
+  return errorResponse('action must be save-account, delete-account, check, save-key, test-key or delete-key', 400);
 };

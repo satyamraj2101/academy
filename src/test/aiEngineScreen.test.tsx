@@ -29,6 +29,7 @@ function engine(over: any = {}) {
     queue: { waiting: 1, running: 2 },
     capacity: { scripts: scriptCapacity(rows), render: renderCapacity(1, null), batchOf16: { scriptDays: 1, renderHours: 2.1, renderUsd: 9.92 }, leftToday: 8, waitingScripts: 41, daysToClear: 2 },
     spend: { month: '2026-12', scriptsWritten: 9, videosRendered: 4, estimatedUsd: 2.48, perVideoUsd: 0.62, note: '' },
+    vault: { ready: true, problem: '', canEdit: true },
     ...over,
   };
 }
@@ -53,11 +54,11 @@ describe('AI engine console', () => {
     render(<AiEnginePage />);
     await screen.findByLabelText('Daily cap for Satyam Google project');
     const a = within(row('Satyam Google project'));
-    expect(a.getByText('Present')).toBeInTheDocument();
+    expect(a.getByText('On the worker')).toBeInTheDocument();
     expect(a.getByText(/Works, 310 ms/)).toBeInTheDocument();
     expect(a.getByText('70 of 450 calls')).toBeInTheDocument();
     const b = within(row('Aditya Google project'));
-    expect(b.getByText('Missing')).toBeInTheDocument();
+    expect(b.getByText('No key')).toBeInTheDocument();
     expect(b.getByText('Failed')).toBeInTheDocument();
     expect(b.getByText('API key not valid')).toBeInTheDocument();
     expect(screen.getByLabelText('Daily cap for Aditya Google project')).toHaveValue('200');
@@ -86,12 +87,12 @@ describe('AI engine console', () => {
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'gemini' } });
     expect(screen.getByLabelText('Slot')).toHaveValue('3');                                           // the next free slot
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Third project' } });
-    fireEvent.click(screen.getByRole('button', { name: /add and show the steps/i }));
+    fireEvent.click(screen.getByRole('button', { name: /only list it/i }));
     expect(await screen.findByText(/Connect Google Gemini, slot 3/)).toBeInTheDocument();
     const body = JSON.parse(admin.fetch.mock.calls.find(c => c[1]?.method === 'POST')![1].body);
     expect(body).toMatchObject({ action: 'save-account', provider: 'gemini', slot: 3, label: 'Third project' });
     expect(screen.getByText(/--from-dotenv \.env --force/)).toBeInTheDocument();
-    expect(screen.getByText(/Never paste a key into this page/)).toBeInTheDocument();
+    expect(screen.getAllByText(/never shown again/i).length).toBeGreaterThan(0);
   });
 
   it('offers to list a key the worker holds that nobody has named', async () => {
@@ -155,5 +156,109 @@ describe('AI engine console', () => {
     expect(await screen.findByText(/Nothing is known about the worker yet/)).toBeInTheDocument();
     expect(screen.getByText('No worker has reported yet')).toBeInTheDocument();
     expect(document.body.innerHTML).not.toMatch(/AIza|sk_/);
+  });
+});
+
+describe('keys stored on the page', () => {
+  const GEM = 'AIza' + 'k'.repeat(35);
+  const withKey = (over: any = {}) => engine({ accounts: [{ ...accounts[0], key: { provider: 'gemini', slot: 1, last4: 'x9Kf', addedBy: 'satyam@x.com', addedAt: new Date(Date.now() - 3_600_000).toISOString(), replacedAt: null, test: { at: new Date(Date.now() - 600_000).toISOString(), ok: true, ms: 220, message: 'The provider accepted the key.' } } }, accounts[1], accounts[2]], ...over });
+  const calls = () => admin.fetch.mock.calls.filter(c => c[1]?.method === 'POST').map(c => JSON.parse(c[1].body));
+
+  it('shows a stored key by its last four characters, who added it, and how the last test went', async () => {
+    admin.fetch.mockResolvedValue(withKey());
+    render(<AiEnginePage />);
+    await screen.findByLabelText('Daily cap for Satyam Google project');
+    const a = within(row('Satyam Google project'));
+    expect(a.getByText('…x9Kf')).toBeInTheDocument();
+    expect(a.getByText(/stored here/)).toBeInTheDocument();
+    expect(a.getByText(/Accepted, 220 ms/)).toBeInTheDocument();
+    expect(a.getByText(/Added by satyam@x.com/)).toBeInTheDocument();
+    expect(a.getByRole('button', { name: 'Test now' })).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain('AIza');
+  });
+
+  it('adds a key to a new account: password boxes, the name of the variable it goes to, cleared after saving', async () => {
+    let state: any = engine();
+    admin.fetch.mockImplementation(async (_p: string, o?: any) => (o?.method === 'POST' ? { ok: true, replaced: false, last4: 'kkkk', test: { ok: true, ms: 150, message: 'The provider accepted the key.' } } : state));
+    render(<AiEnginePage />);
+    await screen.findByLabelText('Daily cap for Satyam Google project');
+    fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Third project' } });
+    const box = screen.getByLabelText('API key') as HTMLInputElement;
+    expect(box.type).toBe('password'); expect(box.autocomplete).toBe('off');
+    const submit = screen.getByRole('button', { name: /test and store the key/i });
+    expect(submit).toBeDisabled();
+    fireEvent.change(box, { target: { value: `  ${GEM}  ` } });
+    state = withKey();
+    fireEvent.click(submit);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The key was stored', expect.stringContaining('kkkk')));
+    expect(calls()[0]).toEqual({ action: 'save-key', provider: 'gemini', slot: 3, values: { GEMINI_API_KEY_3: `  ${GEM}  ` }, label: 'Third project' });
+    expect(document.body.innerHTML).not.toContain('kkkkkkkkkk');                                                   // nothing of the key is left on the page
+  });
+
+  it('shows why a key was refused, and keeps the form open without the key being shown', async () => {
+    admin.fetch.mockImplementation(async (_p: string, o?: any) => { if (o?.method === 'POST') throw new Error(JSON.stringify({ error: 'The provider refused the key (400): API key not valid.' })); return engine(); });
+    render(<AiEnginePage />);
+    await screen.findByLabelText('Daily cap for Satyam Google project');
+    fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bad' } });
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: GEM } });
+    fireEvent.click(screen.getByRole('button', { name: /test and store the key/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The provider refused the key (400): API key not valid.');
+    expect(screen.getByRole('button', { name: /test and store the key/i })).toBeEnabled();
+  });
+
+  it('replaces, tests and removes a stored key', async () => {
+    admin.fetch.mockImplementation(async (_p: string, o?: any) => {
+      if (!o?.method) return withKey();
+      const b = JSON.parse(o.body);
+      if (b.action === 'test-key') return { test: { ok: true, ms: 90, message: 'The provider accepted the key.' } };
+      if (b.action === 'delete-key') return { ok: true, note: 'The stored key was removed.' };
+      return { ok: true, replaced: true, last4: 'ABCD', test: { ok: true, ms: 1, message: 'ok' } };
+    });
+    window.confirm = vi.fn(() => true);
+    render(<AiEnginePage />);
+    await screen.findByLabelText('Daily cap for Satyam Google project');
+    const a = within(row('Satyam Google project'));
+    fireEvent.click(a.getByRole('button', { name: 'Test now' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Tested', 'The provider accepted the key.'));
+    fireEvent.click(a.getByRole('button', { name: 'Replace the key' }));
+    fireEvent.change(a.getByLabelText('API key'), { target: { value: GEM } });
+    fireEvent.click(a.getByRole('button', { name: /test and replace the key/i }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The key was replaced', expect.stringContaining('ABCD')));
+    expect(calls().find(c => c.action === 'save-key')).toMatchObject({ provider: 'gemini', slot: 1, values: { GEMINI_API_KEY: GEM } });
+    fireEvent.click(a.getByRole('button', { name: 'Remove the key' }));
+    await waitFor(() => expect(calls().some(c => c.action === 'delete-key' && c.provider === 'gemini' && c.slot === 1)).toBe(true));
+  });
+
+  it('asks for two values for Cloudflare, and tells apart a key from the console and one from the worker\'s own secret', async () => {
+    const e = withKey(); e.snapshot.accounts[0].source = 'vault';
+    admin.fetch.mockResolvedValue(e);
+    render(<AiEnginePage />);
+    await screen.findByLabelText('Daily cap for Satyam Google project');
+    expect(within(row('Satyam Google project')).getByText('Worker uses it')).toBeInTheDocument();
+    expect(within(row('Groq')).getByText('On the worker')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
+    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'cloudflare' } });
+    expect(screen.getByLabelText('Account id')).toBeInTheDocument(); expect(screen.getByLabelText('API token')).toBeInTheDocument();
+  });
+
+  it('does not offer keys to someone who is not a superadmin, and says so', async () => {
+    admin.fetch.mockResolvedValue(withKey({ vault: { ready: true, problem: '', canEdit: false } }));
+    render(<AiEnginePage />);
+    await screen.findByLabelText('Daily cap for Satyam Google project');
+    expect(screen.getByText(/Only a superadmin can add, replace or remove a key/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace the key' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
+    expect(screen.queryByLabelText('API key')).toBeNull();
+    expect(screen.getByRole('button', { name: /add and show the steps/i })).toBeInTheDocument();
+  });
+
+  it('says plainly when the vault is not set up, and falls back to the terminal steps', async () => {
+    admin.fetch.mockResolvedValue(engine({ vault: { ready: false, problem: 'The key vault is not set up: the website has no KEYVAULT_MASTER_KEY secret.', canEdit: true } }));
+    render(<AiEnginePage />);
+    expect(await screen.findByText(/Keys cannot be stored on this page yet\. The key vault is not set up/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
+    expect(screen.queryByLabelText('API key')).toBeNull();
   });
 });
