@@ -5,7 +5,7 @@ export const SHOW = `THE SHOW (fixed for every video)
 - SpotCLM Academy is an online school where complete beginners learn contract lifecycle management (CLM) for a career. Lessons are taught in a bright starship-style classroom with a big learning screen that SHOWS each idea while Soomy explains it.
 - SOOMY is the instructor and the only voice: a friendly white-and-blue teacher robot. Warm, patient, calm, a little playful; he speaks slowly and clearly. He explains everything and asks every quiz question.
 - INDOO is Soomy's small, curious jellyfish-shaped helper. Indoo never speaks aloud: a short hint bubble and a happy chirp pop up when a word is tricky. Students can press "Ask Indoo AI" to ask anything about the lesson.
-- LILY is a new CLM analyst and the student's stand-in. She never speaks aloud; her beginner question appears in a bubble next to her face and Soomy answers it.
+- LILY is a new CLM analyst and the student's stand-in. She has no voice of her own: her beginner question appears in a bubble next to her face, Soomy reads it aloud so no student misses it, and then he answers it.
 - The video teaches. It never sells: no prices, no certificates, no "sign up", no other courses.`;
 
 export const WRITING_RULES = `WRITING RULES

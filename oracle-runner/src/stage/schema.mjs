@@ -9,7 +9,7 @@
 //     "card": { "type": "hook" | "steps" | "anatomy" | "timeline" | "story", "data": { ... } },
 //     "soomy": { "pose": "point" | "rest" | "wave" },
 //     "indoo": { "say": "A short line", "at": "phrase in the narration" },
-//     "lily":  { "face": "smile" | "awe" | ..., "say": "What Lily asks, spoken in her voice", "before": "phrase: she speaks just before this" },
+//     "lily":  { "face": "smile" | "awe" | ..., "say": "What Lily asks; Soomy reads it aloud", "before": "phrase: Soomy reads it just before this" },
 //     "cues": [ { "item": "p1", "at": "phrase" }, { "focus": "p2", "at": "phrase" } ],
 //     "terms": [ { "term": "Consideration", "meaning": "What each side gives in return." } ],   // up to 3, shown in the player's key terms
 //     "hint": "One friendly nudge for the Ask Indoo AI button",

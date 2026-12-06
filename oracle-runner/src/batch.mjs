@@ -4,6 +4,7 @@
 //   approve-> a person marks a lesson approved (the gate: nothing unapproved is ever built)
 //   build  -> Modal builds the approved lessons, two at a time, and publishes them
 // This file is the logic with no network or process calls, so it can be tested.
+import { VOICE_SPEED } from './stage/pace.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -50,14 +51,14 @@ export function estimateMinutes(script) {
   const scenes = script?.scenes || [];
   const words = scenes.reduce((a, s) => a + String(s.narration || '').split(/\s+/).filter(Boolean).length, 0);
   const pauses = scenes.reduce((a, s) => a + (s.quiz ? 8 : 0) + (Number(s.pause) || 0), 0);
-  return Math.round(((words * 0.5 + pauses + scenes.length * 1.2) / 60) * 10) / 10;
+  return Math.round(((words * 0.5 / VOICE_SPEED + pauses + scenes.length * 1.2) / 60) * 10) / 10;       // 0.5 s a word at the base pace; the voice is spoken faster by VOICE_SPEED
 }
 
 /** What a person should look at first, from what the writer and the reviewer reported. */
 export function flagsOf({ script, review, warnings = [], minutes, plan }) {
   const flags = [];
   const scenes = script?.scenes || [];
-  if (minutes != null && minutes < 5) flags.push({ level: 'warn', text: `short: about ${minutes} minutes (the target is 6 to 8; the lesson text may be too thin)` });
+  if (minutes != null && minutes < 4) flags.push({ level: 'warn', text: `short: about ${minutes} minutes (the target is 5 to 6 at the faster voice; the lesson text may be too thin)` });
   if (review?.skipped) flags.push({ level: 'warn', text: `not reviewed by a second model: ${review.skipped}` });
   if (review?.incomplete) flags.push({ level: 'warn', text: `review incomplete: ${review.incomplete}` });
   const weak = review?.summary?.weak || [];

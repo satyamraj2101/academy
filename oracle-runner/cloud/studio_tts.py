@@ -40,8 +40,10 @@ ATTEMPTS = 4            # first try plus up to three more seeds for a line that 
 PACE_TOLERANCE = 0.14   # how far a line's pace may be from the usual one before it is made again
 PRONOUNCE_MIN = 0.88    # a line must be heard back at least this well (by words) or it is made again
 MIN_CHARS = 28          # shorter lines are too short to judge by pace
-TARGET_CPS = 14.0       # a teacher's pace for beginners: about 150 words a minute (the model's own pace is about 19, far too fast)
-TEMPO_MIN, TEMPO_MAX = 0.62, 1.15   # how far a line may be slowed or sped up to reach it
+BASE_CPS = 14.0         # a teacher's pace for beginners: about 150 words a minute
+VOICE_SPEED = 1.30      # lessons are spoken 1.30x faster than that (the same number as VOICE_SPEED in src/stage/pace.mjs; a test compares them)
+TARGET_CPS = round(BASE_CPS * VOICE_SPEED, 1)   # 18.2 characters a second (the model's own pace is about 19)
+TEMPO_MIN, TEMPO_MAX = 0.62, 1.40   # how far a line may be slowed or sped up to reach it (a slow line is about 14 characters a second, and 1.30x of the base pace is 18.2)
 
 
 def _seed(text: str, k: int) -> int:

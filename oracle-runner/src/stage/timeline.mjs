@@ -50,7 +50,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     const sentStart = [];
     let t = narrStart, lilySay = null;
     vs.forEach((s, j) => {
-      if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text, silent: !!lily.silent }; if (lily.file) audio.push({ file: lily.file, start: t, dur: lily.dur, who: 'lily' }); t += lily.dur + SENT_GAP; }
+      if (lily && j === j0) { lilySay = { t0: t, t1: t + lily.dur, text: lily.text, silent: !!lily.silent || lily.reader === 'soomy', reader: lily.reader || 'lily' }; if (lily.file) audio.push({ file: lily.file, start: t, dur: lily.dur, who: lily.reader === 'soomy' ? 'soomy' : 'lily' }); t += lily.dur + SENT_GAP; }
       sentStart.push(t); audio.push({ file: s.file, start: t, dur: s.dur, who: 'soomy' }); t += s.dur + SENT_GAP;
     });
     // a question scene: Soomy says "Quiz time!", then the video holds still for THINK seconds. The player pauses here and draws the question from the checkpoint data.

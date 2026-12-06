@@ -10,10 +10,11 @@ import { createHash } from 'node:crypto';
 import { MOODS } from './schema.mjs';
 import { splitSentences } from './text.mjs';
 import { readWav, writeWav, trim, level } from './wav.mjs';
+import { VOICE_SPEED } from './pace.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const LILY_REF = fileURLToPath(new URL('../../assets/studio/lily_ref.wav', import.meta.url));
-const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts5', engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
+const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts6', VOICE_SPEED, engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
 
 /** Every line to be spoken, which of them still need speaking, and the request for the speaking service. */
 export function planVoice(script, outDir, engine = 'chatterbox') {
@@ -23,6 +24,8 @@ export function planVoice(script, outDir, engine = 'chatterbox') {
   for (const sc of script.scenes) {
     const [ex, cfg] = MOODS[sc.mood];
     splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, exaggeration: ex, cfg }));
+    // Lily's question is read aloud by Soomy, in his own voice, so a student who is not looking at the bubble never misses it
+    if (sc.lily?.say) items.push({ id: `${sc.id}__lily`, scene: sc.id, kind: 'lily', text: String(sc.lily.say).trim(), exaggeration: Math.min(0.62, ex + 0.05), cfg });
   }
   for (const it of items) it.key = key(engine, it);
   const manifestPath = join(vdir, `keys-${engine}.json`);
@@ -46,7 +49,7 @@ export function finishVoice(script, outDir, engine = 'chatterbox') {
   const { items } = JSON.parse(readFileSync(join(vdir, 'plan.json'), 'utf8'));
   const clip = (it) => {
     const { samples, rate } = readWav(join(raw, `${it.id}.wav`));
-    const t = level(trim(samples, rate), it.kind === 'lily' ? 0.115 : 0.125);
+    const t = level(trim(samples, rate), 0.125);                 // Soomy reads Lily's question too, so it is as loud as the rest
     const file = join(vdir, `${it.id}.wav`);
     writeWav(file, t, rate);
     return { text: it.text, file, dur: t.length / rate, rate };
@@ -56,8 +59,9 @@ export function finishVoice(script, outDir, engine = 'chatterbox') {
     scenes[sc.id] = { sentences: items.filter(i => i.scene === sc.id && i.kind === 'sentence').map(clip) };
     const ans = items.filter(i => i.scene === sc.id && i.kind === 'answer').map(clip);
     if (ans.length) scenes[sc.id].answer = ans;
-    // Lily does not speak aloud: her question is shown (her face, a highlighted bubble) for as long as it takes to read it, and Soomy is quiet meanwhile.
-    if (sc.lily?.say) scenes[sc.id].lily = { text: sc.lily.say, file: null, dur: Math.max(3, 1.2 + sc.lily.say.length / 14), rate: 0, silent: true };
+    // Lily does not have a voice of her own: her question is shown (her face, a highlighted bubble) while Soomy reads it aloud.
+    const ask = items.find(i => i.scene === sc.id && i.kind === 'lily');
+    if (ask) scenes[sc.id].lily = { ...clip(ask), reader: 'soomy' };
   }
   const voice = { engine, scenes };
   writeFileSync(join(vdir, 'voice.json'), JSON.stringify(voice));

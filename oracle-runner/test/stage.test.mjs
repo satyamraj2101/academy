@@ -174,7 +174,7 @@ test('audit: bold exclamations are not key terms', () => {
   assert.deepEqual(keyTerms('You did **Great job!** and learned **Merge** today.'), ['Merge']);
 });
 
-test("Lily's question is silent: no second voice, Soomy pauses while it is read", () => {
+test("older voice data that has no recording of Lily's question: it is shown silently and Soomy pauses while it is read", () => {
   const scene = story('A renewal date matters. Good question. You set the alert early. Then nobody is surprised.', { face: 'concerned', say: ASK, before: 'Good question' });
   const sent = (text, dur) => ({ text, file: `/x/${text}.wav`, dur, rate: 24000 });
   const voice = { engine: 'chatterbox', scenes: { s2: { sentences: ['A renewal date matters.', 'Good question.', 'You set the alert early.', 'Then nobody is surprised.'].map(t => sent(t, 2)),
