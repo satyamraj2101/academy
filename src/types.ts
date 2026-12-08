@@ -16,6 +16,7 @@ export type ActivePage =
   | 'courses'
   | 'certifications'
   | 'login'
+  | 'help'
   | 'signup'
   | 'dashboard'
   | 'privacy'

@@ -1,11 +1,12 @@
 import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
-import { useNavigate, useLocation, Routes, Route, Link, matchPath } from 'react-router-dom';
+import { useNavigate, useLocation, Routes, Route, Link, Navigate, matchPath } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActivePage } from './types';
 import { Dialog, DialogBackdrop, DialogPanel } from '@headlessui/react';
 import { useTheme } from './hooks/useTheme';
 import { HapticButton, playPremiumHapticSound, hapticSettings } from './components/HapticButton';
 import { AcademyProvider, useAcademy } from './academy/context';
+import { AuthDialogProvider, AuthRoute, useAuthDialog } from './academy/AuthDialog';
 import { CookieConsentBanner, getStoredCookieConsent } from './components/CookieConsent';
 import { SpotLogoLight, SpotLogoDark } from './components/SpotLogo';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -23,7 +24,7 @@ const BARE_LAYOUT_ROUTES = [
 ];
 
 import {
-  Menu, X, Volume2, VolumeX, Sun, Moon, User, Home, BookOpen, LayoutDashboard, Award
+  Menu, X, Volume2, VolumeX, Sun, Moon, User, Home, BookOpen, LayoutDashboard, Award, LifeBuoy
 } from 'lucide-react';
 
 const AcademyHomeComponent = lazy(() => import('./pages/academy/AcademyHome').then(m => ({ default: m.AcademyHomeComponent })));
@@ -32,8 +33,6 @@ const CourseDetailComponent = lazy(() => import('./pages/academy/CourseDetail').
 const CoursePlayerComponent = lazy(() => import('./pages/academy/CoursePlayer').then(m => ({ default: m.CoursePlayerComponent })));
 const QuizPlayerComponent = lazy(() => import('./pages/academy/QuizPlayer').then(m => ({ default: m.QuizPlayerComponent })));
 const CertificationsComponent = lazy(() => import('./pages/academy/Certifications').then(m => ({ default: m.CertificationsComponent })));
-const LoginComponent = lazy(() => import('./pages/academy/Login').then(m => ({ default: m.LoginComponent })));
-const SignupComponent = lazy(() => import('./pages/academy/Signup').then(m => ({ default: m.SignupComponent })));
 const DashboardComponent = lazy(() => import('./pages/academy/Dashboard').then(m => ({ default: m.DashboardComponent })));
 const LeaderboardComponent = lazy(() => import('./pages/academy/Leaderboard').then(m => ({ default: m.LeaderboardComponent })));
 const PeerReviewsComponent = lazy(() => import('./pages/academy/PeerReviews').then(m => ({ default: m.PeerReviewsComponent })));
@@ -66,6 +65,7 @@ function AppLayout() {
       '/certifications': 'certifications',
       '/login': 'login',
       '/signup': 'signup',
+      '/help': 'help',
       '/dashboard': 'dashboard',
     };
     return map[normalizedPath] || 'academy';
@@ -78,6 +78,7 @@ function AppLayout() {
   }, [location.pathname]);
 
   const { theme: themeMode, toggleTheme } = useTheme();
+  const { openAuth } = useAuthDialog();
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [cookieConsent, setCookieConsent] = useState<'accepted' | 'declined' | null>(() => getStoredCookieConsent());
@@ -173,6 +174,7 @@ function AppLayout() {
                   )}
                   <Link to="/courses" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'courses' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Courses</Link>
                   <Link to="/certifications" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'certifications' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Certifications</Link>
+                  <Link to="/help" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'help' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Help</Link>
                   
                   <div className="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-2" />
                   
@@ -185,8 +187,8 @@ function AppLayout() {
                     </>
                   ) : (
                     <>
-                      <HapticButton onClick={() => handlePageNavigation('login')} className="px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors">Sign in</HapticButton>
-                      <HapticButton onClick={() => handlePageNavigation('signup')} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-control transition-colors">Sign up</HapticButton>
+                      <HapticButton onClick={() => openAuth('signin')} className="px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors">Sign in</HapticButton>
+                      <HapticButton onClick={() => openAuth('signup')} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-control transition-colors">Sign up</HapticButton>
                     </>
                   )}
                 </nav>
@@ -235,6 +237,7 @@ function AppLayout() {
                     )}
                     <HapticButton onClick={() => handlePageNavigation('courses')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><BookOpen className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Courses</HapticButton>
                     <HapticButton onClick={() => handlePageNavigation('certifications')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><Award className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Certifications</HapticButton>
+                    <HapticButton onClick={() => handlePageNavigation('help')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><LifeBuoy className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Help and contact</HapticButton>
                     
                     {user ? (
                       <>
@@ -242,8 +245,8 @@ function AppLayout() {
                       </>
                     ) : (
                       <>
-                        <HapticButton onClick={() => handlePageNavigation('login')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3 mt-4">Sign in</HapticButton>
-                        <HapticButton onClick={() => handlePageNavigation('signup')} className="w-full p-3 bg-indigo-600 text-sm font-medium text-white rounded-control text-left flex items-center gap-3">Create account</HapticButton>
+                        <HapticButton onClick={() => { setMobileMenuOpen(false); openAuth('signin'); }} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3 mt-4">Sign in</HapticButton>
+                        <HapticButton onClick={() => { setMobileMenuOpen(false); openAuth('signup'); }} className="w-full p-3 bg-indigo-600 text-sm font-medium text-white rounded-control text-left flex items-center gap-3">Create account</HapticButton>
                       </>
                     )}
                   </div>
@@ -265,9 +268,12 @@ function AppLayout() {
                 <Route path="/course-player/:courseId/lesson/:lessonId" element={<ProtectedRoute><CoursePlayerComponent /></ProtectedRoute>} />
                 <Route path="/quiz-player/:id" element={<ProtectedRoute><QuizPlayerComponent /></ProtectedRoute>} />
                 <Route path="/certifications" element={<CertificationsComponent />} />
-                <Route path="/support" element={<SupportComponent onOpenProposalModal={openProposalModal} />} />
-                <Route path="/login" element={<LoginComponent />} />
-                <Route path="/signup" element={<SignupComponent />} />
+                <Route path="/help" element={<SupportComponent onOpenProposalModal={openProposalModal} />} />
+                <Route path="/support" element={<Navigate to="/help" replace />} />
+                <Route path="/contact" element={<Navigate to="/help#contact" replace />} />
+                <Route path="/login" element={<AuthRoute mode="signin"><AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} /></AuthRoute>} />
+                <Route path="/signup" element={<AuthRoute mode="signup"><AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} /></AuthRoute>} />
+                <Route path="/reset-password" element={<AuthRoute mode="reset"><AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} /></AuthRoute>} />
                 <Route path="/dashboard" element={<ProtectedRoute><DashboardComponent /></ProtectedRoute>} />
                 <Route path="/leaderboard" element={<ProtectedRoute><LeaderboardComponent /></ProtectedRoute>} />
                 <Route path="/peer-reviews" element={<ProtectedRoute><PeerReviewsComponent /></ProtectedRoute>} />
@@ -305,13 +311,17 @@ function AppLayout() {
             <Award className="w-5 h-5 mb-1" />
             <span className="text-[11px] font-medium">Certs</span>
           </button>
+          <button onClick={() => handlePageNavigation('help')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'help' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
+            <LifeBuoy className="w-5 h-5 mb-1" />
+            <span className="text-[11px] font-medium">Help</span>
+          </button>
           {user ? (
             <button onClick={() => setMobileMenuOpen(true)} className="flex flex-col items-center p-2 rounded-control transition-colors text-slate-500 hover:text-slate-900 dark:hover:text-white">
               <Menu className="w-5 h-5 mb-1" />
               <span className="text-[11px] font-medium">More</span>
             </button>
           ) : (
-            <button onClick={() => handlePageNavigation('login')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'login' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
+            <button onClick={() => openAuth('signin')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'login' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
               <User className="w-5 h-5 mb-1" />
               <span className="text-[11px] font-medium">Sign In</span>
             </button>
@@ -361,8 +371,10 @@ function AppLayout() {
 export default function App() {
   return (
     <AcademyProvider>
+      <AuthDialogProvider>
         <AppLayout />
         <CommandPalette />
-      </AcademyProvider>
+      </AuthDialogProvider>
+    </AcademyProvider>
   );
 }

@@ -431,6 +431,8 @@ body {
 /* ── One page frame for every student page ────────────────────────────────────────────────────────────────────────────────────────
    Same maximum width and the same gutters on the dashboard, course pages, catalog, lesson player and the rest, so a page never leaves
    a band of empty space the page next to it fills. Gutters: 16 on a phone, 24, 40, then 56 on very wide screens. */
+.hide-scrollbar { scrollbar-width: none; }
+.hide-scrollbar::-webkit-scrollbar { display: none; }
 .page-frame { width: 100%; margin-inline: auto; max-width: 1840px; padding-inline: 1rem; }
 @media (min-width: 640px) { .page-frame { padding-inline: 1.5rem; } }
 @media (min-width: 1024px) { .page-frame { padding-inline: 2.5rem; } }

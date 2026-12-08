@@ -1,98 +1,169 @@
 import { useState, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Mail, MessageCircle, FileText, Search, ChevronDown } from 'lucide-react';
-import { HapticButton } from '../../components/HapticButton';
-import { BottomCTA } from '../shared';
+import { Link } from 'react-router-dom';
+import { Mail, Search, ChevronDown, Loader2, CheckCircle2, AlertCircle, BadgeCheck, Users } from 'lucide-react';
+import { PageBand } from '../../components/PageBand';
+import { useAcademy } from '../../academy/context';
 
 const SUPPORT_EMAIL = 'info@spotclm.com';
 
-export function SupportComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [search, setSearch] = useState('');
-  const faqSectionRef = useRef<HTMLDivElement>(null);
+const FAQS = [
+  { q: 'How do I enrol in a course?', a: 'Open a course from the catalog and choose Enrol. Paid courses go through checkout first. You need an account, and creating one is free.' },
+  { q: 'How do I access my certificates?', a: 'Once you complete a course or pass an exam, your certificate appears on the Certifications tab of your student dashboard. From there you can download a PDF or share a direct verification link.' },
+  { q: 'How can someone verify my certificate?', a: 'Every certificate carries a credential code. Anyone can enter it in the verify box on the Certifications page to confirm it is genuine and see who it was awarded to.' },
+  { q: 'Can I retake a certification exam?', a: 'Yes. If you fail an exam, you can retake it after a 24-hour waiting period. Some premium exams may require an additional fee for retakes after the 3rd attempt.' },
+  { q: 'How long do I have access to course materials?', a: 'You have lifetime access to the materials for any course you have enrolled in, including future updates to those materials.' },
+  { q: 'I forgot my password.', a: 'Choose Sign in, then Forgot password, and enter your email. We send a link that works for one hour.' },
+  { q: 'I hit a technical issue in the course player.', a: 'Clear your browser cache and turn off any ad blocker that might be interfering with video delivery. If the issue continues, send us a message below and tell us the course, the lesson and your browser.' },
+];
 
-  const faqs = [
-    { q: 'How do I access my certificates?', a: 'Once you complete a course or pass an exam, your certificate will automatically appear on the Certifications tab of your Student Dashboard. From there, you can download a PDF or share a direct verification link.' },
-    { q: 'Can I retake a certification exam?', a: 'Yes. If you fail an exam, you can retake it after a 24-hour waiting period. Some premium exams may require an additional fee for retakes after the 3rd attempt.' },
-    { q: 'How long do I have access to course materials?', a: 'You have lifetime access to the materials for any course you have enrolled in, including future updates to those materials.' },
-    { q: 'I encountered a technical issue in the Course Player.', a: 'Please clear your browser cache and disable any ad-blockers that might be interfering with our video delivery network. If the issue persists, submit a ticket below.' }
-  ];
+const TOPICS = ['A course or lesson', 'Payment or billing', 'My certificate', 'My account', 'Training for a team', 'Something else'];
 
-  const filteredFaqs = faqs.filter(faq =>
-    faq.q.toLowerCase().includes(search.toLowerCase()) || faq.a.toLowerCase().includes(search.toLowerCase())
-  );
+const FIELD = 'min-h-[48px] w-full rounded-control border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[#0a255c] focus:ring-2 focus:ring-sky-400/40 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-sky-400';
 
-  const scrollToFaqs = () => faqSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+function ContactForm() {
+  const { user } = useAcademy();
+  const [name, setName] = useState(user?.fullName || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [topic, setTopic] = useState(TOPICS[0]);
+  const [message, setMessage] = useState('');
+  const [trap, setTrap] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (trap) { setState('sent'); return; } // a bot filled the hidden field
+    setState('sending');
+    try {
+      const res = await fetch('/api/enquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName: name.trim(), email: email.trim(), service: `Academy help: ${topic}`, description: message.trim(), source: 'academy_help' }),
+      });
+      setState(res.ok ? 'sent' : 'failed');
+    } catch {
+      setState('failed');
+    }
+  };
+
+  if (state === 'sent') {
+    return (
+      <div className="flex min-h-[320px] flex-col items-start justify-center">
+        <CheckCircle2 className="h-8 w-8 text-emerald-600" strokeWidth={1.5} aria-hidden="true" />
+        <h3 className="mt-4 text-xl font-semibold text-slate-900 dark:text-white">Message sent</h3>
+        <p className="mt-2 text-slate-600 dark:text-slate-400">We will reply to {email || 'your email'}. Replies usually come within a working day.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="pt-24 pb-16 min-h-screen bg-slate-50 dark:bg-slate-950">
-      <Helmet><title>Support Portal | SpotCLM Academy</title></Helmet>
-
-      <div className="page-frame">
-        <div className="text-center mb-16">
-          <h1 className="text-4xl md:text-5xl font-medium mb-4 text-slate-900 dark:text-white">How can we help</h1>
-          <div className="relative max-w-xl mx-auto mt-8">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search answers"
-              className="w-full pl-12 pr-4 py-4 rounded-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-base outline-none focus:border-indigo-600"
-            />
-          </div>
+    <form onSubmit={submit} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="help-name" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Name</label>
+          <input id="help-name" required autoComplete="name" value={name} onChange={e => setName(e.target.value)} className={FIELD} />
         </div>
-
-        <div className="grid md:grid-cols-3 gap-6 mb-16">
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-card border border-slate-200 dark:border-slate-800 text-center flex flex-col items-center">
-            <FileText className="w-6 h-6 text-slate-500 mb-4" strokeWidth={1.5} aria-hidden="true" />
-            <h3 className="font-medium mb-2 text-slate-900 dark:text-white">Knowledge base</h3>
-            <p className="text-sm text-slate-500 mb-4 flex-1">Guides and answers to common questions.</p>
-            <HapticButton onClick={scrollToFaqs} className="min-h-[44px] text-sm font-medium text-slate-900 dark:text-white hover:underline">Browse FAQs &rarr;</HapticButton>
-          </div>
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-card border border-slate-200 dark:border-slate-800 text-center flex flex-col items-center">
-            <MessageCircle className="w-6 h-6 text-slate-500 mb-4" strokeWidth={1.5} aria-hidden="true" />
-            <h3 className="font-medium mb-2 text-slate-900 dark:text-white">Community forum</h3>
-            <p className="text-sm text-slate-500 mb-4 flex-1">Ask questions and learn from other CLM professionals.</p>
-            <HapticButton disabled title="Coming soon" className="text-slate-400 text-sm font-medium cursor-not-allowed">Coming soon</HapticButton>
-          </div>
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-card border border-slate-200 dark:border-slate-800 text-center flex flex-col items-center">
-            <Mail className="w-6 h-6 text-slate-500 mb-4" strokeWidth={1.5} aria-hidden="true" />
-            <h3 className="font-medium mb-2 text-slate-900 dark:text-white">Contact support</h3>
-            <p className="text-sm text-slate-500 mb-4 flex-1">Can't find what you need? Send us a ticket.</p>
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex items-center min-h-[44px] text-sm font-medium text-slate-900 dark:text-white hover:underline">Email us &rarr;</a>
-          </div>
+        <div>
+          <label htmlFor="help-email" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
+          <input id="help-email" type="email" required autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={FIELD} />
         </div>
+      </div>
+      <div>
+        <label htmlFor="help-topic" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">What is it about</label>
+        <select id="help-topic" value={topic} onChange={e => setTopic(e.target.value)} className={FIELD}>
+          {TOPICS.map(t => <option key={t}>{t}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="help-message" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Message</label>
+        <textarea id="help-message" required rows={5} value={message} onChange={e => setMessage(e.target.value)} className={`${FIELD} resize-y py-3`} placeholder="Tell us what happened, and the course or lesson if it applies" />
+      </div>
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>Leave this empty<input tabIndex={-1} autoComplete="off" value={trap} onChange={e => setTrap(e.target.value)} /></label>
+      </div>
+      {state === 'failed' && (
+        <p role="alert" className="flex items-start gap-2 rounded-control border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <span>That did not send. Try again, or email <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</span>
+        </p>
+      )}
+      <button disabled={state === 'sending'} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] disabled:opacity-60 dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
+        {state === 'sending' ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Sending" /> : 'Send message'}
+      </button>
+    </form>
+  );
+}
 
-        <div ref={faqSectionRef} className="bg-white dark:bg-slate-900 rounded-card border border-slate-200 dark:border-slate-800 p-8 md:p-12 scroll-mt-24">
-          <h2 className="text-2xl font-medium mb-8 text-slate-900 dark:text-white">Frequently asked questions</h2>
-          <div className="space-y-4">
-            {filteredFaqs.map((faq) => {
-              const i = faqs.indexOf(faq);
+export function SupportComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [search, setSearch] = useState('');
+  const faqRef = useRef<HTMLElement>(null);
+  const q = search.trim().toLowerCase();
+  const faqs = FAQS.filter(f => !q || f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q));
+
+  return (
+    <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
+      <Helmet><title>Help and contact | SpotCLM Academy</title></Helmet>
+
+      <PageBand title="Help and contact" subtitle="Answers to the common questions, and a way to reach us when they are not enough.">
+        <div className="relative mt-8 max-w-2xl">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" strokeWidth={1.5} aria-hidden="true" />
+          <input
+            type="search" value={search} aria-label="Search answers" placeholder="Search answers"
+            onChange={e => { setSearch(e.target.value); setOpenFaq(null); }}
+            className="min-h-[56px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 text-base text-slate-900 shadow-raised outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
+          />
+        </div>
+      </PageBand>
+
+      <div className="page-frame grid gap-12 py-12 md:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-16">
+        <section ref={faqRef} aria-labelledby="faq-title">
+          <h2 id="faq-title" className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Common questions</h2>
+          <div className="mt-6 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            {faqs.map(faq => {
+              const i = FAQS.indexOf(faq);
+              const open = openFaq === i;
               return (
-                <div key={i} className="border border-slate-200 dark:border-slate-800 rounded-control overflow-hidden">
-                  <button
-                    onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                    className="w-full px-6 py-4 flex items-center justify-between text-left font-medium bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    {faq.q}
-                    <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform shrink-0 ml-3 ${openFaq === i ? 'rotate-180' : ''}`} />
-                  </button>
-                  {openFaq === i && (
-                    <div className="px-6 py-4 text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-200 dark:border-slate-800">
-                      {faq.a}
-                    </div>
-                  )}
+                <div key={faq.q}>
+                  <h3>
+                    <button
+                      type="button" aria-expanded={open} onClick={() => setOpenFaq(open ? null : i)}
+                      className="flex min-h-[56px] w-full items-center justify-between gap-4 py-4 text-left font-medium text-slate-900 transition-colors hover:text-[#0a255c] dark:text-white dark:hover:text-sky-300"
+                    >
+                      {faq.q}
+                      <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </h3>
+                  {open && <p className="pb-5 pr-8 leading-relaxed text-slate-600 dark:text-slate-400">{faq.a}</p>}
                 </div>
               );
             })}
-            {filteredFaqs.length === 0 && (
-              <p className="text-center text-slate-400 py-8">No answers match "{search}". Try a different search, or <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-600 hover:underline">email us</a> directly.</p>
+            {faqs.length === 0 && (
+              <p className="py-10 text-slate-600 dark:text-slate-400">No answers match "{search}". Send us a message and we will help.</p>
             )}
           </div>
-        </div>
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-2">
+            <Link to="/certifications#verify" className="group flex items-start gap-3 rounded-card border border-slate-200 bg-white p-5 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+              <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={1.5} aria-hidden="true" />
+              <span><span className="block font-medium text-slate-900 dark:text-white">Verify a certificate</span><span className="mt-1 block text-sm text-slate-600 dark:text-slate-400">Check a credential code</span></span>
+            </Link>
+            <button type="button" onClick={() => onOpenProposalModal('Team training')} className="group flex items-start gap-3 rounded-card border border-slate-200 bg-white p-5 text-left transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+              <Users className="mt-0.5 h-5 w-5 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={1.5} aria-hidden="true" />
+              <span><span className="block font-medium text-slate-900 dark:text-white">Training a whole team</span><span className="mt-1 block text-sm text-slate-600 dark:text-slate-400">Request a proposal</span></span>
+            </button>
+          </div>
+        </section>
+
+        <section id="contact" aria-labelledby="contact-title" className="scroll-mt-28 self-start rounded-feature border border-slate-200 bg-white p-6 shadow-rest dark:border-slate-800 dark:bg-slate-900 md:p-8 lg:sticky lg:top-28">
+          <h2 id="contact-title" className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">Contact us</h2>
+          <p className="mb-6 mt-1 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+            <Mail className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:underline">{SUPPORT_EMAIL}</a>
+          </p>
+          <ContactForm />
+        </section>
       </div>
-      <BottomCTA onOpenProposalModal={onOpenProposalModal} />
     </div>
   );
 }

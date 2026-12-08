@@ -1,76 +1,93 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Helmet } from 'react-helmet-async';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BottomCTA } from '../shared';
 import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
-import { CourseCard, formatPrice } from '../../components/CourseCard';
+import { CourseCard, Rating, formatPrice } from '../../components/CourseCard';
 import { PageBand } from '../../components/PageBand';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
-import { Loader2, BookOpen, Star, Clock, Layers, Search, X, SlidersHorizontal } from 'lucide-react';
+import { useAuthDialog } from '../../academy/AuthDialog';
+import { Loader2, BookOpen, Clock, Layers, Search, X, SlidersHorizontal, LayoutGrid, Rows3, Infinity as InfinityIcon, BadgeCheck, Gauge } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
+const PRICES = [
+  { id: 'free', label: 'Free', test: (c: any) => c.price_usd === 0 },
+  { id: 'u1k', label: 'Under $1,000', test: (c: any) => c.price_usd > 0 && c.price_usd < 100000 },
+  { id: '1k3k', label: '$1,000 to $3,000', test: (c: any) => c.price_usd >= 100000 && c.price_usd <= 300000 },
+  { id: 'o3k', label: 'Over $3,000', test: (c: any) => c.price_usd > 300000 },
+];
 const SORTS = [
   { id: 'recommended', label: 'Recommended' },
+  { id: 'popular', label: 'Most enrolled' },
+  { id: 'rating', label: 'Highest rated' },
   { id: 'price-asc', label: 'Price: low to high' },
   { id: 'price-desc', label: 'Price: high to low' },
   { id: 'title', label: 'Title A to Z' },
 ];
 
-function FilterGroup({ label, allLabel, options, value, onChange, counts }: {
-  label: string; allLabel: string; options: string[]; value: string; onChange: (v: string) => void; counts: Record<string, number>;
-}) {
+interface Filters { category: string; level: string; price: string; rating: string; platform: string; q: string }
+const NONE: Filters = { category: 'All', level: 'All', price: 'All', rating: 'All', platform: 'All', q: '' };
+type Key = keyof Filters;
+
+function matches(c: any, f: Filters, skip?: Key): boolean {
+  if (skip !== 'category' && f.category !== 'All' && c.category !== f.category) return false;
+  if (skip !== 'level' && f.level !== 'All' && c.level !== f.level) return false;
+  if (skip !== 'price' && f.price !== 'All' && !PRICES.find(p => p.id === f.price)!.test(c)) return false;
+  if (skip !== 'rating' && f.rating !== 'All' && !(c.review_count > 0 && c.avg_rating >= 4)) return false;
+  if (skip !== 'platform' && f.platform !== 'All' && !(c.platforms || []).includes(f.platform)) return false;
+  if (skip !== 'q' && f.q.trim() && !`${c.title} ${c.description} ${c.category}`.toLowerCase().includes(f.q.trim().toLowerCase())) return false;
+  return true;
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset>
-      <legend className="text-sm font-medium text-slate-900 dark:text-white">{label}</legend>
-      <ul className="mt-3 space-y-1">
-        {['All', ...options].map(o => {
-          const on = value === o;
-          const n = o === 'All' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[o] || 0;
-          if (o !== 'All' && n === 0) return null;
-          return (
-            <li key={o}>
-              <button
-                type="button"
-                aria-pressed={on}
-                onClick={() => onChange(o)}
-                className={`flex min-h-[36px] w-full items-center justify-between rounded-control px-3 text-left text-sm transition-colors ${on ? 'bg-[#0a255c] font-medium text-white dark:bg-sky-400 dark:text-[#0a255c]' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
-              >
-                <span className="truncate">{o === 'All' ? allLabel : o}</span>
-                <span className="tabular ml-3 font-mono text-xs opacity-70">{n}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <legend className="text-sm font-medium text-slate-900 dark:text-white">{title}</legend>
+      <ul className="mt-2 space-y-0.5">{children}</ul>
     </fieldset>
+  );
+}
+
+function Option({ label, count, on, onClick }: { label: string; count: number; on: boolean; onClick: () => void }) {
+  if (!on && count === 0) return null;
+  return (
+    <li>
+      <button
+        type="button" aria-pressed={on} onClick={onClick}
+        className={`flex min-h-[36px] w-full items-center justify-between rounded-control px-3 text-left text-sm transition-colors ${on ? 'bg-[#0a255c] font-medium text-white dark:bg-sky-400 dark:text-[#0a255c]' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
+      >
+        <span className="truncate">{label}</span>
+        <span className="tabular ml-3 font-mono text-xs opacity-70">{count}</span>
+      </button>
+    </li>
   );
 }
 
 export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAcademy();
+  const { openAuth } = useAuthDialog();
   const [courses, setCourses] = useState<any[]>([]);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'catalog' | 'my-courses'>('catalog');
   const [selectedCourseForModal, setSelectedCourseForModal] = useState<any>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [selectedLevel, setSelectedLevel] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [filters, setFilters] = useState<Filters>({ ...NONE, q: searchParams.get('q') || '' });
   const [sort, setSort] = useState('recommended');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [panelOpen, setPanelOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
+  const set = (k: Key, v: string) => setFilters(f => ({ ...f, [k]: v }));
 
   // Escape closes the quick-view panel, as keyboard users expect from a dialog.
   useEffect(() => {
     if (!selectedCourseForModal) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedCourseForModal(null);
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedCourseForModal(null); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedCourseForModal]);
@@ -78,7 +95,6 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   useEffect(() => {
     const fetchCourses = academyAPI.courses.list();
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
-
     Promise.all([fetchCourses, fetchEnrollments])
       .then(([resCourses, resEnrollments]) => {
         if (resCourses?.success) setCourses(resCourses.courses);
@@ -88,185 +104,230 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
       .catch(() => setLoading(false));
   }, [user]);
 
-  const categories: string[] = Array.from(new Set(courses.map(c => c.category)));
-  const enrolledCourseIds = new Set(enrollments.map(e => e.course_id));
-  const catalogCourses = courses.filter(c => !enrolledCourseIds.has(c.id));
+  const enrolledIds = useMemo(() => new Set(enrollments.map(e => e.course_id)), [enrollments]);
+  const catalog = useMemo(() => courses.filter(c => !enrolledIds.has(c.id)), [courses, enrolledIds]);
+  const categories: string[] = useMemo(() => Array.from(new Set(catalog.map(c => c.category))), [catalog]);
+  const platforms: string[] = useMemo(() => {
+    const n: Record<string, number> = {};
+    for (const c of catalog) for (const p of c.platforms || []) if (p !== 'All Platforms') n[p] = (n[p] || 0) + 1;
+    return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 8);
+  }, [catalog]);
 
-  const matchesSearch = (c: any) => !searchQuery.trim() || `${c.title} ${c.description}`.toLowerCase().includes(searchQuery.trim().toLowerCase());
-  // Counts next to each filter follow the other filters, so a number always matches what the list would show.
-  const categoryCounts: Record<string, number> = {};
-  const levelCounts: Record<string, number> = {};
-  for (const c of catalogCourses) {
-    if (!matchesSearch(c)) continue;
-    if (selectedLevel === 'All' || c.level === selectedLevel) categoryCounts[c.category] = (categoryCounts[c.category] || 0) + 1;
-    if (selectedCategory === 'All' || c.category === selectedCategory) levelCounts[c.level] = (levelCounts[c.level] || 0) + 1;
-  }
+  // The number beside each option counts what the list would hold if that option were chosen.
+  const countFor = (k: Key, test: (c: any) => boolean) => catalog.filter(c => matches(c, filters, k) && test(c)).length;
 
-  const filteredCourses = catalogCourses
-    .filter(c => (selectedCategory === 'All' || c.category === selectedCategory) && (selectedLevel === 'All' || c.level === selectedLevel) && matchesSearch(c))
-    .sort((a, b) => {
-      if (sort === 'price-asc') return a.price_usd - b.price_usd;
-      if (sort === 'price-desc') return b.price_usd - a.price_usd;
-      if (sort === 'title') return String(a.title).localeCompare(String(b.title));
-      return 0;
-    });
+  const results = useMemo(() => {
+    const list = catalog.filter(c => matches(c, filters));
+    const by: Record<string, (a: any, b: any) => number> = {
+      popular: (a, b) => (b.enrollment_count || 0) - (a.enrollment_count || 0),
+      rating: (a, b) => (b.avg_rating || 0) - (a.avg_rating || 0) || (b.review_count || 0) - (a.review_count || 0),
+      'price-asc': (a, b) => a.price_usd - b.price_usd,
+      'price-desc': (a, b) => b.price_usd - a.price_usd,
+      title: (a, b) => String(a.title).localeCompare(String(b.title)),
+    };
+    return by[sort] ? [...list].sort(by[sort]) : list;
+  }, [catalog, filters, sort]);
 
-  const filtered = selectedCategory !== 'All' || selectedLevel !== 'All' || searchQuery.trim() !== '';
-  const clearFilters = () => { setSelectedCategory('All'); setSelectedLevel('All'); setSearchQuery(''); };
+  const active: { key: Key; label: string }[] = [
+    filters.category !== 'All' && { key: 'category' as Key, label: filters.category },
+    filters.level !== 'All' && { key: 'level' as Key, label: filters.level },
+    filters.price !== 'All' && { key: 'price' as Key, label: PRICES.find(p => p.id === filters.price)!.label },
+    filters.rating !== 'All' && { key: 'rating' as Key, label: '4 stars and up' },
+    filters.platform !== 'All' && { key: 'platform' as Key, label: filters.platform },
+    filters.q.trim() && { key: 'q' as Key, label: `"${filters.q.trim()}"` },
+  ].filter(Boolean) as { key: Key; label: string }[];
+  const panelFilterCount = active.filter(a => a.key !== 'category' && a.key !== 'q').length;
+
+  const enrolCourse = (course: any) => {
+    const target = course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}`;
+    if (!user) openAuth('signup', { redirect: target });
+    else navigate(target);
+  };
+
+  const search = (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" strokeWidth={1.5} aria-hidden="true" />
+      <input
+        type="search" value={filters.q} onChange={e => set('q', e.target.value)} placeholder="Search courses" aria-label="Search courses"
+        className="min-h-[52px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 text-base text-slate-900 outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
+      />
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
-      <Helmet>
-        <title>Course Catalog | SpotCLM Academy</title>
-      </Helmet>
+      <Helmet><title>Course Catalog | SpotCLM Academy</title></Helmet>
 
       <PageBand
-        title="Course catalog"
-        subtitle="Role-based training for contract lifecycle management, from your first repository to enterprise deployment."
+        title="Courses"
+        subtitle={catalog.length > 0 ? `${catalog.length} course${catalog.length === 1 ? '' : 's'} across ${categories.length} track${categories.length === 1 ? '' : 's'}` : 'Contract lifecycle management, taught by practitioners'}
+        aside={activeTab === 'catalog' ? search : undefined}
       >
-        {activeTab === 'catalog' && (
-          <div className="relative mt-8 max-w-2xl">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" strokeWidth={1.5} aria-hidden="true" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search courses"
-              aria-label="Search courses"
-              className="min-h-[56px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 text-base text-slate-900 shadow-raised outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
-            />
-          </div>
-        )}
+        <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
+          <li className="flex items-center gap-2"><InfinityIcon className="h-4 w-4 text-sky-300" strokeWidth={1.5} aria-hidden="true" /> Lifetime access</li>
+          <li className="flex items-center gap-2"><BadgeCheck className="h-4 w-4 text-sky-300" strokeWidth={1.5} aria-hidden="true" /> Certificate anyone can verify</li>
+          <li className="flex items-center gap-2"><Gauge className="h-4 w-4 text-sky-300" strokeWidth={1.5} aria-hidden="true" /> Learn at your own pace</li>
+        </ul>
         {user && (
-          <div role="tablist" aria-label="Catalog or your courses" className="mt-8 flex gap-1 overflow-x-auto hide-scrollbar">
+          <div role="tablist" aria-label="Catalog or your courses" className="mt-5 flex gap-1">
             {([['catalog', 'Catalog'], ['my-courses', 'My courses']] as const).map(([id, label]) => (
               <button
-                key={id}
-                role="tab"
-                aria-selected={activeTab === id}
-                onClick={() => setActiveTab(id)}
-                className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-control px-4 text-sm font-medium transition-colors ${activeTab === id ? 'bg-white text-[#0a255c]' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                key={id} role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}
+                className={`flex min-h-[40px] items-center gap-2 rounded-control px-4 text-sm font-medium transition-colors ${activeTab === id ? 'bg-white text-[#0a255c]' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
               >
                 {label}
-                {id === 'my-courses' && enrollments.length > 0 && (
-                  <span className="tabular font-mono text-xs opacity-80">{enrollments.length}</span>
-                )}
+                {id === 'my-courses' && enrollments.length > 0 && <span className="tabular font-mono text-xs opacity-80">{enrollments.length}</span>}
               </button>
             ))}
           </div>
         )}
       </PageBand>
 
-      <div className="page-frame py-10 md:py-14">
-        {loading ? (
-          <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-slate-500" aria-label="Loading courses" /></div>
-        ) : activeTab === 'catalog' ? (
-          <div className="grid gap-8 lg:grid-cols-[256px_minmax(0,1fr)] lg:gap-12">
-            {/* Filters */}
-            <aside aria-label="Filters">
+      {loading ? (
+        <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-slate-500" aria-label="Loading courses" /></div>
+      ) : activeTab === 'catalog' ? (
+        <>
+          {/* Toolbar: category chips on the left, view controls on the right */}
+          <div className="sticky top-[60px] z-30 border-b border-slate-200 bg-surface-50/95 backdrop-blur dark:border-slate-800 dark:bg-surface-950/95 md:top-[68px]">
+            <div className="page-frame flex items-center gap-3 py-3">
               <button
-                type="button"
-                onClick={() => setFiltersOpen(o => !o)}
-                aria-expanded={filtersOpen}
-                className="flex min-h-[44px] w-full items-center justify-between rounded-control border border-slate-200 bg-white px-4 text-sm font-medium text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-white lg:hidden"
+                type="button" onClick={() => setPanelOpen(o => !o)} aria-expanded={panelOpen} aria-controls="filter-panel"
+                className={`flex min-h-[40px] shrink-0 items-center gap-2 rounded-control border px-3 text-sm font-medium transition-colors ${panelOpen ? 'border-[#0a255c] bg-[#0a255c] text-white dark:border-sky-400 dark:bg-sky-400 dark:text-[#0a255c]' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800'}`}
               >
-                <span className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Filters</span>
-                {filtered && <span className="text-xs text-sky-700 dark:text-sky-300">On</span>}
+                <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                Filters{panelFilterCount > 0 && <span className="tabular font-mono text-xs">{panelFilterCount}</span>}
               </button>
-              <div className={`${filtersOpen ? 'mt-4 block' : 'hidden'} space-y-8 lg:sticky lg:top-24 lg:mt-0 lg:block`}>
-                <FilterGroup label="Category" allLabel="All categories" options={categories} value={selectedCategory} onChange={setSelectedCategory} counts={categoryCounts} />
-                <FilterGroup label="Level" allLabel="All levels" options={LEVELS} value={selectedLevel} onChange={setSelectedLevel} counts={levelCounts} />
-                {filtered && (
-                  <button type="button" onClick={clearFilters} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">
-                    Clear filters
+              <div className="hide-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto" role="group" aria-label="Category">
+                {['All', ...categories].map(cat => {
+                  const on = filters.category === cat;
+                  return (
+                    <button
+                      key={cat} type="button" aria-pressed={on} onClick={() => set('category', cat)}
+                      className={`min-h-[40px] shrink-0 rounded-control px-3.5 text-sm transition-colors ${on ? 'bg-slate-900 font-medium text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+              <label className="hidden shrink-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-400 md:flex">
+                <span className="sr-only md:not-sr-only">Sort</span>
+                <select value={sort} onChange={e => setSort(e.target.value)} className="min-h-[40px] rounded-control border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0a255c] dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                  {SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                </select>
+              </label>
+              <div className="hidden shrink-0 rounded-control border border-slate-300 p-0.5 dark:border-slate-700 sm:flex" role="group" aria-label="Layout">
+                {([['grid', LayoutGrid, 'Grid view'], ['list', Rows3, 'List view']] as const).map(([id, Icon, label]) => (
+                  <button key={id} type="button" aria-label={label} aria-pressed={view === id} onClick={() => setView(id)} className={`flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors ${view === id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
+                    <Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   </button>
-                )}
+                ))}
               </div>
-            </aside>
-
-            {/* Results */}
-            <div>
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                <p className="tabular text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
-                  {filteredCourses.length} course{filteredCourses.length === 1 ? '' : 's'}
-                </p>
-                <label className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-400">
-                  Sort by
-                  <select
-                    value={sort}
-                    onChange={e => setSort(e.target.value)}
-                    className="min-h-[40px] rounded-control border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0a255c] dark:border-slate-800 dark:bg-slate-900 dark:text-white"
-                  >
-                    {SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-                  </select>
-                </label>
-              </div>
-
-              {filteredCourses.length > 0 ? (
-                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                  {filteredCourses.map(course => (
-                    <CourseCard key={course.id} course={course} onPreview={setSelectedCourseForModal} />
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
-                  <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
-                  <h3 className="text-lg font-medium text-slate-900 dark:text-white">No courses match</h3>
-                  <p className="mt-1 text-sm text-slate-500">Try a different search or clear the filters.</p>
-                  {filtered && <button type="button" onClick={clearFilters} className="mt-5 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear filters</button>}
-                </div>
-              )}
             </div>
           </div>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {enrollments.map((enr: any) => (
-              <article key={enr.enrollment_id} className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900">
-                <div className="relative aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
-                  <CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} />
+
+          <div className="page-frame py-8 md:py-10">
+            <div className={panelOpen ? 'grid gap-8 lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10' : ''}>
+              {panelOpen && (
+                <aside id="filter-panel" aria-label="Filters" className="space-y-7 lg:sticky lg:top-[136px] lg:self-start">
+                  <Group title="Level">
+                    {LEVELS.map(l => <Option key={l} label={l} count={countFor('level', c => c.level === l)} on={filters.level === l} onClick={() => set('level', filters.level === l ? 'All' : l)} />)}
+                  </Group>
+                  <Group title="Price">
+                    {PRICES.map(p => <Option key={p.id} label={p.label} count={countFor('price', p.test)} on={filters.price === p.id} onClick={() => set('price', filters.price === p.id ? 'All' : p.id)} />)}
+                  </Group>
+                  {(catalog.some(c => c.review_count > 0) || filters.rating !== 'All') && (
+                    <Group title="Rating">
+                      <Option label="4 stars and up" count={countFor('rating', c => c.review_count > 0 && c.avg_rating >= 4)} on={filters.rating !== 'All'} onClick={() => set('rating', filters.rating === 'All' ? '4' : 'All')} />
+                    </Group>
+                  )}
+                  {platforms.length > 0 && (
+                    <Group title="Platform">
+                      {platforms.map(p => <Option key={p} label={p} count={countFor('platform', c => (c.platforms || []).includes(p))} on={filters.platform === p} onClick={() => set('platform', filters.platform === p ? 'All' : p)} />)}
+                    </Group>
+                  )}
+                </aside>
+              )}
+
+              <div className="min-w-0">
+                <div className="mb-5 flex flex-wrap items-center gap-2">
+                  <p className="tabular mr-2 text-sm text-slate-600 dark:text-slate-400" aria-live="polite">{results.length} course{results.length === 1 ? '' : 's'}</p>
+                  {active.map(a => (
+                    <button key={a.key} type="button" onClick={() => set(a.key, a.key === 'q' ? '' : 'All')} aria-label={`Remove filter ${a.label}`}
+                      className="flex min-h-[32px] items-center gap-1.5 rounded-control border border-slate-300 bg-white px-2.5 text-sm text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+                      {a.label} <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  ))}
+                  {active.length > 1 && <button type="button" onClick={() => setFilters(NONE)} className="ml-1 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear all</button>}
+                  <label className="ml-auto flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400 md:hidden">
+                    Sort
+                    <select value={sort} onChange={e => setSort(e.target.value)} className="min-h-[36px] rounded-control border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                      {SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                    </select>
+                  </label>
                 </div>
-                <div className="flex flex-1 flex-col p-5">
-                  <h3 className="line-clamp-2 text-lg font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h3>
-                  <div className="mt-auto pt-5">
-                    <div className="mb-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                      <span>Progress</span>
-                      <span className="tabular font-mono">{enr.progress_percent}%</span>
-                    </div>
-                    <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div className="h-full rounded-full bg-sky-500" style={{ width: `${enr.progress_percent}%` }} />
-                    </div>
-                    <HapticButton
-                      onClick={async () => {
-                        try {
-                          const startRes = await academyAPI.courses.start(enr.course_id);
-                          if (startRes?.lessonId) {
-                            navigate(`/course-player/${enr.course_id}/lesson/${startRes.lessonId}`);
-                          } else {
-                            navigate(`/courses/${enr.course_id}`);
-                          }
-                        } catch {
-                          navigate(`/courses/${enr.course_id}`);
-                        }
-                      }}
-                      className="flex min-h-[44px] w-full items-center justify-center rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
-                    >
-                      {enr.progress_percent === 100 ? 'Review course' : 'Resume course'}
-                    </HapticButton>
+
+                {results.length > 0 ? (
+                  <div className={view === 'list' ? 'grid gap-4' : panelOpen ? 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4' : 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}>
+                    {results.map(course => <CourseCard key={course.id} course={course} layout={view} onPreview={setSelectedCourseForModal} />)}
                   </div>
-                </div>
-              </article>
-            ))}
-            {enrollments.length === 0 && (
-              <div className="col-span-full rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
-                <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
-                <h3 className="text-lg font-medium text-slate-900 dark:text-white">No enrolled courses</h3>
-                <p className="mb-4 mt-1 text-sm text-slate-500">Start learning by exploring the catalog.</p>
-                <button type="button" onClick={() => setActiveTab('catalog')} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Explore the catalog</button>
+                ) : (
+                  <div className="rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
+                    <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
+                    <h3 className="text-lg font-medium text-slate-900 dark:text-white">No courses match</h3>
+                    <p className="mt-1 text-sm text-slate-500">Try a different search or remove a filter.</p>
+                    <button type="button" onClick={() => setFilters(NONE)} className="mt-5 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear all filters</button>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
-        )}
-      </div>
+        </>
+      ) : (
+        <div className="page-frame grid gap-5 py-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {enrollments.map((enr: any) => (
+            <article key={enr.enrollment_id} className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900">
+              <div className="relative aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
+                <CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} />
+              </div>
+              <div className="flex flex-1 flex-col p-5">
+                <h3 className="line-clamp-2 text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-white">{enr.title}</h3>
+                <div className="mt-auto pt-5">
+                  <div className="mb-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span>Progress</span>
+                    <span className="tabular font-mono">{enr.progress_percent}%</span>
+                  </div>
+                  <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="h-full rounded-full bg-sky-500" style={{ width: `${enr.progress_percent}%` }} />
+                  </div>
+                  <HapticButton
+                    onClick={async () => {
+                      try {
+                        const startRes = await academyAPI.courses.start(enr.course_id);
+                        if (startRes?.lessonId) navigate(`/course-player/${enr.course_id}/lesson/${startRes.lessonId}`);
+                        else navigate(`/courses/${enr.course_id}`);
+                      } catch {
+                        navigate(`/courses/${enr.course_id}`);
+                      }
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-center rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+                  >
+                    {enr.progress_percent === 100 ? 'Review course' : 'Resume course'}
+                  </HapticButton>
+                </div>
+              </div>
+            </article>
+          ))}
+          {enrollments.length === 0 && (
+            <div className="col-span-full rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
+              <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
+              <h3 className="text-lg font-medium text-slate-900 dark:text-white">No enrolled courses</h3>
+              <p className="mb-4 mt-1 text-sm text-slate-500">Start learning by exploring the catalog.</p>
+              <button type="button" onClick={() => setActiveTab('catalog')} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Explore the catalog</button>
+            </div>
+          )}
+        </div>
+      )}
 
       <BottomCTA onOpenProposalModal={onOpenProposalModal} />
 
@@ -277,64 +338,42 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
         <AnimatePresence>
           {selectedCourseForModal && (
             <div key="quick-view" className="fixed inset-0 z-[100] flex justify-end overflow-hidden">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-slate-900/50" onClick={() => setSelectedCourseForModal(null)} />
               <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="absolute inset-0 bg-slate-900/50"
-                onClick={() => setSelectedCourseForModal(null)}
-              />
-              <motion.div
-                initial={{ x: '100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '100%' }}
+                initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
                 transition={{ type: 'spring', damping: 28, stiffness: 240 }}
-                role="dialog"
-                aria-modal="true"
-                aria-label={selectedCourseForModal.title}
+                role="dialog" aria-modal="true" aria-label={selectedCourseForModal.title}
                 className="relative flex h-full w-full max-w-md flex-col overflow-hidden bg-white shadow-floating dark:bg-slate-900"
               >
                 <div className="relative h-64 shrink-0 bg-slate-100 dark:bg-slate-800">
-                  <CourseThumbnail
-                    imageUrl={selectedCourseForModal.image_url}
-                    title={selectedCourseForModal.title}
-                    category={selectedCourseForModal.category}
-                    iconClassName="w-16 h-16"
-                  />
-                  <button
-                    onClick={() => setSelectedCourseForModal(null)}
-                    aria-label="Close course preview"
-                    className="absolute right-4 top-4 rounded-full bg-black/30 p-2 text-white transition-colors hover:bg-black/50"
-                  >
+                  <CourseThumbnail imageUrl={selectedCourseForModal.image_url} title={selectedCourseForModal.title} category={selectedCourseForModal.category} iconClassName="w-16 h-16" />
+                  <button onClick={() => setSelectedCourseForModal(null)} aria-label="Close course preview" className="absolute right-4 top-4 rounded-full bg-black/30 p-2 text-white transition-colors hover:bg-black/50">
                     <X className="h-5 w-5" strokeWidth={1.5} />
                   </button>
                 </div>
 
                 <div className="flex flex-1 flex-col overflow-y-auto p-6">
-                  <p className="text-sm text-slate-500">{selectedCourseForModal.category}</p>
+                  <p className="text-sm text-slate-500">{selectedCourseForModal.category}{selectedCourseForModal.instructor_name ? ` · ${selectedCourseForModal.instructor_name}` : ''}</p>
                   <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">{selectedCourseForModal.title}</h2>
+                  <Rating value={selectedCourseForModal.avg_rating} count={selectedCourseForModal.review_count} className="mt-3" />
                   <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
                     <span className="flex items-center gap-1.5"><Layers className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.level}</span>
                     <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.duration}</span>
-                    {selectedCourseForModal.review_count > 0 && (
-                      <span className="flex items-center gap-1.5"><Star className="h-4 w-4 fill-amber-400 text-amber-400" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.avg_rating.toFixed(1)}</span>
-                    )}
                   </p>
 
                   <h3 className="mt-8 text-sm font-medium text-slate-900 dark:text-white">About this course</h3>
                   <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{selectedCourseForModal.description}</p>
 
                   <div className="sticky bottom-0 mt-8 border-t border-slate-100 bg-white pt-6 dark:border-slate-800 dark:bg-slate-900">
-                    <p className="text-sm text-slate-500">Price</p>
-                    <p className="tabular mb-4 mt-1 text-2xl font-medium text-slate-900 dark:text-white">{formatPrice(selectedCourseForModal.price_usd)}</p>
+                    <div className="flex items-baseline justify-between">
+                      <p className="tabular text-2xl font-semibold text-slate-900 dark:text-white">{formatPrice(selectedCourseForModal.price_usd)}</p>
+                      <button type="button" onClick={() => navigate(`/courses/${selectedCourseForModal.id}`)} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Full details</button>
+                    </div>
                     <HapticButton
-                      onClick={() => {
-                        if (!user) navigate('/login');
-                        else navigate(`/courses/${selectedCourseForModal.id}`);
-                      }}
-                      className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+                      onClick={() => enrolCourse(selectedCourseForModal)}
+                      className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
                     >
-                      <BookOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Enrol now
+                      {selectedCourseForModal.price_usd > 0 ? 'Enrol now' : 'Start free'}
                     </HapticButton>
                   </div>
                 </div>

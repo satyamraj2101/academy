@@ -1,67 +1,117 @@
-import { Link } from 'react-router-dom';
-import { Clock, Lock, Star } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Clock, Eye, Layers, Lock, Star } from 'lucide-react';
 import { CourseThumbnail } from './CourseThumbnail';
+import { useAcademy } from '../academy/context';
+import { useAuthDialog } from '../academy/AuthDialog';
 
 export function formatPrice(cents: number): string {
   return cents > 0 ? `$${(cents / 100).toLocaleString()}` : 'Free';
 }
 
-/**
- * One course in the catalog. The cover carries the colour, everything else stays quiet: level and length in one muted line, the
- * title, two lines of description and the price. The whole card is one link, and Preview opens the side panel without nesting a
- * button inside that link.
- */
-export function CourseCard({ course, onPreview }: { course: any; onPreview?: (course: any) => void }) {
-  const prereq = course.prerequisites?.length > 0 ? course.prerequisites : null;
+/** Five stars filled to the rounded rating, with the number and the count of reviews. A course nobody has rated yet says so. */
+export function Rating({ value, count, className = '' }: { value?: number; count?: number; className?: string }) {
+  if (!count || !value) return <span className={`text-xs text-slate-500 dark:text-slate-400 ${className}`}>Not rated yet</span>;
+  const filled = Math.round(value);
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-raised focus-within:ring-2 focus-within:ring-sky-500 focus-within:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700 dark:focus-within:ring-offset-slate-950">
-      <div className="relative aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
+    <span className={`inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ${className}`} aria-label={`Rated ${value.toFixed(1)} out of 5 from ${count} reviews`}>
+      <span className="tabular font-medium text-slate-900 dark:text-white">{value.toFixed(1)}</span>
+      <span className="flex" aria-hidden="true">
+        {[1, 2, 3, 4, 5].map(n => (
+          <Star key={n} className={`h-3.5 w-3.5 ${n <= filled ? 'fill-amber-400 text-amber-400' : 'fill-slate-200 text-slate-200 dark:fill-slate-700 dark:text-slate-700'}`} strokeWidth={1} />
+        ))}
+      </span>
+      <span className="tabular">({count})</span>
+    </span>
+  );
+}
+
+/** A badge only when the data earns it: free, or taken by at least ten learners. */
+export function courseBadge(course: any): string | null {
+  if (course.price_usd === 0) return 'Free';
+  if (course.enrollment_count >= 10) return 'Popular';
+  return null;
+}
+
+/**
+ * One course for sale. The cover carries the colour; the rest answers what a buyer asks in order: what is it, who teaches it, how
+ * good is it, how long, how much. Enrol goes straight to checkout (or sign up first). The whole card is also one link to the
+ * course page, and Preview opens the side panel, neither nested inside the other.
+ */
+export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any; onPreview?: (course: any) => void; layout?: 'grid' | 'list' }) {
+  const navigate = useNavigate();
+  const { user } = useAcademy();
+  const { openAuth } = useAuthDialog();
+  const prereq = course.prerequisites?.length > 0 ? course.prerequisites : null;
+  const badge = courseBadge(course);
+  const platforms: string[] = Array.isArray(course.platforms) ? course.platforms : [];
+  const list = layout === 'list';
+
+  const enrol = () => {
+    const target = course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}`;
+    if (!user) openAuth('signup', { redirect: target });
+    else navigate(target);
+  };
+
+  return (
+    <article className={`group relative flex overflow-hidden rounded-card border border-slate-200 bg-white transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-raised focus-within:ring-2 focus-within:ring-sky-500 focus-within:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700 dark:focus-within:ring-offset-slate-950 ${list ? 'flex-col sm:flex-row' : 'flex-col'}`}>
+      <div className={`relative shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800 ${list ? 'aspect-[16/9] sm:aspect-auto sm:w-[340px]' : 'aspect-[16/9]'}`}>
         <CourseThumbnail imageUrl={course.image_url} title={course.title} category={course.category} />
+        {badge && (
+          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-[#0a255c] shadow-rest">{badge}</span>
+        )}
       </div>
 
-      <div className="flex flex-1 flex-col p-5">
-        <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
-          {course.level}
-          <span className="mx-2 text-slate-300 dark:text-slate-600" aria-hidden="true">/</span>
-          <Clock className="mr-1 inline h-3.5 w-3.5 -translate-y-px" strokeWidth={1.5} aria-hidden="true" />{course.duration}
+      <div className="flex min-w-0 flex-1 flex-col p-5">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {course.category}{course.instructor_name ? <> <span aria-hidden="true">·</span> {course.instructor_name}</> : null}
         </p>
 
-        <h3 className="mt-3 text-lg font-medium leading-snug text-slate-900 dark:text-white">
+        <h3 className="mt-1.5 text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-white">
           <Link to={`/courses/${course.id}`} className="outline-none after:absolute after:inset-0 after:content-['']">
             {course.title}
           </Link>
         </h3>
 
+        <Rating value={course.avg_rating} count={course.review_count} className="mt-2" />
+
         {course.description && (
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{course.description}</p>
+          <p className={`mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400 line-clamp-2`}>{course.description}</p>
         )}
 
+        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+          <span className="flex items-center gap-1.5"><Layers className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{course.level}</span>
+          <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{course.duration}</span>
+          {platforms.length > 0 && <span className="truncate">{platforms.slice(0, 2).join(', ')}{platforms.length > 2 ? ` +${platforms.length - 2}` : ''}</span>}
+        </p>
+
         {prereq && (
-          <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <span className="truncate">After {prereq[0].title}{prereq.length > 1 ? ` and ${prereq.length - 1} more` : ''}</span>
           </p>
         )}
 
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <div className="flex items-baseline gap-3">
-            <span className="tabular text-lg font-medium text-slate-900 dark:text-white">{formatPrice(course.price_usd)}</span>
-            {course.review_count > 0 && (
-              <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" strokeWidth={1.5} aria-hidden="true" />
-                <span className="tabular">{course.avg_rating.toFixed(1)}</span>
-              </span>
+        <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+          <span className="tabular text-xl font-semibold text-slate-900 dark:text-white">{formatPrice(course.price_usd)}</span>
+          <div className="relative z-10 flex items-center gap-2">
+            {onPreview && (
+              <button
+                type="button"
+                onClick={() => onPreview(course)}
+                aria-label={`Preview ${course.title}`}
+                className="flex h-10 w-10 items-center justify-center rounded-control border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <Eye className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              </button>
             )}
-          </div>
-          {onPreview && (
             <button
               type="button"
-              onClick={() => onPreview(course)}
-              className="relative z-10 min-h-[36px] rounded-control px-3 text-sm font-medium text-[#0a255c] transition-colors hover:bg-slate-100 dark:text-sky-300 dark:hover:bg-slate-800"
+              onClick={enrol}
+              className="min-h-[40px] rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#071b45] active:scale-[0.98] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
             >
-              Preview
+              {course.price_usd > 0 ? 'Enrol now' : 'Start free'}
             </button>
-          )}
+          </div>
         </div>
       </div>
     </article>

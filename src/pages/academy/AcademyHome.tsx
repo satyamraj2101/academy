@@ -7,7 +7,8 @@ import { ArrowRight, Award, Briefcase, Check, CheckCircle2, UserPlus, Users, Vid
 import { BottomCTA } from '../shared';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
-import { LifecycleOrbit } from '../../components/LifecycleOrbit';
+import { CommunityHub } from '../../components/CommunityHub';
+import { useAuthDialog } from '../../academy/AuthDialog';
 import { JourneySteps } from '../../components/JourneySteps';
 import { CourseCard } from '../../components/CourseCard';
 
@@ -47,6 +48,7 @@ const PATHWAYS = [
 
 export function AcademyHomeComponent(_props: any) {
   const { user } = useAcademy();
+  const { openAuth } = useAuthDialog();
   const [activePath, setActivePath] = useState(0);
   const [courses, setCourses] = useState<any[]>([]);
 
@@ -78,13 +80,13 @@ export function AcademyHomeComponent(_props: any) {
               <span className="text-sky-700 dark:text-sky-300">lifecycle management</span>
             </h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-slate-600 dark:text-slate-400">
-              Video lessons, quizzes and graded assignments for legal, procurement and operations teams, from the first request to renewal. Finish a course and earn a certificate anyone can verify.
+              Video lessons, quizzes and graded assignments for legal, procurement and operations teams, from the first request to renewal. Learn alongside other CLM professionals, and finish with a certificate anyone can verify.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <HapticButton onClick={() => go('/courses')} className="min-h-[52px] rounded-control bg-[#0a255c] px-7 text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
                 Explore courses
               </HapticButton>
-              <HapticButton onClick={() => go(user ? '/dashboard' : '/login')} className="min-h-[52px] rounded-control border border-slate-300 bg-white px-7 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">
+              <HapticButton onClick={() => (user ? go('/dashboard') : openAuth('signin'))} className="min-h-[52px] rounded-control border border-slate-300 bg-white px-7 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">
                 {user ? 'Go to dashboard' : 'Sign in'}
               </HapticButton>
             </div>
@@ -96,7 +98,7 @@ export function AcademyHomeComponent(_props: any) {
               </p>
             )}
           </div>
-          <LifecycleOrbit />
+          <CommunityHub />
         </div>
       </section>
 
