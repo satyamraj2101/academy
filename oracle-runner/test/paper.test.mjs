@@ -7,6 +7,7 @@ import { textWidth, FONT_FILES } from '../src/stage/measure.mjs';
 import { pageH, LETTER, greek, SERIF, contractPage } from '../src/stage/paper.mjs';
 import { existsSync } from 'node:fs';
 
+const onPage = (svg) => svg.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&');           // the words on the page, without the markup (defined terms are set in semibold)
 const st = (focus = null) => ({ r: () => 1, focus, t: 1, unit: 'Unit 2', step: 3, total: 8, quiz: { think: 0 }, lilyFace: 'smile', pill: '' });
 const contract = (over = {}) => ({ type: 'anatomy', data: {
   heading: 'Master Services Agreement', date: 'Effective 1 March 2026', signers: ['For the Customer', 'For the Supplier'],
@@ -29,7 +30,7 @@ test('a contract card is a white letter-size page in serif, with numbered clause
   assert.ok(Math.abs(pageH(620) / 620 - LETTER) < 0.01);
   assert.match(svg, /fill="#FFFFFF" stroke="#CBC7BA"/, 'white paper with a hairline edge');
   for (const t of ['MASTER SERVICES AGREEMENT', '1.  Parties', '2.  Term', 'Page 1 of 1', 'For the Customer', 'For the Supplier']) assert.ok(svg.includes(t), t);
-  assert.ok(svg.includes('This Agreement is made between'), 'the clause wording is drawn');
+  assert.ok(onPage(svg).includes('This Agreement is made between'), 'the clause wording is drawn');
   assert.ok(!svg.includes('#0A255C" '), 'no navy title bar on the document');
 });
 
@@ -38,7 +39,7 @@ test('every revealed clause gets a coloured tab on the page edge, and the focuse
   assert.ok((on.match(/fill-opacity="0.34"/g) || []).length === 1, 'one highlighter band');
   assert.ok(!/fill-opacity="0.34"/.test(plain), 'none when nothing is being talked about');
   const reveal = renderCard(contract(), { ...st(), r: (id) => (id === 'b1' ? 1 : 0) });
-  assert.ok(reveal.includes('This Agreement is made between') && !reveal.includes('The Customer shall pay each invoice'), 'clauses appear one by one');
+  assert.ok(onPage(reveal).includes('This Agreement is made between') && !onPage(reveal).includes('shall pay each invoice'), 'clauses appear one by one');
 });
 
 test('a redline shows the old wording struck out and the new wording underlined', () => {
@@ -50,7 +51,7 @@ test('a redline shows the old wording struck out and the new wording underlined'
 test('the page fits: no text runs outside its box, for two, three or four clauses, with or without signers', () => {
   const base = contract().data.blocks;
   for (const [n, signers] of [[2, []], [2, ['A', 'B']], [3, ['A', 'B']], [4, []]]) {
-    const blocks = Array.from({ length: n }, (_, i) => ({ ...base[i % 3], id: `b${i + 1}`, no: String(i + 1) }));
+    const blocks = Array.from({ length: n }, (_, i) => ({ ...base[i % 3], id: `b${i + 1}`, no: String(i + 1), ...(signers.length ? { redline: undefined } : {}) }));
     const o = overflowsOfScene({ card: contract({ blocks, signers }) });
     assert.deepEqual(o, [], `${n} clauses, ${signers.length} signers: ${JSON.stringify(o)}`);
   }
@@ -72,7 +73,10 @@ test('an older script with lines and no clause wording still draws a page', () =
 });
 
 test('the card spec accepts clause wording, redlines and signers, and refuses what would be drawn wrongly', () => {
-  assert.deepEqual(shapeProblems(contract()), []);
+  assert.deepEqual(shapeProblems(contract({ signers: [] })), []);
+  assert.match(shapeProblems(contract()).join(), /a redline has no room for a signature block/, 'a change and a signing do not fit one page');
+  assert.match(shapeProblems(contract({ signers: [], parties: ['Only one'] })).join(), /parties.*two names/);
+  assert.deepEqual(shapeProblems(contract({ signers: [], parties: ['Harbor Print Ltd', 'Northwind Foods'] })), []);
   const long = contract({ blocks: [{ ...contract().data.blocks[0], text: 'x'.repeat(141) }, { ...contract().data.blocks[1], redline: { del: 'a', ins: '' } }] });
   const p = shapeProblems(long).join('\n');
   assert.match(p, /clause text of 141 characters/);
@@ -89,8 +93,10 @@ test('repair cuts clause wording, redlines and signers to what the page holds', 
   const d = r.script.scenes[0].card.data;
   assert.ok(d.blocks[0].text.length <= 140);
   assert.ok(d.blocks[1].redline.del.length <= 36 && d.blocks[1].redline.ins.length <= 36);
-  assert.equal(d.signers.length, 2);
-  assert.ok(d.signers[0].length <= 26);
+  assert.equal(d.signers, undefined, 'the signers are dropped: this page has a redline');
+  const r2 = repairScript({ title: 'T', scenes: [{ id: 's1', narration: 'Look at the parties and the term of this agreement now.', mood: 'warm', soomy: { pose: 'point' }, cues: [], card: contract({ blocks: contract().data.blocks.map(b => ({ ...b, redline: undefined })), signers: ['A very long signer name that cannot fit on the line', 'B', 'C'], parties: ['Harbor Print Ltd Extra Long Company Name Here', 'Two'] }) }] });
+  const d2 = r2.script.scenes[0].card.data;
+  assert.equal(d2.signers.length, 2); assert.ok(d2.signers[0].length <= 26); assert.ok(d2.parties.every(x => x.length <= 26));
 });
 
 test('filler wording is whole sentences and carries no names or numbers', () => {

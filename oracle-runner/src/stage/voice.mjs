@@ -11,6 +11,7 @@ import { MOODS } from './schema.mjs';
 import { splitSentences } from './text.mjs';
 import { readWav, writeWav, trim, level } from './wav.mjs';
 import { VOICE_SPEED } from './pace.mjs';
+import { forVoice } from './pronounce.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const LILY_REF = fileURLToPath(new URL('../../assets/studio/lily_ref.wav', import.meta.url));
@@ -19,7 +20,7 @@ const LILY_REF = fileURLToPath(new URL('../../assets/studio/lily_ref.wav', impor
 const SOOMY_REF = fileURLToPath(new URL('../../assets/studio/soomy_ref.wav', import.meta.url));
 const soomyRef = () => (existsSync(SOOMY_REF) ? readFileSync(SOOMY_REF) : null);
 const refId = () => { const r = soomyRef(); return r ? createHash('sha1').update(r).digest('hex').slice(0, 8) : 'default'; };
-const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts7', VOICE_SPEED, refId(), engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
+const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts8', VOICE_SPEED, refId(), engine, o.voice || 'soomy', o.say ?? o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
 
 /** Every line to be spoken, which of them still need speaking, and the request for the speaking service. */
 export function planVoice(script, outDir, engine = 'chatterbox') {
@@ -28,16 +29,16 @@ export function planVoice(script, outDir, engine = 'chatterbox') {
   const items = [];
   for (const sc of script.scenes) {
     const [ex, cfg] = MOODS[sc.mood];
-    splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, exaggeration: ex, cfg }));
+    splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, say: forVoice(s.text), exaggeration: ex, cfg }));
     // Lily's question is read aloud by Soomy, in his own voice, so a student who is not looking at the bubble never misses it
-    if (sc.lily?.say) items.push({ id: `${sc.id}__lily`, scene: sc.id, kind: 'lily', text: String(sc.lily.say).trim(), exaggeration: Math.min(0.62, ex + 0.05), cfg });
+    if (sc.lily?.say) items.push({ id: `${sc.id}__lily`, scene: sc.id, kind: 'lily', text: String(sc.lily.say).trim(), say: forVoice(String(sc.lily.say).trim()), exaggeration: Math.min(0.62, ex + 0.05), cfg });
   }
   for (const it of items) it.key = key(engine, it);
   const manifestPath = join(vdir, `keys-${engine}.json`);
   const known = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {};
   const todo = items.filter(it => known[it.id] !== it.key || !existsSync(join(raw, `${it.id}.wav`)));
   const ref = soomyRef();
-  const req = { items: todo.map(({ id, text, exaggeration, cfg, voice }) => ({ id, text, exaggeration, cfg, voice })), refs: ref ? { soomy: ref.toString('base64') } : {} };
+  const req = { items: todo.map(({ id, text, say, exaggeration, cfg, voice }) => ({ id, text: say ?? text, exaggeration, cfg, voice })), refs: ref ? { soomy: ref.toString('base64') } : {} };
   writeFileSync(join(vdir, 'items.json'), JSON.stringify(req));
   writeFileSync(join(vdir, 'plan.json'), JSON.stringify({ items, engine }));
   return { items, todo, req, raw, vdir, manifestPath, known };
@@ -81,7 +82,7 @@ export async function recordVoice(script, outDir, { engine = 'chatterbox' } = {}
       { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONWARNINGS: 'ignore' }, timeout: 40 * 60_000 });
   } else if (plan.todo.length) {
     const { synth } = await import('../video/tts.mjs');
-    for (const it of plan.todo) { const { samples, rate } = await synth(it.text, { voice: it.voice === 'lily' ? 'af_heart' : 'am_puck' }); writeWav(join(plan.raw, `${it.id}.wav`), samples, rate); }
+    for (const it of plan.todo) { const { samples, rate } = await synth(it.say ?? it.text, { voice: it.voice === 'lily' ? 'af_heart' : 'am_puck' }); writeWav(join(plan.raw, `${it.id}.wav`), samples, rate); }
   }
   markSpoken(plan);
   console.log(`voice: ${plan.todo.length} of ${plan.items.length} lines spoken now, the rest reused`);

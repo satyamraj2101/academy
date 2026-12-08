@@ -104,9 +104,8 @@ const story = (d, st) => {
   const rowSvg = rows.map((r, i) => {
     const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 600 : 740, 2, SERIF), lh = Math.round(p.size * 1.4), bh = 26 + p.lines.length * lh + 14;
     const y = ry; ry += bh + 78;
-    const more = greek(950, y + bh + 36, 780, 2, 20, { op: 0.5, seed: i + 1 });
-    return fx(st.r(r.id), `${R(938, y, 806, bh, 5, col, 'fill-opacity="0.32"')}${R(938, y, 6, bh, 3, col)}${p.lines.map((l, k) => S(956, y + 12 + p.size + k * lh, l, p.size)).join('')}
-      ${r.chip ? R(1604, y + (bh - 40) / 2, 124, 40, 20, col, 'fill-opacity="0.95"') + T(1666, y + (bh - 40) / 2 + 28, r.chip, 20, { w: 700, fill: P.ink, anchor: 'middle' }) : ''}${more.svg}`, { dy: 14 });
+    return fx(st.r(r.id), `${R(934, y - 6, 814, bh + 12, 0, P.page)}${R(938, y, 806, bh, 5, col, 'fill-opacity="0.32"')}${R(938, y, 6, bh, 3, col)}${p.lines.map((l, k) => S(956, y + 12 + p.size + k * lh, l, p.size)).join('')}
+      ${r.chip ? R(1604, y + (bh - 40) / 2, 124, 40, 20, col, 'fill-opacity="0.95"') + T(1666, y + (bh - 40) / 2 + 28, r.chip, 20, { w: 700, fill: P.ink, anchor: 'middle' }) : ''}`, { dy: 14 });
   }).join('');
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
   const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
@@ -123,7 +122,7 @@ const story = (d, st) => {
   <clipPath id="stpage"><rect x="850" y="430" width="974" height="540"/></clipPath>
   <g clip-path="url(#stpage)">${sheet(907, 452, 860, pageH(860))}
     ${S(1337, 508, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 28, { w: 600, anchor: 'middle', ls: 2 })}${d.paper?.date ? S(1337, 540, d.paper.date, 21, { anchor: 'middle', i: true, fill: P.soft }) : ''}
-    <line x1="947" y1="556" x2="1727" y2="556" stroke="${P.rule}" stroke-width="2"/>${rowSvg}</g>`, d);
+    <line x1="947" y1="556" x2="1727" y2="556" stroke="${P.rule}" stroke-width="2"/>${greek(950, 600, 780, 9, 20, { op: 0.42, seed: 1 }).svg}${rowSvg}</g>`, d);
 };
 
 // A question scene. The video says only "Quiz time" and waits; the question, the options and the answer are drawn by the player from the lesson's data
@@ -208,7 +207,7 @@ const SHAPE = {
   hook: { keys: ['title1', 'title2', 'subtitle', 'learn', 'paper', 'chip'], max: { learn: 3 } },
   define: { keys: ['term', 'full', 'meaning', 'example', 'why'], nested: { example: ['label', 'l1', 'l2'] } },
   steps: { keys: ['title', 'panels', 'details'], max: { panels: 4 }, min: { panels: 2 }, each: { panels: ['id', 'name', 'l1', 'l2', 'icon'] } },
-  anatomy: { keys: ['heading', 'date', 'blocks', 'signers'], max: { blocks: 4, signers: 2 }, min: { blocks: 2 }, each: { blocks: ['id', 'color', 'title', 'sub', 'chip', 'lines', 'no', 'text', 'redline'] } },
+  anatomy: { keys: ['heading', 'date', 'blocks', 'signers', 'parties'], max: { blocks: 4, signers: 2, parties: 2 }, min: { blocks: 2 }, each: { blocks: ['id', 'color', 'title', 'sub', 'chip', 'lines', 'no', 'text', 'redline'] } },
   timeline: { keys: ['title', 'subtitle', 'zones', 'markers', 'bracket', 'stats'], max: { markers: 5, stats: 3, zones: 4 } },
   story: { keys: ['line', 'paper'], nested: { paper: ['heading', 'date', 'rows'] }, rowsMax: 2 },
   cast: { keys: ['title', 'people'], max: { people: 3 } },
@@ -231,6 +230,8 @@ export function shapeProblems(card) {
     }
     if ((d.signers || []).some(x => String(x).length > 26)) out.push('a signer name is at most 26 characters');
     if ((d.blocks || []).length > 3 && (d.signers || []).length) out.push('a page with four clauses has no room for a signature block; use at most three clauses, or leave out the signers');
+    if ((d.signers || []).length && (d.blocks || []).some(b => b.redline)) out.push('a page with a redline has no room for a signature block; show either the change or the signing, not both on one page');
+    if ((d.parties || []).length && (d.parties.length !== 2 || d.parties.some(x => String(x).length > 26))) out.push('"parties" is two names, each at most 26 characters');
   }
   return out;
 }

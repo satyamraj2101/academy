@@ -58,7 +58,8 @@ function fitCard(card) {
       ...(b.no ? { no: fit(String(b.no), 4) } : {}), ...(b.text ? { text: fit(b.text, 140) } : {}),
       ...(b.redline?.del && b.redline?.ins ? { redline: { del: fit(b.redline.del, 36), ins: fit(b.redline.ins, 36) } } : {}) }));
     if (d.redline !== undefined) delete d.redline;
-    if (Array.isArray(d.signers)) { d.signers = d.signers.slice(0, 2).map(x => fit(String(x), 26)).filter(Boolean); if (d.blocks.length > 3 || !d.signers.length) delete d.signers; }
+    if (Array.isArray(d.signers)) { d.signers = d.signers.slice(0, 2).map(x => fit(String(x), 26)).filter(Boolean); if (d.blocks.length > 3 || d.blocks.some(b => b.redline) || !d.signers.length) delete d.signers; }
+    if (Array.isArray(d.parties)) { d.parties = d.parties.slice(0, 2).map(x => fit(String(x), 26)).filter(Boolean); if (d.parties.length !== 2) delete d.parties; }
   }
   if (card.type === 'timeline') {
     d.title = fit(d.title, 38); d.subtitle = d.subtitle ? fit(d.subtitle, 60) : d.subtitle;
