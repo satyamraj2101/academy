@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BASE_CPS, VOICE_SPEED, TARGET_CPS, MAX_TEMPO } from '../src/stage/pace.mjs';
+import { BASE_CPS, VOICE_SPEED, TARGET_CPS, MAX_TEMPO, MIN_TEMPO, PAUSE_CAP } from '../src/stage/pace.mjs';
 import { planVoice, finishVoice } from '../src/stage/voice.mjs';
 import { buildTimeline } from '../src/stage/timeline.mjs';
 import { estimateMinutes, flagsOf } from '../src/batch.mjs';
@@ -11,13 +11,14 @@ import { writeWav } from '../src/stage/wav.mjs';
 
 test('lessons are spoken at 1.30x, and the GPU step holds the same number', () => {
   assert.equal(VOICE_SPEED, 1.3);
-  assert.equal(TARGET_CPS, 18.2);
+  assert.equal(TARGET_CPS, 19.5);
   const py = readFileSync(new URL('../cloud/studio_tts.py', import.meta.url), 'utf8');
   assert.match(py, new RegExp(`^BASE_CPS = ${BASE_CPS}\.0`, 'm'));
   assert.match(py, new RegExp(`^VOICE_SPEED = ${VOICE_SPEED.toFixed(2)}`, 'm'));
   assert.match(py, /^TARGET_CPS = round\(BASE_CPS \* VOICE_SPEED, 1\)/m);
-  assert.match(py, new RegExp(`TEMPO_MIN, TEMPO_MAX = 0\.62, ${MAX_TEMPO.toFixed(2)}`));
-  assert.ok(MAX_TEMPO >= VOICE_SPEED, 'a line may be sped up far enough to reach the pace');
+  assert.match(py, new RegExp(`TEMPO_MIN, TEMPO_MAX = ${MIN_TEMPO.toFixed(2)}, ${MAX_TEMPO.toFixed(2)}`));
+  assert.match(py, new RegExp(`^PAUSE_CAP = ${PAUSE_CAP}`, 'm'));
+  assert.ok(MAX_TEMPO <= 1.25 && MIN_TEMPO >= 0.85, 'a line is never stretched hard: that is what made some lines sound rushed and others smeared');
 });
 
 test('the length of a lesson is estimated at the faster pace, and a short video is judged against it', () => {
@@ -74,4 +75,25 @@ test("in the timeline Soomy's own voice reads her question just before the sente
   const before = tl.audio.filter(a => a.start + a.dur <= ls.t0 + 0.01).length;
   assert.equal(before, 1, 'one sentence came first; the question is read just before "Good question"');
   assert.ok(tl.scenes[0].reveals.bubble <= ls.t0 + 0.001, 'her question appears as it is read');
+});
+
+test("every line is spoken from one fixed clip of Soomy, and a change of that clip makes the lines be spoken again", async () => {
+  const { existsSync, readFileSync } = await import('node:fs');
+  const ref = new URL('../assets/studio/soomy_ref.wav', import.meta.url);
+  assert.ok(existsSync(ref), 'the reference clip is in the repository');
+  const bytes = readFileSync(ref), secs = (bytes.length - 44) / 2 / 24000;
+  assert.ok(secs >= 6 && secs <= 10.5, `a reference of 6 to 10 seconds (it is ${secs.toFixed(1)})`);
+  const p = plan();
+  assert.equal(p.req.refs.soomy, bytes.toString('base64'), 'the clip travels with the request');
+  assert.ok(p.req.items.every(i => !i.voice), 'no line asks for another voice: the GPU step uses the clip for all of them');
+  const py = readFileSync(new URL('../cloud/studio_tts.py', import.meta.url), 'utf8');
+  assert.match(py, /"soomy" if "soomy" in paths/, 'the voice step picks it up by default');
+  assert.match(py, /audio_prompt_path/);
+});
+
+test("the moods change the feeling a little, never the pace: one value of cfg for all of them, and a narrow band of exaggeration", async () => {
+  const { MOODS } = await import('../src/stage/schema.mjs');
+  const cfgs = new Set(Object.values(MOODS).map(m => m[1])), ex = Object.values(MOODS).map(m => m[0]);
+  assert.equal(cfgs.size, 1);
+  assert.ok(Math.max(...ex) - Math.min(...ex) <= 0.12);
 });

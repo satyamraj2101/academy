@@ -14,7 +14,12 @@ import { VOICE_SPEED } from './pace.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const LILY_REF = fileURLToPath(new URL('../../assets/studio/lily_ref.wav', import.meta.url));
-const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts6', VOICE_SPEED, engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
+// One fixed clip of Soomy. Every line of every lesson is spoken from it, so the voice has the same pitch, timbre and pace from sentence to sentence
+// (without it the model invents a slightly different speaker for each line). Made once; see assets/studio/README.md.
+const SOOMY_REF = fileURLToPath(new URL('../../assets/studio/soomy_ref.wav', import.meta.url));
+const soomyRef = () => (existsSync(SOOMY_REF) ? readFileSync(SOOMY_REF) : null);
+const refId = () => { const r = soomyRef(); return r ? createHash('sha1').update(r).digest('hex').slice(0, 8) : 'default'; };
+const key = (engine, o) => createHash('sha1').update(JSON.stringify(['tts7', VOICE_SPEED, refId(), engine, o.voice || 'soomy', o.text, o.exaggeration, o.cfg])).digest('hex').slice(0, 14);
 
 /** Every line to be spoken, which of them still need speaking, and the request for the speaking service. */
 export function planVoice(script, outDir, engine = 'chatterbox') {
@@ -31,7 +36,8 @@ export function planVoice(script, outDir, engine = 'chatterbox') {
   const manifestPath = join(vdir, `keys-${engine}.json`);
   const known = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {};
   const todo = items.filter(it => known[it.id] !== it.key || !existsSync(join(raw, `${it.id}.wav`)));
-  const req = { items: todo.map(({ id, text, exaggeration, cfg, voice }) => ({ id, text, exaggeration, cfg, voice })), refs: {} };
+  const ref = soomyRef();
+  const req = { items: todo.map(({ id, text, exaggeration, cfg, voice }) => ({ id, text, exaggeration, cfg, voice })), refs: ref ? { soomy: ref.toString('base64') } : {} };
   writeFileSync(join(vdir, 'items.json'), JSON.stringify(req));
   writeFileSync(join(vdir, 'plan.json'), JSON.stringify({ items, engine }));
   return { items, todo, req, raw, vdir, manifestPath, known };

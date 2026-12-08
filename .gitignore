@@ -19,3 +19,6 @@ oracle-runner/node_modules/
 oracle-runner/sample-output/
 oracle-runner/out/
 oracle-runner/studio-data/
+
+# files made to hand to people (videos); never committed
+share/
