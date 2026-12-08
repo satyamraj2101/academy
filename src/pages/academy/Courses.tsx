@@ -1,14 +1,54 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Helmet } from 'react-helmet-async';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { BottomCTA } from '../shared';
 import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
+import { CourseCard, formatPrice } from '../../components/CourseCard';
+import { PageBand } from '../../components/PageBand';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
-import { Loader2, BookOpen, Star, Users, Clock, Layers, Search, X, Lock } from 'lucide-react';
+import { Loader2, BookOpen, Star, Clock, Layers, Search, X, SlidersHorizontal } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
+const SORTS = [
+  { id: 'recommended', label: 'Recommended' },
+  { id: 'price-asc', label: 'Price: low to high' },
+  { id: 'price-desc', label: 'Price: high to low' },
+  { id: 'title', label: 'Title A to Z' },
+];
+
+function FilterGroup({ label, allLabel, options, value, onChange, counts }: {
+  label: string; allLabel: string; options: string[]; value: string; onChange: (v: string) => void; counts: Record<string, number>;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-slate-900 dark:text-white">{label}</legend>
+      <ul className="mt-3 space-y-1">
+        {['All', ...options].map(o => {
+          const on = value === o;
+          const n = o === 'All' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[o] || 0;
+          if (o !== 'All' && n === 0) return null;
+          return (
+            <li key={o}>
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => onChange(o)}
+                className={`flex min-h-[36px] w-full items-center justify-between rounded-control px-3 text-left text-sm transition-colors ${on ? 'bg-[#0a255c] font-medium text-white dark:bg-sky-400 dark:text-[#0a255c]' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
+              >
+                <span className="truncate">{o === 'All' ? allLabel : o}</span>
+                <span className="tabular ml-3 font-mono text-xs opacity-70">{n}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
 
 export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
   const navigate = useNavigate();
@@ -18,11 +58,12 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'catalog' | 'my-courses'>('catalog');
   const [selectedCourseForModal, setSelectedCourseForModal] = useState<any>(null);
-  
-  // Filters
+
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedLevel, setSelectedLevel] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sort, setSort] = useState('recommended');
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Escape closes the quick-view panel, as keyboard users expect from a dialog.
   useEffect(() => {
@@ -37,7 +78,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   useEffect(() => {
     const fetchCourses = academyAPI.courses.list();
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
-    
+
     Promise.all([fetchCourses, fetchEnrollments])
       .then(([resCourses, resEnrollments]) => {
         if (resCourses?.success) setCourses(resCourses.courses);
@@ -47,212 +88,154 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
       .catch(() => setLoading(false));
   }, [user]);
 
-  const categories = ['All', ...Array.from(new Set(courses.map(c => c.category)))];
-  const levels = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Expert'];
-
+  const categories: string[] = Array.from(new Set(courses.map(c => c.category)));
   const enrolledCourseIds = new Set(enrollments.map(e => e.course_id));
-  
   const catalogCourses = courses.filter(c => !enrolledCourseIds.has(c.id));
-  
-  const filteredCourses = catalogCourses.filter(c => {
-    if (selectedCategory !== 'All' && c.category !== selectedCategory) return false;
-    if (selectedLevel !== 'All' && c.level !== selectedLevel) return false;
-    if (searchQuery.trim() && !`${c.title} ${c.description}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) return false;
-    return true;
-  });
+
+  const matchesSearch = (c: any) => !searchQuery.trim() || `${c.title} ${c.description}`.toLowerCase().includes(searchQuery.trim().toLowerCase());
+  // Counts next to each filter follow the other filters, so a number always matches what the list would show.
+  const categoryCounts: Record<string, number> = {};
+  const levelCounts: Record<string, number> = {};
+  for (const c of catalogCourses) {
+    if (!matchesSearch(c)) continue;
+    if (selectedLevel === 'All' || c.level === selectedLevel) categoryCounts[c.category] = (categoryCounts[c.category] || 0) + 1;
+    if (selectedCategory === 'All' || c.category === selectedCategory) levelCounts[c.level] = (levelCounts[c.level] || 0) + 1;
+  }
+
+  const filteredCourses = catalogCourses
+    .filter(c => (selectedCategory === 'All' || c.category === selectedCategory) && (selectedLevel === 'All' || c.level === selectedLevel) && matchesSearch(c))
+    .sort((a, b) => {
+      if (sort === 'price-asc') return a.price_usd - b.price_usd;
+      if (sort === 'price-desc') return b.price_usd - a.price_usd;
+      if (sort === 'title') return String(a.title).localeCompare(String(b.title));
+      return 0;
+    });
+
+  const filtered = selectedCategory !== 'All' || selectedLevel !== 'All' || searchQuery.trim() !== '';
+  const clearFilters = () => { setSelectedCategory('All'); setSelectedLevel('All'); setSearchQuery(''); };
 
   return (
-    <div className="pt-24 pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
       <Helmet>
         <title>Course Catalog | SpotCLM Academy</title>
       </Helmet>
 
-      <div className="page-frame mb-16">
-        <div className="text-center mb-12">
-          <h1 className="text-4xl md:text-5xl font-semibold mb-4">Course Catalog</h1>
-          <p className="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-            Master contract lifecycle management with role-based certifications and expert-led training.
-          </p>
-        </div>
-
-        {/* Tabs */}
-        {user && (
-          <div className="flex border-b border-slate-200 dark:border-slate-800 mb-8 overflow-x-auto hide-scrollbar">
-            <button
-              onClick={() => setActiveTab('catalog')}
-              className={`px-6 py-4 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
- activeTab === 'catalog' 
- ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
- : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
- }`}
-            >
-              Course Catalog
-            </button>
-            <button
-              onClick={() => setActiveTab('my-courses')}
-              className={`px-6 py-4 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
- activeTab === 'my-courses' 
- ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
- : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'
- }`}
-            >
-              My Courses
-              {enrollments.length > 0 && (
-                <span className={`px-2 py-0.5 rounded-full text-[11px] ${activeTab === 'my-courses' ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
-                  {enrollments.length}
-                </span>
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* Filters (only for catalog) */}
+      <PageBand
+        title="Course catalog"
+        subtitle="Role-based training for contract lifecycle management, from your first repository to enterprise deployment."
+      >
         {activeTab === 'catalog' && (
-          <div className="flex flex-col md:flex-row gap-4 justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-card border border-slate-200 dark:border-slate-800 mb-8 shadow-sm">
-            <div className="relative w-full md:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search courses..."
-                aria-label="Search courses"
-                className="w-full bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-control pl-9 pr-4 py-2 text-sm font-semibold outline-none focus:border-indigo-500 transition-colors"
-              />
-            </div>
-            <div className="flex gap-4 w-full md:w-auto">
-              <select 
-                value={selectedCategory}
-                onChange={e => setSelectedCategory(e.target.value)}
-                aria-label="Filter by category"
-                className="flex-1 min-w-0 md:w-48 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-control px-4 py-2 text-sm font-semibold outline-none focus:border-indigo-500 transition-colors"
-              >
-                {categories.map(c => <option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
-              </select>
-              <select
-                value={selectedLevel}
-                onChange={e => setSelectedLevel(e.target.value)}
-                aria-label="Filter by level"
-                className="flex-1 min-w-0 md:w-48 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-control px-4 py-2 text-sm font-semibold outline-none focus:border-indigo-500 transition-colors"
-              >
-                {levels.map(l => <option key={l} value={l}>{l === 'All' ? 'All levels' : l}</option>)}
-              </select>
-            </div>
+          <div className="relative mt-8 max-w-2xl">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" strokeWidth={1.5} aria-hidden="true" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search courses"
+              aria-label="Search courses"
+              className="min-h-[56px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 text-base text-slate-900 shadow-raised outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
+            />
           </div>
         )}
+        {user && (
+          <div role="tablist" aria-label="Catalog or your courses" className="mt-8 flex gap-1 overflow-x-auto hide-scrollbar">
+            {([['catalog', 'Catalog'], ['my-courses', 'My courses']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={activeTab === id}
+                onClick={() => setActiveTab(id)}
+                className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-control px-4 text-sm font-medium transition-colors ${activeTab === id ? 'bg-white text-[#0a255c]' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
+              >
+                {label}
+                {id === 'my-courses' && enrollments.length > 0 && (
+                  <span className="tabular font-mono text-xs opacity-80">{enrollments.length}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </PageBand>
 
-        {/* Content Area */}
+      <div className="page-frame py-10 md:py-14">
         {loading ? (
-          <div className="py-24 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>
+          <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-slate-500" aria-label="Loading courses" /></div>
         ) : activeTab === 'catalog' ? (
-          <>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {filteredCourses.map(course => (
-                <div
-                  key={course.id}
-                  className="group relative flex flex-col bg-white dark:bg-slate-900/60 shadow-sm hover:shadow-floating border border-slate-200 dark:border-slate-800 rounded-card overflow-hidden cursor-pointer transition-colors duration-500 backdrop-blur-sm focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2 dark:focus-within:ring-offset-slate-950"
-                >
-                  <div className="h-40 bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
-                    <CourseThumbnail
-                      imageUrl={course.image_url}
-                      title={course.title}
-                      category={course.category}
-                      imageClassName="transform  transition-transform duration-700 ease-out"
-                    />
-                    <div className="absolute top-3 left-3 flex gap-2 z-20 pointer-events-none">
-                      <span className="px-2.5 py-1 text-[9px] font-semibold rounded-md bg-white/95 dark:bg-slate-900/95 text-indigo-600 dark:text-indigo-400 shadow-sm border border-white/20 dark:border-slate-700/50">
-                        {course.category}
-                      </span>
-                    </div>
-                  </div>
-                  
-                  <div className="p-5 flex-1 flex flex-col">
-                    <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-3">
-                      <span className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-md"><Layers className="w-3.5 h-3.5 text-slate-500" /> {course.level}</span>
-                      <span className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-md"><Clock className="w-3.5 h-3.5 text-amber-500" /> {course.duration}</span>
-                    </div>
-
-                    <h3 className="text-lg font-semibold mb-2 text-slate-900 dark:text-white line-clamp-2 leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                      {/* Stretched link: the whole card is clickable and reachable by keyboard, without nesting the Quick View button inside a link. */}
-                      <Link to={`/courses/${course.id}`} className="outline-none after:absolute after:inset-0 after:content-['']">
-                        {course.title}
-                      </Link>
-                    </h3>
-
-                    {course.prerequisites?.length > 0 && (
-                      <span className="inline-flex items-center gap-1 self-start text-[11px] font-medium text-amber-600 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-900/40 px-2 py-1 rounded-md mb-3">
-                        <Lock className="w-3 h-3" /> Requires: {course.prerequisites[0].title}{course.prerequisites.length > 1 ? ` +${course.prerequisites.length - 1} more` : ''}
-                      </span>
-                    )}
-
-                    <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-4 mt-auto pt-2">
-                      {course.review_count > 0 ? (
-                        <span className="flex items-center gap-1 text-amber-500"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {course.avg_rating.toFixed(1)} <span className="text-slate-400 dark:text-slate-500">({course.review_count})</span></span>
-                      ) : (
-                        <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400"><Star className="w-3.5 h-3.5" /> No reviews yet</span>
-                      )}
-                      {course.enrollment_count > 0 && (
-                        <>
-                          <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
-                          <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {course.enrollment_count.toLocaleString()}</span>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between mt-1 pt-4 border-t border-slate-100 dark:border-slate-800/50">
-                      <span className="text-xl font-semibold text-slate-900 dark:text-white">
-                        ${(course.price_usd / 100).toLocaleString()}
-                      </span>
-                      <HapticButton 
-                        onClick={(e: any) => { e.stopPropagation(); setSelectedCourseForModal(course); }}
-                        className="relative z-10 px-4 py-2 bg-slate-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white rounded-control text-xs font-medium transition-colors shadow-sm"
-                      >
-                        Quick View
-                      </HapticButton>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {filteredCourses.length === 0 && (
-              <div className="text-center py-24 bg-slate-50 dark:bg-slate-900/50 rounded-card border border-slate-200 dark:border-slate-800 border-dashed">
-                <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                <h3 className="text-lg font-medium mb-1">No courses found</h3>
-                <p className="text-sm text-slate-500">Try adjusting your filters.</p>
+          <div className="grid gap-8 lg:grid-cols-[256px_minmax(0,1fr)] lg:gap-12">
+            {/* Filters */}
+            <aside aria-label="Filters">
+              <button
+                type="button"
+                onClick={() => setFiltersOpen(o => !o)}
+                aria-expanded={filtersOpen}
+                className="flex min-h-[44px] w-full items-center justify-between rounded-control border border-slate-200 bg-white px-4 text-sm font-medium text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-white lg:hidden"
+              >
+                <span className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Filters</span>
+                {filtered && <span className="text-xs text-sky-700 dark:text-sky-300">On</span>}
+              </button>
+              <div className={`${filtersOpen ? 'mt-4 block' : 'hidden'} space-y-8 lg:sticky lg:top-24 lg:mt-0 lg:block`}>
+                <FilterGroup label="Category" allLabel="All categories" options={categories} value={selectedCategory} onChange={setSelectedCategory} counts={categoryCounts} />
+                <FilterGroup label="Level" allLabel="All levels" options={LEVELS} value={selectedLevel} onChange={setSelectedLevel} counts={levelCounts} />
+                {filtered && (
+                  <button type="button" onClick={clearFilters} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">
+                    Clear filters
+                  </button>
+                )}
               </div>
-            )}
-          </>
-        ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {enrollments.map((enr: any) => (
-              <div key={enr.enrollment_id} className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-card overflow-hidden shadow-sm hover:shadow-raised transition-colors duration-300 flex flex-col">
-                <div className="h-36 bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
-                  <CourseThumbnail
-                    imageUrl={enr.image_url}
-                    title={enr.title}
-                    category={enr.category}
-                    imageClassName="transform  transition-transform duration-500"
-                  />
-                  <div className="absolute top-3 left-3 z-20">
-                    <span className="px-2 py-1 text-[9px] font-semibold rounded-md bg-emerald-500/90 text-white shadow-sm">
-                      Enrolled
-                    </span>
-                  </div>
+            </aside>
+
+            {/* Results */}
+            <div>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                <p className="tabular text-sm text-slate-600 dark:text-slate-400" aria-live="polite">
+                  {filteredCourses.length} course{filteredCourses.length === 1 ? '' : 's'}
+                </p>
+                <label className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-400">
+                  Sort by
+                  <select
+                    value={sort}
+                    onChange={e => setSort(e.target.value)}
+                    className="min-h-[40px] rounded-control border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#0a255c] dark:border-slate-800 dark:bg-slate-900 dark:text-white"
+                  >
+                    {SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </label>
+              </div>
+
+              {filteredCourses.length > 0 ? (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  {filteredCourses.map(course => (
+                    <CourseCard key={course.id} course={course} onPreview={setSelectedCourseForModal} />
+                  ))}
                 </div>
-                
-                <div className="p-4 flex-1 flex flex-col">
-                  <h3 className="text-base font-medium mb-4 text-slate-900 dark:text-white line-clamp-2 leading-tight group-hover:text-indigo-600 transition-colors">{enr.title}</h3>
-                  
-                  <div className="mt-auto pt-2 border-t border-slate-100 dark:border-slate-800/50">
-                    <div className="flex justify-between text-[11px] font-medium mb-2">
-                      <span className="text-slate-500 dark:text-slate-400">Progress</span>
-                      <span className="text-indigo-600 dark:text-indigo-400">{enr.progress_percent}%</span>
+              ) : (
+                <div className="rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
+                  <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
+                  <h3 className="text-lg font-medium text-slate-900 dark:text-white">No courses match</h3>
+                  <p className="mt-1 text-sm text-slate-500">Try a different search or clear the filters.</p>
+                  {filtered && <button type="button" onClick={clearFilters} className="mt-5 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear filters</button>}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {enrollments.map((enr: any) => (
+              <article key={enr.enrollment_id} className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900">
+                <div className="relative aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
+                  <CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} />
+                </div>
+                <div className="flex flex-1 flex-col p-5">
+                  <h3 className="line-clamp-2 text-lg font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h3>
+                  <div className="mt-auto pt-5">
+                    <div className="mb-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                      <span>Progress</span>
+                      <span className="tabular font-mono">{enr.progress_percent}%</span>
                     </div>
-                    <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
-                      <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${enr.progress_percent}%` }} />
+                    <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div className="h-full rounded-full bg-sky-500" style={{ width: `${enr.progress_percent}%` }} />
                     </div>
-                    
-                    <HapticButton 
+                    <HapticButton
                       onClick={async () => {
                         try {
                           const startRes = await academyAPI.courses.start(enr.course_id);
@@ -265,20 +248,20 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                           navigate(`/courses/${enr.course_id}`);
                         }
                       }}
-                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-control font-medium text-sm transition-colors shadow-sm flex items-center justify-center"
+                      className="flex min-h-[44px] w-full items-center justify-center rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
                     >
-                      {enr.progress_percent === 100 ? 'Review Course' : 'Resume Course'}
+                      {enr.progress_percent === 100 ? 'Review course' : 'Resume course'}
                     </HapticButton>
                   </div>
                 </div>
-              </div>
+              </article>
             ))}
             {enrollments.length === 0 && (
-              <div className="col-span-full text-center py-24 bg-slate-50 dark:bg-slate-900/50 rounded-card border border-slate-200 dark:border-slate-800 border-dashed">
-                <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                <h3 className="text-lg font-medium mb-1">No enrolled courses</h3>
-                <p className="text-sm text-slate-500 mb-4">Start learning by exploring the course catalog.</p>
-                <HapticButton onClick={() => setActiveTab('catalog')} className="text-indigo-600 font-medium hover:underline">Explore Catalog</HapticButton>
+              <div className="col-span-full rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
+                <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
+                <h3 className="text-lg font-medium text-slate-900 dark:text-white">No enrolled courses</h3>
+                <p className="mb-4 mt-1 text-sm text-slate-500">Start learning by exploring the catalog.</p>
+                <button type="button" onClick={() => setActiveTab('catalog')} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Explore the catalog</button>
               </div>
             )}
           </div>
@@ -287,95 +270,80 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
       <BottomCTA onOpenProposalModal={onOpenProposalModal} />
 
-        {/* The portal must wrap AnimatePresence, not the other way round: AnimatePresence only tracks
-            real React elements and silently drops a portal child, which is why this panel never opened.
-            The typeof guard keeps the build-time prerender (no DOM) from touching document. */}
-        {typeof document !== 'undefined' && createPortal(
-          <AnimatePresence>
+      {/* The portal must wrap AnimatePresence, not the other way round: AnimatePresence only tracks
+          real React elements and silently drops a portal child, which is why this panel never opened.
+          The typeof guard keeps the build-time prerender (no DOM) from touching document. */}
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
           {selectedCourseForModal && (
             <div key="quick-view" className="fixed inset-0 z-[100] flex justify-end overflow-hidden">
-              <motion.div 
-                initial={{ opacity: 0 }} 
-                animate={{ opacity: 1 }} 
-                exit={{ opacity: 0 }} 
-                className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" 
-                onClick={() => setSelectedCourseForModal(null)} 
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="absolute inset-0 bg-slate-900/50"
+                onClick={() => setSelectedCourseForModal(null)}
               />
-              <motion.div 
-                initial={{ x: '100%' }} 
-                animate={{ x: 0 }} 
-                exit={{ x: '100%' }} 
-                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              <motion.div
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ type: 'spring', damping: 28, stiffness: 240 }}
                 role="dialog"
                 aria-modal="true"
                 aria-label={selectedCourseForModal.title}
-                className="relative w-full max-w-md h-full bg-white dark:bg-slate-900 shadow-floating flex flex-col overflow-hidden"
+                className="relative flex h-full w-full max-w-md flex-col overflow-hidden bg-white shadow-floating dark:bg-slate-900"
               >
-                <div className="h-64 relative shrink-0 bg-slate-100 dark:bg-slate-800">
+                <div className="relative h-64 shrink-0 bg-slate-100 dark:bg-slate-800">
                   <CourseThumbnail
                     imageUrl={selectedCourseForModal.image_url}
                     title={selectedCourseForModal.title}
                     category={selectedCourseForModal.category}
                     iconClassName="w-16 h-16"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/20 to-transparent flex flex-col justify-end p-6">
-                    <span className="px-3 py-1 text-[11px] font-semibold rounded-md bg-indigo-600 text-white w-fit mb-3 shadow-sm">
-                      {selectedCourseForModal.category}
-                    </span>
-                    <h2 className="text-2xl font-semibold text-white leading-tight">{selectedCourseForModal.title}</h2>
-                  </div>
                   <button
                     onClick={() => setSelectedCourseForModal(null)}
                     aria-label="Close course preview"
-                    className="absolute top-4 right-4 p-2 bg-black/20 hover:bg-black/40 text-white rounded-full transition-colors"
+                    className="absolute right-4 top-4 rounded-full bg-black/30 p-2 text-white transition-colors hover:bg-black/50"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="h-5 w-5" strokeWidth={1.5} />
                   </button>
                 </div>
-                
-                <div className="p-6 flex-1 flex flex-col overflow-y-auto">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-6 pb-6 border-b border-slate-100 dark:border-slate-800/50">
-                    <span className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700/50"><Layers className="w-3.5 h-3.5 text-slate-500" /> {selectedCourseForModal.level}</span>
-                    <span className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700/50"><Clock className="w-3.5 h-3.5 text-amber-500" /> {selectedCourseForModal.duration}</span>
+
+                <div className="flex flex-1 flex-col overflow-y-auto p-6">
+                  <p className="text-sm text-slate-500">{selectedCourseForModal.category}</p>
+                  <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">{selectedCourseForModal.title}</h2>
+                  <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
+                    <span className="flex items-center gap-1.5"><Layers className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.level}</span>
+                    <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.duration}</span>
                     {selectedCourseForModal.review_count > 0 && (
-                      <span className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/50 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700/50"><Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> {selectedCourseForModal.avg_rating.toFixed(1)}</span>
+                      <span className="flex items-center gap-1.5"><Star className="h-4 w-4 fill-amber-400 text-amber-400" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.avg_rating.toFixed(1)}</span>
                     )}
-                  </div>
-                  
-                  <h3 className="font-medium text-slate-900 dark:text-white mb-2 text-sm">Course Overview</h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 flex-1">
-                    {selectedCourseForModal.description}
                   </p>
-                  
-                  <div className="mt-auto pt-6 border-t border-slate-100 dark:border-slate-800/50 bg-white dark:bg-slate-900 sticky bottom-0">
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex flex-col">
-                        <span className="text-[11px] font-medium text-slate-400">Total Price</span>
-                        <span className="text-2xl font-semibold text-slate-900 dark:text-white leading-none mt-1">
-                          ${(selectedCourseForModal.price_usd / 100).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                    <HapticButton 
+
+                  <h3 className="mt-8 text-sm font-medium text-slate-900 dark:text-white">About this course</h3>
+                  <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{selectedCourseForModal.description}</p>
+
+                  <div className="sticky bottom-0 mt-8 border-t border-slate-100 bg-white pt-6 dark:border-slate-800 dark:bg-slate-900">
+                    <p className="text-sm text-slate-500">Price</p>
+                    <p className="tabular mb-4 mt-1 text-2xl font-medium text-slate-900 dark:text-white">{formatPrice(selectedCourseForModal.price_usd)}</p>
+                    <HapticButton
                       onClick={() => {
-                        if (!user) {
-                          navigate('/login');
-                        } else {
-                          navigate(`/courses/${selectedCourseForModal.id}`);
-                        }
+                        if (!user) navigate('/login');
+                        else navigate(`/courses/${selectedCourseForModal.id}`);
                       }}
-                      className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-control font-medium text-sm transition-colors shadow-raised flex items-center justify-center gap-2"
+                      className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
                     >
-                      <BookOpen className="w-4 h-4" /> Enroll Now
+                      <BookOpen className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Enrol now
                     </HapticButton>
                   </div>
                 </div>
               </motion.div>
             </div>
           )}
-          </AnimatePresence>,
-          document.body
-        )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }
