@@ -192,7 +192,7 @@ export function DashboardComponent() {
             <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
               <ul className="space-y-0.5">
                 <li><Link to="/settings" className={`${navItem} ${navIdle}`}><Settings className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Settings</span></Link></li>
-                <li><Link to="/instructor" className={`${navItem} ${navIdle}`}><UserCog className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>{user.role === 'instructor' ? 'Instructor dashboard' : 'Become an instructor'}</span></Link></li>
+                {__TARGET__ === 'studio' && (<li><Link to="/instructor" className={`${navItem} ${navIdle}`}><UserCog className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>{user.role === 'instructor' ? 'Instructor dashboard' : 'Become an instructor'}</span></Link></li>)}
               </ul>
               <div className="mt-4 flex items-center gap-3 px-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-medium text-white" aria-hidden="true">{user.fullName.charAt(0)}</div>

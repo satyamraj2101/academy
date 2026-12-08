@@ -1,0 +1,18 @@
+{
+  "_about": "Which database migrations the school (prod) does not need. Everything not listed here is shared and applies to both databases. The files are not moved: they are applied by hand with wrangler (see README), so a list keeps the history intact. scripts/lib/migrations.mjs fails the build if a function that ships in the school build mentions a table that only a studio-only migration creates.",
+  "studioOnly": [
+    { "file": "0030_ai_jobs.sql", "why": "Modal job queue" },
+    { "file": "0032_ai_usage.sql", "why": "AI usage log" },
+    { "file": "0033_ai_quota.sql", "why": "AI daily quota" },
+    { "file": "0034_lesson_reviews_versions.sql", "why": "Lesson review and version history (authoring)" },
+    { "file": "0038_course_discovery.sql", "why": "Course discovery and plan" },
+    { "file": "0039_discovery_analysis.sql", "why": "Discovery document analysis" },
+    { "file": "0040_ai_engine_console.sql", "why": "AI Engine page" },
+    { "file": "0041_ai_key_vault.sql", "why": "AI key vault" },
+    { "file": "0042_job_run_after.sql", "why": "Modal job queue" },
+    { "file": "0043_video_locales.sql", "why": "Video languages" }
+  ],
+  "mixed": [
+    { "file": "0037_video_workflow.sql", "why": "Creates academy_content_feedback, which the student feedback endpoint writes in both builds, together with academy_course_briefs and academy_video_drafts, which only the studio uses. Applied in both for now; the two authoring tables stay empty in the school. Split into two files when the school database is created." }
+  ]
+}

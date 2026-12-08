@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, lazy, Suspense, type ComponentType } from 'react';
 import { useNavigate, useLocation, Routes, Route, Link, Navigate, matchPath } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActivePage } from './types';
@@ -36,9 +36,10 @@ const CertificationsComponent = lazy(() => import('./pages/academy/Certification
 const DashboardComponent = lazy(() => import('./pages/academy/Dashboard').then(m => ({ default: m.DashboardComponent })));
 const LeaderboardComponent = lazy(() => import('./pages/academy/Leaderboard').then(m => ({ default: m.LeaderboardComponent })));
 const PeerReviewsComponent = lazy(() => import('./pages/academy/PeerReviews').then(m => ({ default: m.PeerReviewsComponent })));
-const InstructorDashboardComponent = lazy(() => import('./pages/instructor/InstructorDashboard').then(m => ({ default: m.InstructorDashboardComponent })));
-const InstructorCourseBuilderComponent = lazy(() => import('./pages/instructor/InstructorCourseBuilder').then(m => ({ default: m.InstructorCourseBuilderComponent })));
-const InstructorGradingComponent = lazy(() => import('./pages/instructor/InstructorGrading').then(m => ({ default: m.InstructorGradingComponent })));
+// Instructors author courses, so that area is part of the studio build only.
+const InstructorDashboardComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorDashboard').then(m => ({ default: m.InstructorDashboardComponent }))) : null) as unknown as ComponentType;
+const InstructorCourseBuilderComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorCourseBuilder').then(m => ({ default: m.InstructorCourseBuilderComponent }))) : null) as unknown as ComponentType;
+const InstructorGradingComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorGrading').then(m => ({ default: m.InstructorGradingComponent }))) : null) as unknown as ComponentType;
 const SettingsComponent = lazy(() => import('./pages/academy/Settings').then(m => ({ default: m.SettingsComponent })));
 const SupportComponent = lazy(() => import('./pages/academy/Support').then(m => ({ default: m.SupportComponent })));
 const CheckoutComponent = lazy(() => import('./pages/academy/Checkout'));
@@ -277,9 +278,13 @@ function AppLayout() {
                 <Route path="/dashboard" element={<ProtectedRoute><DashboardComponent /></ProtectedRoute>} />
                 <Route path="/leaderboard" element={<ProtectedRoute><LeaderboardComponent /></ProtectedRoute>} />
                 <Route path="/peer-reviews" element={<ProtectedRoute><PeerReviewsComponent /></ProtectedRoute>} />
-                <Route path="/instructor" element={<ProtectedRoute><InstructorDashboardComponent /></ProtectedRoute>} />
-                <Route path="/instructor/courses/:id" element={<ProtectedRoute><InstructorCourseBuilderComponent /></ProtectedRoute>} />
-                <Route path="/instructor/grading" element={<ProtectedRoute><InstructorGradingComponent /></ProtectedRoute>} />
+                {__TARGET__ === 'studio' && (
+                  <>
+                    <Route path="/instructor" element={<ProtectedRoute><InstructorDashboardComponent /></ProtectedRoute>} />
+                    <Route path="/instructor/courses/:id" element={<ProtectedRoute><InstructorCourseBuilderComponent /></ProtectedRoute>} />
+                    <Route path="/instructor/grading" element={<ProtectedRoute><InstructorGradingComponent /></ProtectedRoute>} />
+                  </>
+                )}
                 <Route path="/settings" element={<ProtectedRoute><SettingsComponent onOpenProposalModal={openProposalModal} /></ProtectedRoute>} />
                 <Route path="/checkout/:id" element={<ProtectedRoute><CheckoutComponent /></ProtectedRoute>} />
                 <Route path="/admin/*" element={<AdminAppComponent />} />

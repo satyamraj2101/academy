@@ -1,5 +1,5 @@
 import { Env, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from './auth/middleware';
-import { validateFeedback, FEEDBACK_PER_HOUR } from '../admin/academy/_videoWorkflow';
+import { validateFeedback, FEEDBACK_PER_HOUR } from './_feedbackRules';
 
 // What a learner tells us about a lesson, from the viewer. The creator reads it in the course builder and can turn it into changes.
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();

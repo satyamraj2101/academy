@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, type ComponentType } from 'react';
 import { AdminLayout } from './AdminLayout';
 import { AdminAuthProvider, useAdminAuth } from './hooks/useAdminAuth';
 import { ProtectedRoute } from '../components/ProtectedRoute';
@@ -16,21 +17,25 @@ import SettingsPage from './pages/SettingsPage';
 import AuditLogPage from './pages/AuditLogPage';
 import ServiceKeysPage from './pages/ServiceKeysPage';
 
-import CourseManagerPage from './pages/academy/CourseManagerPage';
-import CourseBuilderPage from './pages/academy/CourseBuilderPage';
 import GradingDeskPage from './pages/academy/GradingDeskPage';
 import CertificatesPage from './pages/academy/CertificatesPage';
 import UserManagementPage from './pages/academy/UserManagementPage';
 import PartnersPage from './pages/academy/PartnersPage';
 import CouponsPage from './pages/academy/CouponsPage';
-import LibraryPage from './pages/academy/LibraryPage';
-import CourseWizardPage from './pages/academy/CourseWizardPage';
-import DiscoveryPage from './pages/academy/DiscoveryPage';
-import AiEnginePage from './pages/academy/AiEnginePage';
-import DiscoveryWorkspacePage from './pages/academy/DiscoveryWorkspacePage';
 import NotificationsPage from './pages/academy/NotificationsPage';
-import InstructorApplicationsPage from './pages/academy/InstructorApplicationsPage';
 import ReferralProgramPage from './pages/academy/ReferralProgramPage';
+
+
+// The studio (dev) and the school (prod) are separate builds. The authoring screens are only imported when building the studio:
+// the build constant is replaced by a literal, so in the school build these imports are removed, not hidden.
+const CourseManagerPage = __TARGET__ === 'studio' ? lazy(() => import('./pages/academy/CourseManagerPage')) : lazy(() => import('./pages/academy/SchoolCoursesPage'));
+const CourseBuilderPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/CourseBuilderPage')) : null) as unknown as ComponentType;
+const LibraryPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/LibraryPage')) : null) as unknown as ComponentType;
+const CourseWizardPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/CourseWizardPage')) : null) as unknown as ComponentType;
+const DiscoveryPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/DiscoveryPage')) : null) as unknown as ComponentType;
+const DiscoveryWorkspacePage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/DiscoveryWorkspacePage')) : null) as unknown as ComponentType;
+const AiEnginePage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/AiEnginePage')) : null) as unknown as ComponentType;
+const InstructorApplicationsPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/InstructorApplicationsPage')) : null) as unknown as ComponentType;
 
 export function AdminApp() {
   return (
@@ -94,20 +99,24 @@ function AdminAppInner() {
         <Route path="service-keys" element={<ProtectedRoute requireAdmin permission="settings"><ServiceKeysPage /></ProtectedRoute>} />
 
         {/* Academy Routes */}
-        <Route path="academy/library" element={<ProtectedRoute requireAdmin permission="academy"><LibraryPage /></ProtectedRoute>} />
+        {__TARGET__ === 'studio' && (
+          <>
+            <Route path="academy/library" element={<ProtectedRoute requireAdmin permission="academy"><LibraryPage /></ProtectedRoute>} />
+            <Route path="academy/courses/wizard" element={<ProtectedRoute requireAdmin permission="academy"><CourseWizardPage /></ProtectedRoute>} />
+            <Route path="academy/courses/discovery" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryPage /></ProtectedRoute>} />
+            <Route path="academy/courses/discovery/:id" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryWorkspacePage /></ProtectedRoute>} />
+            <Route path="academy/courses/:id" element={<ProtectedRoute requireAdmin permission="academy"><CourseBuilderPage /></ProtectedRoute>} />
+            <Route path="academy/ai-engine" element={<ProtectedRoute requireAdmin permission="academy"><AiEnginePage /></ProtectedRoute>} />
+            <Route path="academy/instructor-applications" element={<ProtectedRoute requireAdmin permission="academy"><InstructorApplicationsPage /></ProtectedRoute>} />
+          </>
+        )}
         <Route path="academy/courses" element={<ProtectedRoute requireAdmin permission="academy"><CourseManagerPage /></ProtectedRoute>} />
-        <Route path="academy/courses/wizard" element={<ProtectedRoute requireAdmin permission="academy"><CourseWizardPage /></ProtectedRoute>} />
-        <Route path="academy/courses/discovery" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryPage /></ProtectedRoute>} />
-        <Route path="academy/courses/discovery/:id" element={<ProtectedRoute requireAdmin permission="academy"><DiscoveryWorkspacePage /></ProtectedRoute>} />
-        <Route path="academy/courses/:id" element={<ProtectedRoute requireAdmin permission="academy"><CourseBuilderPage /></ProtectedRoute>} />
-        <Route path="academy/ai-engine" element={<ProtectedRoute requireAdmin permission="academy"><AiEnginePage /></ProtectedRoute>} />
         <Route path="academy/grading" element={<ProtectedRoute requireAdmin permission="academy"><GradingDeskPage /></ProtectedRoute>} />
         <Route path="academy/certificates" element={<ProtectedRoute requireAdmin permission="academy"><CertificatesPage /></ProtectedRoute>} />
         <Route path="academy/users" element={<ProtectedRoute requireAdmin permission="academy"><UserManagementPage /></ProtectedRoute>} />
         <Route path="academy/partners" element={<ProtectedRoute requireAdmin permission="academy"><PartnersPage /></ProtectedRoute>} />
         <Route path="academy/coupons" element={<ProtectedRoute requireAdmin permission="academy"><CouponsPage /></ProtectedRoute>} />
         <Route path="academy/notifications" element={<ProtectedRoute requireAdmin permission="academy"><NotificationsPage /></ProtectedRoute>} />
-        <Route path="academy/instructor-applications" element={<ProtectedRoute requireAdmin permission="academy"><InstructorApplicationsPage /></ProtectedRoute>} />
         <Route path="academy/referral-program" element={<ProtectedRoute requireAdmin permission="academy"><ReferralProgramPage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="." replace />} />
       </Routes>

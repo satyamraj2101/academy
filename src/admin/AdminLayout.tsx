@@ -24,25 +24,32 @@ const navItems = [
 ];
 
 const academyNavItems = [
-  { path: '/admin/academy/library', label: 'Library', icon: Library },
+  ...(__TARGET__ === 'studio' ? [{ path: '/admin/academy/library', label: 'Library', icon: Library }] : []),
   { path: '/admin/academy/courses', label: 'Courses', icon: BookOpen },
   { path: '/admin/academy/grading', label: 'Grading Desk', icon: CheckCircle },
-  { path: '/admin/academy/ai-engine', label: 'AI Engine', icon: Cpu },
+  ...(__TARGET__ === 'studio' ? [{ path: '/admin/academy/ai-engine', label: 'AI Engine', icon: Cpu }] : []),
   { path: '/admin/academy/certificates', label: 'Certificates', icon: Award },
   { path: '/admin/academy/users', label: 'Users', icon: Users },
   { path: '/admin/academy/partners', label: 'Partners', icon: Handshake },
-  { path: '/admin/academy/instructor-applications', label: 'Instructor Apps', icon: GraduationCap },
+  ...(__TARGET__ === 'studio' ? [{ path: '/admin/academy/instructor-applications', label: 'Instructor Apps', icon: GraduationCap }] : []),
   { path: '/admin/academy/referral-program', label: 'Referral Program', icon: Coins },
   { path: '/admin/academy/coupons', label: 'Coupons', icon: Ticket },
   { path: '/admin/academy/notifications', label: 'Notifications', icon: Bell },
 ];
 
-const bottomNavItems = [
-  { path: '/admin', label: 'Home', icon: LayoutDashboard, exact: true },
-  { path: '/admin/academy/library', label: 'Library', icon: Library },
-  { path: '/admin/academy/courses/wizard', label: 'AI Wizard', icon: Sparkles, accent: true },
-  { path: '/admin/academy/courses', label: 'Courses', icon: BookOpen },
-];
+const bottomNavItems = __TARGET__ === 'studio'
+  ? [
+    { path: '/admin', label: 'Home', icon: LayoutDashboard, exact: true },
+    { path: '/admin/academy/library', label: 'Library', icon: Library },
+    { path: '/admin/academy/courses/wizard', label: 'AI Wizard', icon: Sparkles, accent: true },
+    { path: '/admin/academy/courses', label: 'Courses', icon: BookOpen },
+  ]
+  : [
+    { path: '/admin', label: 'Home', icon: LayoutDashboard, exact: true },
+    { path: '/admin/academy/courses', label: 'Courses', icon: BookOpen },
+    { path: '/admin/academy/grading', label: 'Grading', icon: CheckCircle },
+    { path: '/admin/academy/users', label: 'Students', icon: Users },
+  ];
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -71,7 +78,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <p className="font-black text-slate-900 text-sm tracking-tight">SpotCLM</p>
-            <p className="text-[9px] text-indigo-600 font-bold uppercase tracking-widest">Admin Panel</p>
+            <p className="text-[9px] text-indigo-600 font-bold uppercase tracking-widest">{__TARGET__ === 'studio' ? 'Studio' : 'School admin'}</p>
           </div>
         </div>
       </div>

@@ -1,0 +1,185 @@
+{
+  "_about": "Which function files go to which build. 'studio' is the dev account (authoring, AI engine). 'school' is the prod account (students, payments, running the school). 'both' ships in both. The first rule that matches a file wins, so keep the specific rules above the general ones. Every file under functions/ must match a rule: scripts/lib/targets.mjs and src/test/targets.test.ts fail the build if one does not, or if a school or both file imports a studio file. A file named name.school.ts is the school build's own version of name.ts (copied over it when staging); name.studio.ts likewise.",
+  "rules": [
+    {
+      "match": "functions/api/admin/academy/_ai*.ts",
+      "target": "studio",
+      "why": "AI engine, quota and usage"
+    },
+    {
+      "match": "functions/api/admin/academy/ai-*.ts",
+      "target": "studio",
+      "why": "AI engine endpoints"
+    },
+    {
+      "match": "functions/api/admin/academy/ai-jobs/**",
+      "target": "studio",
+      "why": "Modal job queue"
+    },
+    {
+      "match": "functions/api/admin/academy/_key*.ts",
+      "target": "studio",
+      "why": "AI key vault"
+    },
+    {
+      "match": "functions/api/admin/academy/gemini-*.ts",
+      "target": "studio",
+      "why": "AI generation"
+    },
+    {
+      "match": "functions/api/admin/academy/*improve*.ts",
+      "target": "studio",
+      "why": "AI prompt improver"
+    },
+    {
+      "match": "functions/api/admin/academy/*discovery*.ts",
+      "target": "studio",
+      "why": "Course discovery and plan"
+    },
+    {
+      "match": "functions/api/admin/academy/_extract.ts",
+      "target": "studio",
+      "why": "Discovery document extraction"
+    },
+    {
+      "match": "functions/api/admin/academy/*brief*.ts",
+      "target": "studio",
+      "why": "Course brief"
+    },
+    {
+      "match": "functions/api/admin/academy/*checklist*.ts",
+      "target": "studio",
+      "why": "Course checklist"
+    },
+    {
+      "match": "functions/api/admin/academy/_plan*.ts",
+      "target": "studio",
+      "why": "Plan tools"
+    },
+    {
+      "match": "functions/api/admin/academy/*lesson*.ts",
+      "target": "studio",
+      "why": "Lesson authoring, reviews and versions"
+    },
+    {
+      "match": "functions/api/admin/academy/lessons/**",
+      "target": "studio",
+      "why": "Lesson sections"
+    },
+    {
+      "match": "functions/api/admin/academy/*quiz*.ts",
+      "target": "studio",
+      "why": "Quiz authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/_scriptEdit.ts",
+      "target": "studio",
+      "why": "Video scripts"
+    },
+    {
+      "match": "functions/api/admin/academy/_video*.ts",
+      "target": "studio",
+      "why": "Video workflow"
+    },
+    {
+      "match": "functions/api/admin/academy/video-*.ts",
+      "target": "studio",
+      "why": "Video drafts and languages"
+    },
+    {
+      "match": "functions/api/admin/academy/_locales.ts",
+      "target": "studio",
+      "why": "Video languages"
+    },
+    {
+      "match": "functions/api/admin/academy/content-feedback.ts",
+      "target": "studio",
+      "why": "Learner feedback in the Video Studio (a prod inbox comes later)"
+    },
+    {
+      "match": "functions/api/admin/academy/courses.ts",
+      "target": "studio",
+      "why": "Full course create and edit; the school build has its own courses.school.ts that only changes price, publish state and the certificate switch"
+    },
+    {
+      "match": "functions/api/admin/academy/modules.ts",
+      "target": "studio",
+      "why": "Course structure authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/sections.ts",
+      "target": "studio",
+      "why": "Course structure authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/assignments.ts",
+      "target": "studio",
+      "why": "Assignment authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/assignment-templates.ts",
+      "target": "studio",
+      "why": "Assignment authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/learning-paths.ts",
+      "target": "studio",
+      "why": "Authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/course-prerequisites.ts",
+      "target": "studio",
+      "why": "Authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/assets.ts",
+      "target": "studio",
+      "why": "Media authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/upload.ts",
+      "target": "studio",
+      "why": "Media authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/stream-upload.ts",
+      "target": "studio",
+      "why": "Media authoring"
+    },
+    {
+      "match": "functions/api/admin/academy/courses/**",
+      "target": "studio",
+      "why": "Duplicate, import and structure of a course"
+    },
+    {
+      "match": "functions/api/admin/academy/instructor-applications.ts",
+      "target": "studio",
+      "why": "The instructor feature stays on dev for now (decision pending)"
+    },
+    {
+      "match": "functions/api/academy/instructor/**",
+      "target": "studio",
+      "why": "Instructor authoring (decision pending)"
+    },
+    {
+      "match": "functions/api/admin/academy/**",
+      "target": "both",
+      "why": "Running the school: courses list and settings, students, grading, certificates, coupons, referrals, partners, notifications"
+    },
+    {
+      "match": "functions/api/admin/**",
+      "target": "both",
+      "why": "Shared admin: dashboard, users, audit, settings, keys, export"
+    },
+    {
+      "match": "functions/api/academy/**",
+      "target": "both",
+      "why": "Student API: sign-in, courses, lessons, quizzes, payments, certificates, student AI"
+    },
+    {
+      "match": "functions/api/**",
+      "target": "both",
+      "why": "Public API, webhooks, utilities"
+    }
+  ]
+}

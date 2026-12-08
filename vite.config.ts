@@ -4,7 +4,10 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  // Which deployment this build is for: the studio (dev, where courses are made) or the school (prod, where students learn).
+  const target = process.env.APP_TARGET === 'school' ? 'school' : 'studio';
   return {
+    define: { __TARGET__: JSON.stringify(target) },
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

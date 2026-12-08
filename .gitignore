@@ -22,3 +22,6 @@ oracle-runner/studio-data/
 
 # files made to hand to people (videos); never committed
 share/
+
+# staged deployments (npm run stage:studio / stage:school)
+.deploy/
