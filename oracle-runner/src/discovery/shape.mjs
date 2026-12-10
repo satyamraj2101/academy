@@ -36,8 +36,8 @@ export function targetShape(options, topicCount = 0) {
   let modules = o.modules, lpm = o.lessonsPerModule;
   const estimate = () => {
     if (o.totalHours > 0) return clamp(Math.round(o.totalHours * 60 / o.lessonMinutes), 2, LIMITS.lessons);
-    const base = topicCount > 0 ? clamp(Math.round(topicCount * 0.9), 6, 40) : 12;
-    return clamp(Math.round(base * DEPTH_FACTOR[o.depth]), 4, LIMITS.lessons);
+    const base = topicCount > 0 ? clamp(Math.round(topicCount * 0.9), 3, 60) : 12;
+    return clamp(Math.round(base * DEPTH_FACTOR[o.depth]), topicCount > 0 ? 3 : 4, LIMITS.lessons);
   };
   if (modules && lpm) { /* both fixed */ }
   else if (modules) lpm = clamp(Math.ceil(estimate() / modules), 1, LIMITS.lessonsPerModule);

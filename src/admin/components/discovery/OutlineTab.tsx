@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Merge, Plus, Sparkles, Split, Trash2 } from 'lucide-react';
+import { mergeDocLessons, splitDocLesson } from '../../../../functions/api/admin/academy/_restructure';
+import { MergeDialog, SplitDialog } from '../builder/RestructureDialog';
 import { LIMITS, newLesson, newModule, lessonsOf, type DiscoveryDoc, type DLesson, type DModule, type PlanCompare, type Readiness, type ResourceMeta } from './discoveryApi';
 import { STAGE_LABEL, stageTone } from './PlanPanel';
 import { BTN_QUIET, CARD, Chip, Field, INPUT, LinesField } from './ui';
@@ -20,6 +22,7 @@ const dot = (score: number) => (score >= 100 ? 'bg-emerald-500' : score >= 60 ? 
 export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, plan }: Props) {
   const [sel, setSel] = useState<Sel | null>(null);
   const [showDraft, setShowDraft] = useState(false);
+  const [dialog, setDialog] = useState<'merge' | 'split' | null>(null);
   const flat = useMemo(() => doc.modules.flatMap((m, mi) => [{ kind: 'module' as const, id: m.id, mi }, ...m.lessons.map((l, li) => ({ kind: 'lesson' as const, id: l.id, mi, li }))]), [doc.modules]);
   const current = sel && flat.find(x => x.id === sel.id) ? sel : flat[0] ? { kind: flat[0].kind, id: flat[0].id } : null;
   useEffect(() => { if (current && (!sel || sel.id !== current.id)) setSel(current); }, [current, sel]);
@@ -185,12 +188,30 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, pl
                     {doc.modules.filter(x => x.id !== mod.id).map(x => <option key={x.id} value={x.id} disabled={x.lessons.length >= LIMITS.lessonsPerModule}>{x.title}</option>)}
                   </select>
                 )}
+                {/* once the course exists, merging and splitting is done there, and the plan follows */}
+                {!lesson.lessonId && <>
+                  <button type="button" className={BTN_QUIET} disabled={total < 2} onClick={() => setDialog('merge')}><Merge className="w-4 h-4" aria-hidden /> Merge</button>
+                  <button type="button" className={BTN_QUIET} disabled={mod.lessons.length >= LIMITS.lessonsPerModule || total >= LIMITS.lessons} onClick={() => setDialog('split')}><Split className="w-4 h-4" aria-hidden /> Split</button>
+                </>}
+                {lesson.lessonId && <span className="text-xs text-slate-500">To merge or split, use the course's Curriculum tab. This plan follows.</span>}
                 <button type="button" className={`${BTN_QUIET} text-rose-700`} aria-label={`Remove lesson ${mi + 1}.${li + 1}`} onClick={() => { patchModule(mi, { lessons: mod.lessons.filter((_, j) => j !== li) }); setSel({ kind: 'module', id: mod.id }); }}><Trash2 className="w-4 h-4" aria-hidden /> Remove</button>
                 <span className="ml-auto flex gap-2">
                   <button type="button" className={BTN_QUIET} disabled={at <= 0} onClick={() => setSel({ kind: 'lesson', id: order[at - 1].id })}><ArrowLeft className="w-4 h-4" aria-hidden /> Previous lesson</button>
                   <button type="button" className={BTN_QUIET} disabled={at < 0 || at >= order.length - 1} onClick={() => setSel({ kind: 'lesson', id: order[at + 1].id })}>Next lesson <ArrowRight className="w-4 h-4" aria-hidden /></button>
                 </span>
               </div>
+              {dialog === 'merge' && (
+                <MergeDialog target={{ id: lesson.id, title: lesson.title, group: mod.title }} onClose={() => setDialog(null)}
+                  others={doc.modules.flatMap(m => m.lessons.filter(l => l.id !== lesson.id && !l.lessonId).map(l => ({ id: l.id, title: l.title, group: m.title })))}
+                  note="Everything written in the ticked lessons moves into this one, and they are removed from the outline."
+                  onMerge={(ids, title) => { update(d => mergeDocLessons(d, lesson.id, ids, title)); setDialog(null); }} />
+              )}
+              {dialog === 'split' && (
+                <SplitDialog title={lesson.title} onClose={() => setDialog(null)}
+                  items={[...lesson.objectives.map(label => ({ label, kind: 'Objective' })), ...lesson.keyPoints.map(label => ({ label, kind: 'Key point' }))]}
+                  note="Choose which objectives and key points go to the new lessons. The summary, example and notes stay with the first one."
+                  onSplit={(titles, assign) => { const n = lesson.objectives.length; update(d => splitDocLesson(d, lesson.id, titles, assign.slice(0, n), assign.slice(n))); setDialog(null); }} />
+              )}
             </section>
           )}
         </div>

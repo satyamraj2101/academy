@@ -52,11 +52,17 @@ export function ooxmlText(xml: string, para: 'w:p' | 'a:p', run: 'w:t' | 'a:t'):
   return lines.join('\n');
 }
 
+/** Word's heading styles become "#" marks, so the outline can follow the document's own modules and lessons. */
+export const markHeadings = (xml: string) => xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, p => {
+  const level = /<w:pStyle w:val="Heading([1-4])"/.exec(p)?.[1];
+  return level && /<w:t[ >]/.test(p) ? p.replace(/(<w:t(?: [^>]*)?>)/, `$1${'#'.repeat(Number(level))} `) : p;
+});
+
 export async function docxText(bytes: ArrayBuffer | Uint8Array): Promise<string> {
   const zip = await JSZip.loadAsync(bytes);
   const f = zip.file('word/document.xml');
   if (!f) throw new Error('not a Word file');
-  return ooxmlText(await f.async('string'), 'w:p', 'w:t');
+  return ooxmlText(markHeadings(await f.async('string')), 'w:p', 'w:t');
 }
 
 export async function pptxText(bytes: ArrayBuffer | Uint8Array): Promise<string> {

@@ -46,7 +46,11 @@ export function applyProposal(doc: DiscoveryDoc, p: Proposal, choice: ApplyChoic
   if (qs.length) notes = [...notes, { id: newId('note'), title: 'Open questions from the outline draft', text: qs.map(q => `- ${q}`).join('\n') }];
   const known = new Set(doc.glossary.map(g => g.term.toLowerCase()));
   const glossary = choice.addGlossary ? [...doc.glossary, ...p.glossary.filter(g => !known.has(g.term.toLowerCase()))] : doc.glossary;
-  const next: DiscoveryDoc = { ...doc, modules, notes, glossary: glossary.slice(0, LIMITS.glossary) };
+  // what the draft read out of the documents fills only what the creator left blank
+  const brief = { ...doc.brief };
+  for (const [k, v] of Object.entries(p.brief || {}) as [keyof typeof brief, string][]) if (k === 'level' ? !doc.brief.audience.trim() : !brief[k].trim()) brief[k] = v;
+  const must = doc.requirements.must.length ? doc.requirements.must : p.requirements?.must || [];
+  const next: DiscoveryDoc = { ...doc, brief, requirements: { ...doc.requirements, must }, modules, notes, glossary: glossary.slice(0, LIMITS.glossary) };
   return { doc: next, modules: picked.length, lessons: picked.reduce((n, m) => n + m.lessons.length, 0) };
 }
 

@@ -1,12 +1,14 @@
 // Designing a detailed course outline from what the creator wrote and what the attached documents say. Four stages, each checked:
-//   1. plan   - modules and lesson titles in teaching order, sized from the time the creator wants, each tied to the passages it comes from;
+//   0. brief  - the course topic, audience, goal and must-cover list the creator left blank, read from the documents;
+//   1. plan   - modules and lesson titles in teaching order, following the documents' own modules and lessons when they have them;
 //   2. detail - for every module, the lesson summaries, objectives, key points, examples and common mistakes, written from the exact
 //               passages of the documents that belong to that module (not from a skim of the first page);
 //   3. cover  - every "must cover" item is looked for in the result; what is missing is added as a lesson or reported;
-//   4. repair - lessons that are still thin get one more try.
+//   4. repair - lessons with anything still empty get one more try.
 // `ask(task, prompt, { maxOut })` returns a parsed JSON object, so all of this runs in tests without a model.
 import { retrieve, overlap, words } from './chunk.mjs';
 import { LIMITS, targetShape } from './shape.mjs';
+import { documentOutline, shapeFromDocument, outlineText } from './structure.mjs';
 
 const line = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const text = (v, n) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, n) : '');
@@ -69,6 +71,7 @@ ${creatorContext(ctx)}
 THE DOCUMENTS THE CREATOR ATTACHED (already read in full; ids in square brackets):
 ${digestOf(ctx.resources) || '(none)'}
 ${ctx.existing?.length ? `\nTHE OUTLINE ALREADY HAS THESE MODULES, so do not repeat them: ${ctx.existing.join('; ')}\n` : ''}
+${ctx.structure ? `\nTHE DOCUMENTS' OWN STRUCTURE. Follow it: keep these modules and lessons, in this order, with titles close to these. Join or split only where a heading is clearly too small or too big for one video.\n${outlineText(ctx.structure)}\n` : ''}
 SIZE: ${shape.modules} modules, about ${shape.lessonsPerModule} lessons in each (${shape.lessons} lessons in all, one more or fewer per module is fine). Each lesson is a video of about ${o.lessonMinutes} minutes, which is about ${o.lessonMinutes * 130} spoken words: one idea, taught properly. A topic too big for that is split over lessons; topics too small are joined.
 DEPTH: ${DEPTH[o.depth]}
 APPROACH: ${APPROACH[o.approach]}
@@ -137,13 +140,14 @@ ${excerpt || '(no matching passages found)'}
 APPROACH: ${APPROACH[o.approach]}   DEPTH: ${DEPTH[o.depth]}
 ${thin ? '\nYour last answer was too thin. Be specific: real names, values, steps and wording from the passages.\n' : ''}
 RULES
-- Write only what the passages and the creator's notes support. Never invent a fact, number, name, endpoint, field, setting or quotation. If the passages do not give something a lesson needs, leave that field empty and ask the creator in "questions".
+- Write only what the passages and the creator's notes support. Never invent a fact, number, name, endpoint, field, setting or quotation.
+- Fill EVERY field of EVERY lesson. What the passages do not give is asked in "questions", not left blank.
 - "summary": one or two sentences saying exactly what the learner is taught.
 - "objectives": two to four, each starting with a verb and describing something the learner can DO or EXPLAIN afterwards (not "understand").
 - "keyPoints": three to five concrete things to remember: specific rules, steps, values or distinctions taken from the passages. Not generic advice.
-- "example": one real example, scenario or sample taken from the passages or the creator's examples. Empty if there is none.
-- "mistake": the most common mistake or limit the passages warn about. Empty if none is mentioned.
-- "include": anything the video must show or leave out, from the creator's requirements.
+- "example": one real example, scenario or sample from the passages or the creator's examples. If they give none, write a short everyday situation that applies what the passages say, starting with "Illustration:", with no invented names, numbers or facts.
+- "mistake": the most common mistake or limit the passages warn about. If they mention none, name the misunderstanding a beginner is likely to have about what the passages say, starting with "Likely:".
+- "include": what the video must show or leave out, from the creator's requirements and the passages.
 - "questions": what you could not find in the passages and the creator should answer to make this lesson accurate.
 - "terms": terms this lesson needs, with the definition as the passages give it.
 - Plain sentences. No marketing words, no exclamation marks.
@@ -168,6 +172,32 @@ export function normalizeDetail(raw, planned) {
 }
 
 export const isThin = (d) => nWords(d.summary) < 8 || d.objectives.length < 1 || d.keyPoints.length < 2;
+const incomplete = (d) => isThin(d) || !d.example || !d.mistake;   // "include" may rightly be empty
+/** Lessons written up in one call. More than this and the model runs short and leaves the later ones empty. */
+export const PER_CALL = 3;
+const batches = (xs) => Array.from({ length: Math.ceil(xs.length / PER_CALL) }, (_, i) => xs.slice(i * PER_CALL, (i + 1) * PER_CALL));
+
+// ---------------------------------------------------------------- 0. the brief
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
+export const briefNeeded = (ctx) => ctx.resources.some(r => r.analysis) && (['topic', 'audience', 'goal'].some(k => !ctx.brief[k]?.trim()) || !ctx.requirements.must?.length);
+export const briefPrompt = (ctx) => `A course creator attached documents and left parts of the course brief blank. Fill them from the documents only.
+
+${creatorContext(ctx)}
+
+THE DOCUMENTS:
+${digestOf(ctx.resources, 12000)}
+
+Reply with ONLY JSON: {"topic":"the course topic in under 12 words","audience":"who the documents are written for","level":"Beginner|Intermediate|Advanced|Expert","goal":"what a learner can do after the course, one sentence","must":["the things the documents show a course on this must cover, at most 12"]}`;
+
+/** What the creator left blank, taken from the model's answer. What the creator wrote is never replaced. */
+export function fillBrief(ctx, raw) {
+  const brief = {}, requirements = {};
+  for (const [k, n] of [['topic', 200], ['audience', 400], ['goal', 600]]) if (!ctx.brief[k]?.trim() && line(raw?.[k], n)) brief[k] = line(raw[k], n);
+  if (brief.audience && LEVELS.includes(raw?.level)) brief.level = raw.level;
+  const must = list(raw?.must, 12);
+  if (!ctx.requirements.must?.length && must.length) requirements.must = must;
+  return { brief, requirements };
+}
 
 // ---------------------------------------------------------------- 3. coverage
 export function coverageOf(modules, mustCover) {
@@ -198,21 +228,31 @@ Reply with ONLY JSON: {"items":[{"item":"as written above","action":"covered|add
 // ---------------------------------------------------------------- the whole draft
 /**
  * Runs the four stages. `hooks.step(text)` and `hooks.progress(done, total)` report to the screen.
- * Returns { title, modules, glossary, coverage, questions, unusedResources, stats, shape }.
+ * Returns { title, modules, glossary, coverage, questions, unusedResources, stats, shape, brief, requirements }.
  */
 export async function draftOutline(ask, ctx, hooks = {}) {
   const step = hooks.step || (() => {}), progress = hooks.progress || (() => {});
   const topics = ctx.resources.reduce((n, r) => n + (r.analysis?.topics?.length || 0), 0);
-  const shape = targetShape(ctx.options, topics);
+  const structure = ctx.options.mode === 'append' ? null : documentOutline(ctx.resources);
+  const shape = shapeFromDocument(targetShape(ctx.options, topics), structure, ctx.options);
   const docs = ctx.resources.filter(r => r.chunks?.length).map(r => ({ id: r.id, name: r.name, chunks: r.chunks }));
   const stats = { aiCalls: 0, plannedLessons: 0, repaired: 0, addedForCoverage: 0 };
   const call = async (task, prompt, opts) => { stats.aiCalls++; return ask(task, prompt, opts); };
   const usedSources = new Set();
 
+  let filled = { brief: {}, requirements: {} };
+  if (briefNeeded(ctx)) {
+    step('Reading the course brief out of the documents');
+    try { filled = fillBrief(ctx, await call('outline', briefPrompt(ctx), { maxOut: 1500 })); } catch (e) { if (e?.code === 'AI_EXHAUSTED') throw e; }
+  }
+  // the creator's own must-cover list is checked strictly; a list the AI read out of the documents only guides the plan
+  const mustCover = ctx.requirements.must || [];
+  ctx = { ...ctx, structure: shape.fromDocument ? structure : null, brief: { ...ctx.brief, ...filled.brief }, requirements: { ...ctx.requirements, ...filled.requirements } };
+
   step(`Planning about ${shape.modules} modules and ${shape.lessons} lessons`);
   let plan = null, problems = [];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const p = normalizePlan(await call('outline', planPrompt(ctx, shape, problems), { maxOut: 8000 }), ctx.resources);
+    const p = normalizePlan(await call('outline', planPrompt(ctx, shape, problems), { maxOut: Math.min(16000, Math.max(8000, 2000 + shape.lessons * 220)) }), ctx.resources);
     const found = planProblems(p, shape);
     if (!plan || p.modules.length) plan = p;
     if (!found.length) { plan = p; problems = []; break; }
@@ -222,7 +262,6 @@ export async function draftOutline(ask, ctx, hooks = {}) {
   stats.plannedLessons = plan.modules.reduce((n, m) => n + m.lessons.length, 0);
   if (problems.length) stats.planWarnings = problems;
 
-  const mustCover = ctx.requirements.must || [];
   const glossary = [], questions = [];
   const modules = plan.modules.map(m => ({ id: rid('mod'), title: m.title, description: m.description, objectives: m.objectives, lessons: m.lessons.map(l => ({ id: rid('les'), title: l.title, summary: l.summary, objectives: [], keyPoints: [], mistake: '', example: '', include: '', notes: '', resourceIds: [...new Set(l.sources.map(s => s.resource))], covers: l.covers, gap: l.gap, minutes: l.minutes, sources: l.sources })) }));
 
@@ -235,15 +274,17 @@ export async function draftOutline(ask, ctx, hooks = {}) {
     const out = normalizeDetail(await call('outline', detailPrompt(ctx, mod, lessons, r.text, { thin }), { maxOut: 6000 }), lessons);
     lessons.forEach((l, i) => {
       const d = out[i];
-      if (thin && isThin(d) && !isThin({ summary: l.summary, objectives: l.objectives, keyPoints: l.keyPoints })) return;       // never replace a better answer with a worse one
-      Object.assign(l, { summary: d.summary, objectives: d.objectives, keyPoints: d.keyPoints, example: d.example, mistake: d.mistake, include: d.include });
-      l.questions = d.questions; l.terms = d.terms;
+      // a second try only adds: it never empties a field or replaces a good answer with a thinner one
+      const better = !thin || (isThin(l) && !isThin(d));
+      for (const k of ['summary', 'objectives', 'keyPoints', 'example', 'mistake', 'include']) if (d[k]?.length && (better || !l[k]?.length)) l[k] = d[k];
+      if (!thin || d.questions.length) l.questions = d.questions;
+      if (!thin || d.terms.length) l.terms = d.terms;
     });
   };
 
   step('Writing the lessons');
   for (let mi = 0; mi < modules.length; mi++) {
-    await detail(modules[mi], modules[mi].lessons);
+    for (const group of batches(modules[mi].lessons)) await detail(modules[mi], group);
     progress(mi + 1, modules.length + 1);
   }
 
@@ -267,11 +308,13 @@ export async function draftOutline(ask, ctx, hooks = {}) {
     coverage = coverageOf(modules, mustCover);
   }
 
-  step('Strengthening thin lessons');
+  step('Filling what is still empty');
   for (const m of modules) {
-    const thin = m.lessons.filter(isThin);
-    if (!thin.length) continue;
-    try { await detail(m, thin, true); stats.repaired += thin.length; } catch (e) { if (e?.code === 'AI_EXHAUSTED') throw e; }
+    for (const group of batches(m.lessons.filter(incomplete))) {
+      try { await detail(m, group, true); stats.repaired += group.length; } catch (e) { if (e?.code === 'AI_EXHAUSTED') throw e; }
+    }
+    if (!m.description) m.description = `Covers: ${m.lessons.map(l => l.title).join('; ')}.`.slice(0, 800);
+    if (!m.objectives.length) m.objectives = m.lessons.map(l => l.objectives[0]).filter(Boolean).slice(0, 5);
   }
   progress(modules.length + 1, modules.length + 1);
 
@@ -287,7 +330,7 @@ export async function draftOutline(ask, ctx, hooks = {}) {
   }
   const unusedResources = ctx.resources.filter(r => r.analysis && !usedSources.has(r.id) && !modules.some(m => m.lessons.some(l => l.resourceIds.includes(r.id)))).map(r => r.name);
   const clean = modules.map(m => ({ ...m, lessons: m.lessons.map(({ questions: _q, terms: _t, covers: _c, gap: _g, minutes, sources: _s, ...l }) => ({ ...l, minutes })) }));
-  return { title: plan.title, modules: clean, glossary: glossary.slice(0, 40), coverage, questions: questions.slice(0, 40), unusedResources, stats, shape, weak: clean.flatMap(m => m.lessons).filter(l => isThin(l)).map(l => l.title) };
+  return { title: plan.title, modules: clean, glossary: glossary.slice(0, 40), coverage, questions: questions.slice(0, 40), unusedResources, stats, shape, brief: filled.brief, requirements: filled.requirements, weak: clean.flatMap(m => m.lessons).filter(l => isThin(l)).map(l => l.title) };
 }
 
 export { words };
