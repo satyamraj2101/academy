@@ -30,6 +30,16 @@ async function lessonInfo(db: D1Database, courseId: string, lessonId: string) {
   return { id: l.id as string, title: l.title as string, chars, videoId };
 }
 
+/** The video students watch now (the lesson's own video block, not the newest draft marked published). */
+async function liveVideo(db: D1Database, lessonId: string, draftVideoId: string | null) {
+  const { results } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video' ORDER BY sort_order").bind(lessonId).all();
+  for (const s of (results || []) as any[]) {
+    const v = J(s.content);
+    if (typeof v?.src === 'string' && Array.isArray(v.chapters)) return { src: v.src as string, chapters: v.chapters.map((c: any) => ({ id: c.id, start: c.start, end: c.end })), isThisVersion: !!draftVideoId && v.videoId === draftVideoId };
+  }
+  return null;
+}
+
 /** The creator must have answered the required questions before anything is written. */
 async function briefGate(db: D1Database, courseId: string) {
   const { results } = await db.prepare('SELECT lesson_id, qkey, question, answer, skipped, required FROM academy_course_briefs WHERE course_id = ?').bind(courseId).all();
@@ -76,8 +86,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const id = p.get('id'), lessonId = p.get('lessonId'), courseId = p.get('courseId');
   if (id) {
     if (!ID.test(id)) return errorResponse('Bad id', 400);
-    const row = await db.prepare('SELECT * FROM academy_video_drafts WHERE id = ?').bind(id).first();
-    return row ? corsResponse(full(row)) : errorResponse('Draft not found', 404);
+    const row = await db.prepare('SELECT * FROM academy_video_drafts WHERE id = ?').bind(id).first() as any;
+    return row ? corsResponse({ ...full(row), video: await liveVideo(db, row.lesson_id, row.video_id) }) : errorResponse('Draft not found', 404);
   }
   if (lessonId) {
     if (!ID.test(lessonId)) return errorResponse('Bad lessonId', 400);
@@ -96,7 +106,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   return errorResponse('Send id, lessonId or courseId', 400);
 };
 
-// POST /video-drafts { action: 'write' | 'write-all' | 'approve' | 'reject' | 'edit' | 'import', ... }
+// POST /video-drafts { action: 'write' | 'write-all' | 'approve' | 'reject' | 'edit' | 'import' | 'dismiss', ... }
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
@@ -247,7 +257,23 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return corsResponse({ ok: true });
   }
 
-  return errorResponse('action must be write, write-all, approve, reject, edit or import', 400);
+  // A warning the creator has read and accepts (for example a recap that repeats on purpose). Kept with the review, keyed by its sentence.
+  if (body?.action === 'dismiss') {
+    const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
+    const d = draftId ? await db.prepare('SELECT review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    if (!d) return errorResponse('Draft not found', 404);
+    const review = J(d.review);
+    const text = typeof body?.text === 'string' ? body.text : '';
+    if (!review?.flags?.some((f: any) => f?.text === text)) return errorResponse('That warning is not on this script', 404);
+    const set = new Set<string>(review.dismissed || []);
+    if (body.dismissed === false) set.delete(text); else set.add(text);
+    review.dismissed = [...set];
+    await db.prepare('UPDATE academy_video_drafts SET review = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(review), new Date().toISOString(), draftId).run();
+    await logAdminAction(db, admin.email, 'academy.video_draft.dismiss_warning', 'draft', draftId, { dismissed: body.dismissed !== false }, request);
+    return corsResponse({ ok: true, dismissed: review.dismissed });
+  }
+
+  return errorResponse('action must be write, write-all, approve, reject, edit, import or dismiss', 400);
 };
 
 // PATCH /video-drafts { id, status?, script?, parts?, plan?, review?, error?, videoId?, briefChars? }  — the cloud worker only

@@ -12,12 +12,15 @@ export interface BriefData { course: { id: string; title: string }; rows: BriefR
 export interface Flag { level: 'warn' | 'info'; text: string }
 export interface DraftReview {
   minutes?: number; words?: number; overall?: number | null; flags?: Flag[]; warnings?: string[]; skipped?: string | null; incomplete?: unknown; revised?: boolean;
+  dismissed?: string[];
   scenes?: { n: number; min?: number; fix?: string; issues?: string[]; scores?: Record<string, number> }[];
-  lesson?: { summary?: string; coverage?: { objective: number; taught: boolean; checked: boolean }[]; repeats?: string[] } | null;
+  lesson?: { summary?: string; coverage?: { objective: number; taught: boolean; checked: boolean; note?: string }[]; repeats?: string[] } | null;
 }
 export interface DraftRow { id: string; course_id: string; lesson_id: string; version: number; status: DraftStatus; error?: string | null; note?: string | null; created_by?: string; created_at: string; updated_at: string; approved_by?: string | null; video_id?: string | null; review?: DraftReview | null }
 export interface Scene { id?: string; narration?: string; card?: { type: string; data?: Record<string, unknown> }; quiz?: { question: string; options?: string[]; answer?: number; explanation?: string }; pause?: number }
-export interface DraftFull extends DraftRow { script: { title?: string; scenes: Scene[] } | null; plan?: { objectives?: string[] } | null }
+/** The lesson's live video, for screenshots and timestamps. `isThisVersion` is false when it was made from another version of the script. */
+export interface DraftVideo { src: string; chapters: { id: string; start: number; end: number }[]; isThisVersion: boolean }
+export interface DraftFull extends DraftRow { script: { title?: string; scenes: Scene[] } | null; plan?: { objectives?: string[] } | null; parts?: unknown[] | null; video?: DraftVideo | null }
 
 export interface LearnerFeedback { id: string; lesson_id: string; lesson_title: string; video_id?: string | null; chapter_id?: string | null; video_time?: number | null; category: string; rating?: number | null; message: string; status: 'new' | 'in_revision' | 'done' | 'dismissed'; draft_id?: string | null; created_at: string; user_name: string }
 

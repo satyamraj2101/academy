@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, Pencil, RefreshCw, Save, TriangleAlert, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, Pencil, RefreshCw, Save, XCircle } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
-import { MAX_COMMENT, MAX_NOTE, errorText, post, type DraftFull, type Scene } from './videoWorkflowApi';
+import { MAX_COMMENT, MAX_NOTE, errorText, post, type DraftFull, type Flag, type Scene } from './videoWorkflowApi';
+import { ReviewWarnings } from './ReviewWarnings';
+import type { Issue } from './reviewIssues';
 import { SceneEditor } from './SceneEditor';
 import { LanguagesPanel } from './LanguagesPanel';
 import type { SceneEdit } from '../../../../functions/api/admin/academy/_scriptEdit';
@@ -15,6 +17,7 @@ const cardLine = (s: Scene) => {
 
 /**
  * One script, scene by scene. The creator ticks the scenes they want changed, says what is wrong with each, and the AI rewrites ONLY those scenes.
+ * This works before the video is made and after it is live: rewriting a published script makes a new version, and the live video stays.
  * Nothing is rendered (and nothing costs anything) until the script is approved.
  */
 export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }: { draftId: string; lessonTitle: string; onBack: () => void; onChanged: () => void; onOpen?: (draftId: string) => void }) {
@@ -39,21 +42,47 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const notes = useMemo(() => new Map((d?.review?.scenes || []).map(r => [r.n, r])), [d]);
   const editable = d?.status === 'review';
   const withText = Object.entries(comments).filter(([i, t]) => t.trim() && picked.has(Number(i)));
-  const canRegen = editable && (withText.length > 0 || note.trim().length > 0) && !busy;
   const canEdit = d?.status === 'review' || d?.status === 'published';
+  const sceneLevel = d?.parts !== null;            // a draft made by import (or by the older maker) can only be rewritten whole
+  const canRegen = canEdit && (withText.length > 0 || note.trim().length > 0) && !busy;
   const editedIds = Object.keys(edits).filter(k => JSON.stringify(edits[k]) !== '{}');
   const toggleEdit = (id: string) => setOpen(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggle = (i: number) => setPicked(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; });
 
-  const regenerate = async () => {
+  const sceneComment = (i: number, text: string) => ({ scene: i + 1, ...(scenes[i]?.id ? { sceneId: scenes[i].id } : {}), text: text.trim().slice(0, MAX_COMMENT) });
+  const write = async (feedback: ReturnType<typeof sceneComment>[], forAll: string) => {
     if (!d) return;
     setBusy('regen');
     try {
-      const feedback = withText.map(([i, t]) => ({ scene: Number(i) + 1, ...(scenes[Number(i)]?.id ? { sceneId: scenes[Number(i)].id } : {}), text: t.trim() }));
-      await post('/academy/video-drafts', { action: 'write', courseId: d.course_id, lessonId: d.lesson_id, basedOn: d.id, feedback, note: note.trim() });
+      await post('/academy/video-drafts', { action: 'write', courseId: d.course_id, lessonId: d.lesson_id, basedOn: d.id, feedback, note: forAll.trim().slice(0, MAX_NOTE) });
       toast.success('Rewriting started', feedback.length ? `Only the ${feedback.length} scene${feedback.length === 1 ? '' : 's'} you commented on will change. The new version appears in a few minutes.` : 'A new version appears in a few minutes.');
       onChanged(); onBack();
     } catch (e) { toast.error('Could not start the rewrite', errorText(e)); } finally { setBusy(''); }
+  };
+  const regenerate = () => write(withText.map(([i, t]) => sceneComment(Number(i), t)), note);
+
+  // A warning's ready prompt: sent as it is, or placed on its scenes (or in the note) for the creator to change first.
+  const join = (old: string | undefined, add: string, max: number) => (old?.includes(add) ? old : [old?.trim(), add].filter(Boolean).join(' ')).slice(0, max);
+  const sendIssue = (issue: Issue) => {
+    if (sceneLevel && issue.targets.length) void write(issue.targets.map(t => sceneComment(t.n - 1, t.prompt)), '');
+    else void write([], issue.notePrompt || issue.targets.map(t => `Scene ${t.n}: ${t.prompt}`).join(' '));
+  };
+  const placeIssue = (issue: Issue) => {
+    if (sceneLevel && issue.targets.length) {
+      setPicked(p => new Set([...p, ...issue.targets.map(t => t.n - 1)]));
+      setComments(c => ({ ...c, ...Object.fromEntries(issue.targets.map(t => [t.n - 1, join(c[t.n - 1], t.prompt, MAX_COMMENT)])) }));
+      toast.success('Added to the scenes', 'Read or change each comment, then press Rewrite at the bottom.');
+    } else {
+      setNote(n => join(n, issue.notePrompt || issue.targets.map(t => `Scene ${t.n}: ${t.prompt}`).join(' '), MAX_NOTE));
+      toast.success('Added to the note', 'It is at the end of the page. Read or change it, then press Rewrite.');
+    }
+  };
+  const dismiss = async (flag: Flag, dismissed: boolean) => {
+    if (!d) return;
+    try {
+      const r = await post<{ dismissed: string[] }>('/academy/video-drafts', { action: 'dismiss', draftId: d.id, text: flag.text, dismissed });
+      setD(x => (x ? { ...x, review: { ...x.review, dismissed: r.dismissed } } : x));
+    } catch (e) { toast.error('Could not save that', errorText(e)); }
   };
   const saveEdits = async () => {
     if (!d) return;
@@ -90,7 +119,6 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   if (!d) return <div className="p-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" aria-label="Loading" /></div>;
 
   const r = d.review || {};
-  const flags = r.flags || [];
   const objectives = d.plan?.objectives || [];
   const cov = new Map((r.lesson?.coverage || []).map(c => [c.objective, c]));
 
@@ -106,14 +134,11 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
         {d.status !== 'review' && d.status !== 'published' && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">This script is "{d.status}", so it can be read but not changed here.{d.error ? ` ${d.error}` : ''}</p>}
-        {d.status === 'published' && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">This is the script of the video students watch. Editing it saves a new version for review; the live video stays as it is until you approve the new version and it is made again.</p>}
+        {d.status === 'published' && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">This is the script of the video students watch. A rewrite or an edit saves a new version for review; the live video stays as it is until you approve the new version and it is made again.</p>}
+        {canEdit && !sceneLevel && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">Single scenes of this script cannot be rewritten by AI. Use the note at the end to rewrite the whole script, or edit the words by hand.</p>}
 
-        {flags.length > 0 && (
-          <section aria-label="Look at these first" className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-            <h4 className="text-sm font-semibold text-amber-950">Look at these first</h4>
-            <ul className="mt-1 space-y-0.5 text-sm text-amber-950">{flags.map((f, i) => <li key={i} className="flex gap-2"><TriangleAlert className={`w-4 h-4 mt-0.5 shrink-0 ${f.level === 'warn' ? 'text-amber-700' : 'text-slate-400'}`} aria-hidden="true" />{f.text}</li>)}</ul>
-          </section>
-        )}
+        <ReviewWarnings draft={d} scenes={scenes} canSend={canEdit} sceneLevel={sceneLevel} pending={withText.length > 0 || note.trim().length > 0 || editedIds.length > 0}
+          busy={!!busy} onPlace={placeIssue} onSend={sendIssue} onDismiss={(f, v) => void dismiss(f, v)} />
 
         {objectives.length > 0 && (
           <section aria-label="What the lesson teaches">
@@ -128,7 +153,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
         <section aria-label="Scenes">
           <div className="flex items-end justify-between gap-3">
             <h4 className="text-sm font-semibold text-slate-900">Scenes</h4>
-            {editable && <p className="text-xs text-slate-500">Tick a scene, say what to change, then rewrite. Scenes you do not tick stay exactly as they are.</p>}
+            {canEdit && sceneLevel && <p className="text-xs text-slate-500">Tick a scene, say what to change, then rewrite. Scenes you do not tick stay exactly as they are.</p>}
           </div>
           <ol className="mt-2 space-y-2">
             {scenes.map((s, i) => {
@@ -136,7 +161,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
               return (
                 <li key={s.id || i} className={`rounded-xl border bg-white ${on ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'}`}>
                   <div className="p-3 flex gap-3">
-                    {editable && <input type="checkbox" checked={on} onChange={() => toggle(i)} aria-label={`Change scene ${i + 1}`} className="mt-1 w-5 h-5 shrink-0" />}
+                    {canEdit && sceneLevel && <input type="checkbox" checked={on} onChange={() => toggle(i)} aria-label={`Change scene ${i + 1}`} className="mt-1 w-5 h-5 shrink-0" />}
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 tabular-nums">Scene {i + 1}{s.card?.type ? ` · ${s.card.type}` : ''}{s.quiz ? ' · question' : ''}{rv?.min != null && rv.min <= 3 ? <span className="text-amber-800">reviewer scored this low</span> : null}
                         {canEdit && s.id && <button type="button" onClick={() => toggleEdit(s.id!)} aria-expanded={open.has(s.id)} aria-label={`Edit the words of scene ${i + 1}`} className="ml-auto inline-flex items-center gap-1 min-h-[32px] px-2 rounded-md text-indigo-700 hover:bg-indigo-50"><Pencil className="w-3.5 h-3.5" aria-hidden="true" /> {open.has(s.id) ? 'Close' : 'Edit the words'}{edits[s.id] && JSON.stringify(edits[s.id]) !== '{}' ? ' (changed)' : ''}</button>}</p>
@@ -153,7 +178,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
                       {canEdit && s.id && open.has(s.id) && <SceneEditor scene={s as Scene & Record<string, any>} index={i} edit={edits[s.id] || {}} onChange={e => setEdits(x => ({ ...x, [s.id!]: e }))} />}
                     </div>
                   </div>
-                  {editable && on && (
+                  {canEdit && sceneLevel && on && (
                     <div className="px-3 pb-3 pl-11">
                       <label htmlFor={`c-${i}`} className="sr-only">What should change in scene {i + 1}</label>
                       <textarea id={`c-${i}`} value={comments[i] || ''} onChange={e => setComments(c => ({ ...c, [i]: e.target.value }))} maxLength={MAX_COMMENT} rows={2} autoFocus
@@ -169,7 +194,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
 
         {d.status === 'published' && <LanguagesPanel lessonId={d.lesson_id} />}
 
-        {editable && (
+        {canEdit && (
           <section aria-label="Notes for the whole script">
             <label htmlFor="draft-note" className="text-sm font-semibold text-slate-900">A note for the whole script <span className="font-normal text-slate-500">(optional)</span></label>
             <textarea id="draft-note" value={note} onChange={e => setNote(e.target.value)} maxLength={MAX_NOTE} rows={2} placeholder="For example: make the tone a little warmer." className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-indigo-600" />
@@ -178,19 +203,18 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
       </div>
 
       {problems.length > 0 && <ul role="alert" className="px-4 sm:px-6 py-2 border-t border-rose-200 bg-rose-50 space-y-0.5 text-sm text-rose-800">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
-      {(editable || editedIds.length > 0) && (
+      {canEdit && (
         <div className="px-4 sm:px-6 py-3 border-t border-slate-200 bg-white flex flex-wrap items-center gap-2 justify-between">
-          <p className="text-sm text-slate-600 tabular-nums" aria-live="polite">{editable ? `${picked.size} scene${picked.size === 1 ? '' : 's'} ticked${withText.length !== picked.size && picked.size ? `, ${picked.size - withText.length} with no comment yet` : ''}` : ''}{editable && editedIds.length ? ' · ' : ''}{editedIds.length ? `${editedIds.length} scene${editedIds.length === 1 ? '' : 's'} edited by hand` : ''}</p>
+          <p className="text-sm text-slate-600 tabular-nums" aria-live="polite">{sceneLevel ? `${picked.size} scene${picked.size === 1 ? '' : 's'} ticked${withText.length !== picked.size && picked.size ? `, ${picked.size - withText.length} with no comment yet` : ''}` : ''}{sceneLevel && editedIds.length ? ' · ' : ''}{editedIds.length ? `${editedIds.length} scene${editedIds.length === 1 ? '' : 's'} edited by hand` : ''}</p>
           <div className="flex flex-wrap items-center gap-2">
             {editedIds.length > 0 && <button type="button" onClick={() => void saveEdits()} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50">{busy === 'save' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />} {editable ? 'Save my edits' : 'Save as a new version'}</button>}
-            {editable && <>
-            <button type="button" onClick={reject} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50">{busy === 'reject' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <XCircle className="w-4 h-4" aria-hidden="true" />} Reject</button>
-            <button type="button" onClick={regenerate} disabled={!canRegen} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg border border-indigo-600 text-indigo-700 text-sm font-medium disabled:opacity-50 disabled:border-slate-300 disabled:text-slate-500">
+            {editable && <button type="button" onClick={reject} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50">{busy === 'reject' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <XCircle className="w-4 h-4" aria-hidden="true" />} Reject</button>}
+            <button type="button" onClick={() => void regenerate()} disabled={!canRegen} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg border border-indigo-600 text-indigo-700 text-sm font-medium disabled:opacity-50 disabled:border-slate-300 disabled:text-slate-500">
               {busy === 'regen' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : withText.length ? <RefreshCw className="w-4 h-4" aria-hidden="true" /> : <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />} Rewrite {withText.length ? `${withText.length} scene${withText.length === 1 ? '' : 's'}` : 'with my note'}
             </button>
-            <button type="button" onClick={approve} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50">
+            {editable && <button type="button" onClick={approve} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50">
               {busy === 'approve' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="w-4 h-4" aria-hidden="true" />} Approve and make the video
-            </button></>}
+            </button>}
           </div>
         </div>
       )}
