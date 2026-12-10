@@ -68,6 +68,7 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
       <p className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-sm text-slate-700 tabular-nums" aria-live="polite">
         About <strong className="font-medium text-slate-900">{shape.modules} modules</strong> with {shape.lessonsPerModule} lessons each, {shape.lessons} lessons in all, {hours(shape.minutes)} of video.
         {topics > 0 ? ` The documents hold about ${topics} topics.` : usable.length ? ' The documents have not been read yet, so this is a guess; it is corrected once they are.' : ''}
+        {usable.length > 0 && !o.modules && !o.lessonsPerModule && !o.totalHours && o.depth !== 'overview' ? ' If a document has its own modules or chapters and lessons, the draft follows them instead.' : ''}
       </p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

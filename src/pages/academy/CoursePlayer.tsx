@@ -24,12 +24,12 @@ import { LessonChecklist, type ChecklistRow } from '../../components/LessonCheck
 import { LessonReader, type ReaderItem } from '../../components/reader/LessonReader';
 import { QuizRunner } from '../../components/quiz/QuizRunner';
 import { setReadingUser } from '../../lib/readingPrefs';
-import { parseContent, type IVContent } from '../../lib/interactiveVideo';
+import { parseContent, firstUnwatched, formatTime, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
 import { LessonFeedback } from './LessonFeedback';
-import { ASK_IN_QA } from '../../lib/videoClock';
+import { ASK_IN_QA, requestSeek } from '../../lib/videoClock';
 import { AIAssistantPanel } from './AIAssistantPanel';
 import { useTheme } from '../../hooks/useTheme';
 
@@ -439,11 +439,27 @@ export function CoursePlayerComponent() {
   const parts = progressParts(req, lessonState, hasReadableText ? readFraction : null);
   const lessonPct = lessonPercent(parts, !!lesson?.completed);
   const firstUndone = (prefix: string, ids: string[], done: string[]) => { const id = ids.find(i => !done.includes(i)); return id ? `${prefix}-${id}` : null; };
+  // The first stretch of a required video that has not been played yet (a seek or a resume can leave a few seconds out).
+  const unwatchedGap = (() => {
+    for (const { c, p } of ivProgress) {
+      if (p?.completed || !req.videos.some(v => v.videoId === c.videoId && v.watchRequired)) continue;
+      const at = firstUnwatched(p?.watched || [], c.duration);
+      if (at !== null) return { videoId: c.videoId, at };
+    }
+    return null;
+  })();
   const checklistRows: ChecklistRow[] = parts.map(p => {
     const isDone = p.done >= p.total - 1e-9;
     const base = { key: p.key, label: p.label, done: isDone, fraction: p.total ? p.done / p.total : 0 };
     switch (p.key) {
-      case 'video': return { ...base, detail: `${Math.round(base.fraction * 100)}% watched`, actionLabel: 'Watch', onAction: () => scrollToId('lesson-watch') };
+      case 'video': {
+        // Never round up to 100% while the gate is still shut: show how far it is and send the student to the part not played yet.
+        const shown = isDone ? 100 : Math.min(99, Math.floor(base.fraction * 100));
+        const gap = isDone ? null : unwatchedGap;
+        return { ...base, detail: gap ? `${shown}% watched · from ${formatTime(gap.at)} not played yet` : `${shown}% watched`,
+          actionLabel: gap ? 'Watch the rest' : 'Watch',
+          onAction: () => { scrollToId('lesson-watch'); if (gap) window.setTimeout(() => requestSeek({ lessonId: lessonId!, videoId: gap.videoId, time: gap.at }), 350); } };
+      }
       case 'questions': return { ...base, detail: `${Math.round(p.done)} of ${p.total} answered`, actionLabel: 'Answer', onAction: () => { scrollToId('lesson-watch'); window.setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_VIDEO_QUESTION, { detail: { lessonId } })), 350); } };
       case 'notes': return { ...base, recommended: true, detail: `${Math.round(p.done * 100)}% read`, actionLabel: 'Read', onAction: () => scrollToId('lesson-read') };
       case 'exercises': return { ...base, detail: `${Math.round(p.done)} of ${p.total} finished`, actionLabel: 'Open', onAction: () => scrollToId(firstUndone('ex', req.exercises.map(e => e.exerciseId), lessonState.completedExerciseIds) || 'lesson-read') };

@@ -33,11 +33,11 @@ async function lessonInfo(db: D1Database, courseId: string, lessonId: string) {
 /** The video students watch now (the lesson's own video block, not the newest draft marked published). */
 async function liveVideo(db: D1Database, lessonId: string, draftVideoId: string | null) {
   const { results } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video' ORDER BY sort_order").bind(lessonId).all();
-  for (const s of (results || []) as any[]) {
-    const v = J(s.content);
-    if (typeof v?.src === 'string' && Array.isArray(v.chapters)) return { src: v.src as string, chapters: v.chapters.map((c: any) => ({ id: c.id, start: c.start, end: c.end })), isThisVersion: !!draftVideoId && v.videoId === draftVideoId };
-  }
-  return null;
+  const videos = ((results || []) as any[]).map(s => J(s.content)).filter(v => typeof v?.src === 'string' && Array.isArray(v.chapters));
+  // A lesson can hold more than one video: take the one made from this version, else the first.
+  const mine = draftVideoId ? videos.find(v => v.videoId === draftVideoId) : undefined;
+  const v = mine || videos[0];
+  return v ? { src: v.src as string, chapters: v.chapters.map((c: any) => ({ id: c.id, start: c.start, end: c.end })), isThisVersion: !!mine } : null;
 }
 
 /** The creator must have answered the required questions before anything is written. */

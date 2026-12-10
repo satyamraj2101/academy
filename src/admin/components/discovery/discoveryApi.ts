@@ -16,6 +16,8 @@ export interface Analysis { title: string; summary: string; level: string; minut
 export interface DraftModule extends Omit<DModule, 'lessons'> { lessons: (DModule['lessons'][number] & { minutes?: number })[] }
 export interface Proposal {
   title: string; modules: DraftModule[]; glossary: DTerm[]; questions: string[]; unusedResources: string[]; weak: string[];
+  /** Brief fields and must-cover items read out of the documents, for what the creator left blank. */
+  brief?: Partial<DiscoveryDoc['brief']>; requirements?: { must?: string[] };
   coverage: { item: string; covered: boolean; lessons: { module: string; lesson: string }[] }[];
   shape: { modules: number; lessonsPerModule: number; lessons: number; minutes: number }; options: DraftOptions;
   stats: { aiCalls: number; plannedLessons: number; repaired: number; addedForCoverage: number; planWarnings?: string[] };

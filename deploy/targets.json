@@ -57,6 +57,11 @@
       "why": "Plan tools"
     },
     {
+      "match": "functions/api/admin/academy/_restructure.ts",
+      "target": "studio",
+      "why": "Merging and splitting lessons"
+    },
+    {
       "match": "functions/api/admin/academy/*lesson*.ts",
       "target": "studio",
       "why": "Lesson authoring, reviews and versions"

@@ -33,6 +33,11 @@ describe('draft API for the review screen', () => {
     state.db = fakeDb({ id: 'd2', lesson_id: 'l1' }, []);
     expect((await call(onRequestGet, 'http://x/video-drafts?id=d2')).body.video).toBeNull();
   });
+  it('takes the video made from this version when the lesson has several', async () => {
+    const other = { content: JSON.stringify({ videoId: 'v0', src: '/api/assets/other.mp4', chapters: [] }) };
+    state.db = fakeDb({ id: 'd1', lesson_id: 'l1', video_id: 'v1' }, [other, section]);
+    expect((await call(onRequestGet, 'http://x/video-drafts?id=d1')).body.video).toMatchObject({ src: '/api/assets/v.mp4', isThisVersion: true });
+  });
   it('keeps a dismissed warning with the review, and refuses one that is not on the script', async () => {
     const writes: unknown[][] = [];
     state.db = fakeDb({ review: JSON.stringify({ flags: [{ level: 'info', text: 'repeats: recap' }] }) }, [], writes);

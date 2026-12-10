@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, GripVertical, Video, FileText, Trash2, Edit2, Loader2, ChevronDown, ChevronRight, X, Layers, Download, Upload, Settings, Eye, EyeOff, Clock } from 'lucide-react';
+import { Plus, GripVertical, Video, FileText, Trash2, Edit2, Loader2, ChevronDown, ChevronRight, X, Layers, Download, Upload, Settings, Eye, EyeOff, Clock, Merge, Split } from 'lucide-react';
 
 import { LessonBlockEditor, LessonBlock } from './builder/LessonBlockEditor';
 import { adminFetch } from '../hooks/useD1Query';
@@ -7,6 +7,7 @@ import { toast } from '../../lib/toast';
 import { exportCourseZip } from '../utils/exportCourseZip';
 import { CourseVideosBar } from './builder/CourseVideosBar';
 import { VideoStudioHost } from './builder/VideoStudio';
+import { CourseRestructure, type Restructure } from './builder/CourseRestructure';
 import { ReviewBadge, LessonReviewControl, type Review } from './builder/LessonReview';
 import { LessonHistory } from './builder/LessonHistory';
 import { validateExercise } from '../../../functions/api/academy/_exercises';
@@ -237,6 +238,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
   const [lessonBlocks, setLessonBlocks] = useState<LessonBlock[]>([]);
   const [savingLesson, setSavingLesson] = useState(false);
   const [reviews, setReviews] = useState<Record<string, Review>>({});
+  const [restructure, setRestructure] = useState<Restructure | null>(null);
 
   const [showAddModule, setShowAddModule] = useState(false);
   const [addLessonForModule, setAddLessonForModule] = useState<string | null>(null);
@@ -576,6 +578,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
 
       <CourseVideosBar courseId={courseId} modules={modules} onDone={fetchModules} />
       <VideoStudioHost courseId={courseId} modules={modules} onChanged={fetchModules} />
+      {restructure && <CourseRestructure courseId={courseId} modules={modules} action={restructure} onClose={() => setRestructure(null)} onDone={fetchModules} />}
 
       <div className="space-y-4">
         {modules.map((module, mIndex) => (
@@ -669,6 +672,12 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
                     )}
                     <button onClick={() => setEditingLessonSettings(lesson)} className="text-slate-400 hover:text-indigo-600 p-1.5 sm:p-1 rounded transition-colors shrink-0" title="Lesson settings">
                       <Settings className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => setRestructure({ kind: 'merge', lessonId: lesson.id })} className="text-slate-400 hover:text-indigo-600 p-1.5 sm:p-1 rounded transition-colors shrink-0" title="Merge other lessons into this one" aria-label={`Merge lessons into ${lesson.title}`}>
+                      <Merge className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => setRestructure({ kind: 'split', lessonId: lesson.id })} className="text-slate-400 hover:text-indigo-600 p-1.5 sm:p-1 rounded transition-colors shrink-0" title="Split this lesson" aria-label={`Split ${lesson.title}`}>
+                      <Split className="w-3.5 h-3.5" />
                     </button>
                     <button onClick={() => openLessonEditor(lesson)} className="text-slate-400 hover:text-indigo-600 p-1.5 sm:p-1 bg-slate-50 hover:bg-indigo-50 rounded transition-colors sm:px-2 flex items-center gap-1 text-xs font-medium shrink-0">
                       <Edit2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Edit Content</span>
