@@ -29,7 +29,7 @@ const run = (cmd, args, env = {}) => {
 };
 
 // 1. The split must be clean before anything is built.
-const { problems: splitProblems, built } = checkSplit(root);
+const { problems: splitProblems, built, outside } = checkSplit(root);
 const problems = [...splitProblems, ...checkMigrations(root).problems];
 if (problems.length) {
   console.error('The studio / school split is not clean:\n  ' + problems.join('\n  '));
@@ -52,7 +52,14 @@ for (const [address, source] of built[target]) {
   fs.copyFileSync(path.join(root, source), to);
   copied++;
 }
-console.log(`\nStaged ${target}: ${copied} function files, front end built for ${target}.`);
+// files outside functions/ that those functions import go in the same place relative to them, so the bundler finds them
+for (const f of outside[target].files) {
+  const to = path.join(out, f);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(path.join(root, f), to);
+  copied++;
+}
+console.log(`\nStaged ${target}: ${copied} files (${outside[target].files.length} from outside functions/), front end built for ${target}.`);
 
 // 4. The school must not carry any studio code.
 if (target === 'school') {

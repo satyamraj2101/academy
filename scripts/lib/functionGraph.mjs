@@ -55,3 +55,31 @@ export function reach(graph, starts) {
   }
   return seen;
 }
+
+const EXTS = ['', '.ts', '.tsx', '.js', '.mjs', '.json', '/index.ts', '/index.js', '/index.mjs'];
+const SCAN = /\.(ts|tsx|js|mjs)$/;
+
+/**
+ * The files outside functions/ that these function files import, and everything those files import in turn, as repository paths.
+ * `missing` lists imports that point at nothing. (Packages are not followed: they come from node_modules.)
+ */
+export function outsideFiles(sources, graph, root = process.cwd()) {
+  const files = new Set(), missing = [], seen = new Set();
+  const queue = [];
+  for (const s of sources) for (const d of graph[s] || []) if (d.startsWith('outside:')) queue.push({ from: s, spec: d.slice('outside:'.length), path: d.slice('outside:'.length) });
+  while (queue.length) {
+    const { from, spec, path: p } = queue.pop();
+    const hit = EXTS.map(e => p + e).find(c => { try { return fs.statSync(path.join(root, c)).isFile(); } catch { return false; } });
+    if (!hit) { missing.push({ from, spec }); continue; }
+    if (seen.has(hit)) continue;
+    seen.add(hit); files.add(hit);
+    if (!SCAN.test(hit)) continue;
+    const src = fs.readFileSync(path.join(root, hit), 'utf8');
+    for (const m of src.matchAll(IMPORT)) {
+      const spec2 = m[1] || m[2] || m[3] || '';
+      if (!spec2.startsWith('.')) continue;
+      queue.push({ from: hit, spec: spec2, path: path.posix.normalize(path.posix.join(path.posix.dirname(hit), spec2)) });
+    }
+  }
+  return { files: [...files].sort(), missing };
+}

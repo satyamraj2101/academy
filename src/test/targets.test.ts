@@ -98,6 +98,23 @@ describe('the checker catches a split that leaks', () => {
     expect(problems.join('\n')).toContain('functions/shared/y.ts, which does not exist');
   });
 
+  it('ships the outside files a build imports, and keeps the video engine out of the school', () => {
+    const dir = make({
+      'functions/studio/agent.ts': "import { read } from '../../oracle-runner/read.mjs';\nexport const a = read;",
+      'functions/shared/api.ts': "import { shape } from '../../oracle-runner/shape.mjs';\nexport const b = shape;",
+      'oracle-runner/read.mjs': "import { shape } from './shape.mjs';\nexport const read = shape;",
+      'oracle-runner/shape.mjs': 'export const shape = 1;',
+    }, rules);
+    const { outside, problems } = checkSplit(dir);
+    expect(outside.studio.files).toEqual(['oracle-runner/read.mjs', 'oracle-runner/shape.mjs']);   // the file and what that file imports in turn
+    expect(problems.join('\n')).toContain('school: carries');                       // the school's shared file reaches the runner: not allowed
+  });
+
+  it('says so when an outside import points at nothing', () => {
+    const dir = make({ 'functions/studio/agent.ts': "import { x } from '../../runner/gone.mjs';\nexport const a = x;" }, rules);
+    expect(checkSplit(dir).problems.join('\n')).toContain("studio: functions/studio/agent.ts imports runner/gone.mjs, which does not exist");
+  });
+
   it('accepts a school variant that stands in for a studio-only file', () => {
     const dir = make({ 'functions/studio/c.ts': "import { s } from './s';\nexport const c = s;", 'functions/studio/s.ts': 'export const s = 1;', 'functions/studio/c.school.ts': 'export const c = 2;' }, rules);
     const { problems, built } = checkSplit(dir);

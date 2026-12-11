@@ -5,7 +5,7 @@
 // build is staged, so the address stays the same and the other build never sees it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { importGraph, listFunctionFiles } from './functionGraph.mjs';
+import { importGraph, listFunctionFiles, outsideFiles } from './functionGraph.mjs';
 
 export const TARGETS = ['studio', 'school'];
 
@@ -86,5 +86,13 @@ export function checkSplit(root = process.cwd()) {
       }
     }
   }
-  return { problems, kind, graph, files, rules, built };
+  // Files outside functions/ that a build's functions import (the video engine's readers, for one) have to be shipped with it, and the school
+  // build must not carry the engine at all.
+  const outside = {};
+  for (const target of TARGETS) {
+    outside[target] = outsideFiles([...built[target].values()], graph, root);
+    for (const m of outside[target].missing) problems.push(`${target}: ${m.from} imports ${m.spec}, which does not exist`);
+  }
+  for (const f of outside.school.files) if (/^(oracle-runner|mcp-server|mcp-remote)\//.test(f)) problems.push(`school: carries ${f}, which belongs to the studio side`);
+  return { problems, kind, graph, files, rules, built, outside };
 }
