@@ -116,9 +116,9 @@ export const planTools: ToolDef<any>[] = [
   tool({
     name: 'draft_plan_outline', title: 'Have the engine draft the outline',
     description: 'Starts the outline drafting engine as a background job. It reads every attached document in full, then designs the modules and lessons. It takes several minutes and runs on the free AI limits, so it may wait for them. Check it with get_plan_draft. Set analyze_only to just read the documents.',
-    input: { plan_id: z.string(), modules: z.number().int().min(1).max(12).optional(), lessons_per_module: z.number().int().min(1).max(15).optional(), lesson_minutes: z.number().int().min(2).max(30).optional(), analyze_only: z.boolean().optional() },
-    run: ({ plan_id, modules, lessons_per_module, lesson_minutes, analyze_only }, { api }) =>
-      api.post('/academy/discovery-draft', { id: plan_id, analyzeOnly: !!analyze_only, options: { ...(modules ? { modules } : {}), ...(lessons_per_module ? { lessonsPerModule: lessons_per_module } : {}), ...(lesson_minutes ? { lessonMinutes: lesson_minutes } : {}) } }),
+    input: { plan_id: z.string(), modules: z.number().int().min(1).max(12).optional(), lessons_per_module: z.number().int().min(1).max(15).optional(), lesson_minutes: z.number().int().min(2).max(30).optional(), analyze_only: z.boolean().optional(), account: z.string().optional().describe('Which Modal account does the work (see list_modal_accounts). Leave out for any account.') },
+    run: ({ plan_id, modules, lessons_per_module, lesson_minutes, analyze_only, account }, { api }) =>
+      api.post('/academy/discovery-draft', { id: plan_id, analyzeOnly: !!analyze_only, ...(account ? { account } : {}), options: { ...(modules ? { modules } : {}), ...(lessons_per_module ? { lessonsPerModule: lessons_per_module } : {}), ...(lesson_minutes ? { lessonMinutes: lesson_minutes } : {}) } }),
   }),
   tool({
     name: 'get_plan_draft', title: 'See the drafted outline', readOnly: true,

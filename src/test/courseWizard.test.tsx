@@ -7,6 +7,7 @@ vi.mock('../admin/hooks/useD1Query', () => ({ adminFetch: admin.fetch }));
 vi.mock('../admin/hooks/useGeminiModels', () => ({ useGeminiModels: () => ({ models: [{ name: 'm1', displayName: 'Model one' }], selectedModel: 'm1', setSelectedModel: vi.fn() }) }));
 vi.mock('../lib/toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../admin/components/PromptImprover', () => ({ PromptImprover: () => null }));
+vi.mock('../admin/components/builder/ModalAccountSelect', () => ({ ModalAccountSelect: () => null }));   // it has its own test; here it would use up the mocked answers
 vi.mock('../admin/components/builder/CloudCourseBuild', () => ({ CloudCourseBuild: () => <div>build progress</div>, RecentBuilds: () => null }));
 
 import CourseWizardPage from '../admin/pages/academy/CourseWizardPage';

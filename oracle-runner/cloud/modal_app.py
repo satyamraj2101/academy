@@ -22,6 +22,21 @@ import modal
 
 RUNNER = pathlib.Path(__file__).resolve().parent.parent  # oracle-runner/
 
+
+def _account_name() -> str:
+    """Which Modal account (workspace) this deployment belongs to, so a job the creator pinned to an account is taken by that account's worker only.
+    In a container the name was set when the app was deployed (ACADEMY_MODAL_ACCOUNT); on the machine that deploys it is the active Modal profile
+    (what `modal profile current` prints), unless ACADEMY_MODAL_ACCOUNT says otherwise. It must be the first part of this account's wake address
+    (MODAL_JOBS_URL), e.g. "satyamraj620" for https://satyamraj620--academy-video-web.modal.run."""
+    name = os.environ.get("ACADEMY_MODAL_ACCOUNT", "").strip()
+    if not name:
+        try:
+            from modal import config as _cfg
+            name = str(_cfg._profile or "")
+        except Exception:
+            name = ""
+    return "".join(ch for ch in name.lower() if ch.isalnum() or ch == "-")[:40]
+
 # Rough price of what one scene costs on this container size, for the dry-run estimate (USD per container-second).
 # 2 cores at $0.0000131 per core-second + 4 GiB at $0.00000222 per GiB-second. Check modal.com/pricing; a dry run is only a guide.
 USD_PER_CONTAINER_SECOND = 2 * 0.0000131 + 4 * 0.00000222
@@ -45,6 +60,7 @@ image = (
     .add_local_file(RUNNER / "cloud" / "cache_prune.py", "/root/cache_prune.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
+    .env({"ACADEMY_MODAL_ACCOUNT": _account_name()})  # last, so the heavy layers above stay cached
 )
 
 work = modal.Volume.from_name("academy-work", create_if_missing=True)  # scripts persist here, so a paused run resumes later

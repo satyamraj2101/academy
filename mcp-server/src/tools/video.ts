@@ -41,14 +41,14 @@ export const videoTools: ToolDef<any>[] = [
   tool({
     name: 'write_video_script', title: 'Have a video script written',
     description: 'Starts writing a lesson\'s video script (a background job, a few minutes; it uses the free AI limits and may wait for them). Needs the course brief answered and at least 120 characters of lesson text. Nothing is rendered or paid for until a script is approved. Pass based_on_draft_id with comments to rewrite only some scenes of an earlier script.',
-    input: { course_id: z.string(), lesson_id: z.string(), note: z.string().optional(), based_on_draft_id: z.string().optional(), comments: z.array(z.object({ scene: z.number().int().min(1), scene_id: z.string().optional(), text: z.string() })).optional() },
-    run: ({ course_id, lesson_id, note, based_on_draft_id, comments }, { api }) => api.post('/academy/video-drafts', { action: 'write', courseId: course_id, lessonId: lesson_id, note: note || '', ...(based_on_draft_id ? { basedOn: based_on_draft_id, feedback: (comments || []).map((c: any) => ({ scene: c.scene, ...(c.scene_id ? { sceneId: c.scene_id } : {}), text: c.text })) } : {}) }),
+    input: { course_id: z.string(), lesson_id: z.string(), note: z.string().optional(), based_on_draft_id: z.string().optional(), comments: z.array(z.object({ scene: z.number().int().min(1), scene_id: z.string().optional(), text: z.string() })).optional(), account: z.string().optional().describe('Which Modal account does the work (see list_modal_accounts). Leave out for any account.') },
+    run: ({ course_id, lesson_id, note, based_on_draft_id, comments, account }, { api }) => api.post('/academy/video-drafts', { action: 'write', ...(account ? { account } : {}), courseId: course_id, lessonId: lesson_id, note: note || '', ...(based_on_draft_id ? { basedOn: based_on_draft_id, feedback: (comments || []).map((c: any) => ({ scene: c.scene, ...(c.scene_id ? { sceneId: c.scene_id } : {}), text: c.text })) } : {}) }),
   }),
   tool({
     name: 'write_video_scripts', title: 'Have scripts written for many lessons',
     description: 'Starts scripts for every lesson of a course that has enough text and no script or video yet (or only the lessons you list). Lessons that are skipped are listed with the reason.',
-    input: { course_id: z.string(), lesson_ids: z.array(z.string()).optional() },
-    run: ({ course_id, lesson_ids }, { api }) => api.post('/academy/video-drafts', { action: 'write-all', courseId: course_id, ...(lesson_ids ? { lessonIds: lesson_ids } : {}) }),
+    input: { course_id: z.string(), lesson_ids: z.array(z.string()).optional(), account: z.string().optional().describe('Which Modal account does the work (see list_modal_accounts). Leave out for any account.') },
+    run: ({ course_id, lesson_ids, account }, { api }) => api.post('/academy/video-drafts', { action: 'write-all', ...(account ? { account } : {}), courseId: course_id, ...(lesson_ids ? { lessonIds: lesson_ids } : {}) }),
   }),
   tool({
     name: 'edit_video_script', title: 'Edit the words of a video script',
@@ -65,8 +65,8 @@ export const videoTools: ToolDef<any>[] = [
   tool({
     name: 'approve_video_script', title: 'Approve a script and make the video',
     description: 'Approves scripts in review so their videos are made (about 8 to 25 minutes of cloud time each, about $0.62). Only approve when the user asked for it or a person has read the script; this spends the cloud credit.',
-    input: { draft_ids: z.array(z.string()).min(1).max(60) },
-    run: ({ draft_ids }, { api }) => api.post('/academy/video-drafts', { action: 'approve', draftIds: draft_ids }),
+    input: { draft_ids: z.array(z.string()).min(1).max(60), account: z.string().optional().describe('Which Modal account does the work (see list_modal_accounts). Leave out for any account.') },
+    run: ({ draft_ids, account }, { api }) => api.post('/academy/video-drafts', { action: 'approve', ...(account ? { account } : {}), draftIds: draft_ids }),
   }),
   tool({
     name: 'reject_video_script', title: 'Reject a script',
@@ -96,8 +96,8 @@ export const videoTools: ToolDef<any>[] = [
   tool({
     name: 'add_video_language', title: 'Translate a lesson video into another language',
     description: 'Starts translating the narration of a lesson video into another language (a background job on the free AI limits). The result waits in review: read it with get_video_language, change it with edit_video_language, then approve_video_language makes the voice and captions. The picture is not made again, so on-screen cards stay in English. Languages with a voice: ar da de el es fi fr he hi it ja ko ms nl no pl pt ru sv sw tr zh. Any other code gets captions only.',
-    input: { lesson_id: z.string(), locale: z.string().describe('A language code like "hi", "es" or "pt-BR".'), label: z.string().optional().describe('The name learners see; default: the language\'s name.') },
-    run: ({ lesson_id, locale, label }, { api }) => api.post('/academy/video-locales', { action: 'translate', lessonId: lesson_id, locale, ...(label ? { label } : {}) }),
+    input: { lesson_id: z.string(), locale: z.string().describe('A language code like "hi", "es" or "pt-BR".'), label: z.string().optional().describe('The name learners see; default: the language\'s name.'), account: z.string().optional().describe('Which Modal account does the work (see list_modal_accounts). Leave out for any account.') },
+    run: ({ lesson_id, locale, label, account }, { api }) => api.post('/academy/video-locales', { action: 'translate', ...(account ? { account } : {}), lessonId: lesson_id, locale, ...(label ? { label } : {}) }),
   }),
   tool({
     name: 'get_video_language', title: 'Read a translation', readOnly: true,
@@ -114,8 +114,8 @@ export const videoTools: ToolDef<any>[] = [
   tool({
     name: 'approve_video_language', title: 'Make the voice and captions of a language',
     description: 'Approves a translation so its voice and captions are made and added to the video (a GPU job, a few minutes; the voice is fitted to each scene\'s time). Lines too long for their scene are refused unless allow_long is set. Only when the user asked for it or a person read the translation.',
-    input: { locale_id: z.string(), allow_long: z.boolean().optional() },
-    run: ({ locale_id, allow_long }, { api }) => api.post('/academy/video-locales', { action: 'approve', id: locale_id, ...(allow_long ? { allowLong: true } : {}) }),
+    input: { locale_id: z.string(), allow_long: z.boolean().optional(), account: z.string().optional().describe('Which Modal account does the work (see list_modal_accounts). Leave out for any account.') },
+    run: ({ locale_id, allow_long, account }, { api }) => api.post('/academy/video-locales', { action: 'approve', ...(account ? { account } : {}), id: locale_id, ...(allow_long ? { allowLong: true } : {}) }),
   }),
   tool({
     name: 'remove_video_language', title: 'Remove a language from a video', destructive: true,

@@ -1,5 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { kickAll } from './_videoEdit';
+import { cleanAccount, kickAll, withAccount } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB, briefProgress, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
@@ -50,11 +50,11 @@ async function briefGate(db: D1Database, courseId: string) {
 }
 
 /** One draft and its job, created together. Returns the ids. */
-async function startWrite(db: D1Database, admin: { email: string }, req: { courseId: string; lessonId: string; note: string; feedback: unknown[]; basedOn: string; feedbackIds: string[] }) {
+async function startWrite(db: D1Database, admin: { email: string }, req: { courseId: string; lessonId: string; note: string; feedback: unknown[]; basedOn: string; feedbackIds: string[]; account?: string }) {
   const now = new Date().toISOString();
   const last = await db.prepare('SELECT MAX(version) AS v FROM academy_video_drafts WHERE lesson_id = ?').bind(req.lessonId).first() as any;
   const draftId = crypto.randomUUID(), jobId = crypto.randomUUID();
-  const payload = JSON.stringify({ courseId: req.courseId, lessonId: req.lessonId, draftId, note: req.note, feedback: req.feedback, basedOn: req.basedOn });
+  const payload = JSON.stringify(withAccount({ courseId: req.courseId, lessonId: req.lessonId, draftId, note: req.note, feedback: req.feedback, basedOn: req.basedOn }, req.account || ''));
   await db.batch([
     db.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, note, feedback, based_on, job_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'writing', ?, ?, ?, ?, ?, ?, ?)")
       .bind(draftId, req.courseId, req.lessonId, ((last?.v as number) || 0) + 1, req.note || null, req.feedback.length ? JSON.stringify(req.feedback) : null, req.basedOn || null, jobId, admin.email, now, now),
@@ -72,7 +72,7 @@ const busyLesson = async (db: D1Database, lessonId: string) => {
   return !!j;
 };
 
-const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void) => kickAll(env as any, waitUntil) > 0;
+const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void, account = '') => kickAll(env as any, waitUntil, account) > 0;
 
 // GET /video-drafts?id=            one draft with its script, plan and review
 // GET /video-drafts?lessonId=      the versions of a lesson's script, newest first
@@ -113,6 +113,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const { admin, db } = auth.context;
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
+  // Which Modal account should do the work of this request (empty = any). Only actions that start a job use it.
+  const acct = cleanAccount(env as any, body?.account);
+  if ('error' in acct) return errorResponse(acct.error, 400);
+  const account = acct.account;
 
   if (body?.action === 'write') {
     const v = validateWrite(body);
@@ -129,9 +133,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       if (!base || base.lesson_id !== req.lessonId) return errorResponse('The draft to revise was not found for this lesson', 404);
       if (!base.parts && req.feedback.length) return errorResponse('That draft was written before scene-level changes were possible. Write a new script instead.', 409);
     }
-    const { draftId, jobId } = await startWrite(db, admin, req);
+    const { draftId, jobId } = await startWrite(db, admin, { ...req, account });
     await logAdminAction(db, admin.email, 'academy.video_draft.write', 'lesson', req.lessonId, { draftId, revise: !!req.basedOn, comments: req.feedback.length }, request);
-    return corsResponse({ draftId, jobId, started: wake(env, waitUntil), unansweredQuestions: gate.unanswered }, 202);
+    return corsResponse({ draftId, jobId, started: wake(env, waitUntil, account), unansweredQuestions: gate.unanswered }, 202);
   }
 
   if (body?.action === 'write-all') {
@@ -151,11 +155,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const open = await db.prepare("SELECT status FROM academy_video_drafts WHERE lesson_id = ? AND status IN ('review', 'approved', 'published') LIMIT 1").bind(lessonId).first() as any;
       if (open && !body?.again) { skipped.push({ lessonId, why: open.status === 'published' ? 'already has a video made this way' : 'already has a script to review' }); continue; }
       if (info.videoId && !body?.includeExisting && !open) { skipped.push({ lessonId, why: 'already has a video' }); continue; }
-      await startWrite(db, admin, { courseId, lessonId, note: '', feedback: [], basedOn: '', feedbackIds: [] });
+      await startWrite(db, admin, { courseId, lessonId, note: '', feedback: [], basedOn: '', feedbackIds: [], account });
       queued.push(lessonId);
     }
     await logAdminAction(db, admin.email, 'academy.video_draft.write_all', 'course', courseId, { queued: queued.length }, request);
-    return corsResponse({ queued: queued.length, skipped, started: queued.length ? wake(env, waitUntil) : false }, 202);
+    return corsResponse({ queued: queued.length, skipped, started: queued.length ? wake(env, waitUntil, account) : false }, 202);
   }
 
   if (body?.action === 'approve') {
@@ -173,12 +177,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       await db.batch([
         db.prepare("UPDATE academy_video_drafts SET status = 'rendering', approved_by = ?, approved_at = ?, updated_at = ?, job_id = ?, error = NULL WHERE id = ? AND status = 'review'").bind(admin.email, now, now, jobId, draftId),
         db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{\"step\":\"queued\",\"done\":0,\"total\":0}', ?, ?)")
-          .bind(jobId, RENDER_JOB, JSON.stringify({ courseId: d.course_id, lessonId: d.lesson_id, draftId, videoId: info?.videoId || '' }), admin.email, now),
+          .bind(jobId, RENDER_JOB, JSON.stringify(withAccount({ courseId: d.course_id, lessonId: d.lesson_id, draftId, videoId: info?.videoId || '' }, account)), admin.email, now),
       ]);
       done.push(draftId);
     }
     if (done.length) await logAdminAction(db, admin.email, 'academy.video_draft.approve', 'draft', done.join(','), { count: done.length }, request);
-    return corsResponse({ approved: done.length, refused, started: done.length ? wake(env, waitUntil) : false }, done.length ? 202 : 409);
+    return corsResponse({ approved: done.length, refused, started: done.length ? wake(env, waitUntil, account) : false }, done.length ? 202 : 409);
   }
 
   // Make the script of a video that already exists editable: the published block keeps the address of its script (scriptSrc); this reads it

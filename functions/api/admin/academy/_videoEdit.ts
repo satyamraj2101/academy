@@ -65,9 +65,46 @@ export function kickConfigs(env: Record<string, unknown>): { url: string; token:
   return out;
 }
 
-/** Wakes every configured worker without waiting for them. Returns how many were asked. */
-export function kickAll(env: Record<string, unknown>, waitUntil: (p: Promise<unknown>) => void): number {
-  const all = kickConfigs(env);
+// ---------------------------------------------------------------- which Modal account runs a job
+// Every Modal account (workspace) that can do the work has its own wake address (MODAL_JOBS_URL, _2 ... _5). Its name is the first part of that
+// address ("satyamraj620--academy-video-web.us-east.modal.run" is the account "satyamraj620"). A job can be pinned to one account by putting that
+// name in its payload (`account`); a job without one goes to whichever account takes it first. The claim endpoint and the wake-up below both honour it.
+export interface ModalAccount { id: string; slot: number; label: string }
+
+export function accountIdOf(url: string): string {
+  try { const h = new URL(url).hostname.toLowerCase(); const i = h.indexOf('--'); return (i > 0 ? h.slice(0, i) : h.split('.')[0]).replace(/[^a-z0-9-]/g, ''); } catch { return ''; }
+}
+
+/** The accounts this site can wake, one entry each, in slot order. Never includes a token. */
+export function modalAccounts(env: Record<string, unknown>): ModalAccount[] {
+  const out: ModalAccount[] = [];
+  for (const k of kickConfigs(env)) {
+    const id = accountIdOf(k.url);
+    if (id && !out.some(a => a.id === id)) out.push({ id, slot: k.slot, label: id });
+  }
+  return out;
+}
+
+/** What a request may say about the account: nothing (or "any") means any account; otherwise it must be one that is configured. */
+export function cleanAccount(env: Record<string, unknown>, raw: unknown): { account: string } | { error: string } {
+  if (raw === undefined || raw === null) return { account: '' };
+  const v = typeof raw === 'string' ? raw.trim().toLowerCase() : null;
+  if (v === null) return { error: 'account must be text' };
+  if (v === '' || v === 'any' || v === 'auto') return { account: '' };
+  const have = modalAccounts(env);
+  if (have.some(a => a.id === v)) return { account: v };
+  return { error: have.length ? `Unknown Modal account "${v.slice(0, 40)}". Choose one of: ${have.map(a => a.id).join(', ')}, or leave it out for any.` : 'No Modal account is set up on this site yet.' };
+}
+
+/** The payload of a job with the account it is pinned to (nothing added when it may run anywhere). */
+export const withAccount = <T extends object>(payload: T, account: string): T & { account?: string } => (account ? { ...payload, account } : payload);
+
+/** A worker says which account it runs in when it claims. Anything that is not a plain name counts as "no account". */
+export const claimAccount = (raw: unknown): string => (typeof raw === 'string' && /^[a-z0-9-]{1,40}$/i.test(raw.trim()) ? raw.trim().toLowerCase() : '');
+
+/** Wakes the configured workers without waiting for them (only the one account when the job is pinned to it). Returns how many were asked. */
+export function kickAll(env: Record<string, unknown>, waitUntil: (p: Promise<unknown>) => void, account = ''): number {
+  const all = kickConfigs(env).filter(k => !account || accountIdOf(k.url) === account);
   for (const k of all) waitUntil(fetch(k.url, { method: 'POST', headers: { Authorization: `Bearer ${k.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
   return all.length;
 }

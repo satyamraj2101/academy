@@ -1,3 +1,5 @@
+import { ModalAccountSelect } from '../../components/builder/ModalAccountSelect';
+import { modalAccountBody } from '../../modalAccount';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, ArrowLeft, ArrowRight, CheckCircle2, BookOpen, ChevronDown, RefreshCw, Check, Plus, X } from 'lucide-react';
@@ -155,7 +157,7 @@ export default function CourseWizardPage() {
       const payload: Record<string, unknown> = { topic, audience, level, goal, duration, tone, numModules, price_usd: Number(priceUsd) || 0, price_inr: Number(priceInr) || 0 };
       if (source !== 'topic') { if (sourceText.trim()) payload.text = sourceText; else if (sourceFile) { payload.source_url = sourceFile.url; payload.name = sourceFile.name; } }
       const type = source === 'topic' ? 'course_from_prompt' : source === 'document' ? 'course_from_document' : 'course_from_transcript';
-      const res = await adminFetch('/academy/ai-jobs', { method: 'POST', body: JSON.stringify({ type, payload }) }) as { id: string };
+      const res = await adminFetch('/academy/ai-jobs', { method: 'POST', body: JSON.stringify({ ...modalAccountBody(), type, payload }) }) as { id: string };
       setBuildJobId(res.id);
       setStep('build');
     } catch (e: any) { toast.error('Could not start the build', e.message); } finally { setQueueing(false); }
@@ -474,6 +476,8 @@ export default function CourseWizardPage() {
                 <input type="checkbox" checked={withVideos} onChange={e => setWithVideos(e.target.checked)} className="mt-1" />
                 <span>Plan a video for each lesson afterwards <InfoTip field="videos" /></span>
               </label>
+
+              <ModalAccountSelect />
 
               <button
                 onClick={buildInCloud}

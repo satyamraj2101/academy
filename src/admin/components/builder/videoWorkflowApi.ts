@@ -1,4 +1,5 @@
 // What the video workflow screens share: the shapes the server returns, plain-language labels, and one place that turns an error into a sentence.
+import { modalAccountBody } from '../../modalAccount';
 import { adminFetch } from '../../hooks/useD1Query';
 import type { DraftStatus } from '../../../../functions/api/admin/academy/_videoWorkflow';
 
@@ -31,9 +32,14 @@ export function errorText(e: unknown, fallback = 'Something went wrong. Try agai
   return raw.trim() ? raw.slice(0, 300) : fallback;
 }
 
+// Only the actions that start a job on a Modal account carry the chosen account (see modalAccount.ts); saving an edit never depends on it.
+const STARTS_JOB = new Set(['write', 'write-all', 'approve', 'translate']);
+
 /** Like adminFetch, but keeps what the server said (for example the list of questions still unanswered). */
 export async function post<T = unknown>(path: string, body: unknown, method = 'POST'): Promise<T> {
-  try { return await adminFetch(path, { method, body: JSON.stringify(body) }) as T; }
+  const b = body as { action?: string } | null;
+  const send = b && method === 'POST' && /\/(video-drafts|video-locales)$/.test(path) && STARTS_JOB.has(String(b.action)) ? { ...b, ...modalAccountBody() } : body;
+  try { return await adminFetch(path, { method, body: JSON.stringify(send) }) as T; }
   catch (e) {
     const raw = e instanceof Error ? e.message : '';
     let detail: any = null; try { detail = JSON.parse(raw); } catch { /* plain text */ }

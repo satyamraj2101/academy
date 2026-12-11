@@ -1,6 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
-import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, kickAll, validateVideoEdit } from './_videoEdit';
+import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, cleanAccount, kickAll, validateVideoEdit, withAccount } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
@@ -66,13 +66,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const { admin, db } = auth.context;
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
 
-  let body: { type?: string; payload?: unknown };
+  let body: { type?: string; payload?: unknown; account?: unknown };
   try { body = await request.json() as any; } catch { return errorResponse('Invalid JSON body', 400); }
 
   if (!body.type || !JOB_TYPES.includes(body.type)) {
     return errorResponse(`type must be one of: ${JOB_TYPES.join(', ')}`, 400);
   }
   if (!body.payload || typeof body.payload !== 'object') return errorResponse('payload object is required', 400);
+  const acct = cleanAccount(env as any, body.account);
+  if ('error' in acct) return errorResponse(acct.error, 400);
   let jobPayload: unknown = body.payload;
   if (body.type === VIDEO_EDIT_JOB) {
     const v = validateVideoEdit(body.payload);
@@ -90,7 +92,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (busy) return errorResponse('This video is already being rebuilt. Wait for it to finish.', 409);
     jobPayload = v.payload;
   }
-  const payload = JSON.stringify(jobPayload);
+  const payload = JSON.stringify(withAccount(jobPayload as object, acct.account));
   if (payload.length > MAX_PAYLOAD_BYTES) return errorResponse('payload too large — upload the file and pass source_url instead', 413);
 
   const id = crypto.randomUUID();
@@ -103,6 +105,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
   // Wake the cloud worker so the job starts now. If it is not configured or does not answer, the job simply waits in the queue
   // (the worker also drains the queue whenever it is started by hand).
-  const kicked = kickAll(env as any, waitUntil);
-  return corsResponse({ id, status: 'queued', started: kicked > 0 }, 202);
+  const kicked = kickAll(env as any, waitUntil, acct.account);
+  return corsResponse({ id, status: 'queued', started: kicked > 0, account: acct.account || null }, 202);
 };

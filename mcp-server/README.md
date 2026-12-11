@@ -1,6 +1,6 @@
 # SpotCLM Academy MCP server
 
-Lets Claude (or any MCP client) build and manage courses on the Academy **studio** (the dev site). It is a thin layer: every tool is one or a few requests to the admin API (`/api/admin/academy/...`), so validation, permissions and the audit log stay where they already are. 123 tools: 47 only read, 15 are destructive and need `confirm: true`.
+Lets Claude (or any MCP client) build and manage courses on the Academy **studio** (the dev site). It is a thin layer: every tool is one or a few requests to the admin API (`/api/admin/academy/...`), so validation, permissions and the audit log stay where they already are. 124 tools: 47 only read, 15 are destructive and need `confirm: true`.
 
 Start with the testing guide: [TESTING.md](TESTING.md).
 

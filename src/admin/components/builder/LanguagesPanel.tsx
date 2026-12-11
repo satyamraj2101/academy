@@ -1,3 +1,4 @@
+import { ModalAccountSelect } from './ModalAccountSelect';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Languages, Loader2, Mic, Trash2 } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
@@ -87,6 +88,7 @@ export function LanguagesPanel({ lessonId }: { lessonId: string }) {
           ))}
         </ul>
       )}
+      <ModalAccountSelect />
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <label htmlFor="lang-pick" className="block text-xs font-medium text-slate-700">Add a language</label>

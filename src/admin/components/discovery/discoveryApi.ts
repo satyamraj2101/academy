@@ -1,3 +1,4 @@
+import { modalAccountBody } from '../../modalAccount';
 import { adminFetch } from '../../hooks/useD1Query';
 import type { DiscoveryDoc, DModule, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
 import type { DraftOptions } from '../../../../functions/api/admin/academy/_discoveryDraft';
@@ -74,7 +75,7 @@ export const discoveryApi = {
   outline: (id: string, modules?: number) => call<{ modules: DModule[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'outline', modules })),
   fillBrief: (id: string, resourceId: string) => call<BriefFill>('/academy/discovery-agent', json('POST', { id, action: 'fill-brief', resourceId })),
   analysis: (resourceId: string) => call<{ id: string; name: string; analyzed_at: string | null; analysis: Analysis | null }>(`/academy/discovery-resources?id=${encodeURIComponent(resourceId)}&analysis=1`),
-  startDraft: (id: string, options: Partial<DraftOptions>, analyzeOnly = false) => call<{ jobId: string; started: boolean }>('/academy/discovery-draft', json('POST', { id, options, analyzeOnly })),
+  startDraft: (id: string, options: Partial<DraftOptions>, analyzeOnly = false) => call<{ jobId: string; started: boolean }>('/academy/discovery-draft', json('POST', { id, options, analyzeOnly, ...modalAccountBody() })),
   latestDraft: (id: string) => call<{ job: DraftJob | null }>(`/academy/discovery-draft?discoveryId=${encodeURIComponent(id)}`).then(r => r.job),
   fillLesson: (id: string, lesson: DiscoveryDoc['modules'][number]['lessons'][number], answers: { q: string; a: string }[]) =>
     call<{ fields: Partial<DiscoveryDoc['modules'][number]['lessons'][number]>; questions: string[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'fill-lesson', lesson, answers })),

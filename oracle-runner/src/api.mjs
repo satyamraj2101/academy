@@ -47,5 +47,10 @@ export async function apiBinary(path) {
 }
 
 // `types` limits the claim to some kinds of job, so a course writer and a video builder never take each other's work.
-export const claimJob = (types) => api('/academy/ai-jobs/claim', { method: 'POST', body: types?.length ? { types } : {} }).then(r => r.job);
+// `account` is the Modal account this worker runs in (ACADEMY_MODAL_ACCOUNT, set when the app is deployed): a job the creator pinned to an account
+// is taken only by that account's workers; a job pinned to none is taken by any. A worker without a name takes only unpinned jobs.
+export const claimJob = (types) => {
+  const account = (process.env.ACADEMY_MODAL_ACCOUNT || '').trim().toLowerCase();
+  return api('/academy/ai-jobs/claim', { method: 'POST', body: { ...(types?.length ? { types } : {}), ...(account ? { account } : {}) } }).then(r => r.job);
+};
 export const patchJob = (id, patch) => api(`/academy/ai-jobs/${id}`, { method: 'PATCH', body: patch });

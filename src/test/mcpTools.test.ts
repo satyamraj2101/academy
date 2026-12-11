@@ -320,3 +320,25 @@ describe('the new tools send what the endpoints expect', () => {
     } finally { globalThis.fetch = real; }
   });
 });
+
+describe('choosing the Modal account', () => {
+  const tool = (n: string) => ALL_TOOLS.find(t => t.name === n)!;
+  it('lists the accounts without a key', async () => {
+    const { api, calls } = fakeApi({ 'GET /academy/ai-engine': { accounts: [{ id: 'satyamraj620', label: 'satyamraj620' }] } });
+    const out = await tool('list_modal_accounts').run({}, { api });
+    expect(calls[0].path).toBe('/academy/ai-engine');
+    expect(JSON.stringify(out)).not.toMatch(/token|sk_/i);
+  });
+  it('passes the account on to every tool that starts a job, and leaves it out when not given', async () => {
+    const cases: [string, any][] = [
+      ['write_video_script', { course_id: 'c', lesson_id: 'l' }], ['write_video_scripts', { course_id: 'c' }], ['approve_video_script', { draft_ids: ['d'] }],
+      ['add_video_language', { lesson_id: 'l', locale: 'hi' }], ['approve_video_language', { locale_id: 'x' }], ['draft_plan_outline', { plan_id: 'p' }],
+    ];
+    for (const [name, args] of cases) {
+      const a = fakeApi(); await tool(name).run({ ...args, account: 'adiroy12266' }, { api: a.api });
+      expect(a.calls.find(c => c.method === 'POST')!.body.account, name).toBe('adiroy12266');
+      const b = fakeApi(); await tool(name).run(args, { api: b.api });
+      expect(b.calls.find(c => c.method === 'POST')!.body, name).not.toHaveProperty('account');
+    }
+  });
+});

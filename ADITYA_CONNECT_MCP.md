@@ -89,7 +89,7 @@ Keep the other keys in that file. Back it up first. Fully quit the app (tray ico
 
 In a new chat ask:
 
-1. "List your Academy tools." You should see **123** (counts differ only if `main` has moved on).
+1. "List your Academy tools." You should see **124** (counts differ only if `main` has moved on).
 2. "List the courses." You should see real courses, not an error.
 3. "Read the Academy guide." It should describe plans, courses, lessons and the order to build in.
 

@@ -1,3 +1,4 @@
+import { ModalAccountSelect } from '../builder/ModalAccountSelect';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, CircleAlert, Loader2, Sparkles } from 'lucide-react';
 import { toast } from '../../../lib/toast';
@@ -139,6 +140,7 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
         </div>
       )}
 
+      <ModalAccountSelect className="mb-2" />
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={BTN_PRIMARY} disabled={job.starting || (!doc.brief.topic.trim() && !usable.length)} onClick={() => void start()}>
           {job.starting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Sparkles className="w-4 h-4" aria-hidden />} Draft the outline

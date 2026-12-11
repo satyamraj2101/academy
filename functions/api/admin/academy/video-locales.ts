@@ -1,6 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { buildVideoContent } from '../../academy/_interactiveVideo';
-import { kickAll } from './_videoEdit';
+import { cleanAccount, kickAll, withAccount } from './_videoEdit';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 import { isStageScript } from './_scriptEdit';
 import {
@@ -34,7 +34,7 @@ const busy = async (db: D1Database, lessonId: string) => {
   const j = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}', '${TRANSLATE_JOB}', '${VOICE_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(lessonId).first();
   return !!j;
 };
-const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void) => kickAll(env as any, waitUntil) > 0;
+const wake = (env: Env, waitUntil: (p: Promise<unknown>) => void, account = '') => kickAll(env as any, waitUntil, account) > 0;
 
 /** What a person reviewing a language sees: each scene with its English words, its time, how much it can hold, and the translation so far. */
 async function detail(db: D1Database, row: any) {
@@ -80,6 +80,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const { admin, db } = auth.context;
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
+  const acct = cleanAccount(env as any, body?.account);
+  if ('error' in acct) return errorResponse(acct.error, 400);
+  const account = acct.account;
   const now = new Date().toISOString();
 
   if (body?.action === 'translate') {
@@ -101,7 +104,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const label = typeof body?.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 40) : langOf(locale).name;
     const existing = await db.prepare('SELECT id, status FROM academy_video_locales WHERE lesson_id = ? AND locale = ?').bind(lessonId, locale).first() as any;
     const rowId = existing?.id || crypto.randomUUID(), jobId = crypto.randomUUID();
-    const payload = JSON.stringify({ courseId: lesson.course_id, lessonId, localeId: rowId, locale, label, draftId: draft.id, videoId: block.content.videoId });
+    const payload = JSON.stringify(withAccount({ courseId: lesson.course_id, lessonId, localeId: rowId, locale, label, draftId: draft.id, videoId: block.content.videoId }, account));
     const stmts = [
       existing
         ? db.prepare("UPDATE academy_video_locales SET status = 'writing', draft_id = ?, video_id = ?, label = ?, source_hash = ?, job_id = ?, error = NULL, review = NULL, updated_at = ? WHERE id = ?").bind(draft.id, block.content.videoId, label, sourceHash(script), jobId, now, rowId)
@@ -110,7 +113,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     ];
     await db.batch(stmts);
     await logAdminAction(db, admin.email, 'academy.video_locale.translate', 'lesson', lessonId, { locale, localeId: rowId }, request);
-    return corsResponse({ id: rowId, jobId, started: wake(env, waitUntil), voice: langOf(locale).voice }, 202);
+    return corsResponse({ id: rowId, jobId, started: wake(env, waitUntil, account), voice: langOf(locale).voice }, 202);
   }
 
   if (body?.action === 'edit') {
@@ -139,13 +142,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (d.check.missing.length) return corsResponse({ error: 'Every scene needs its text first.', missing: d.check.missing }, 409);
     if (!body?.allowLong && d.check.over.length) return corsResponse({ error: 'Some lines are too long for their scene. Shorten them, or approve anyway and the voice will be sped up as far as it sounds natural.', over: d.check.over, canOverride: true }, 409);
     const jobId = crypto.randomUUID();
-    const payload = JSON.stringify({ courseId: row.course_id, lessonId: row.lesson_id, localeId: id, locale: row.locale, label: row.label, videoId: row.video_id, captionsOnly: !langOf(row.locale).voice });
+    const payload = JSON.stringify(withAccount({ courseId: row.course_id, lessonId: row.lesson_id, localeId: id, locale: row.locale, label: row.label, videoId: row.video_id, captionsOnly: !langOf(row.locale).voice }, account));
     await db.batch([
       db.prepare("UPDATE academy_video_locales SET status = 'rendering', approved_by = ?, approved_at = ?, updated_at = ?, job_id = ?, error = NULL WHERE id = ? AND status = 'review'").bind(admin.email, now, now, jobId, id),
       db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{\"step\":\"queued\",\"done\":0,\"total\":0}', ?, ?)").bind(jobId, VOICE_JOB, payload, admin.email, now),
     ]);
     await logAdminAction(db, admin.email, 'academy.video_locale.approve', 'locale', id, { locale: row.locale }, request);
-    return corsResponse({ ok: true, jobId, started: wake(env, waitUntil), captionsOnly: !langOf(row.locale).voice }, 202);
+    return corsResponse({ ok: true, jobId, started: wake(env, waitUntil, account), captionsOnly: !langOf(row.locale).voice }, 202);
   }
 
   if (body?.action === 'remove') {

@@ -1,5 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { kickAll } from './_videoEdit';
+import { cleanAccount, kickAll, withAccount } from './_videoEdit';
 import { DISCOVERY_JOB, cleanOptions, targetShape } from './_discoveryDraft';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
@@ -48,12 +48,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     await db.prepare("UPDATE academy_ai_jobs SET status = 'failed', error = 'Timed out', finished_at = ? WHERE id = ?").bind(new Date().toISOString(), active.id).run();
   }
 
+  const acct = cleanAccount(env as any, body?.account);
+  if ('error' in acct) return errorResponse(acct.error, 400);
   const options = cleanOptions(body?.options);
   const jobId = crypto.randomUUID();
   await db.prepare(`INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{"step":"Waiting for a worker","done":0,"total":0}', ?, ?)`)
-    .bind(jobId, DISCOVERY_JOB, JSON.stringify({ discoveryId: id, options, ...(body?.analyzeOnly === true ? { analyzeOnly: true } : {}) }), admin.email, new Date().toISOString()).run();
+    .bind(jobId, DISCOVERY_JOB, JSON.stringify(withAccount({ discoveryId: id, options, ...(body?.analyzeOnly === true ? { analyzeOnly: true } : {}) }, acct.account)), admin.email, new Date().toISOString()).run();
   await logAdminAction(db, admin.email, 'academy.discovery.draft', 'discovery', id, { jobId, ...options, guidance: options.guidance ? 'given' : '' }, request);
 
-  const kicked = kickAll(env as any, waitUntil);
-  return corsResponse({ jobId, started: kicked > 0, shape: targetShape(options) }, 202);
+  const kicked = kickAll(env as any, waitUntil, acct.account);
+  return corsResponse({ jobId, started: kicked > 0, shape: targetShape(options), account: acct.account || null }, 202);
 };

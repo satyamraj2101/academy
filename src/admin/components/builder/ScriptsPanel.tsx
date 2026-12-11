@@ -1,3 +1,4 @@
+import { ModalAccountSelect } from './ModalAccountSelect';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Play, TriangleAlert } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
@@ -94,6 +95,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
     <div className="flex flex-col h-full min-h-0">
       <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50">
         <p className="text-sm text-slate-700 max-w-3xl">The steps are: answer the questions, the AI writes each script, you read and change it, then you approve it and only then is the video made. Writing a script costs nothing extra; making a video takes about 8 to 25 minutes of cloud time, so it waits for your approval.</p>
+        <ModalAccountSelect className="mt-3" />
         {!briefReady && (
           <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-amber-900"><TriangleAlert className="w-4 h-4" aria-hidden="true" /> Answer the required course questions before any script is written.
             <button type="button" onClick={onNeedBrief} className="font-medium text-indigo-700 underline underline-offset-2">Open the questions</button></p>

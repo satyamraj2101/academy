@@ -1,5 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse } from '../../middleware';
-import { claimTypes } from '../_videoEdit';
+import { claimTypes, claimAccount } from '../_videoEdit';
 
 interface Env { DB?: D1Database }
 
@@ -28,8 +28,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   // A worker may ask for only some kinds of job ({ types: [...] }) so the course writer and the video builder never take each
   // other's work. No list means any kind.
-  let asked: unknown;
-  try { asked = ((await request.json()) as any)?.types; } catch { /* empty body: any kind */ }
+  let asked: unknown, said: unknown;
+  try { const b = (await request.json()) as any; asked = b?.types; said = b?.account; } catch { /* empty body: any kind */ }
+  // A job pinned to a Modal account is taken only by a worker that says it runs in that account; a worker that says nothing takes only unpinned jobs.
+  const account = claimAccount(said);
   const types = claimTypes(asked);
   const typeFilter = types.length ? ` AND type IN (${types.map(() => '?').join(',')})` : '';
 
@@ -39,10 +41,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     WHERE id = (
       SELECT id FROM academy_ai_jobs
       WHERE ((status = 'queued' AND (run_after IS NULL OR run_after <= ?)) OR (status = 'running' AND locked_until < ? AND attempts < ?))${typeFilter}
+        AND COALESCE(json_extract(payload, '$.account'), '') IN ('', ?)
       ORDER BY created_at LIMIT 1
     )
     RETURNING *
-  `).bind(lease, nowIso, nowIso, nowIso, MAX_ATTEMPTS, ...types).first() as any;
+  `).bind(lease, nowIso, nowIso, nowIso, MAX_ATTEMPTS, ...types, account).first() as any;
 
   if (!job) return corsResponse({ job: null });
   const j = (s: string | null) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };

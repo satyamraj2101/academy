@@ -1,6 +1,6 @@
 import { dayFor } from './_aiQuota';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { kickAll, kickConfigs } from './_videoEdit';
+import { kickAll, kickConfigs, modalAccounts } from './_videoEdit';
 import { keyMetas, openAll, forgetVaultCache } from './_keyVaultStore';
 import { fieldsFor, last4, masterKeyProblem, openValues, sealValues, validateKeyValues } from './_keyVault';
 import { testKey } from './_keyTest';
@@ -39,6 +39,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     return new Response(JSON.stringify({ keys }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   }
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
+
+  // The Modal accounts a job can be sent to (for the "Run on" choice before discovery, script writing, review and video making). Names only, never a token.
+  if (p.get('modalAccounts') === '1') return corsResponse({ accounts: modalAccounts(env as any).map(({ id, label }) => ({ id, label })) });
 
   const [acc, snap, usage, quota, jobs, month, waitingBy] = await Promise.all([
     db.prepare('SELECT id, provider, slot, label, enabled, daily_calls_cap, notes, updated_by, updated_at, created_at FROM academy_ai_accounts ORDER BY provider, slot').all(),

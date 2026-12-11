@@ -1,3 +1,4 @@
+import { ModalAccountSelect } from './ModalAccountSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, Pencil, RefreshCw, Save, XCircle } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
@@ -209,6 +210,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
           <div className="flex flex-wrap items-center gap-2">
             {editedIds.length > 0 && <button type="button" onClick={() => void saveEdits()} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50">{busy === 'save' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />} {editable ? 'Save my edits' : 'Save as a new version'}</button>}
             {editable && <button type="button" onClick={reject} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50">{busy === 'reject' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <XCircle className="w-4 h-4" aria-hidden="true" />} Reject</button>}
+            <ModalAccountSelect />
             <button type="button" onClick={() => void regenerate()} disabled={!canRegen} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg border border-indigo-600 text-indigo-700 text-sm font-medium disabled:opacity-50 disabled:border-slate-300 disabled:text-slate-500">
               {busy === 'regen' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : withText.length ? <RefreshCw className="w-4 h-4" aria-hidden="true" /> : <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />} Rewrite {withText.length ? `${withText.length} scene${withText.length === 1 ? '' : 's'}` : 'with my note'}
             </button>
