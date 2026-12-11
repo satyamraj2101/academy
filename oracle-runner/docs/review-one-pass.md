@@ -23,3 +23,15 @@ One model call per rewritten scene is kept (card and quiz rules differ per scene
 ## Not tested against a real model
 Tests use mock replies only. The new whole-lesson prompt (`reviewLesson`) and the rewrite instruction text have not been run against a paid or free
 model, so how often the reviewer names the right scenes, and whether the rewrite obeys all issues at once, is unmeasured.
+
+## Follow-up after the first real run (welcome lesson)
+- **A scene that adds nothing is now removed**, also when it was the only scene teaching an objective: that objective moves to the scene before it
+  (even the hook), which is rewritten to teach it. A removal or move is refused only for a named plan rule (needs 8 scenes, a quiz after two teaching
+  scenes, hook/quiz/recap stay, at most 2 moves/removals), and the rule is saved in `review.changes.refused` and the open item's `reason`.
+- **Audit findings are in the same list** (type `audit`): the whole-script checks on the finished script, and scenes the writer gave up on. One the final
+  checks already put right by themselves (a term added to the opening card) is not counted, not open, and only rides along if that scene is rewritten anyway.
+  The stale "scene needed a manual look" warning is no longer kept when the final checks are clean.
+- **Up to 2 rounds**: a round is kept if it has no more problems; another round runs only while the count strictly falls.
+- **Scene numbers**: for a course's first lesson the finished script has the classroom scene second, so the review's numbers (scores, issues, open list)
+  are now given in the finished script's numbering, which is what the studio dialog shows.
+- Still not run against a real model.

@@ -22,6 +22,7 @@ const WORDS = { hook: '70 to 95', define: '70 to 90', steps: '75 to 95', anatomy
 const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:·-]\s*/i, '$1 · ');
 const wordCount = (t) => String(t || '').split(/\s+/).filter(Boolean).length;
 const strip = (s) => String(s).trim();
+const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 async function pool(items, limit, fn) {
   const out = new Array(items.length); let next = 0;
@@ -332,7 +333,7 @@ ${String(extraFacts).trim()}` };
     });
     r = build();
   }
-  const unresolved = scenes.filter(s => s._unresolved).map(s => `${s.id}: ${s._unresolved.replace(/\n/g, ' ')}`);
+  let unresolved = scenes.filter(s => s._unresolved).map(s => `${s.id}: ${s._unresolved.replace(/\n/g, ' ')}`);
   if (r.problems.length) {
     const err = new Error(`The script still has mismatches after writing and checking every scene:\n${r.problems.map(p => `- ${p}`).join('\n')}`);
     err.raw = r.drafted;
@@ -351,8 +352,15 @@ ${String(extraFacts).trim()}` };
         const rows = await reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv });
         let lessonReview = null, lessonSkipped = null;
         try { lessonReview = await reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv }); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
-        // in a revision a weak scene the creator did not comment on is reported, not changed (reviewAndFix freezes it)
-        return { rows, lesson: lessonReview, lessonSkipped, issues: mergeIssues({ rows, lesson: lessonReview, plan: pl, needsRewrite }) };
+        // the checks that need no model (on-screen text for spoken terms, card shapes, spelling, timing) are a third source in the same list
+        const issues = mergeIssues({ rows, lesson: lessonReview, plan: pl, needsRewrite });
+        const built = build(sc, pl);
+        const writtenNo = (n) => (position?.first ? (n === 1 ? 1 : n === 2 ? 0 : n - 1) : n);       // the numbers in an audit message are the finished script's; the cast scene is not a written one
+        const seenAudit = new Set();
+        for (const p of built.problems) { const m = /^scene (\d+)[^:]*: (.*)$/s.exec(p); const n = m ? writtenNo(Number(m[1])) : 0; if (n >= 1 && n <= sc.length && !seenAudit.has(p)) { seenAudit.add(p); issues.push({ type: 'audit', scenes: [n], action: 'rewrite', note: clip(m[2], 300) }); } }
+        // a scene the writer gave up on: the final checks may have put it right on their own (a term added to the card); that is reported, not counted
+        sc.forEach((x, i) => { if (x._unresolved && !built.problems.length) issues.push({ type: 'audit', scenes: [i + 1], action: 'rewrite', note: clip(x._unresolved.replace(/\n/g, ' ').replace(/^- /, ''), 300), autoFixed: true }); });
+        return { rows, lesson: lessonReview, lessonSkipped, issues, autoFixed: built.notes };
       };
       const frozen = new Set(resume ? scenes.map((_, i) => i).filter(i => !resume.rewrite.has(i)) : []);
       const out = await reviewAndFix({
@@ -361,15 +369,21 @@ ${String(extraFacts).trim()}` };
         rebuild: (pl, sc) => build(sc, pl),
       });
       void kinds0;
-      if (out.kept && out.built) { plan = out.plan; scenes = out.scenes; total = plan.scenes.length; r = out.built; }
+      if (out.built) { plan = out.plan; scenes = out.scenes; total = plan.scenes.length; r = out.built; }
       review.rounds = out.rounds;
-      review.scenes = out.final.rows;
-      review.lesson = out.final.lesson;
+      // the studio shows the finished script, where the classroom scene sits second: its numbers are the written scenes' numbers with that one skipped
+      const no = (n) => (position?.first && n >= 2 ? n + 1 : n);
+      const txt = (t) => (position?.first ? String(t).replace(/\b(scenes?\s+#?|#)(\d{1,2})\b/gi, (m, p, d) => `${p}${no(Number(d))}`) : String(t));
+      review.scenes = out.final.rows.map(x => ({ ...x, n: no(x.n) }));
+      review.lesson = out.final.lesson && { ...out.final.lesson, repeats: out.final.lesson.repeats.map(txt), order: out.final.lesson.order.map(txt), summary: txt(out.final.lesson.summary), issues: out.final.lesson.issues.map(x => ({ ...x, scenes: x.scenes.map(no), note: txt(x.note) })) };
       if (out.final.lessonSkipped) review.lessonSkipped = out.final.lessonSkipped;
-      review.open = out.open.map(({ type, scenes: ns, note, reason }) => ({ type, scenes: ns, note, reason }));
+      review.open = out.open.filter(x => x.type !== 'audit' || !x.autoFixed).map(({ type, scenes: ns, note, reason }) => ({ type, scenes: ns.map(no), note: txt(note), reason }));
+      review.autoFixed = (out.final.autoFixed || []).slice(0, 10);
       review.rewritten = out.changes.rewritten.length;
-      review.changes = { ...out.changes, kept: out.kept, ...(out.note ? { note: out.note } : {}) };
+      review.changes = { moved: out.changes.moved, dropped: out.changes.dropped.map(no), rewritten: out.changes.rewritten.map(no), failed: out.changes.failed, refused: out.changes.refused.map(x => ({ ...x, scenes: x.scenes.map(no) })), kept: out.kept, rounds: out.rounds, ...(out.note ? { note: out.note } : {}) };
       review.summary = summarize(review.scenes);
+      // a scene the writer gave up on that the checks (or the combined fix) put right is no longer a manual job
+      if (!r.problems.length) unresolved = [];
       if (review.scenes.length < scenes.length) review.incomplete = `the reviewer scored ${review.scenes.length} of ${scenes.length} scenes`;
     } catch (e) { review.skipped = String(e.message || e).slice(0, 200); }
   } else review.skipped = 'switched off (AI_NO_REVIEW)';

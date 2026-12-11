@@ -87,58 +87,80 @@ export function mergeIssues({ rows = [], lesson = null, plan, needsRewrite }) {
 }
 
 const problemsOf = (planOk, plan) => new Set(planOk(plan));
-const permute = (plan, order) => ({ ...plan, scenes: order.map(i => plan.scenes[i]) });
+export const MAX_ROUNDS = 2;
+/** The problems a finished script has that are real (an audit finding the final checks already put right by themselves does not count). */
+export const countOf = (issues) => issues.filter(x => !x.autoFixed).length;
 
 /**
  * The combined set of changes for a list of issues. Pure. `plan.scenes[i]` describes scene i (0-based); issue numbers are 1-based.
- * Order of work: moves first, then drops, then rewrites. A change that would make the plan worse (a new plan problem, a quiz before its teaching,
- * an objective no longer taught) is not made; the issue is rewritten instead if that can help, or listed as open.
+ * Order of work: moves first, then drops, then rewrites. A change that would make the plan worse (a new plan problem, a quiz before its teaching) is not
+ * made, and the REASON is kept: the issue is rewritten instead if that can help, and the refusal is listed.
+ * A scene that adds nothing IS removed, and if it was the only scene teaching an objective, that objective goes to the scene before it, which is rewritten
+ * to teach it (a merge), unless that would break a plan rule.
  *   frozen: Set of 0-based scenes that must not change (a revision may only touch the scenes the creator commented on)
  *   planOk: (plan) => [problems], the plan rules (planProblems)
- * Returns { order, dropped, moved, rewrites: Map(newIndex -> [notes]), open: [{...issue, reason}], notes }, where `order[newIndex] = oldIndex`.
+ * Returns { plan, order, dropped, moved, rewrites: Map(newIndex -> [notes]), open: [{...issue, reason}], refused: [{type, scenes, why}], notes },
+ * where `order[newIndex] = oldIndex` and `plan` is the plan in the new order.
  */
-export function planFixes({ issues, plan, frozen = new Set(), planOk = () => [] }) {
+export function planFixes({ issues: all, plan, frozen = new Set(), planOk = () => [] }) {
+  // a finding the final checks already put right by themselves never causes a change on its own; it is only added to a rewrite that happens anyway
+  const issues = all.filter(x => !x.autoFixed), soft = all.filter(x => x.autoFixed);
   const N = plan.scenes.length, last = N - 1;
-  let order = [...Array(N).keys()];
-  const open = [], notes = [], moved = [], dropped = [];
+  let order = [...Array(N).keys()], objAdd = new Map();
+  const open = [], notes = [], moved = [], dropped = [], refused = [];
   const rewriteOld = new Map();          // old index -> notes
   const addRewrite = (i, note) => { if (!rewriteOld.has(i)) rewriteOld.set(i, []); if (!rewriteOld.get(i).includes(note)) rewriteOld.get(i).push(note); };
-  const planOf = (ord) => permute(plan, ord);
-  const quality = (ord) => problemsOf(planOk, planOf(ord)).size + assessedBeforeTaught(planOf(ord)).length;
+  const planOf = (ord, add = objAdd) => ({ ...plan, scenes: ord.map(i => add.has(i) ? { ...plan.scenes[i], objectives: [...new Set([...(plan.scenes[i].objectives || []), ...add.get(i)])] } : plan.scenes[i]) });
+  const planSet = (ord, add) => problemsOf(planOk, planOf(ord, add));
+  const asSet = (ord, add) => new Set([...planSet(ord, add), ...assessedBeforeTaught(planOf(ord, add)).map(x => x.note)]);
+  const worse = (cand, add) => { const now = asSet(order, objAdd); return [...asSet(cand, add)].filter(x => !now.has(x)); };   // the problems a change would ADD
   const toRewrite = [];                  // issues that fall back to a rewrite of their scenes
+  const frozenWhy = 'this scene was not commented on in this revision';
 
   // 1. MOVES
   for (const is of issues.filter(x => x.action === 'move')) {
     const from = is.scenes[0] - 1;
-    const fail = (why) => { toRewrite.push({ ...is, action: 'rewrite', note: `${is.note} (${why})` }); };
-    if (moved.length >= MAX_MOVES) { fail('too many moves already'); continue; }
-    if (!is.after) { fail('no place given to move it to'); continue; }
-    if (frozen.has(from)) { open.push({ ...is, reason: 'this scene was not commented on in this revision' }); continue; }
-    if (from === 0 || from === last || is.after - 1 === from) { fail('this scene cannot be moved'); continue; }
+    const fail = (why) => { refused.push({ type: is.type, scenes: is.scenes, why }); toRewrite.push({ ...is, action: 'rewrite', note: `${is.note} (${why})` }); };
+    if (moved.length >= MAX_MOVES) { fail('rule: at most 2 scenes are moved in one pass'); continue; }
+    if (!is.after) { fail('no place was given to move it to'); continue; }
+    if (frozen.has(from)) { open.push({ ...is, reason: frozenWhy }); continue; }
+    if (from === 0 || from === last || is.after - 1 === from) { fail('rule: the opening and the closing scene stay where they are'); continue; }
     const without = order.filter(i => i !== from), at = without.indexOf(is.after - 1);
-    if (at === -1) { fail('the scene to follow was dropped or moved'); continue; }
+    if (at === -1) { fail('the scene it should follow was removed or moved'); continue; }
     const cand = [...without.slice(0, at + 1), from, ...without.slice(at + 1)];
-    if (cand[0] !== 0 || cand[cand.length - 1] !== last || quality(cand) > quality(order)) { fail('moving it would break the plan'); continue; }
+    const bad = worse(cand, objAdd);
+    if (cand[0] !== 0 || cand[cand.length - 1] !== last || bad.length) { fail(`moving it would break a plan rule: ${bad[0] || 'the opening or closing scene would change'}`); continue; }
     order = cand; moved.push({ from, after: is.after - 1 });
     notes.push(`scene ${is.scenes[0]} was moved to follow scene ${is.after}`);
-    addRewrite(from, `this scene was moved to a new place in the video (see the scenes now before and after it): link to the scene before it in one short phrase, and use no term that is only explained later`);
+    addRewrite(from, 'this scene was moved to a new place in the video (see the scenes now before and after it): link to the scene before it in one short phrase, and use no term that is only explained later');
   }
 
-  // 2. DROPS: scenes that add nothing, only when everything they teach is still taught elsewhere
+  // 2. DROPS (and merges): a scene that adds nothing is removed unless that breaks a plan rule
   for (const is of issues.filter(x => x.action === 'drop')) {
     const i = is.scenes[0] - 1, s = plan.scenes[i];
-    const fail = (why) => { toRewrite.push({ ...is, action: 'rewrite', note: `${is.note} (${why})` }); };
-    if (dropped.length >= MAX_DROPS) { fail('too many drops already'); continue; }
-    if (frozen.has(i)) { open.push({ ...is, reason: 'this scene was not commented on in this revision' }); continue; }
-    if (!order.includes(i)) { continue; }                 // already gone
-    if (i === 0 || i === last || s.kind === 'quiz' || s.kind === 'hook' || s.kind === 'recap') { fail('this scene cannot be taken out'); continue; }
-    if (order.length - 1 < MIN_SCENES) { fail('the video would be too short'); continue; }
-    const cand = order.filter(x => x !== i);
-    const stillTaught = (s.objectives || []).every(k => cand.some(x => TEACHING.includes(plan.scenes[x].kind) && (plan.scenes[x].objectives || []).includes(k)));
-    if (TEACHING.includes(s.kind) && !stillTaught) { fail('it is the only scene that teaches one of the objectives'); continue; }
-    if (quality(cand) > quality(order)) { fail('taking it out would break the plan'); continue; }
-    order = cand; dropped.push(i);
+    const fail = (why) => { refused.push({ type: is.type, scenes: is.scenes, why }); toRewrite.push({ ...is, action: 'rewrite', note: `${is.note} (${why})` }); };
+    if (dropped.length >= MAX_DROPS) { fail('rule: at most 2 scenes are removed in one pass'); continue; }
+    if (frozen.has(i)) { open.push({ ...is, reason: frozenWhy }); continue; }
+    if (!order.includes(i)) continue;                      // already gone
+    if (i === 0 || i === last || ['quiz', 'hook', 'recap'].includes(s.kind)) { fail(`rule: a ${s.kind} scene (the opening, a quiz or the recap) is never removed`); continue; }
+    if (order.length - 1 < MIN_SCENES) { fail(`rule: a plan has at least ${MIN_SCENES} scenes`); continue; }
+    const cand = order.filter(x => x !== i), pos = order.indexOf(i);
+    // what only this scene taught goes to the scene before it (a merge), and that scene is rewritten to teach it
+    const taughtElsewhere = (k) => cand.some(x => TEACHING.includes(plan.scenes[x].kind) && ((plan.scenes[x].objectives || []).includes(k) || (objAdd.get(x) || []).includes(k)));
+    const orphans = TEACHING.includes(s.kind) ? (s.objectives || []).filter(k => !taughtElsewhere(k)) : [];
+    const add = new Map(objAdd);
+    let heir = -1;
+    if (orphans.length) {
+      for (let p = pos - 1; p >= 0; p--) if (!['quiz', 'bridge', 'recap'].includes(plan.scenes[order[p]].kind)) { heir = order[p]; break; }
+      if (heir === -1) { fail('it is the only scene that teaches an objective and no earlier scene can take it over'); continue; }
+      if (frozen.has(heir)) { fail('the scene before it would have to take over its teaching, and it may not change in this revision'); continue; }
+      add.set(heir, [...(add.get(heir) || []), ...orphans]);
+    }
+    const bad = worse(cand, add);
+    if (bad.length) { fail(`removing it would break a plan rule: ${bad[0]}`); continue; }
+    order = cand; objAdd = add; dropped.push(i);
     notes.push(`scene ${is.scenes[0]} was taken out (${clip(is.note, 120)})`);
+    if (heir !== -1) addRewrite(heir, `the scene after this one was removed because it repeated this one or added nothing; this scene now also has to teach, in its own words and without repeating itself: ${orphans.map(k => clip(plan.objectives?.[k - 1], 100)).join(' / ')}`);
   }
 
   // 3. REWRITES: every scene named by any issue, with ALL its issues together
@@ -146,18 +168,18 @@ export function planFixes({ issues, plan, frozen = new Set(), planOk = () => [] 
     if (!is.scenes.length) { open.push({ ...is, reason: 'no single scene to change' }); continue; }
     for (const n of is.scenes) {
       const i = n - 1;
-      if (!order.includes(i)) continue;                   // dropped: the issue is solved
-      if (frozen.has(i)) { open.push({ ...is, reason: 'this scene was not commented on in this revision' }); continue; }
+      if (!order.includes(i)) continue;                   // removed: the issue is solved
+      if (frozen.has(i)) { open.push({ ...is, reason: frozenWhy }); continue; }
       addRewrite(i, `[${is.type}] ${is.note}`);
     }
   }
-  // moves/drops that were refused and could not be rewritten keep their notes; capped rewrites go to open
-  const ranked = [...rewriteOld.entries()].sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
+  for (const is of soft) for (const n of is.scenes) if (rewriteOld.has(n - 1) && order.includes(n - 1)) addRewrite(n - 1, `[${is.type}] ${is.note}`);
+  const ranked = [...rewriteOld.entries()].filter(([i]) => order.includes(i)).sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
   const keep = new Set(ranked.slice(0, MAX_REWRITES).map(([i]) => i));
-  for (const [i, ns] of ranked) if (!keep.has(i)) open.push({ type: 'weak', scenes: [order.indexOf(i) + 1], action: 'rewrite', note: ns.join(' '), reason: 'more scenes than one pass changes' });
+  for (const [i, ns] of ranked) if (!keep.has(i)) open.push({ type: 'weak', scenes: [order.indexOf(i) + 1], action: 'rewrite', note: ns.join(' '), reason: `rule: at most ${MAX_REWRITES} scenes are rewritten in one pass` });
   const rewrites = new Map();
-  for (const i of keep) if (order.includes(i)) rewrites.set(order.indexOf(i), rewriteOld.get(i));
-  return { order, dropped, moved, rewrites, open, notes, changed: moved.length > 0 || dropped.length > 0 || rewrites.size > 0 };
+  for (const i of keep) rewrites.set(order.indexOf(i), rewriteOld.get(i));
+  return { plan: planOf(order), order, dropped, moved, rewrites, open, refused, notes, changed: moved.length > 0 || dropped.length > 0 || rewrites.size > 0 };
 }
 
 /** The scenes around scene i (0-based), as the rewrite needs them: what is already taught, what comes next, and how the neighbours start and end. */
@@ -182,43 +204,52 @@ export function rewriteInstruction(notes, plan, scenes, i) {
 }
 
 /**
- * The whole procedure. Model calls are passed in, so a test can use mock replies:
- *   collect(plan, scenes) -> { rows, lesson, issues, by }       one look at one version
+ * The whole procedure, at most MAX_ROUNDS rounds of "change everything together, then look again". A round is kept when the new version has no more
+ * problems than before, and a further round is made only while the number of problems strictly falls. Model calls are passed in (tests use mock replies):
+ *   collect(plan, scenes) -> { rows, lesson, issues, by }       one look at one version (issues may carry autoFixed: true)
  *   rewrite(i, instruction, plan, scenes) -> scene | null        one rewritten scene (already checked on its own)
  *   rebuild(plan, scenes) -> { problems: [] }                    the whole-script checks
- * Returns { plan, scenes, first, final, open, changes, kept, rounds }: `final` is the collected review of the version that is returned.
+ * Returns { plan, scenes, first, final, open, changes, kept, rounds, built }: `final` is the review of the version that is returned.
  */
 export async function reviewAndFix({ plan, scenes, frozen = new Set(), collect, rewrite, rebuild, planOk = () => [], onProgress }) {
   const first = await collect(plan, scenes);
-  const fix = planFixes({ issues: first.issues, plan, frozen, planOk });
-  const base = { plan, scenes, first, changes: { moved: [], dropped: [], rewritten: [] }, kept: true };
-  if (!fix.changed) return { ...base, final: first, open: first.issues.map(x => ({ ...x, reason: fix.open.find(o => o.note === x.note)?.reason || 'nothing in the plan could change it' })), rounds: 1 };
-
-  // apply: the order first, then the rewrites, all at once
-  const plan2 = permute(plan, fix.order), scenes2 = fix.order.map(i => scenes[i]);
-  onProgress?.(`Fixing ${fix.rewrites.size} scene${fix.rewrites.size === 1 ? '' : 's'} together${fix.moved.length ? `, moving ${fix.moved.length}` : ''}${fix.dropped.length ? `, removing ${fix.dropped.length}` : ''}`);
-  const jobs = [...fix.rewrites.entries()];
-  let next = 0, failed = 0;
-  await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
-    for (;;) {
-      const k = next++; if (k >= jobs.length) return;
-      const [i, ns] = jobs[k];
-      const fresh = await rewrite(i, rewriteInstruction(ns, plan2, scenes2, i), plan2, scenes2);
-      if (fresh && !fresh._unresolved) scenes2[i] = fresh; else failed++;
-    }
-  }));
-  const keepOld = (why, collected) => ({ ...base, final: collected || first, open: (collected || first).issues.map(x => ({ ...x, reason: why })), rounds: 1, kept: false, note: why });
-  const built = rebuild(plan2, scenes2);
-  if (built.problems.length) return { ...keepOld('the combined fix broke a structural check, so the earlier version was kept'), built: null };
-
-  // the one re-check
-  onProgress?.('Checking the fixed script once');
-  const second = await collect(plan2, scenes2);
-  if (second.issues.length > first.issues.length) return keepOld(`the fixed version had more problems (${second.issues.length}) than before (${first.issues.length}), so the earlier version was kept`);
-  const rewritten = [...fix.rewrites.keys()].map(i => i + 1);
-  return {
-    plan: plan2, scenes: scenes2, first, final: second, built,
-    open: second.issues.map(x => ({ ...x, reason: 'still found after the one combined fix' })).concat(fix.open.filter(o => !second.issues.some(x => x.note === o.note)).map(x => ({ ...x, reason: x.reason }))),
-    changes: { moved: fix.moved, dropped: fix.dropped.map(i => i + 1), rewritten, failed, notes: fix.notes }, kept: true, rounds: 2,
-  };
+  let cur = { plan, scenes, frozen, review: first, built: null };
+  const changes = { moved: [], dropped: [], rewritten: [], refused: [], notes: [], failed: 0 };
+  let rounds = 1, note = '', refusedAll = [];
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    const fix = planFixes({ issues: cur.review.issues, plan: cur.plan, frozen: cur.frozen, planOk });
+    refusedAll = fix.refused;
+    if (!fix.changed) { cur.openExtra = fix.open; break; }
+    const plan2 = fix.plan, scenes2 = fix.order.map(i => cur.scenes[i]);
+    onProgress?.(`Fixing ${fix.rewrites.size} scene${fix.rewrites.size === 1 ? '' : 's'} together${fix.moved.length ? `, moving ${fix.moved.length}` : ''}${fix.dropped.length ? `, removing ${fix.dropped.length}` : ''}${round > 1 ? ` (round ${round})` : ''}`);
+    const jobs = [...fix.rewrites.entries()];
+    let next = 0, failed = 0;
+    await Promise.all(Array.from({ length: Math.min(3, jobs.length) }, async () => {
+      for (;;) {
+        const k = next++; if (k >= jobs.length) return;
+        const [i, ns] = jobs[k];
+        const fresh = await rewrite(i, rewriteInstruction(ns, plan2, scenes2, i), plan2, scenes2);
+        if (fresh && !fresh._unresolved) scenes2[i] = fresh; else failed++;
+      }
+    }));
+    const built = rebuild(plan2, scenes2);
+    if (built.problems.length) { note = 'the combined fix broke a structural check, so the earlier version was kept'; break; }
+    onProgress?.('Checking the fixed script');
+    const review = await collect(plan2, scenes2);
+    const before = countOf(cur.review.issues), after = countOf(review.issues);
+    if (after > before) { note = `the fixed version had more problems (${after}) than before (${before}), so the earlier version was kept`; break; }
+    // kept: the order of the frozen scenes follows the scenes
+    const frozen2 = new Set(); fix.order.forEach((old, k) => { if (cur.frozen.has(old)) frozen2.add(k); });
+    changes.moved.push(...fix.moved); changes.dropped.push(...fix.dropped.map(i => i + 1)); changes.rewritten.push(...[...fix.rewrites.keys()].map(i => i + 1)); changes.notes.push(...fix.notes); changes.failed += failed;
+    cur = { plan: plan2, scenes: scenes2, frozen: frozen2, review, built, openExtra: fix.open };
+    rounds = round + 1;
+    if (!(after < before)) break;                       // a further round only while the problems strictly fall
+  }
+  changes.refused = refusedAll;
+  const why = (x) => x.reason || refusedAll.find(r => r.type === x.type)?.why || 'still found after the combined fixes';
+  const seen = new Set(), open = [];
+  for (const x of [...cur.review.issues.filter(i => !i.autoFixed).map(i => ({ ...i, reason: note || i.reason || why(i) })), ...(cur.openExtra || [])]) {
+    const key = `${x.type}|${x.scenes.join(',')}|${x.note}`; if (!seen.has(key)) { seen.add(key); open.push(x); }
+  }
+  return { plan: cur.plan, scenes: cur.scenes, first, final: cur.review, built: cur.built, open, changes, kept: !note || !!cur.built, note, rounds };
 }
