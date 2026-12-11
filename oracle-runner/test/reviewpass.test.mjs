@@ -237,3 +237,10 @@ test('the number of rounds never exceeds the fixed limit even when the count kee
 test('an "empty" issue is always a removal, even if the reviewer wrote "rewrite"', () => {
   assert.equal(parseIssues([{ type: 'empty', scenes: [2], action: 'rewrite', note: 'redundant scene' }], 9)[0].action, 'drop');
 });
+
+import { reviewPrompt, CAST_NOTE } from '../src/stage/review.mjs';
+test('in a first lesson the reviewer is told about the fixed classroom scene it cannot see; in other lessons it is not', () => {
+  const args = { lessonTitle: 'L', source: { text: 'T' }, plan: basePlan(), scenes: scenesFor(basePlan()), kinds: basePlan().scenes.map(s => s.kind), from: 0, to: 4 };
+  assert.ok(reviewPrompt({ ...args, firstLesson: true }).includes(CAST_NOTE));
+  assert.ok(!reviewPrompt(args).includes('FIXED SCENE you do not see'));
+});

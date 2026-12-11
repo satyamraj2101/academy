@@ -46,10 +46,13 @@ export function brief(sc, n, kind) {
   return { n, kind, narration: sc.narration || (sc.quiz ? 'Quiz time!' : ''), card: sc.card ? strings(sc.card.data).join(' | ').slice(0, 520) : null, ...(sc.lily?.say ? { lilyAsks: sc.lily.say } : {}), ...(sc.quiz ? { quiz: sc.quiz } : {}) };
 }
 
-export function reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to }) {
+/** In a course's first lesson a fixed classroom scene is added after scene 1; the reviewer does not see it, so it is told. */
+export const CAST_NOTE = "A FIXED SCENE you do not see follows scene 1 in this course's first lesson: it introduces Soomy (teacher), Indoo (helper) and Lily (a new analyst) and shows the classroom. Do not judge it. A scene that introduces or describes these three characters again repeats it; Lily may still ask her question in a story scene.";
+
+export function reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson = false }) {
   const items = scenes.slice(from, to).map((sc, k) => brief(sc, from + k + 1, kinds[from + k]));
   const prev = from > 0 ? lastSentence(scenes[from - 1].narration) : '';
-  return `${RUBRIC}
+  return `${RUBRIC}${firstLesson ? `\n${CAST_NOTE}` : ''}
 
 LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
@@ -81,14 +84,14 @@ export function parseReview(text, from, to) {
 export const needsRewrite = (r) => r.min <= WEAK_AT && !!r.fix;
 
 /** The reviewer's scores for every scene, four scenes to a call (so the call fits a small free token limit). */
-export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4 }) {
+export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4, firstLesson = false }) {
   const all = [];
   for (let from = 0; from < scenes.length; from += chunk) {
     const to = Math.min(scenes.length, from + chunk);
     // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
     let rows = [], by = '';
     for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
-      const r = await complete('judge', reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to }), { json: true, env, maxOut: 2200 });
+      const r = await complete('judge', reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson }), { json: true, env, maxOut: 2200 });
       const got = parseReview(r.text, from, to);
       if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
     }
@@ -98,14 +101,14 @@ export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, e
 }
 
 /** Does the whole lesson cover every objective, repeat itself, or teach in the wrong order? One call reads all the scenes in full, so it can name every problem at once. */
-export async function reviewLesson({ lessonTitle, source, plan, scenes, kinds, env }) {
+export async function reviewLesson({ lessonTitle, source, plan, scenes, kinds, env, firstLesson = false }) {
   const list = scenes.map((sc, i) => ({ n: i + 1, kind: kinds[i], objectives: plan.scenes[i]?.objectives || [], says: sc.quiz ? `QUIZ: ${sc.quiz.question} Options: ${(sc.quiz.options || []).join(' / ')}` : String(sc.narration || '').slice(0, 700) }));
   const prompt = `You review ONE lesson video for complete beginners in a premium course. Read ALL the scenes below and report EVERY problem in ONE answer (the scenes will be fixed together, so a problem you leave out comes back later). Check, from the LESSON TEXT and the scenes:
 1. For each learning objective: is it actually TAUGHT in the scenes that claim it (not only named), and is it CHECKED by a quiz or the recap?
 2. REPEATS: does any scene repeat an idea or an opening that an earlier scene already used, without adding anything new?
 3. EMPTY: does any scene add nothing at all (a pause, a restatement), so that the video is better without it?
 4. ORDER: is anything used or asked before it is taught (a term, a step, a quiz question about something later in the video)? Scenes must follow the order the lesson teaches things in.
-LESSON: ${lessonTitle}
+${firstLesson ? `${CAST_NOTE}\n` : ''}LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
 LESSON TEXT:
 ${source.text}

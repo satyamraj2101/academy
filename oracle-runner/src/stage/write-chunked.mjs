@@ -349,9 +349,9 @@ ${String(extraFacts).trim()}` };
       onProgress?.('Reviewing the script');
       const collect = async (pl, sc) => {
         const kinds = pl.scenes.map(s => s.kind);
-        const rows = await reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv });
+        const rows = await reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv, firstLesson: !!position?.first });
         let lessonReview = null, lessonSkipped = null;
-        try { lessonReview = await reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv }); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
+        try { lessonReview = await reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv, firstLesson: !!position?.first }); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
         // the checks that need no model (on-screen text for spoken terms, card shapes, spelling, timing) are a third source in the same list
         const issues = mergeIssues({ rows, lesson: lessonReview, plan: pl, needsRewrite });
         const built = build(sc, pl);
