@@ -347,7 +347,7 @@ export function CoursePlayerComponent() {
     : blockers.length
     ? blockers[0].message + (blockers.length > 1 ? ` ${blockers.length - 1} more to go.` : '')
     : !engagedEnough
-    ? 'Spend a little more time on this lesson to unlock Mark Complete'
+    ? 'Spend a little more time on this lesson to unlock Mark complete'
     : '';
   // Why the next lesson is still closed. Empty once this lesson is complete.
   const nextLockedReason = lesson?.completed ? '' : (blockerText || 'Mark this lesson complete first.');
@@ -628,19 +628,19 @@ export function CoursePlayerComponent() {
           <div className="flex-1 overflow-y-auto px-6 pt-24 text-center">
             <div className="mx-auto flex max-w-md flex-col items-center">
               <ProgressRing percent={0} size={64} stroke={4} locked label="Locked lesson" />
-              <h2 className="mt-5 text-xl font-medium text-slate-900 dark:text-white">This lesson opens in order</h2>
-              <p className="mt-2 text-slate-600 dark:text-slate-400">Finish the lessons before it and it opens by itself.</p>
+              <h2 className="mt-5 text-xl font-medium text-slate-900 dark:text-white">Finish the earlier lessons first</h2>
+              <p className="mt-2 text-slate-600 dark:text-slate-400">This lesson opens as soon as you complete the ones before it.</p>
               {firstOpenLesson(flatLessons) && (
-                <button onClick={() => navigate(`/course-player/${courseId}/lesson/${firstOpenLesson(flatLessons)}`)} className="mt-6 inline-flex h-11 items-center rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">Go to the lesson you are on</button>
+                <button onClick={() => navigate(`/course-player/${courseId}/lesson/${firstOpenLesson(flatLessons)}`)} className="mt-6 inline-flex h-11 items-center rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">Go to the lesson you're on</button>
               )}
             </div>
           </div>
         ) : lessonError || !lesson ? (
           <div className="flex-1 pt-32 text-center px-6">
             <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-            <h2 className="text-xl font-medium mb-2">Could not load lesson</h2>
-            <p className="text-slate-500 mb-6">{(lessonError as Error)?.message}</p>
-            <button onClick={() => navigate('/dashboard')} className="px-6 py-2.5 bg-indigo-600 text-white rounded-control font-medium">Back to Dashboard</button>
+            <h2 className="text-xl font-medium mb-2">We couldn't load this lesson</h2>
+            <p className="text-slate-500 mb-6">{(lessonError as Error)?.message || 'Check your connection and refresh the page to try again.'}</p>
+            <button onClick={() => navigate('/dashboard')} className="px-6 py-2.5 bg-indigo-600 text-white rounded-control font-medium">Back to your dashboard</button>
           </div>
         ) : (
           <>

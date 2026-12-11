@@ -229,7 +229,7 @@ export function DashboardComponent() {
                 <div>
                   <div className="mb-6 flex items-end justify-between gap-4">
                     <div>
-                      <h1 className="text-2xl font-medium text-slate-900 dark:text-white">Learning</h1>
+                      <h1 className="text-2xl font-medium text-slate-900 dark:text-white">{user?.fullName ? `Welcome back, ${user.fullName.trim().split(/\s+/)[0]}` : 'Welcome back'}</h1>
                       <p className="mt-1 text-sm text-slate-500">{month}</p>
                     </div>
                     <Link to="/courses" className={`${secondaryBtn} lg:hidden`}>Browse courses</Link>
@@ -246,13 +246,13 @@ export function DashboardComponent() {
                             <p className="mt-2 text-sm text-white/70">
                               {upNext.progress_percent > 0
                                 ? <><span className="tabular text-white">{upNext.progress_percent}%</span> complete. You are at the {LIFECYCLE_STOPS[stopFor(upNext.progress_percent)].toLowerCase()} stage.</>
-                                : 'You are enrolled and have not started yet. Begin with the first lesson.'}
+                                : 'You haven\'t started yet. Lesson 1 is ready when you are.'}
                             </p>
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
                             <HapticButton onClick={() => resumeCourse(upNext.course_id)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">
-                              {upNext.progress_percent > 0 ? 'Resume course' : 'Start course'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                              {upNext.progress_percent > 0 ? 'Continue where you left off' : 'Start lesson 1'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                             </HapticButton>
                           </div>
                         </>
@@ -260,8 +260,8 @@ export function DashboardComponent() {
                         <>
                           <div>
                             <p className="text-sm text-white/60">{enrollments.length > 0 ? 'All caught up' : 'Start here'}</p>
-                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance">{enrollments.length > 0 ? 'Every course you started is complete' : 'Your first course is one click away'}</h2>
-                            <p className="mt-2 max-w-prose text-sm text-white/70">{enrollments.length > 0 ? 'Pick the next one to keep your streak going.' : 'Courses you enrol in appear here, with the lesson to carry on from.'}</p>
+                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance">{enrollments.length > 0 ? 'Every course you started is complete' : 'Pick your first course'}</h2>
+                            <p className="mt-2 max-w-prose text-sm text-white/70">{enrollments.length > 0 ? 'Pick the next one whenever you\'re ready.' : 'Once you enroll, this is where you pick up from the lesson you were on.'}</p>
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={0} labels label="No course in progress" />

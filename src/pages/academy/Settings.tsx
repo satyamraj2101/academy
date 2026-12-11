@@ -139,7 +139,7 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
         <div className="flex-1 bg-white dark:bg-slate-900 rounded-card border border-slate-200 dark:border-slate-800 shadow-sm p-8 md:p-12">
           {activeTab === 'profile' && (
             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <h2 className="text-2xl font-semibold mb-6">Public Profile</h2>
+              <h2 className="text-2xl font-semibold mb-6">Profile</h2>
               <div className="flex items-center gap-6 pb-8 border-b border-slate-100 dark:border-slate-800">
                 <div className="w-24 h-24 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-3xl font-semibold text-indigo-600 dark:text-indigo-400 overflow-hidden">
                   {user.avatarUrl ? (
@@ -151,12 +151,13 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
                   )}
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Avatar uploads aren't available yet — check back soon.</p>
+                  <p className="font-medium text-slate-900 dark:text-white">{user.fullName}</p>
+                  {user.email && <p className="mt-1 text-sm text-slate-500">{user.email}</p>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-6">
                 <div className="col-span-2">
-                  <label htmlFor="settings-full-name" className="block text-xs font-medium text-slate-500 mb-2">Full Name</label>
+                  <label htmlFor="settings-full-name" className="block text-xs font-medium text-slate-500 mb-2">Full name</label>
                   <input id="settings-full-name" type="text" autoComplete="name" value={fullName} onChange={e => setFullName(e.target.value)} className="w-full px-4 py-3 rounded-control bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 outline-none" />
                 </div>
                 <div className="col-span-2">
@@ -166,7 +167,7 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
               </div>
               <div className="flex justify-end">
                 <HapticButton onClick={handleSaveProfile} disabled={savingProfile} className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-control font-medium flex items-center gap-2">
-                  {savingProfile ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Save Profile'}
+                  {savingProfile ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Save changes'}
                 </HapticButton>
               </div>
             </div>
@@ -174,19 +175,19 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
 
           {activeTab === 'security' && (
             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <h2 className="text-2xl font-semibold mb-6">Security & Authentication</h2>
+              <h2 className="text-2xl font-semibold mb-6">Sign-in and security</h2>
               <div>
-                <h3 className="font-medium mb-4">Change Password</h3>
+                <h3 className="font-medium mb-4">Change your password</h3>
                 <div className="space-y-4 max-w-md">
                   <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current Password" className="w-full px-4 py-3 rounded-control bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 outline-none" />
                   <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New Password (8+ chars, upper, lower, number)" className="w-full px-4 py-3 rounded-control bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 outline-none" />
                   <HapticButton onClick={handleChangePassword} disabled={changingPassword} className="px-6 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-control font-medium w-full flex items-center justify-center gap-2">
-                    {changingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Update Password'}
+                    {changingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Update password'}
                   </HapticButton>
                 </div>
               </div>
               <div className="pt-8 border-t border-slate-100 dark:border-slate-800">
-                <h3 className="font-medium mb-2">Two-Factor Authentication</h3>
+                <h3 className="font-medium mb-2">Two-step verification</h3>
                 <p className="text-sm text-slate-500 mb-4 max-w-md">Add an extra layer of security to your account by requiring a code from your authenticator app.</p>
 
                 {twoFAStep === 'idle' && (
@@ -232,7 +233,7 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
 
           {activeTab === 'preferences' && (
             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <h2 className="text-2xl font-semibold mb-6">App Preferences</h2>
+              <h2 className="text-2xl font-semibold mb-6">Preferences</h2>
               <div>
                 <label className="block text-xs font-medium text-slate-500 mb-4">Theme</label>
                 <div className="flex gap-4">

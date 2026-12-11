@@ -81,7 +81,7 @@ export const NotFoundComponent: React.FC<Partial<SelectedProps>> = ({ onNavigate
       const routeMap: Record<string, string> = {
         'home': '/',
         'services': '/courses',
-        'contact': '/contact' // Or perhaps just mailto
+        'contact': '/help'
       };
       navigate(routeMap[path] || '/');
     }
@@ -90,34 +90,32 @@ export const NotFoundComponent: React.FC<Partial<SelectedProps>> = ({ onNavigate
   return (
     <div className="w-full flex flex-col items-center justify-center min-h-[70vh] px-6 pt-[120px] pb-16 text-center">
       <Helmet>
-        <title>Page Not Found | SpotCLM</title>
+        <title>Page not found | SpotCLM Academy</title>
         <meta name="robots" content="noindex" />
       </Helmet>
 
-      <span className="text-[80px] md:text-[120px] font-black leading-none text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-sky-600 to-sky-400 select-none">
-        404
-      </span>
-      <h1 className="mt-4 text-2xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-        This page doesn't exist
+      <p className="font-mono text-sm text-slate-500">404</p>
+      <h1 className="mt-3 text-3xl md:text-4xl font-semibold tracking-tight text-slate-900 dark:text-white">
+        We can't find that page
       </h1>
-      <p className="mt-3 max-w-md text-sm md:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-        The link may be outdated, or the address was mistyped. Here's where you probably want to go:
+      <p className="mt-3 max-w-md text-base text-slate-600 dark:text-slate-400 leading-relaxed">
+        The link may be out of date, or the address may have a typo. These will get you back on track.
       </p>
 
       <div className="mt-8 flex flex-col sm:flex-row gap-3">
-        <Button onClick={() => handleNavigate('home')}>
-          <Home className="w-4 h-4" /> Back to Home
-        </Button>
-        <Button variant="secondary" onClick={() => handleNavigate('services')}>
-          <Search className="w-4 h-4" /> Explore Catalog
-        </Button>
+        <HapticButton onClick={() => handleNavigate('services')} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-indigo-600 px-6 text-sm font-medium text-white transition-colors hover:bg-indigo-700">
+          <Search className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Browse courses
+        </HapticButton>
+        <HapticButton onClick={() => handleNavigate('home')} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control border border-slate-300 bg-white px-6 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">
+          <Home className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Go to the home page
+        </HapticButton>
       </div>
 
       <button
         onClick={() => handleNavigate('contact')}
-        className="mt-8 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        className="mt-8 text-sm text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
       >
-        <Mail className="w-3.5 h-3.5" /> Think this is a broken link? Tell us <ArrowRight className="w-3 h-3" />
+        <Mail className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> Followed a link here? Let us know <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
       </button>
     </div>
   );
