@@ -1,6 +1,7 @@
 // The document's OWN structure: its modules (or chapters, units, parts) and the lessons inside them, read from headings. A course made from a
 // document that is already organised should have that organisation, not a size worked out from a topic count. No AI here.
 import { LIMITS } from './shape.mjs';
+import { lessonFields, numberedUnits } from './units.mjs';
 
 const MD = /^(#{1,5})\s+(.+?)\s*#*$/;
 const NAMED = /^(module|unit|chapter|part|week|section|lesson|topic)\s+(\d{1,2}|[ivxl]{1,5})\b\s*[:.\-–—)]?\s*(.*)$/i;
@@ -54,6 +55,15 @@ export function outlineFrom(text) {
 
 /** The structure of all the documents together, or null. */
 export function documentOutline(resources) {
+  // a document that numbers its units is followed exactly; the others are read from their headings and guide the planner
+  const numbered = resources.flatMap(r => (numberedUnits(r.text) || []).map(u => ({ ...u, from: r.name, resourceId: r.id })));
+  if (numbered.length) {
+    return {
+      exact: true,
+      modules: numbered.map(u => ({ title: u.title, description: u.description, objectives: u.objectives, from: u.from, resourceId: u.resourceId, items: u.lessons, lessons: u.lessons.map(l => l.title) })),
+      lessons: numbered.flatMap(u => u.lessons.map(l => l.title)),
+    };
+  }
   const all = resources.map(r => ({ name: r.name, o: outlineFrom(r.text) })).filter(x => x.o && x.o.lessons.length >= 3);
   if (!all.length) return null;
   return { modules: all.flatMap(x => x.o.modules.map(m => ({ ...m, from: x.name }))), lessons: all.flatMap(x => x.o.lessons) };
@@ -66,10 +76,25 @@ export function documentOutline(resources) {
 export function shapeFromDocument(base, outline, options) {
   if (!outline || options.modules || options.lessonsPerModule || options.totalHours || options.depth === 'overview') return base;
   let lessons = Math.min(LIMITS.lessons, outline.lessons.length);
-  if (options.depth === 'deep') lessons = Math.max(lessons, base.lessons);
+  if (options.depth === 'deep' && !outline.exact) lessons = Math.max(lessons, base.lessons);
   const modules = Math.max(1, Math.min(LIMITS.modules, outline.modules.length || Math.round(lessons / 4) || 1));
   lessons = Math.min(Math.max(lessons, modules), modules * LIMITS.lessonsPerModule);
   return { modules, lessonsPerModule: Math.ceil(lessons / modules), lessons, minutes: lessons * options.lessonMinutes, fromDocument: true };
+}
+
+/** An exactly numbered document as the plan itself: no model decides how many modules or lessons there are. */
+export function planFromOutline(outline) {
+  return {
+    title: '',
+    modules: outline.modules.slice(0, LIMITS.modules).map(m => ({
+      title: m.title, description: m.description || '', objectives: m.objectives || [],
+      lessons: m.items.slice(0, LIMITS.lessonsPerModule).map(l => ({
+        title: l.title, summary: l.fields.summary, minutes: 0, covers: [], gap: '',
+        sources: m.resourceId ? [{ resource: m.resourceId, section: `${l.number} ${l.title}` }] : [],
+        doc: l.fields, source: l.source,
+      })),
+    })),
+  };
 }
 
 /** The structure as lines for the planner. */

@@ -8,7 +8,7 @@ export const SCHEMA = 1;
 export const LIMITS = {
   title: 200, line: 600, text: 20_000, list: 60,
   modules: 12, lessonsPerModule: 15, lessons: 80, notes: 50, glossary: 100,
-  resources: 30, resourceText: 60_000, resourceFile: 15 * 1024 * 1024, resourceTotal: 600_000,
+  resources: 30, resourceText: 300_000, resourceFile: 15 * 1024 * 1024, resourceTotal: 600_000,
 } as const;
 
 export const LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'] as const;

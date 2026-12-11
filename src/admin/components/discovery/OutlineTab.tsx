@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Merge, Plus, Sparkles, Split, Trash2 } from 'lucide-react';
 import { mergeDocLessons, splitDocLesson } from '../../../../functions/api/admin/academy/_restructure';
 import { MergeDialog, SplitDialog } from '../builder/RestructureDialog';
+import { LessonGaps } from './LessonGaps';
 import { LIMITS, newLesson, newModule, lessonsOf, type DiscoveryDoc, type DLesson, type DModule, type PlanCompare, type Readiness, type ResourceMeta } from './discoveryApi';
 import { STAGE_LABEL, stageTone } from './PlanPanel';
 import { BTN_QUIET, CARD, Chip, Field, INPUT, LinesField } from './ui';
@@ -12,6 +13,8 @@ interface Props {
   draft: React.ReactNode; draftBusy: boolean;
   /** The plan against the real course. Present once the course exists: every item then shows how far it is. */
   plan?: PlanCompare | null;
+  /** The discovery, so the AI can be asked to fill a lesson's gaps from its documents. */
+  discoveryId?: string;
 }
 
 type Sel = { kind: 'module' | 'lesson'; id: string };
@@ -19,7 +22,7 @@ const move = <T,>(arr: T[], i: number, to: number) => { if (to < 0 || to >= arr.
 const dot = (score: number) => (score >= 100 ? 'bg-emerald-500' : score >= 60 ? 'bg-amber-400' : 'bg-rose-400');
 
 /** Two panes: the outline on the left, the module or lesson being edited on the right. */
-export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, plan }: Props) {
+export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, plan, discoveryId }: Props) {
   const [sel, setSel] = useState<Sel | null>(null);
   const [showDraft, setShowDraft] = useState(false);
   const [dialog, setDialog] = useState<'merge' | 'split' | null>(null);
@@ -135,6 +138,7 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, pl
                 {score(lesson.id) && (score(lesson.id)!.missing.length ? <Chip tone={score(lesson.id)!.score >= 60 ? 'amber' : 'red'}>Needs {score(lesson.id)!.missing.join(', ')}</Chip> : <Chip tone="green">Complete</Chip>)}
               </div>
               <Field label="Lesson title" htmlFor={`lt-${lesson.id}`}><input id={`lt-${lesson.id}`} aria-label={`Lesson ${mi + 1}.${li + 1} title`} className={`${INPUT} font-medium`} value={lesson.title} onChange={e => patchLesson(mi, li, { title: e.target.value })} /></Field>
+              <LessonGaps key={lesson.id} discoveryId={discoveryId} lesson={lesson} onChange={patch => patchLesson(mi, li, patch)} />
               <fieldset>
                 <legend className="text-xs font-medium text-slate-600">The plan expects this lesson to have</legend>
                 <div className="mt-1.5 flex flex-wrap gap-2">

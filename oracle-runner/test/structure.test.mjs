@@ -57,3 +57,69 @@ test('a draft follows the structure, writes at most three lessons a call, and fi
   assert.ok(out.modules.every(m => m.description && m.objectives.length));
   assert.ok(out.modules.flatMap(m => m.lessons).every(l => l.example && l.mistake));
 });
+
+const numbered = `# Plan
+
+## 5. Course map
+
+| Part | Unit | Lessons |
+|---|---|---|
+| A | 0. Start here | 0.1 Welcome · 0.2 One life |
+| B | 4. Before signature | 4.1 The request · 4.2 Authoring |
+
+## 6. Drafted
+
+| Lesson | Teaches | Exercise |
+|---|---|---|
+| 0.1 Welcome | What the course is; who it is for | match the parts |
+
+### Unit 4: Before signature
+
+**Unit description:** "The stages above the line."
+
+#### 4.1 The request: intake and triage
+
+- **Goal:** show that every contract starts with a request.
+- **Objectives:** the learner can
+    - explain what an intake form is for;
+    - explain triage.
+- **Teach, in this order:**
+    1. Why requests go wrong.
+    2. The intake form.
+- **Worked example:** a flour supplier.
+- **Key terms:**
+    - **Triage:** sorting requests.
+- **Quiz:** 1. What is it? *(A form)*
+
+## 10. Projects
+
+### 4.1 Something else entirely
+
+Not part of lesson 4.1.
+`;
+
+test('a numbered document is read exactly: every unit and lesson, with what it says about each', () => {
+  const o = documentOutline([{ id: 'r1', name: 'p.md', text: numbered }]);
+  assert.equal(o.exact, true);
+  assert.deepEqual(o.modules.map(m => [m.title, m.lessons.length]), [['Start here', 2], ['Before signature', 2]]);
+  const [welcome] = o.modules[0].items;
+  assert.deepEqual(welcome.fields.keyPoints, ['What the course is', 'Who it is for']);
+  assert.equal(welcome.fields.include, 'Exercise: match the parts');
+  const [request] = o.modules[1].items;
+  assert.equal(request.title, 'The request: intake and triage');
+  assert.equal(request.fields.summary, 'Show that every contract starts with a request.');
+  assert.deepEqual(request.fields.objectives, ['Explain what an intake form is for', 'Explain triage']);
+  assert.equal(request.fields.keyPoints.length, 2);
+  assert.equal(request.fields.example, 'a flour supplier.');
+  assert.deepEqual(request.fields.terms, [{ term: 'Triage', definition: 'sorting requests.' }]);
+  assert.ok(!request.source.includes('Not part of lesson'));
+});
+
+test('a numbered document needs no planning call and keeps its content when the model fails', async () => {
+  const resources = [{ id: 'r1', name: 'p.md', text: numbered, chunks: chunkText(numbered, 14000), analysis: { title: 'p', summary: 's', level: 'basic', minutesToRead: 1, topics: [], sections: [], terms: [], procedures: [] } }];
+  const ask = async (task, prompt) => { assert.doesNotMatch(prompt, /Design the outline/); throw new Error('model down'); };
+  const out = await draftOutline(ask, { brief: { topic: 't', audience: 'a', goal: 'g', level: 'Beginner' }, requirements: { must: ['x'] }, notes: [], glossary: [], options: cleanOptions({}), resources });
+  assert.deepEqual(out.modules.map(m => m.lessons.length), [2, 2]);
+  assert.ok(out.modules.flatMap(m => m.lessons).every(l => l.summary));
+  assert.equal(out.modules[1].lessons[0].objectives.length, 2);
+});

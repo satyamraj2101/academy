@@ -8,7 +8,7 @@
 // `ask(task, prompt, { maxOut })` returns a parsed JSON object, so all of this runs in tests without a model.
 import { retrieve, overlap, words } from './chunk.mjs';
 import { LIMITS, targetShape } from './shape.mjs';
-import { documentOutline, shapeFromDocument, outlineText } from './structure.mjs';
+import { documentOutline, shapeFromDocument, outlineText, planFromOutline } from './structure.mjs';
 
 const line = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const text = (v, n) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, n) : '');
@@ -230,6 +230,17 @@ Reply with ONLY JSON: {"items":[{"item":"as written above","action":"covered|add
  * Runs the four stages. `hooks.step(text)` and `hooks.progress(done, total)` report to the screen.
  * Returns { title, modules, glossary, coverage, questions, unusedResources, stats, shape, brief, requirements }.
  */
+const FIELDS = ['summary', 'objectives', 'keyPoints', 'example', 'mistake', 'include'];
+
+/** One planned lesson as it is filled in. What the document itself says (`l.doc`) is put in first and never overwritten. */
+export function draftLesson(l, options = {}) {
+  const doc = l.doc || {};
+  const lesson = { id: rid('les'), title: l.title, summary: l.summary || '', objectives: [], keyPoints: [], mistake: '', example: '', include: '', notes: '', resourceIds: [...new Set((l.sources || []).map(s => s.resource))], covers: l.covers || [], gap: l.gap || '', minutes: l.minutes || options.lessonMinutes, sources: l.sources || [], fixed: new Set(), source: l.source || '', docTerms: doc.terms || [], terms: doc.terms || [], quiz: doc.quiz || '' };
+  for (const k of FIELDS) if (doc[k]?.length) { lesson[k] = doc[k]; lesson.fixed.add(k); }
+  if (/^(mini project|capstone)/i.test(l.title)) lesson.wantAssignment = true;
+  return lesson;
+}
+
 export async function draftOutline(ask, ctx, hooks = {}) {
   const step = hooks.step || (() => {}), progress = hooks.progress || (() => {});
   const topics = ctx.resources.reduce((n, r) => n + (r.analysis?.topics?.length || 0), 0);
@@ -250,8 +261,10 @@ export async function draftOutline(ask, ctx, hooks = {}) {
   ctx = { ...ctx, structure: shape.fromDocument ? structure : null, brief: { ...ctx.brief, ...filled.brief }, requirements: { ...ctx.requirements, ...filled.requirements } };
 
   step(`Planning about ${shape.modules} modules and ${shape.lessons} lessons`);
-  let plan = null, problems = [];
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // a document that numbers its units and lessons IS the plan: nothing is left for a model to count
+  const exact = !!(structure?.exact && shape.fromDocument);
+  let plan = exact ? planFromOutline(structure) : null, problems = [];
+  for (let attempt = 0; !exact && attempt < 3; attempt++) {
     const p = normalizePlan(await call('outline', planPrompt(ctx, shape, problems), { maxOut: Math.min(16000, Math.max(8000, 2000 + shape.lessons * 220)) }), ctx.resources);
     const found = planProblems(p, shape);
     if (!plan || p.modules.length) plan = p;
@@ -263,42 +276,47 @@ export async function draftOutline(ask, ctx, hooks = {}) {
   if (problems.length) stats.planWarnings = problems;
 
   const glossary = [], questions = [];
-  const modules = plan.modules.map(m => ({ id: rid('mod'), title: m.title, description: m.description, objectives: m.objectives, lessons: m.lessons.map(l => ({ id: rid('les'), title: l.title, summary: l.summary, objectives: [], keyPoints: [], mistake: '', example: '', include: '', notes: '', resourceIds: [...new Set(l.sources.map(s => s.resource))], covers: l.covers, gap: l.gap, minutes: l.minutes, sources: l.sources })) }));
+  const modules = plan.modules.map(m => ({ id: rid('mod'), title: m.title, description: m.description, objectives: m.objectives, lessons: m.lessons.map(l => draftLesson(l, ctx.options)) }));
 
   const detail = async (mod, lessons, thin = false) => {
     const q = `${mod.title} ${mod.description} ${lessons.map(l => `${l.title} ${l.summary} ${l.sources.map(s => s.section).join(' ')}`).join(' ')}`;
     const named = new Set(lessons.flatMap(l => l.sources.map(s => s.resource)));
     const pool = docs.filter(d => !named.size || named.has(d.id));
-    const r = retrieve(pool.length ? pool : docs, q, { k: 9, maxChars: 15000 });
+    // a lesson with its own section in the document is written from exactly that
+    const own = lessons.every(l => l.source) ? lessons.map(l => `[${l.title}]\n${l.source.slice(0, 4800)}`).join('\n\n') : '';
+    const r = own ? { text: own, used: [...named].map(resourceId => ({ resourceId })) } : retrieve(pool.length ? pool : docs, q, { k: 9, maxChars: 15000 });
     for (const u of r.used) usedSources.add(u.resourceId);
     const out = normalizeDetail(await call('outline', detailPrompt(ctx, mod, lessons, r.text, { thin }), { maxOut: 6000 }), lessons);
     lessons.forEach((l, i) => {
       const d = out[i];
       // a second try only adds: it never empties a field or replaces a good answer with a thinner one
       const better = !thin || (isThin(l) && !isThin(d));
-      for (const k of ['summary', 'objectives', 'keyPoints', 'example', 'mistake', 'include']) if (d[k]?.length && (better || !l[k]?.length)) l[k] = d[k];
+      for (const k of FIELDS) if (!l.fixed.has(k) && d[k]?.length && (better || !l[k]?.length)) l[k] = d[k];        // what the document says stays
       if (!thin || d.questions.length) l.questions = d.questions;
-      if (!thin || d.terms.length) l.terms = d.terms;
+      if (d.terms.length) l.terms = [...l.docTerms, ...d.terms];
     });
   };
 
   step('Writing the lessons');
   for (let mi = 0; mi < modules.length; mi++) {
-    for (const group of batches(modules[mi].lessons)) await detail(modules[mi], group);
+    for (const group of batches(exact ? modules[mi].lessons.filter(incomplete) : modules[mi].lessons)) {
+      // what the document already gave is kept even when a call fails; the second pass tries again
+      try { await detail(modules[mi], group); } catch (e) { if (e?.code === 'AI_EXHAUSTED' || !exact) throw e; }
+    }
     progress(mi + 1, modules.length + 1);
   }
 
   step('Checking that everything the creator asked for is covered');
   let coverage = coverageOf(modules, mustCover);
   const missing = coverage.filter(c => !c.covered).map(c => c.item);
-  if (missing.length) {
+  if (missing.length && !exact) {
     try {
       const r = await call('outline', coverPrompt(ctx, modules, missing), { maxOut: 3000 });
       for (const it of Array.isArray(r?.items) ? r.items : []) {
         if (it?.action !== 'add' || !line(it.title, 200) || !missing.includes(line(it.item, 400))) continue;
         const mod = modules.find(m => m.title.toLowerCase() === line(it.module, 200).toLowerCase()) || modules[modules.length - 1];
         if (mod.lessons.length >= LIMITS.lessonsPerModule || modules.reduce((n, m) => n + m.lessons.length, 0) >= LIMITS.lessons) continue;
-        const lesson = { id: rid('les'), title: stripNumbering(line(it.title, 200)), summary: text(it.summary, 600), objectives: [], keyPoints: [], mistake: '', example: '', include: '', notes: '', resourceIds: [], covers: [line(it.item, 300)], gap: '', minutes: ctx.options.lessonMinutes, sources: [] };
+        const lesson = draftLesson({ title: stripNumbering(line(it.title, 200)), summary: text(it.summary, 600), covers: [line(it.item, 300)], gap: '', minutes: ctx.options.lessonMinutes, sources: [] }, ctx.options);
         const after = mod.lessons.findIndex(l => l.title.toLowerCase() === line(it.after, 200).toLowerCase());
         mod.lessons.splice(after >= 0 ? after + 1 : mod.lessons.length, 0, lesson);
         await detail(mod, [lesson]);
@@ -313,6 +331,7 @@ export async function draftOutline(ask, ctx, hooks = {}) {
     for (const group of batches(m.lessons.filter(incomplete))) {
       try { await detail(m, group, true); stats.repaired += group.length; } catch (e) { if (e?.code === 'AI_EXHAUSTED') throw e; }
     }
+    for (const l of m.lessons) if (!l.summary) l.summary = `Covers ${(l.keyPoints.length ? l.keyPoints.join('; ') : l.title).slice(0, 500)}.`.replace(/\.\.$/, '.');
     if (!m.description) m.description = `Covers: ${m.lessons.map(l => l.title).join('; ')}.`.slice(0, 800);
     if (!m.objectives.length) m.objectives = m.lessons.map(l => l.objectives[0]).filter(Boolean).slice(0, 5);
   }
@@ -324,13 +343,14 @@ export async function draftOutline(ask, ctx, hooks = {}) {
     const parts = [];
     if (names.length) parts.push(`Drafted from: ${[...new Set(names)].join('; ')}.`);
     if (l.gap) parts.push(`Gap: ${l.gap}`);
+    if (l.quiz) parts.push(`Quiz in the document: ${l.quiz}`);
     if (l.questions?.length) { parts.push(`Questions for the creator:\n${l.questions.map(q => `- ${q}`).join('\n')}`); questions.push(...l.questions.map(q => `${l.title}: ${q}`)); }
     l.notes = parts.join('\n\n');
     for (const t of l.terms || []) if (!glossary.some(g => g.term.toLowerCase() === t.term.toLowerCase()) && !(ctx.glossary || []).some(g => g.term.toLowerCase() === t.term.toLowerCase())) glossary.push(t);
   }
   const unusedResources = ctx.resources.filter(r => r.analysis && !usedSources.has(r.id) && !modules.some(m => m.lessons.some(l => l.resourceIds.includes(r.id)))).map(r => r.name);
-  const clean = modules.map(m => ({ ...m, lessons: m.lessons.map(({ questions: _q, terms: _t, covers: _c, gap: _g, minutes, sources: _s, ...l }) => ({ ...l, minutes })) }));
-  return { title: plan.title, modules: clean, glossary: glossary.slice(0, 40), coverage, questions: questions.slice(0, 40), unusedResources, stats, shape, brief: filled.brief, requirements: filled.requirements, weak: clean.flatMap(m => m.lessons).filter(l => isThin(l)).map(l => l.title) };
+  const clean = modules.map(m => ({ ...m, lessons: m.lessons.map(({ questions: _q, terms: _t, covers: _c, gap: _g, minutes, sources: _s, fixed: _f, source: _o, docTerms: _d, quiz: _z, ...l }) => ({ ...l, minutes })) }));
+  return { title: plan.title, modules: clean, glossary: glossary.slice(0, 100), coverage, questions: questions.slice(0, 40), unusedResources, stats, shape, brief: filled.brief, requirements: filled.requirements, weak: clean.flatMap(m => m.lessons).filter(l => isThin(l)).map(l => l.title) };
 }
 
 export { words };
