@@ -7,6 +7,8 @@
 
 @theme {
   --font-sans: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  /* Headings in the student view. Poppins loads in index.html. */
+  --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   
   /* Premium Brand Indigo Scale — Deep, vibrant, and rich */
@@ -433,7 +435,13 @@ body {
    a band of empty space the page next to it fills. Gutters: 16 on a phone, 24, 40, then 56 on very wide screens. */
 .hide-scrollbar { scrollbar-width: none; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
-.page-frame { width: 100%; margin-inline: auto; max-width: 1840px; padding-inline: 1rem; }
+.page-frame { width: 100%; margin-inline: auto; max-width: 1320px; padding-inline: 1rem; }
+/* The lesson player keeps the wide frame so the outline and the reading column both fit. */
+.page-frame.page-frame--wide { max-width: 1840px; }
 @media (min-width: 640px) { .page-frame { padding-inline: 1.5rem; } }
 @media (min-width: 1024px) { .page-frame { padding-inline: 2.5rem; } }
 @media (min-width: 1536px) { .page-frame { padding-inline: 3.5rem; } }
+
+/* Student view headings use the display face, so every page reads as one brand. Body copy stays in Inter, and the
+   lesson reader keeps its own type. */
+.academy-ui :where(h1, h2, h3):not(.reader-prose *) { font-family: var(--font-display); letter-spacing: -0.015em; }

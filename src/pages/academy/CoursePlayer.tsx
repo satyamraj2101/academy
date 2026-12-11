@@ -695,7 +695,7 @@ export function CoursePlayerComponent() {
               </AnimatePresence>
             </div>
           )}
-          <div className="page-frame pb-16 pt-6 sm:pt-8">
+          <div className="page-frame page-frame--wide pb-16 pt-6 sm:pt-8">
             <div className="mb-6">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
@@ -853,7 +853,7 @@ export function CoursePlayerComponent() {
           {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
             <p aria-hidden="true" className="sm:hidden flex items-center gap-1.5 px-4 py-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />{markCompleteBlockedReason}</p>
           )}
-          <div className="page-frame flex min-h-14 items-center gap-2 pb-[env(safe-area-inset-bottom)] sm:gap-3">
+          <div className="page-frame page-frame--wide flex min-h-14 items-center gap-2 pb-[env(safe-area-inset-bottom)] sm:gap-3">
             <button
               disabled={!prevLessonInfo}
               onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}
@@ -903,7 +903,7 @@ export function CoursePlayerComponent() {
         </div>
             {quizOpen && (
               <div className="absolute inset-x-0 bottom-0 top-[52px] z-30 overflow-y-auto bg-slate-50 dark:bg-slate-950">
-                <div className="page-frame py-8">
+                <div className="page-frame page-frame--wide py-8">
                   <QuizRunner
                     quizId={quizOpen} backLabel="Back to the lesson" returnLabel="Back to the lesson"
                     onBack={() => setQuizOpen(null)}

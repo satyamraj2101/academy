@@ -70,7 +70,7 @@ export const ACADEMY_CERTIFICATIONS: Certification[] = [
   {
     id: 'cert-implementation-specialist',
     title: 'Certified CLM Implementation Specialist',
-    description: 'The industry-recognized certification for enterprise CLM deployment. Proves your ability to architect and deliver complex CLM solutions.',
+    description: 'For people who plan and deliver CLM rollouts, from scoping to go-live.',
     price: 500,
     prerequisites: ['Enterprise CLM Consulting Mastery'],
     image: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?q=80&w=800&auto=format&fit=crop'
@@ -78,7 +78,7 @@ export const ACADEMY_CERTIFICATIONS: Certification[] = [
   {
     id: 'cert-workflow-architect',
     title: 'Certified Workflow Architect',
-    description: 'Validates expertise in designing complex conditional workflows, approval chains, and external integrations.',
+    description: 'For people who design contract workflows, approval chains and connections to other systems.',
     price: 350,
     prerequisites: ['Advanced Workflow & Automation'],
     image: 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?q=80&w=800&auto=format&fit=crop'

@@ -16,8 +16,8 @@ interface VerifyResult {
 
 const STEPS = [
   { icon: BookOpen, title: 'Learn', desc: 'Complete the required course' },
-  { icon: FileCheck2, title: 'Practise', desc: 'Build real workflows in the sandbox' },
-  { icon: Award, title: 'Get certified', desc: 'Pass the proctored exam, earn your badge' },
+  { icon: FileCheck2, title: 'Practice', desc: 'Work through the hands-on exercises' },
+  { icon: Award, title: 'Get certified', desc: 'Pass the exam and get a certificate anyone can verify' },
 ];
 
 /** The credential as an object: a seal on the brand navy. */
@@ -60,7 +60,7 @@ function CertificationCard({ cert }: { cert: any }) {
           )}
           <li className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={1.5} aria-hidden="true" />
-            <span>Proctored online exam and a shareable digital badge</span>
+            <span>An online exam, and a certificate with a code anyone can check</span>
           </li>
         </ul>
 
@@ -71,7 +71,7 @@ function CertificationCard({ cert }: { cert: any }) {
           </div>
           <button
             disabled
-            title="Exam registration is being finalized. Check back soon."
+            title="Exam registration isn't open yet."
             className="min-h-[40px] cursor-not-allowed rounded-control border border-slate-200 bg-slate-100 px-4 text-sm font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800"
           >
             Registration opens soon
@@ -116,7 +116,7 @@ export function CertificationsComponent() {
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" strokeWidth={1.5} aria-hidden="true" />
           <input
-            id="credential" type="text" value={credentialId} onChange={e => setCredentialId(e.target.value)} placeholder="SPC-2026-8F3A21"
+            id="credential" type="text" value={credentialId} onChange={e => setCredentialId(e.target.value)} placeholder="CERT-7K2Q9XWM4B"
             className="min-h-[52px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 font-mono text-sm text-slate-900 outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
           />
         </div>
@@ -135,7 +135,7 @@ export function CertificationsComponent() {
 
       <PageBand
         title="Certifications"
-        subtitle="Credentials that show you can deploy and manage CLM. Anyone can check one by its code."
+        subtitle="Show employers and clients that you can run CLM in practice. Every certificate has a code that anyone can verify here."
         aside={verifyForm}
       />
 

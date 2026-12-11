@@ -58,7 +58,9 @@ function AppLayout() {
   const location = useLocation();
   const { user, logout } = useAcademy();
 
-  const getActivePageFromPath = (pathname: string): ActivePage => {
+  // Which nav item to highlight. A course page counts as Courses; a page that isn't in the nav (settings, the 404 page)
+  // highlights nothing, instead of falling back to Home.
+  const getActivePageFromPath = (pathname: string): ActivePage | null => {
     const normalizedPath = pathname !== '/' && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
     const map: Record<string, ActivePage> = {
       '/': 'academy',
@@ -66,10 +68,13 @@ function AppLayout() {
       '/certifications': 'certifications',
       '/login': 'login',
       '/signup': 'signup',
+      '/reset-password': 'academy',
       '/help': 'help',
       '/dashboard': 'dashboard',
     };
-    return map[normalizedPath] || 'academy';
+    if (map[normalizedPath]) return map[normalizedPath];
+    if (normalizedPath.startsWith('/courses/')) return 'courses';
+    return null;
   };
 
   const activePage = getActivePageFromPath(location.pathname);
@@ -161,7 +166,7 @@ function AppLayout() {
       {!isBareLayout && (
         <div className="fixed top-0 z-50 w-full flex flex-col">
           <header className={`w-full border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
-            <div className="w-full px-4 sm:px-8 md:px-12 lg:px-16 flex items-center justify-between z-10 relative">
+            <div className="page-frame flex items-center justify-between z-10 relative">
               <HapticButton onClick={() => handlePageNavigation('/')} className="flex items-center gap-2">
                 <SpotLogoLight className="h-8 md:h-10 w-auto block dark:hidden" />
                 <SpotLogoDark className="h-8 md:h-10 w-auto hidden dark:block" />
@@ -183,7 +188,7 @@ function AppLayout() {
                     <>
                       <NotificationBell />
                       <HapticButton onClick={handleLogout} className="px-3 py-1.5 text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors">
-                        Log out
+                        Sign out
                       </HapticButton>
                     </>
                   ) : (
@@ -242,7 +247,7 @@ function AppLayout() {
                     
                     {user ? (
                       <>
-                        <HapticButton onClick={handleLogout} className="w-full p-3 text-sm font-medium text-slate-600 dark:text-slate-400 rounded-control text-left flex items-center gap-3 mt-8 border border-slate-200 dark:border-slate-800">Log out</HapticButton>
+                        <HapticButton onClick={handleLogout} className="w-full p-3 text-sm font-medium text-slate-600 dark:text-slate-400 rounded-control text-left flex items-center gap-3 mt-8 border border-slate-200 dark:border-slate-800">Sign out</HapticButton>
                       </>
                     ) : (
                       <>
@@ -260,7 +265,7 @@ function AppLayout() {
 
       <main className="flex-grow w-full z-10 relative">
         <AnimatePresence mode="wait">
-          <motion.div key={location.pathname.startsWith('/admin') ? 'admin' : activePage} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
+          <motion.div key={location.pathname.startsWith('/admin') ? 'admin' : (activePage ?? location.pathname)} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
             <Suspense fallback={<PageLoader />}>
               <Routes location={location}>
                 <Route path="/" element={<AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} />} />
@@ -328,7 +333,7 @@ function AppLayout() {
           ) : (
             <button onClick={() => openAuth('signin')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'login' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
               <User className="w-5 h-5 mb-1" />
-              <span className="text-[11px] font-medium">Sign In</span>
+              <span className="text-[11px] font-medium">Sign in</span>
             </button>
           )}
         </div>
@@ -358,12 +363,40 @@ function AppLayout() {
       </Dialog>
 
       {!isBareLayout && (
-        <footer className="w-full bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 py-10 px-8 mt-10 z-10 text-center">
-          <SpotLogoDark className="h-8 w-auto mx-auto mb-4 hidden dark:block" />
-          <SpotLogoLight className="h-8 w-auto mx-auto mb-4 block dark:hidden" />
-          <p className="text-xs text-slate-500 mb-2">© 2026 SpotCLM Academy</p>
-          <div className="flex justify-center gap-4 text-xs text-slate-500">
-            <Link to="/admin" className="inline-block py-3 px-3 hover:text-slate-900 dark:hover:text-white transition-colors">Admin panel</Link>
+        <footer className="z-10 mt-10 w-full border-t border-slate-200 bg-slate-50 pb-24 pt-12 dark:border-slate-800 dark:bg-slate-950 lg:pb-10">
+          <div className="page-frame">
+            <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+              <div className="max-w-xs">
+                <SpotLogoDark className="hidden h-8 w-auto dark:block" />
+                <SpotLogoLight className="block h-8 w-auto dark:hidden" />
+                <p className="mt-4 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                  Practical courses on contracts and the technology that runs them, from the CLM team at SpotCLM.
+                </p>
+              </div>
+              <nav aria-label="Learn">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Learn</h2>
+                <ul className="mt-3 space-y-1 text-sm">
+                  <li><Link to="/courses" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">Courses</Link></li>
+                  <li><Link to="/certifications" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">Certifications</Link></li>
+                  <li><Link to="/certifications#verify" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">Verify a certificate</Link></li>
+                </ul>
+              </nav>
+              <nav aria-label="SpotCLM">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">SpotCLM</h2>
+                <ul className="mt-3 space-y-1 text-sm">
+                  <li><a href="https://www.spotclm.com" target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">CLM consulting</a></li>
+                  <li><a href="https://www.linkedin.com/company/spotclm" target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">LinkedIn</a></li>
+                </ul>
+              </nav>
+              <nav aria-label="Help">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Help</h2>
+                <ul className="mt-3 space-y-1 text-sm">
+                  <li><Link to="/help" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">Help and contact</Link></li>
+                  <li><a href="mailto:info@spotclm.com" className="inline-block py-1.5 text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">info@spotclm.com</a></li>
+                </ul>
+              </nav>
+            </div>
+            <p className="mt-10 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800">© {new Date().getFullYear()} SpotCLM. All rights reserved.</p>
           </div>
         </footer>
       )}
