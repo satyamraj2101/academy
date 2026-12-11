@@ -6,6 +6,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { HapticButton } from '../../components/HapticButton';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
+import { useAuthDialog } from '../../academy/AuthDialog';
+import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
@@ -210,6 +212,7 @@ export function CourseDetailComponent() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAcademy();
+  const { openAuth } = useAuthDialog();
   
   const [course, setCourse] = useState<any>(null);
   const [modules, setModules] = useState<any[]>([]);
@@ -236,7 +239,7 @@ export function CourseDetailComponent() {
 
   const handlePreviewLesson = (lessonId: string) => {
     if (!user) {
-      navigate('/login', { state: { from: location } });
+      openAuth('signin', { redirect: `/course-player/${course.id}/lesson/${lessonId}` });
       return;
     }
     navigate(`/course-player/${course.id}/lesson/${lessonId}`);
@@ -278,7 +281,7 @@ export function CourseDetailComponent() {
           setModules(resCourse.modules);
           setUnmetPrerequisites(resCourse.unmetPrerequisites || []);
         } else {
-          setError('Failed to load course');
+          setError('We couldn\'t load this course.');
         }
         
         if (resEnrollments?.success) {
@@ -288,27 +291,34 @@ export function CourseDetailComponent() {
         setLoading(false);
       })
       .catch(err => {
-        setError(err.message || 'Course not found');
+        setError(err.message || 'We couldn\'t find this course.');
         setLoading(false);
       });
   }, [id, user]);
 
   if (loading) return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
-  if (error || !course) return <div className="min-h-screen pt-32 text-center"><p className="text-red-500 font-medium">{error}</p></div>;
+  if (error || !course) return (
+    <div className="min-h-screen px-4 pt-40 text-center">
+      <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{error || 'We couldn\'t find this course.'}</h1>
+      <p className="mt-2 text-slate-600 dark:text-slate-400">It may have moved or been taken down. The catalog has every course that's open now.</p>
+      <button type="button" onClick={() => navigate('/courses')} className="mt-6 min-h-[44px] rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">See all courses</button>
+    </div>
+  );
 
   return (
     <>
-    <div className="pt-24 pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
+    <div className="pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
       <Helmet>
         <title>{course.title} | SpotCLM Academy</title>
+        {course.description && <meta name="description" content={course.description} />}
       </Helmet>
 
-      {/* Hero Header */}
-      <div className="bg-slate-900/95 dark:bg-surface-900/50 text-white py-16 border-b border-slate-800">
+      {/* Hero: starts right under the fixed header (no strip between them), on the same brand navy as the certification cards */}
+      <div className="bg-[#0a255c] dark:bg-surface-900/50 text-white pt-[104px] pb-16 md:pt-[128px] border-b border-slate-800">
         <div className="page-frame flex flex-col md:flex-row gap-12 items-center">
           <div className="flex-1">
             <button onClick={() => navigate('/courses')} className="flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-white transition-colors mb-6">
-              <ArrowLeft className="w-4 h-4" /> Back to Catalog
+              <ArrowLeft className="w-4 h-4" /> All courses
             </button>
             <div className="flex gap-3 mb-4">
               <span className="px-3 py-1 text-xs font-semibold rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
@@ -358,8 +368,8 @@ export function CourseDetailComponent() {
               </>
             ) : (
               <>
-                <h3 className="text-2xl font-semibold mb-2">${(course.price_usd / 100).toLocaleString()}</h3>
-                <p className="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-6">Full lifetime access to this course</p>
+                <h3 className="text-2xl font-semibold mb-2">{formatPrice(course.price_usd)}</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">{course.price_usd > 0 ? 'One-time payment, no subscription' : 'Free to enroll with a free account'}</p>
               </>
             )}
             
@@ -368,7 +378,7 @@ export function CourseDetailComponent() {
               disabled={!enrollment && !!hardBlocked}
               onClick={async () => {
                 if (!user) {
-                  navigate('/login', { state: { from: location } });
+                  openAuth('signup', { redirect: course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}` });
                   return;
                 }
                 if (enrollment) {
@@ -392,7 +402,7 @@ export function CourseDetailComponent() {
                 }
               }}
             >
-              {user ? (enrollment ? (enrollment.progress_percent === 100 ? 'Course Completed (Review)' : 'Resume Course') : hardBlocked ? 'Prerequisite Required' : (course.price_usd > 0 ? 'Buy Now' : 'Enroll Now (Free)')) : 'Log in to Enroll'}
+              {user ? (enrollment ? (enrollment.progress_percent === 100 ? 'Review the course' : (enrollment.progress_percent ?? 0) > 0 ? 'Continue learning' : 'Start lesson 1') : hardBlocked ? 'Finish the required course first' : (course.price_usd > 0 ? 'Enroll now' : 'Enroll for free')) : 'Sign up to enroll'}
             </HapticButton>
             {!enrollment && hardBlocked && (
               <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 mb-4 -mt-2">
@@ -400,12 +410,13 @@ export function CourseDetailComponent() {
               </p>
             )}
 
-            <div className="space-y-3 text-sm font-semibold text-slate-600 dark:text-slate-400">
-              {course.has_certification ? <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-slate-500" strokeWidth={1.5} /> Certificate of completion</div> : null}
-              <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-slate-500" strokeWidth={1.5} /> 24/7 Access to materials</div>
-              <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-slate-500" strokeWidth={1.5} /> Expert-led instruction</div>
-              <div className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-slate-500" strokeWidth={1.5} /> Graded assignments &amp; instructor feedback</div>
-            </div>
+            <p className="text-xs font-medium text-slate-500">What's included</p>
+            <ul className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-400">
+              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Video lessons and readings</li>
+              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Quizzes to check what you've learned</li>
+              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Learn at your own pace, on any device</li>
+              {course.has_certification ? <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> A certificate anyone can verify</li> : null}
+            </ul>
             {(course.enrollment_count > 0 || course.review_count > 0) && (
               <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-medium text-slate-500">
                 {course.enrollment_count > 0 && <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-slate-500" /> {course.enrollment_count.toLocaleString()} students</span>}
@@ -421,7 +432,7 @@ export function CourseDetailComponent() {
           
           {/* About Course */}
           <section>
-            <h2 className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white">About this Course</h2>
+            <h2 className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white">About this course</h2>
             <div className="prose dark:prose-invert max-w-none text-slate-600 dark:text-slate-400">
               {course.long_description || course.description}
             </div>
@@ -446,7 +457,7 @@ export function CourseDetailComponent() {
                   <div className="flex items-center gap-2 px-3.5 py-2 rounded-control bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-900/40">
                     <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span className="text-sm font-medium text-slate-900 dark:text-white">{modules.reduce((acc: number, m: any) => acc + (m.lessons?.filter((l: any) => l.is_preview).length || 0), 0)}</span>
-                    <span className="text-xs font-semibold text-slate-500">Free Previews</span>
+                    <span className="text-xs font-semibold text-slate-500">Free previews</span>
                   </div>
                 )}
               </div>
@@ -506,7 +517,7 @@ export function CourseDetailComponent() {
                 </div>
               ))}
               {!modules.length && (
-                <p className="text-slate-500">Curriculum is being updated.</p>
+                <p className="text-slate-500">The lesson list for this course is still being finalized.</p>
               )}
             </div>
           </section>
@@ -528,10 +539,10 @@ export function CourseDetailComponent() {
                 </div>
                 <div>
                   <div className="font-medium text-slate-900 dark:text-white">{course.instructor_name}</div>
-                  <div className="text-xs text-slate-500">SpotCLM Certified Expert</div>
+                  <div className="text-xs text-slate-500">SpotCLM Academy</div>
                 </div>
               </div>
-              <p className="text-sm text-slate-600 dark:text-slate-400">{course.instructor_bio || 'Experienced CLM architect and practitioner.'}</p>
+              {course.instructor_bio && <p className="text-sm text-slate-600 dark:text-slate-400">{course.instructor_bio}</p>}
             </div>
           )}
         </div>
@@ -569,19 +580,19 @@ export function CourseDetailComponent() {
                     as="h3"
                     className="text-lg font-semibold leading-6 text-slate-900 dark:text-white"
                   >
-                    Confirm Enrollment
+                    Enroll in this course
                   </Dialog.Title>
                   <div className="mt-4">
                     <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-control mb-4 border border-slate-200 dark:border-slate-700">
                       <h4 className="font-medium text-slate-900 dark:text-white text-sm mb-1">{course.title}</h4>
-                      <p className="text-xs text-slate-500 mb-2">Instructor: {course.instructor_name || 'SpotCLM Expert'}</p>
-                      <div className="flex justify-between items-center text-sm font-semibold">
-                        <span className="text-slate-600 dark:text-slate-400">Total Due Today:</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Free (Sandbox)</span>
+                      {course.instructor_name && <p className="text-xs text-slate-500 mb-2">Taught by {course.instructor_name}</p>}
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-slate-600 dark:text-slate-400">Price</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Free</span>
                       </div>
                     </div>
                     <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">
-                      By proceeding, you agree to enroll in this course and consent to our terms of service and learning community guidelines.
+                      By enrolling, you agree to the SpotCLM Academy terms of service and community guidelines. You can start the first lesson straight away.
                     </p>
                   </div>
 
@@ -601,7 +612,7 @@ export function CourseDetailComponent() {
                       disabled={isEnrolling}
                     >
                       {isEnrolling && <Loader2 className="w-4 h-4 animate-spin" />}
-                      {isEnrolling ? 'Enrolling...' : 'I Consent & Enroll'}
+                      {isEnrolling ? 'Enrolling…' : 'Enroll for free'}
                     </HapticButton>
                   </div>
                 </Dialog.Panel>
