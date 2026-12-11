@@ -123,4 +123,10 @@ export const videoTools: ToolDef<any>[] = [
     input: { locale_id: z.string() },
     run: ({ locale_id }, { api }) => api.post('/academy/video-locales', { action: 'remove', id: locale_id }),
   }),
+  tool({
+    name: 'dismiss_review_warning', title: 'Mark a script warning as expected',
+    description: 'Hides one warning on a script (for example a recap that repeats on purpose), or brings it back with dismissed: false. Give the warning\'s exact text as get_video_script shows it in review.flags. A new version of the script shows all its warnings again.',
+    input: { draft_id: z.string(), text: z.string().min(1), dismissed: z.boolean().default(true) },
+    run: ({ draft_id, text, dismissed }, { api }) => api.post('/academy/video-drafts', { action: 'dismiss', draftId: draft_id, text, dismissed }),
+  }),
 ];

@@ -137,6 +137,11 @@
       "why": "Authoring"
     },
     {
+      "match": "functions/api/admin/academy/_libraryOwner.ts",
+      "target": "studio",
+      "why": "Whose library a service key works in (templates and assets)"
+    },
+    {
       "match": "functions/api/admin/academy/assets.ts",
       "target": "studio",
       "why": "Media authoring"

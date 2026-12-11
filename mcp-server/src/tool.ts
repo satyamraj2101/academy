@@ -23,7 +23,13 @@ export const CONFIRM = z.literal(true).describe('Must be true. This cannot be un
 /** A tool as it is written: with the helper that adds `confirm` to destructive tools. */
 export function tool<S extends ZodRawShape>(def: ToolDef<S>): ToolDef<S> { return def; }
 
-export const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
+/** The longest answer sent back in one go. A bigger one is cut with a note, so one call can never flood the conversation. */
+export const MAX_REPLY = 60_000;
+export const text = (data: unknown) => {
+  let t = typeof data === 'string' ? data : JSON.stringify(data, null, 2) ?? 'null';
+  if (t.length > MAX_REPLY) t = `${t.slice(0, MAX_REPLY)}\n\n[The answer was ${t.length.toLocaleString('en-US')} characters long and is cut here. Ask for less: a single item, a page, or a filter.]`;
+  return { content: [{ type: 'text' as const, text: t }] };
+};
 
 export function failure(e: unknown) {
   const err = e as any;

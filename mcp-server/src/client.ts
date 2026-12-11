@@ -45,9 +45,10 @@ export class AcademyClient {
     return out;
   }
 
-  async request<T = any>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  async request<T = any>(path: string, init: { method?: string; body?: unknown; form?: FormData; bytes?: boolean } = {}): Promise<T> {
     const method = init.method || 'GET';
-    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: init.bytes ? '*/*' : 'application/json' };
+    if (!init.form) headers['Content-Type'] = 'application/json';   // a form sets its own, with the boundary
     if (this.cfg.key) headers.Authorization = `Bearer ${this.cfg.key}`;
     if (this.cfg.accessId && this.cfg.accessSecret) { headers['CF-Access-Client-Id'] = this.cfg.accessId; headers['CF-Access-Client-Secret'] = this.cfg.accessSecret; }
     const f = this.cfg.fetchImpl || fetch;
@@ -55,7 +56,7 @@ export class AcademyClient {
     for (;;) {
       let res: Response;
       try {
-        res = await f(`${this.cfg.baseUrl}${path}`, { method, headers, redirect: 'manual', body: init.body === undefined ? undefined : JSON.stringify(init.body), signal: AbortSignal.timeout(this.cfg.timeoutMs || 60_000) });
+        res = await f(`${this.cfg.baseUrl}${path}`, { method, headers, redirect: 'manual', body: init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)), signal: AbortSignal.timeout(this.cfg.timeoutMs || 60_000) });
       } catch (e: any) {
         if (method === 'GET' && attempt < 2) { await sleep((this.cfg.retryDelayMs ?? 800) * (attempt + 1)); attempt++; continue; }
         throw new ApiError(e?.name === 'TimeoutError' ? `${method} ${path}: no answer within the time limit` : `${method} ${path}: ${e?.message || 'the request failed'}`, 0);
@@ -64,6 +65,7 @@ export class AcademyClient {
         throw new ApiError('The site asked for a login (Cloudflare Access). Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET to the service token that Access allows for this site.', 401, { access: true });
       }
       if ((res.status === 429 || res.status >= 500) && method === 'GET' && attempt < 2) { await sleep((this.cfg.retryDelayMs ?? 800) * (attempt + 1)); attempt++; continue; }
+      if (init.bytes && res.ok) return { bytes: new Uint8Array(await res.arrayBuffer()), type: res.headers.get('content-type') || 'application/octet-stream' } as T;
       const text = await res.text();
       let body: any = {};
       try { body = text ? JSON.parse(text) : {}; } catch { body = { raw: text.slice(0, 300) }; }
@@ -78,6 +80,10 @@ export class AcademyClient {
   }
 
   get = <T = any>(path: string) => this.request<T>(path);
+  /** A file the server sends back (a zip, say). */
+  download = (path: string) => this.request<{ bytes: Uint8Array; type: string }>(path, { bytes: true });
+  /** A multipart upload: files and fields together. */
+  postForm = <T = any>(path: string, form: FormData) => this.request<T>(path, { method: 'POST', form });
   post = <T = any>(path: string, body: unknown) => this.request<T>(path, { method: 'POST', body });
   put = <T = any>(path: string, body: unknown) => this.request<T>(path, { method: 'PUT', body });
   patch = <T = any>(path: string, body: unknown) => this.request<T>(path, { method: 'PATCH', body });

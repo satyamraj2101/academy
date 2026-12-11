@@ -1,4 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
+import { libraryOwnerId } from './_libraryOwner';
 
 interface Env {
   DB?: D1Database;
@@ -15,7 +16,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { db, admin } = context;
   const { results } = await db.prepare(
     'SELECT * FROM academy_quiz_templates WHERE instructor_id = ? ORDER BY created_at DESC'
-  ).bind(admin.id).all();
+  ).bind(await libraryOwnerId(db, admin)).all();
 
   const templates = results.map((r: any) => ({ ...r, questions: JSON.parse(r.questions_json || '[]') }));
   return corsResponse({ success: true, templates });
@@ -40,7 +41,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       INSERT INTO academy_quiz_templates (id, instructor_id, title, passing_score, max_attempts, time_limit_minutes, questions_json, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
-      id, admin.id, title.trim(), passing_score ?? 70, max_attempts ?? 3, time_limit_minutes ?? null,
+      id, await libraryOwnerId(db, admin), title.trim(), passing_score ?? 70, max_attempts ?? 3, time_limit_minutes ?? null,
       JSON.stringify(questions), new Date().toISOString()
     ).run();
 
@@ -63,7 +64,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const id = url.searchParams.get('id');
   if (!id) return errorResponse('Missing template id', 400);
 
-  await db.prepare('DELETE FROM academy_quiz_templates WHERE id = ? AND instructor_id = ?').bind(id, admin.id).run();
+  await db.prepare('DELETE FROM academy_quiz_templates WHERE id = ? AND instructor_id = ?').bind(id, await libraryOwnerId(db, admin)).run();
   await logAdminAction(db, admin.email, 'academy.quiz_template.delete', 'quiz_template', id, {}, request);
   return corsResponse({ success: true });
 };

@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc -p .",
     "start": "node dist/index.js",
-    "dev": "tsc -p . --watch"
+    "dev": "tsc -p . --watch",
+    "test:live": "node test-live.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

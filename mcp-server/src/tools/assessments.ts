@@ -5,7 +5,7 @@ import { tool, type ToolDef } from '../tool.js';
 import { attachBlock } from '../helpers.js';
 import { checkQuiz } from '../analyze.js';
 
-const question = z.object({
+export const question = z.object({
   question_text: z.string(),
   question_type: z.enum(['mcq', 'true_false', 'multi_select', 'short_answer']).default('mcq'),
   options: z.array(z.string()).optional().describe('For mcq: 3 or 4 options. For true_false: ["True","False"].'),

@@ -1,4 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
+import { libraryOwnerId } from './_libraryOwner';
 
 interface Env {
   DB?: D1Database;
@@ -15,7 +16,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { db, admin } = context;
   const { results } = await db.prepare(
     'SELECT * FROM academy_assignment_templates WHERE instructor_id = ? ORDER BY created_at DESC'
-  ).bind(admin.id).all();
+  ).bind(await libraryOwnerId(db, admin)).all();
 
   return corsResponse({ success: true, templates: results });
 };
@@ -36,7 +37,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     await db.prepare(`
       INSERT INTO academy_assignment_templates (id, instructor_id, title, prompt_text, submission_type, max_score, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).bind(id, admin.id, title.trim(), prompt_text.trim(), submission_type || 'text', max_score ?? 100, new Date().toISOString()).run();
+    `).bind(id, await libraryOwnerId(db, admin), title.trim(), prompt_text.trim(), submission_type || 'text', max_score ?? 100, new Date().toISOString()).run();
 
     await logAdminAction(db, admin.email, 'academy.assignment_template.create', 'assignment_template', id, { title }, request);
     return corsResponse({ success: true, id });
@@ -57,7 +58,7 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const id = url.searchParams.get('id');
   if (!id) return errorResponse('Missing template id', 400);
 
-  await db.prepare('DELETE FROM academy_assignment_templates WHERE id = ? AND instructor_id = ?').bind(id, admin.id).run();
+  await db.prepare('DELETE FROM academy_assignment_templates WHERE id = ? AND instructor_id = ?').bind(id, await libraryOwnerId(db, admin)).run();
   await logAdminAction(db, admin.email, 'academy.assignment_template.delete', 'assignment_template', id, {}, request);
   return corsResponse({ success: true });
 };

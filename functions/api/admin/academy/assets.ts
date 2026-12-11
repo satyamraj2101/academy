@@ -1,4 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
+import { libraryOwnerId } from './_libraryOwner';
 
 interface Env {
   DB?: D1Database;
@@ -23,7 +24,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       SELECT * FROM academy_assets 
       WHERE instructor_id = ? 
       ORDER BY created_at DESC
-    `).bind(admin.id).all();
+    `).bind(await libraryOwnerId(db, admin)).all();
 
     return corsResponse({ success: true, assets: results });
   } catch (err: any) {
@@ -52,17 +53,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     const id = crypto.randomUUID();
+    const owner = await libraryOwnerId(db, admin);
 
     await db.prepare(`
       INSERT INTO academy_assets (id, instructor_id, file_name, file_type, file_size, url, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).bind(
-      id, admin.id, file_name, file_type, file_size || 0, url, new Date().toISOString()
+      id, owner, file_name, file_type, file_size || 0, url, new Date().toISOString()
     ).run();
 
     await logAdminAction(db, admin.email, 'academy.asset.create', 'asset', id, { file_name, file_type }, request);
 
-    return corsResponse({ success: true, asset: { id, instructor_id: admin.id, file_name, file_type, file_size, url } });
+    return corsResponse({ success: true, asset: { id, instructor_id: owner, file_name, file_type, file_size, url } });
   } catch (err: any) {
     console.error('Failed to register asset:', err);
     return errorResponse('Failed to register asset', 500);

@@ -1,42 +1,83 @@
-# SpotCLM Academy MCP Server
+# SpotCLM Academy MCP server
 
-Exposes course-authoring operations (courses, modules, lessons, quizzes, assignments, and full AI-generated courses) as MCP tools, so Claude or any other MCP client can author Academy content directly — without going through the web UI.
+Lets Claude (or any MCP client) build and manage courses on the Academy **studio** (the dev site). It is a thin layer: every tool is one or a few requests to the admin API (`/api/admin/academy/...`), so validation, permissions and the audit log stay where they already are. 123 tools: 47 only read, 15 are destructive and need `confirm: true`.
 
-It is a thin wrapper: every tool call is just a request to the existing admin REST API (`/api/admin/academy/...`). No D1 business logic is duplicated here — validation, permission checks, and audit logging all stay in the Cloudflare Pages Functions where they already live.
+Start with the testing guide: [TESTING.md](TESTING.md).
+
+## What it can do
+
+| Area | Tools |
+|---|---|
+| **Plan a course** | create, edit and list plans (brief, requirements, outline, notes, glossary); add documents; ask the discovery agent; have the engine draft the outline; create the course from the plan; compare and sync a plan with the real course; make a plan for an existing course; export a plan as a zip and read a changed one back |
+| **Build the course** | courses (create, change, publish, duplicate, read the whole course at once), modules, lessons, lesson text and content blocks, reordering and moving |
+| **Change what exists** | add, change, move and remove single blocks; lesson history (list, read, restore); merge lessons; split a lesson; AI suggestions for rewording text and quizzes (suggestions only, never saved by themselves) |
+| **Assess** | quizzes and questions (create, change, validate, attach to a lesson), graded assignments, assignment and quiz templates |
+| **Videos** | the course's video questions, write scripts for one lesson or many, read the review (scores, warnings), edit the words, dismiss an expected warning, approve (starts the render, costs credit) or reject, jobs, languages (translate, edit, approve, remove) |
+| **Around the course** | prerequisites, learning paths, uploading images, videos and documents, the asset library, bringing in a zip of folders as modules and lessons |
+| **Run it** | what learners said about the videos, grading, peer reviewers, coupons, notifications, the dashboard, students and certificates (read only) |
+| **Check** | check one lesson or a whole course, test a course end to end, find blocks of a kind, what the AI engine can do today |
+
+`get_academy_guide` is the first thing an assistant should read: how the pieces fit, the order to build a course in, and the rules. It is also sent as the server's instructions and as the resource `academy://guide`.
+
+## What it will not do, on purpose
+
+- API keys, the key vault, the AI accounts: no tool shows or changes a secret.
+- Payments, refunds, referral payouts and student credit.
+- Deleting a course (the site has no such action), publishing to production, or anything on the school (prod) site. It works on the studio only.
+- Spending money or messaging people without being asked: `approve_video_script` (render credit) and `send_notification` (cannot be recalled) are described that way, and the guide tells the assistant to ask first.
+
+## Safety built in
+
+- A tool that removes something, or cannot be undone, has `destructive` set and refuses to run without `confirm: true`. The check happens before any request is sent.
+- A tool that only reads never writes. (A few read-only tools ask the free AI for a suggestion; that is a POST that changes nothing in the course.)
+- `merge_lessons` also refuses while learners have progress on a lesson that would be removed, until `accept_learner_progress_loss: true`.
+- Editing or removing a video block by hand needs `allow_video_block: true`, because the video, its script and learners' watch history hang on it.
+- A failure comes back as an answer (what went wrong, what the server said), never a crash. A very long answer is cut with a note so it cannot flood the conversation. Reads are retried on a busy server.
+- Every change is audited by the site under the service key's name.
 
 ## Setup
 
-1. In the live admin panel, go to **Service Keys** (superadmin only) and create a key. Copy the `sk_...` value shown — it is never shown again.
-2. Build the server:
+1. In the studio admin, open **Service Keys** (superadmin) and create a key. Copy the `sk_...` value; it is shown once.
+2. The dev site sits behind Cloudflare Access, so non-browser clients also need an Access service token (client id and secret) that the Access policy allows.
+3. Build:
    ```
    cd mcp-server
    npm install
    npm run build
    ```
-3. Add it to your MCP client config (e.g. Claude Desktop's `claude_desktop_config.json`):
+4. Add it to the client. Claude Code:
+   ```
+   claude mcp add spotclm-academy -e ACADEMY_SERVICE_API_KEY=sk_... -e CF_ACCESS_CLIENT_ID=... -e CF_ACCESS_CLIENT_SECRET=... -e ACADEMY_ADMIN_BASE_URL=https://spotclm-academy.pages.dev/api/admin -- node C:/path/to/mcp-server/dist/index.js
+   ```
+   Claude Desktop (`claude_desktop_config.json`):
    ```json
    {
      "mcpServers": {
        "spotclm-academy": {
          "command": "node",
-         "args": ["/absolute/path/to/mcp-server/dist/index.js"],
+         "args": ["C:/path/to/mcp-server/dist/index.js"],
          "env": {
            "ACADEMY_SERVICE_API_KEY": "sk_...",
+           "CF_ACCESS_CLIENT_ID": "...",
+           "CF_ACCESS_CLIENT_SECRET": "...",
            "ACADEMY_ADMIN_BASE_URL": "https://spotclm-academy.pages.dev/api/admin"
          }
        }
      }
    }
    ```
+   Never commit these values. `ACADEMY_API_TIMEOUT_MS` (default 60000) changes the request time limit.
 
-## Tools
+Revoke a key any time from Service Keys; it stops working at once.
 
-- `list_courses`, `create_course`, `publish_course`, `duplicate_course`, `get_course_structure`
-- `create_module`, `create_lesson`, `set_lesson_drip`
-- `create_quiz` (with questions in one call)
-- `create_assignment`
-- `generate_course_from_prompt` — the flagship operation: generates a complete draft course (modules, lessons, a quiz and assignment per module) from a topic brief, in a single tool call.
+## Tests
 
-## Revoking access
+- `npm test` from the repository root runs `src/test/mcpTools.test.ts` with the rest. It checks that every tool is well formed, that every request goes to an endpoint and method that exist in `functions/api/admin`, that destructive tools refuse without `confirm`, and what the newer tools send. It needs `npm install` here first; without it the file is skipped.
+- `npm run test:live` walks through a real course on the dev site (66 steps; see TESTING.md).
 
-Revoke a key any time from the Service Keys admin page — it takes effect immediately, no redeploy needed.
+## Adding a tool
+
+1. Write it in the right file under `src/tools/` with `tool({...})`: a plain-language description, a zod input, `readOnly` or `destructive`.
+2. Add it to the list in `src/index.ts` if it is in a new file.
+3. Run `npm test`. The test fails if the tool calls an address the site does not answer, or if a read-only tool writes.
+4. Mention it in `src/guide.ts` if the assistant needs to know when to use it.
