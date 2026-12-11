@@ -57,7 +57,7 @@ describe('reading attached files for the AI', () => {
   });
 
   it('cuts very long text at the limit and says so', async () => {
-    const r = await extractText('big.txt', 'text/plain', enc('word '.repeat(40_000)));
+    const r = await extractText('big.txt', 'text/plain', enc('word '.repeat(70_000)));
     expect(r.text.length).toBeLessThan(LIMITS.resourceText + 200);
     expect(r.text).toMatch(/The text was cut here/);
   });

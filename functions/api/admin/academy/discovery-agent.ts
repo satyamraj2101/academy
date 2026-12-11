@@ -1,5 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { runAi, type AiEnv } from './_aiText';
+import { documentOutline } from '../../../../oracle-runner/src/discovery/structure.mjs';
+import { chunkText, retrieve } from '../../../../oracle-runner/src/discovery/chunk.mjs';
 import { cleanDoc, cleanOps, cleanLine, describeOp, digest, parseJsonLoose, readiness, type DResource, type Op } from './_discovery';
 
 interface Env extends AiEnv { DB?: D1Database }
@@ -21,6 +23,11 @@ const FILL = `You are reading a document a course creator wrote or collected, to
 Reply with ONLY JSON:
 {"brief":{"topic":"the course subject in a few words","audience":"who it is for, if the document says","level":"Beginner|Intermediate|Advanced|Expert, if it can be told","goal":"what a learner can do afterwards, one sentence","duration":"if stated","tone":"if stated"},"requirements":{"must":["topics that must be covered"],"avoid":["things to avoid"],"examples":["real examples or scenarios the document gives"],"facts":["specific facts, rules, numbers the document states"]},"glossary":[{"term":"","definition":"as the document defines it"}],"notes":[{"title":"","text":"anything else the planner should know, such as constraints, open questions or the document's own structure"}]}
 At most 12 must items, 8 avoid, 8 examples, 15 facts, 25 glossary terms and 5 notes. Plain sentences.`;
+
+const FILL_LESSON = `You are completing the plan of ONE lesson of a video course. You are given the lesson as it stands, what the creator just answered, and the passages of their documents about it.
+Use only the passages and the creator's answers. Never invent a fact, number, name or quotation. Give: summary (one or two sentences), objectives (2 to 4, each starting with a verb), keyPoints (3 to 5 concrete points), example (one situation from the material; if it gives none, a short everyday one starting with "Illustration:"), mistake (what learners get wrong; if the material names none, start with "Likely:"), include (what the video must show or leave out).
+In "questions", ask at most 3 short questions whose answers only the creator has and that would most improve this lesson. Ask nothing the material already answers.
+Reply with ONLY JSON: {"summary":"","objectives":[""],"keyPoints":[""],"example":"","mistake":"","include":"","questions":[""]}`;
 
 const ALIGN = `You are a careful course editor. You are given a course discovery plan: a brief, requirements, modules and lessons (each with an id in square brackets), notes, a glossary and the creator's source material.
 Check that the plan is aligned and complete enough for a team to make a short teaching video for every lesson from it. Look for: lessons without a clear summary, objective or key points; objectives that are not things a learner can do; modules or lessons in the wrong teaching order or overlapping; a term used before it is explained; a mismatch between the audience, the level and the content; requirements or source material that no lesson uses; a goal that no lesson serves; missing glossary terms.
@@ -49,7 +56,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   const id = typeof body?.id === 'string' && ID.test(body.id) ? body.id : '';
   const action = body?.action;
-  if (!id || !['interview', 'align', 'outline', 'fill-brief'].includes(action)) return errorResponse('Send { id, action: "interview" | "align" | "outline" | "fill-brief" }', 400);
+  if (!id || !['interview', 'align', 'outline', 'fill-brief', 'fill-lesson'].includes(action)) return errorResponse('Send { id, action: "interview" | "align" | "outline" | "fill-brief" }', 400);
   const row = await db.prepare('SELECT doc FROM academy_discovery WHERE id = ?').bind(id).first() as any;
   if (!row) return errorResponse('Discovery not found', 404);
   let doc; try { doc = cleanDoc(JSON.parse(row.doc)).doc; } catch { return errorResponse('The discovery is damaged', 500); }
@@ -59,6 +66,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const empty = action !== 'fill-brief' && !doc.brief.topic && !doc.brief.audience && !doc.brief.goal && !doc.modules.length && !resources.length && !doc.notes.length;
   if (empty) return errorResponse('Write at least a topic, or add a note or a resource, so there is something to work from.', 409);
   const plan = digest(doc, resources);
+
+  if (action === 'fill-lesson') {
+    const lesson = cleanDoc({ modules: [{ title: 'm', lessons: [body?.lesson] }] }).doc.modules[0].lessons[0];
+    const answers = (Array.isArray(body?.answers) ? body.answers : []).slice(0, 12).map((x: any) => `Q: ${cleanLine(x?.q, 400)}\nA: ${cleanLine(x?.a, 1500)}`).join('\n');
+    // the lesson's own section when the document has one, else the passages that best match its title
+    const own = (documentOutline(resources) as any)?.modules.flatMap((m: any) => m.items || []).find((i: any) => i.title.toLowerCase() === lesson.title.toLowerCase())?.source;
+    const passages = own || retrieve(resources.filter(r => r.text.trim()).map(r => ({ id: r.id, name: r.name, chunks: chunkText(r.text, 4000) })), `${lesson.title} ${lesson.summary}`, { k: 4, maxChars: 12_000 }).text;
+    const parse = (raw: string) => {
+      const j = parseJsonLoose(raw);
+      if (!j || typeof j !== 'object') return null;
+      const f = cleanDoc({ modules: [{ title: 'm', lessons: [{ ...j, title: lesson.title }] }] }).doc.modules[0].lessons[0];
+      const questions = (Array.isArray(j.questions) ? j.questions : []).map((q: unknown) => cleanLine(q, 300)).filter(Boolean).slice(0, 3);
+      return f.summary || f.keyPoints.length || questions.length ? { fields: { summary: f.summary, objectives: f.objectives, keyPoints: f.keyPoints, example: f.example, mistake: f.mistake, include: f.include }, questions } : null;
+    };
+    const b = doc.brief;
+    const out = await runAi(env, db, [{ role: 'system', content: FILL_LESSON }, { role: 'user', content: `COURSE: ${b.topic}\nAUDIENCE: ${b.audience}\n\nTHE LESSON SO FAR:\n${JSON.stringify({ title: lesson.title, summary: lesson.summary, objectives: lesson.objectives, keyPoints: lesson.keyPoints, example: lesson.example, mistake: lesson.mistake })}\n\nTHE CREATOR'S ANSWERS:\n${answers || '(none yet)'}\n\nPASSAGES:\n${String(passages || '(no document)').slice(0, 14_000)}` }], parse, { kind: 'discovery', workersDailyCap: 200, json: true });
+    if ('unavailable' in out) return errorResponse(out.unavailable, 503);
+    await logAdminAction(db, admin.email, 'academy.discovery.fill_lesson', 'discovery', id, { lesson: lesson.title, model: out.model }, request);
+    return corsResponse({ ...out.result, model: out.model });
+  }
 
   if (action === 'fill-brief') {
     const rid = typeof body?.resourceId === 'string' && ID.test(body.resourceId) ? body.resourceId : '';

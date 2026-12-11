@@ -76,6 +76,8 @@ export const discoveryApi = {
   analysis: (resourceId: string) => call<{ id: string; name: string; analyzed_at: string | null; analysis: Analysis | null }>(`/academy/discovery-resources?id=${encodeURIComponent(resourceId)}&analysis=1`),
   startDraft: (id: string, options: Partial<DraftOptions>, analyzeOnly = false) => call<{ jobId: string; started: boolean }>('/academy/discovery-draft', json('POST', { id, options, analyzeOnly })),
   latestDraft: (id: string) => call<{ job: DraftJob | null }>(`/academy/discovery-draft?discoveryId=${encodeURIComponent(id)}`).then(r => r.job),
+  fillLesson: (id: string, lesson: DiscoveryDoc['modules'][number]['lessons'][number], answers: { q: string; a: string }[]) =>
+    call<{ fields: Partial<DiscoveryDoc['modules'][number]['lessons'][number]>; questions: string[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'fill-lesson', lesson, answers })),
   align: (id: string) => call<{ summary: string; findings: Finding[]; model: string }>('/academy/discovery-agent', json('POST', { id, action: 'align' })),
 
   previewImport: (id: string, file: File, applyRemovals: boolean) => call<ImportPreview>('/academy/discovery-zip', form({ id, file, applyRemovals: applyRemovals ? '1' : '0' })),

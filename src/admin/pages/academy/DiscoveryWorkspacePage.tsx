@@ -97,7 +97,7 @@ export default function DiscoveryWorkspacePage() {
               <OverviewTab doc={doc} update={s.update} />
             </div>
           )}
-          {tab === 'outline' && <OutlineTab doc={doc} update={s.update} plan={planStatus.plan} ready={ready} resources={s.resources} draftBusy={job.active || !!job.proposal} draft={<DraftStudio doc={doc} resources={s.resources} job={job} update={s.update} flush={s.save} />} />}
+          {tab === 'outline' && <OutlineTab discoveryId={id} doc={doc} update={s.update} plan={planStatus.plan} ready={ready} resources={s.resources} draftBusy={job.active || !!job.proposal} draft={<DraftStudio doc={doc} resources={s.resources} job={job} update={s.update} flush={s.save} />} />}
           {tab === 'notes' && <NotesTab doc={doc} update={s.update} />}
           {tab === 'resources' && <ResourcesTab id={id} resources={s.resources} refresh={s.refreshResources} update={s.update} job={job} flush={s.save} />}
           {tab === 'agent' && <AgentTab id={id} doc={doc} update={s.update} flush={s.save} store={agent} />}

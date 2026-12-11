@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, CircleAlert, Loader2, Sparkles } from 'lucide-react';
 import { toast } from '../../../lib/toast';
-import { cleanOptions, targetShape, type DiscoveryDoc, type DraftOptions, type Proposal, type ResourceMeta } from './discoveryApi';
+import { discoveryApi, parseError, cleanOptions, targetShape, type DiscoveryDoc, type DraftOptions, type Proposal, type ResourceMeta } from './discoveryApi';
 import type { DraftJobState } from './useDraftJob';
 import { applyProposal, estimateWait, hours } from './draftApply';
+import { proposalFromDocuments } from './fromDocument';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT, Meter } from './ui';
 
 interface Props { doc: DiscoveryDoc; resources: ResourceMeta[]; job: DraftJobState; update: (fn: (d: DiscoveryDoc) => DiscoveryDoc) => void; flush: () => Promise<boolean> }
@@ -13,6 +14,8 @@ const DEPTHS = [['overview', 'Overview', 'The essentials of each topic, so learn
 const APPROACHES = [['concepts', 'Concepts first', 'Explain the idea, then show it in use.'], ['hands-on', 'Hands-on', 'Each lesson is one task the learner performs, step by step.'], ['cases', 'Case-based', 'Each lesson starts from a situation the learner will meet.']] as const;
 
 const readable = (r: ResourceMeta) => r.chars > 0;
+/** Uploads used to be cut at 60,000 characters; such a copy is missing the rest of the document and has to be added again. */
+const wasCut = (r: ResourceMeta) => r.chars >= 60_000 && r.chars <= 60_200;
 
 /** Asks the basic questions, then reads every document and drafts the outline in the background; the result is reviewed here before it is used. */
 export function DraftStudio({ doc, resources, job, update, flush }: Props) {
@@ -20,6 +23,8 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
   const [o, setO] = useState<DraftOptions>(() => cleanOptions({ mode: doc.modules.length ? 'append' : 'replace' }));
   const [picked, setPicked] = useState<string[]>([]);       // empty = every readable document
   const set = (patch: Partial<DraftOptions>) => setO(x => ({ ...x, ...patch }));
+  const [direct, setDirect] = useState<Proposal | null>(null);
+  const [reading, setReading] = useState(false);
   const used = picked.length ? usable.filter(r => picked.includes(r.id)) : usable;
   const topics = used.reduce((n, r) => n + (r.a_topics || 0), 0);
   const shape = useMemo(() => targetShape(o, topics), [o, topics]);
@@ -32,6 +37,16 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
   };
   const readOnly = async () => { if (await flush()) await job.start({ resourceIds: picked }, true); };
 
+  const readStraight = async () => {
+    setReading(true);
+    try {
+      const texts = await Promise.all(used.map(async r => ({ id: r.id, name: r.name, text: (await discoveryApi.resourceText(r.id)).text || '' })));
+      const p = proposalFromDocuments(texts);
+      if (p) setDirect(p); else toast.error('These documents do not number their units and lessons, so use "Draft the outline".');
+    } catch (e) { toast.error(parseError(e).message); } finally { setReading(false); }
+  };
+
+  if (direct) return <ProposalReview p={direct} doc={doc} update={update} onClose={() => setDirect(null)} onRedo={() => setDirect(null)} />;
   if (job.active) return <Progress job={job} />;
   if (job.proposal && !job.proposal.analyzedOnly && job.proposal.modules?.length) return <ProposalReview key={job.jobId} p={job.proposal} doc={doc} update={update} onClose={() => job.close(job.jobId)} onRedo={() => job.close(job.jobId)} />;
   const failed = job.job?.status === 'failed' ? job.job.error : '';
@@ -116,6 +131,14 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
         <textarea id="ds-guide" rows={3} className={INPUT} value={o.guidance} onChange={e => set({ guidance: e.target.value })} />
       </Field>
 
+      {used.some(wasCut) && <p role="alert" className="flex gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> {used.filter(wasCut).map(r => r.name).join(', ')} was cut short when it was uploaded, so most of it is missing. Remove it on the Resources tab and add it again.</p>}
+      {usable.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2">
+          <p className="flex-1 min-w-[16rem] text-sm text-slate-800">Does your document already list units and lessons? Take them exactly as written: instant, and nothing is invented.</p>
+          <button type="button" className={BTN_PRIMARY} disabled={reading} onClick={() => void readStraight()}>{reading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />} Use the document's outline</button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={BTN_PRIMARY} disabled={job.starting || (!doc.brief.topic.trim() && !usable.length)} onClick={() => void start()}>
           {job.starting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Sparkles className="w-4 h-4" aria-hidden />} Draft the outline
@@ -197,7 +220,7 @@ function ProposalReview({ p, doc, update, onClose, onRedo }: { p: Proposal; doc:
         <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           {missing.length > 0 && <p className="flex gap-2"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> Not taught by any lesson: {missing.map(m => m.item).join('; ')}. The documents may not cover it.</p>}
           {p.unusedResources.length > 0 && <p className="flex gap-2"><CircleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> These documents were not used: {p.unusedResources.join(', ')}.</p>}
-          {p.weak.length > 0 && <p className="flex gap-2"><CircleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> Still thin after a second try: {p.weak.slice(0, 5).join('; ')}{p.weak.length > 5 ? '...' : ''}. The documents may say little about them.</p>}
+          {p.weak.length > 0 && <p className="flex gap-2"><CircleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> {p.stats.aiCalls ? 'Still thin after a second try' : 'The document does not give everything for'}: {p.weak.slice(0, 5).join('; ')}{p.weak.length > 5 ? '...' : ''}. {p.stats.aiCalls ? 'The documents may say little about them.' : 'Open each one after using the outline and answer its questions.'}</p>}
           {p.stats.planWarnings?.map(w => <p key={w} className="flex gap-2"><CircleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> {w}</p>)}
         </div>
       )}
