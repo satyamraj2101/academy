@@ -1,3 +1,4 @@
+import { ModalAccountSelect } from '../../components/builder/ModalAccountSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { toast } from '../../../lib/toast';
@@ -80,6 +81,7 @@ export default function AiEnginePage() {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs text-slate-500" role="status">{reported ? `Checked ${ago(reported)}${stale ? ', a long time ago' : ''}` : 'No worker has reported yet'}</span>
+          <ModalAccountSelect />
           <button type="button" className={BTN_PRIMARY} disabled={checking} onClick={() => void check()}>
             {checking ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <ShieldCheck className="w-4 h-4" aria-hidden />} {checking ? 'Checking' : 'Check everything'}
           </button>

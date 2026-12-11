@@ -1,6 +1,6 @@
 import { dayFor } from './_aiQuota';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { kickAll, kickConfigs, modalAccounts } from './_videoEdit';
+import { cleanAccount, kickAll, kickConfigs, modalAccounts, withAccount } from './_videoEdit';
 import { keyMetas, openAll, forgetVaultCache } from './_keyVaultStore';
 import { fieldsFor, last4, masterKeyProblem, openValues, sealValues, validateKeyValues } from './_keyVault';
 import { testKey } from './_keyTest';
@@ -195,12 +195,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
 
   if (body?.action === 'check') {
+    const acct = cleanAccount(env as any, body?.account);   // the check can be run on one Modal account only
+    if ('error' in acct) return errorResponse(acct.error, 400);
     const active = await db.prepare("SELECT id, created_at FROM academy_ai_jobs WHERE type = ? AND status IN ('queued', 'running')").bind(CHECK_JOB).first() as any;
     if (active && (Date.now() - new Date(active.created_at).getTime()) / 60_000 < STALE_MINUTES) return corsResponse({ jobId: active.id, already: true }, 202);
     if (active) await db.prepare("UPDATE academy_ai_jobs SET status = 'failed', error = 'Timed out', finished_at = ? WHERE id = ?").bind(now, active.id).run();
     const id = crypto.randomUUID();
-    await db.prepare(`INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', '{}', '{"step":"Waiting for a worker","done":0,"total":0}', ?, ?)`).bind(id, CHECK_JOB, admin.email, now).run();
-    const started = kickAll(env as any, waitUntil);
+    await db.prepare(`INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{"step":"Waiting for a worker","done":0,"total":0}', ?, ?)`).bind(id, CHECK_JOB, JSON.stringify(withAccount({}, acct.account)), admin.email, now).run();
+    const started = kickAll(env as any, waitUntil, acct.account);
     return corsResponse({ jobId: id, started: started > 0, workers: started }, 202);
   }
 

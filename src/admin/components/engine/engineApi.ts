@@ -1,3 +1,4 @@
+import { modalAccountBody } from '../../modalAccount';
 import { adminFetch } from '../../hooks/useD1Query';
 import type { Capacity, RenderCapacity, SetupStep, Snapshot, Provider } from '../../../../functions/api/admin/academy/_aiEngine';
 
@@ -33,5 +34,5 @@ export const engineApi = {
   saveKey: (provider: Provider, slot: number, values: Record<string, string>, label?: string) => post({ action: 'save-key', provider, slot, values, label }) as Promise<{ ok: true; replaced: boolean; last4: string; test: KeyTestResult; note: string }>,
   testKey: (provider: Provider, slot: number) => post({ action: 'test-key', provider, slot }) as Promise<{ test: KeyTestResult }>,
   deleteKey: (provider: Provider, slot: number) => post({ action: 'delete-key', provider, slot }) as Promise<{ ok: true; note: string }>,
-  check: () => post({ action: 'check' }) as Promise<{ jobId: string; started?: boolean; already?: boolean; workers?: number }>,
+  check: () => post({ action: 'check', ...modalAccountBody() }) as Promise<{ jobId: string; started?: boolean; already?: boolean; workers?: number }>,
 };
