@@ -4,6 +4,13 @@ Lets Claude (or any MCP client) build and manage courses on the Academy **studio
 
 Start with the testing guide: [TESTING.md](TESTING.md).
 
+## Two ways to use it
+
+- **On your computer** (this folder): Claude starts it as a program. It can read and write files on your computer. One key and Access token, shared by whoever uses that computer.
+- **As a connector** (`../mcp-remote`): an online address you add in Claude's Settings > Connectors. Each course creator signs in with their own admin login and everything they do is under their own name. Files are exchanged as web addresses.
+
+The tools are the same code in both.
+
 ## What it can do
 
 | Area | Tools |
