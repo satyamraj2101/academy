@@ -190,7 +190,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
       {loading ? (
         <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-slate-500" aria-label="Loading courses" /></div>
       ) : activeTab === 'catalog' ? (
-        <>
+        <div>
           {/* Toolbar: category chips on the left, view controls on the right */}
           <div className="sticky top-[60px] z-30 border-b border-slate-200 bg-surface-50/95 backdrop-blur dark:border-slate-800 dark:bg-surface-950/95 md:top-[68px]">
             <div className="page-frame flex items-center gap-3 py-3">
@@ -286,7 +286,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
               </div>
             </div>
           </div>
-        </>
+        </div>
       ) : (
         <div className="page-frame grid gap-5 py-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {enrollments.map((enr: any) => (
