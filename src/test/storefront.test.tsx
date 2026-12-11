@@ -44,11 +44,11 @@ describe('sign in and sign up in a dialog', () => {
     setup(<Opener />);
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByText('open'));
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
-    expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Create your free account' })).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Sign in' })[0]);
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
   });
 
   it('signs in and goes where it was asked to', async () => {
@@ -89,22 +89,22 @@ describe('sign in and sign up in a dialog', () => {
         </AuthDialogProvider>
       </MemoryRouter>,
     );
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/'));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('a visitor who presses Enrol on a card is asked to create an account first', async () => {
+  it('a visitor who presses Enroll on a card is asked to create an account first', async () => {
     setup(<CourseCard course={course()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol now' }));
-    expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Enroll now' }));
+    expect(await screen.findByRole('heading', { name: 'Create your free account' })).toBeInTheDocument();
   });
 
-  it('a signed-in learner who presses Enrol goes straight to checkout', async () => {
+  it('a signed-in learner who presses Enroll goes straight to checkout', async () => {
     api.user = { id: 'u1', email: 'a@b.c', fullName: 'A B' };
     setup(<CourseCard course={course()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Enrol now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enroll now' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/checkout/c1'));
   });
 });

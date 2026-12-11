@@ -151,12 +151,12 @@ export const BottomCTA: React.FC<{
   onOpenProposalModal: (service?: string) => void;
   serviceName?: string;
 }> = ({ onOpenProposalModal, serviceName = '' }) => (
-  <div className="w-full mx-auto max-w-[1280px] mt-24 mb-12 px-4 sm:px-6 lg:px-8">
+  <div className="page-frame mt-24 mb-12">
     <div className="rounded-feature border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 p-8 md:p-12 grid md:grid-cols-[minmax(0,1fr)_auto] gap-8 items-center">
       <div className="max-w-2xl">
         <h2 className="text-2xl md:text-3xl font-medium text-slate-900 dark:text-white">Training a whole team?</h2>
         <p className="mt-3 text-slate-600 dark:text-slate-400 leading-relaxed">
-          Our certified engineers can set up a CLM environment around how your business works, and train your people on it.
+          SpotCLM also sets up CLM platforms for companies and trains the people who use them. Tell us about your team and we'll suggest a plan.
         </p>
       </div>
       <div className="flex flex-col sm:flex-row gap-3">
@@ -167,10 +167,10 @@ export const BottomCTA: React.FC<{
           Request a proposal
         </HapticButton>
         <HapticButton
-          onClick={() => window.location.href = '/contact'}
+          onClick={() => window.location.href = '/help'}
           className="min-h-[48px] px-6 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white hover:bg-white dark:hover:bg-slate-800 text-sm font-medium rounded-control transition-colors"
         >
-          Speak to an architect
+          Contact us
         </HapticButton>
       </div>
     </div>

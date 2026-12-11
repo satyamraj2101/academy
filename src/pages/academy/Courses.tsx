@@ -106,7 +106,8 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
   const enrolledIds = useMemo(() => new Set(enrollments.map(e => e.course_id)), [enrollments]);
   const catalog = useMemo(() => courses.filter(c => !enrolledIds.has(c.id)), [courses, enrolledIds]);
-  const categories: string[] = useMemo(() => Array.from(new Set(catalog.map(c => c.category))), [catalog]);
+  // A course saved without a category would otherwise show up as a blank chip in the track list.
+  const categories: string[] = useMemo(() => Array.from(new Set(catalog.map(c => (c.category || '').trim()).filter(Boolean))), [catalog]);
   const platforms: string[] = useMemo(() => {
     const n: Record<string, number> = {};
     for (const c of catalog) for (const p of c.platforms || []) if (p !== 'All Platforms') n[p] = (n[p] || 0) + 1;
@@ -156,11 +157,14 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
   return (
     <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
-      <Helmet><title>Course Catalog | SpotCLM Academy</title></Helmet>
+      <Helmet>
+        <title>Courses | SpotCLM Academy</title>
+        <meta name="description" content="Courses on contract lifecycle management, from contract basics to running CLM platforms like Ironclad, Icertis, Sirion and Leah." />
+      </Helmet>
 
       <PageBand
         title="Courses"
-        subtitle={catalog.length > 0 ? `${catalog.length} course${catalog.length === 1 ? '' : 's'} across ${categories.length} track${categories.length === 1 ? '' : 's'}` : 'Contract lifecycle management, taught by practitioners'}
+        subtitle={catalog.length > 0 ? `${catalog.length} course${catalog.length === 1 ? '' : 's'} across ${categories.length} track${categories.length === 1 ? '' : 's'}` : 'Contract lifecycle management, from contract basics to running the platform'}
         aside={activeTab === 'catalog' ? search : undefined}
       >
         <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
@@ -275,7 +279,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   <div className="rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
                     <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
                     <h3 className="text-lg font-medium text-slate-900 dark:text-white">No courses match</h3>
-                    <p className="mt-1 text-sm text-slate-500">Try a different search or remove a filter.</p>
+                    <p className="mt-1 text-sm text-slate-500">Try another search word, or remove a filter.</p>
                     <button type="button" onClick={() => setFilters(NONE)} className="mt-5 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear all filters</button>
                   </div>
                 )}
@@ -321,8 +325,8 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
           {enrollments.length === 0 && (
             <div className="col-span-full rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
               <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
-              <h3 className="text-lg font-medium text-slate-900 dark:text-white">No enrolled courses</h3>
-              <p className="mb-4 mt-1 text-sm text-slate-500">Start learning by exploring the catalog.</p>
+              <h3 className="text-lg font-medium text-slate-900 dark:text-white">You haven't enrolled in a course yet</h3>
+              <p className="mb-4 mt-1 text-sm text-slate-500">When you do, it shows up here with your progress.</p>
               <button type="button" onClick={() => setActiveTab('catalog')} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Explore the catalog</button>
             </div>
           )}
@@ -373,7 +377,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                       onClick={() => enrolCourse(selectedCourseForModal)}
                       className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
                     >
-                      {selectedCourseForModal.price_usd > 0 ? 'Enrol now' : 'Start free'}
+                      {selectedCourseForModal.price_usd > 0 ? 'Enroll now' : 'Start free'}
                     </HapticButton>
                   </div>
                 </div>

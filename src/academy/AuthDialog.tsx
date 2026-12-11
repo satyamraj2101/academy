@@ -124,8 +124,8 @@ function AuthForm({ mode, options, setMode, close }: {
   });
 
   const titles: Record<AuthMode, [string, string]> = {
-    signin: ['Sign in', 'Pick up where you left off.'],
-    signup: ['Create your account', 'Free to join. Enrol in a course once you are in.'],
+    signin: ['Welcome back', 'Sign in to pick up where you left off.'],
+    signup: ['Create your free account', 'Joining is free. Browse the catalog and enroll in a course when you are ready.'],
     forgot: ['Reset your password', 'We will email you a link to choose a new one.'],
     reset: ['Choose a new password', 'Use the one you will remember.'],
     '2fa': ['Two-factor code', 'Enter the code from your authenticator app.'],

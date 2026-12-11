@@ -314,7 +314,7 @@ export function DashboardComponent() {
                   ) : (
                     <div className={`${card} px-6 py-14 text-center`}>
                       <p className="font-medium text-slate-900 dark:text-white">No courses yet</p>
-                      <p className="mt-1 text-sm text-slate-500">Courses you enrol in appear here with your progress.</p>
+                      <p className="mt-1 text-sm text-slate-500">Courses you enroll in appear here with your progress.</p>
                       <Link to="/courses" className={`${secondaryBtn} mt-5`}>Browse courses</Link>
                     </div>
                   )}

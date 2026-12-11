@@ -34,7 +34,7 @@ export function courseBadge(course: any): string | null {
 
 /**
  * One course for sale. The cover carries the colour; the rest answers what a buyer asks in order: what is it, who teaches it, how
- * good is it, how long, how much. Enrol goes straight to checkout (or sign up first). The whole card is also one link to the
+ * good is it, how long, how much. Enroll goes straight to checkout (or sign up first). The whole card is also one link to the
  * course page, and Preview opens the side panel, neither nested inside the other.
  */
 export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any; onPreview?: (course: any) => void; layout?: 'grid' | 'list' }) {
@@ -72,7 +72,8 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
           </Link>
         </h3>
 
-        <Rating value={course.avg_rating} count={course.review_count} className="mt-2" />
+        {/* A new course shows no rating line at all, rather than a row of "Not rated yet" across the catalog. */}
+        {course.review_count > 0 && <Rating value={course.avg_rating} count={course.review_count} className="mt-2" />}
 
         {course.description && (
           <p className={`mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400 line-clamp-2`}>{course.description}</p>
@@ -109,7 +110,7 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
               onClick={enrol}
               className="min-h-[40px] rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#071b45] active:scale-[0.98] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
             >
-              {course.price_usd > 0 ? 'Enrol now' : 'Start free'}
+              {course.price_usd > 0 ? 'Enroll now' : 'Start free'}
             </button>
           </div>
         </div>

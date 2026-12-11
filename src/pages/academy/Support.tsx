@@ -8,7 +8,7 @@ import { useAcademy } from '../../academy/context';
 const SUPPORT_EMAIL = 'info@spotclm.com';
 
 const FAQS = [
-  { q: 'How do I enrol in a course?', a: 'Open a course from the catalog and choose Enrol. Paid courses go through checkout first. You need an account, and creating one is free.' },
+  { q: 'How do I enroll in a course?', a: 'Open a course from the catalog and choose Enroll. Paid courses go through checkout first. You need an account, and creating one is free.' },
   { q: 'How do I access my certificates?', a: 'Once you complete a course or pass an exam, your certificate appears on the Certifications tab of your student dashboard. From there you can download a PDF or share a direct verification link.' },
   { q: 'How can someone verify my certificate?', a: 'Every certificate carries a credential code. Anyone can enter it in the verify box on the Certifications page to confirm it is genuine and see who it was awarded to.' },
   { q: 'Can I retake a certification exam?', a: 'Yes. If you fail an exam, you can retake it after a 24-hour waiting period. Some premium exams may require an additional fee for retakes after the 3rd attempt.' },
