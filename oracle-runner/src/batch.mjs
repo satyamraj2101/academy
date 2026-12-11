@@ -67,6 +67,9 @@ export function flagsOf({ script, review, warnings = [], minutes, plan }) {
   if (cov.length) flags.push({ level: 'warn', text: `objective${cov.length > 1 ? 's' : ''} ${cov.map(c => c.objective).join(', ')} not fully taught or checked` });
   for (const r of review?.lesson?.repeats || []) flags.push({ level: 'info', text: `repeats: ${r}` });
   for (const o of review?.lesson?.order || []) flags.push({ level: 'info', text: `order: ${o}` });
+  // what the one combined fix could not settle (the review does not loop: whatever is left is listed here for a person)
+  for (const o of review?.open || []) if (o.type === 'ahead') flags.push({ level: 'info', text: `order: scene ${o.scenes[0]}: ${o.note}` });
+  if (review?.changes?.kept === false && review.changes.note) flags.push({ level: 'warn', text: `the reviewer's fixes were not kept: ${review.changes.note}` });
   if (scenes.filter(s => s.quiz).length < 2) flags.push({ level: 'warn', text: 'fewer than 2 quiz questions' });
   for (const w of warnings) if (/manual look|could not|not reviewed/i.test(w)) flags.push({ level: 'warn', text: w.slice(0, 200) });
   if (plan?.objectives?.length && plan.objectives.length < 3) flags.push({ level: 'info', text: 'fewer than 3 learning objectives' });

@@ -4,6 +4,7 @@
 // judge models favour text written by their own family (research on LLM-as-judge self-preference bias). It is advisory: if no reviewer is
 // available the script is still produced and the review pack says it was not reviewed.
 import { complete, routeFor } from '../ai.mjs';
+import { parseIssues } from './review-pass.mjs';
 
 // Alignment (the card shows what is said, every label is said) is NOT judged here: audit.mjs checks it exactly, and a language model over-flags the
 // supplementary detail text that cards carry by design.
@@ -96,22 +97,30 @@ export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, e
   return all;
 }
 
-/** Does the whole lesson cover every objective, and does it repeat itself? */
+/** Does the whole lesson cover every objective, repeat itself, or teach in the wrong order? One call reads all the scenes in full, so it can name every problem at once. */
 export async function reviewLesson({ lessonTitle, source, plan, scenes, kinds, env }) {
-  const list = scenes.map((sc, i) => ({ n: i + 1, kind: kinds[i], objectives: plan.scenes[i]?.objectives || [], says: String(sc.narration || (sc.quiz ? sc.quiz.question : '')).split(/(?<=[.!?])\s+/).slice(0, 3).join(' ') }));
-  const prompt = `You review ONE lesson video for complete beginners in a premium course. Check, from the LESSON TEXT and the scene list below:
+  const list = scenes.map((sc, i) => ({ n: i + 1, kind: kinds[i], objectives: plan.scenes[i]?.objectives || [], says: sc.quiz ? `QUIZ: ${sc.quiz.question} Options: ${(sc.quiz.options || []).join(' / ')}` : String(sc.narration || '').slice(0, 700) }));
+  const prompt = `You review ONE lesson video for complete beginners in a premium course. Read ALL the scenes below and report EVERY problem in ONE answer (the scenes will be fixed together, so a problem you leave out comes back later). Check, from the LESSON TEXT and the scenes:
 1. For each learning objective: is it actually TAUGHT in the scenes that claim it (not only named), and is it CHECKED by a quiz or the recap?
-2. Does any scene repeat an idea or an opening another scene already used, or add nothing?
-3. Is the order sensible for a beginner (no term used before it is explained)?
+2. REPEATS: does any scene repeat an idea or an opening that an earlier scene already used, without adding anything new?
+3. EMPTY: does any scene add nothing at all (a pause, a restatement), so that the video is better without it?
+4. ORDER: is anything used or asked before it is taught (a term, a step, a quiz question about something later in the video)? Scenes must follow the order the lesson teaches things in.
 LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
 LESSON TEXT:
 ${source.text}
-SCENES (first sentences only): ${JSON.stringify(list)}
-Reply with ONLY JSON: {"coverage":[{"objective":1,"taught":true,"checked":true,"note":"empty if fine"}],"repeats":["scene 5 repeats scene 2: ..."],"order":["a term used before it is explained: ..."],"summary":"two sentences"}`;
-  const r = await complete('judge', prompt, { json: true, env, maxOut: 1800 });
+SCENES: ${JSON.stringify(list)}
+Reply with ONLY JSON: {"coverage":[{"objective":1,"taught":true,"checked":true,"note":"empty if fine"}],"issues":[{"type":"order|repeat|empty|ahead","scenes":[5],"action":"rewrite|move|drop","after":4,"note":"what is wrong, in one sentence"}],"summary":"two sentences"}
+"scenes" lists the scene numbers that must CHANGE (for a repeat, the LATER scene). "action": "move" puts that scene after scene "after" (use it when the content is fine but comes too early); "drop" removes a scene that adds nothing; otherwise "rewrite". An empty "issues" list means the lesson is fine.`;
+  const r = await complete('judge', prompt, { json: true, env, maxOut: 2200 });
   let d; try { d = JSON.parse(r.text); } catch { return null; }
-  return { coverage: Array.isArray(d.coverage) ? d.coverage.slice(0, 10) : [], repeats: (Array.isArray(d.repeats) ? d.repeats : []).map(String).slice(0, 6), order: (Array.isArray(d.order) ? d.order : []).map(String).slice(0, 6), summary: String(d.summary || '').slice(0, 400), by: `${r.provider}:${r.model}` };
+  if (!d || Array.isArray(d)) d = {};
+  const text = (v) => (Array.isArray(v) ? v : []).map(String).slice(0, 6);
+  const issues = parseIssues(d.issues, scenes.length);
+  // the older list fields are kept for the review pack and the studio's list ("repeats: ...", "order: ..."): they are written from the structured issues
+  const repeats = [...text(d.repeats), ...issues.filter(x => x.type === 'repeat' || x.type === 'empty').map(x => `scene ${x.scenes[0]}: ${x.note}`)];
+  const order = [...text(d.order), ...issues.filter(x => x.type === 'order' || x.type === 'ahead').map(x => `scene ${x.scenes[0]}: ${x.note}`)];
+  return { coverage: Array.isArray(d.coverage) ? d.coverage.slice(0, 10) : [], repeats: [...new Set(repeats)].slice(0, 6), order: [...new Set(order)].slice(0, 6), issues, summary: String(d.summary || '').slice(0, 400), by: `${r.provider}:${r.model}` };
 }
 
 /** The average of each dimension, and the weakest scenes, for the review pack and the tracker. */

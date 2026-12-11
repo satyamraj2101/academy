@@ -11,7 +11,8 @@ import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWi
 import { inventedNames } from './spell.mjs';
 import { auditScript } from './audit.mjs';
 import { shapeProblems } from './cards.mjs';
-import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, WEAK_AT } from './review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge } from './review.mjs';
+import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 
 const KINDS = ['hook', 'define', 'steps', 'anatomy', 'timeline', 'story', 'quiz', 'bridge', 'recap'];
@@ -272,7 +273,7 @@ ${String(extraFacts).trim()}` };
   if (!plan) throw new Error(`The AI could not plan the video. Last problems:\n${feedback}`);
 
   // 2. write every scene, four at a time
-  const total = plan.scenes.length;
+  let total = plan.scenes.length;
   const prev = {};                                   // the last sentence of each scene, so the next one can connect to it
   let scenes;
   if (resume) {      // a revision: the scenes the creator did not comment on are kept exactly as they were
@@ -294,18 +295,18 @@ ${String(extraFacts).trim()}` };
   void prev;
 
   // 3. assemble and check; a scene that is flagged is rewritten on its own (up to two rounds), not the whole script
-  const build = () => {
+  const build = (sc = scenes, pl = plan) => {
     onProgress?.('Checking the whole script');
-    const all = scenes.map((s, i) => ({ ...s, id: `s${i + 1}` }));
+    const all = sc.map((s, i) => ({ ...s, id: `s${i + 1}` }));
     if (position?.first) all.splice(1, 0, castScene());
-    const drafted = { title: plan.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
+    const drafted = { title: pl.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
     const { script, notes } = repairScript(drafted);
     let v = validateScript(script);
     let problems = v.ok ? [] : v.errors;
     // the structure of every scene is checked again on the finished script: a scene that still cannot be drawn (a card with one block while Soomy names
     // four, a narration far too short) is rewritten on its own, and if it still fails the whole script fails. It is never shipped with a warning.
     const structural = [];
-    scenes.forEach((s, i) => { for (const p of structuralProblems(s, plan.scenes[i])) structural.push(`scene ${position?.first ? (i === 0 ? 1 : i + 2) : i + 1} (${s.id}): ${p}`); });
+    sc.forEach((s, i) => { for (const p of structuralProblems(s, pl.scenes[i])) structural.push(`scene ${position?.first ? (i === 0 ? 1 : i + 2) : i + 1} (${s.id}): ${p}`); });
     problems.push(...structural);
     if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text, lessonTitle: lesson.title }).problems);
     if (problems.length && v.ok) {
@@ -337,34 +338,39 @@ ${String(extraFacts).trim()}` };
     err.raw = r.drafted;
     throw err;
   }
-  // 4. the review: a second model (a different family) scores every scene against the rubric; weak scenes are written again with its instruction.
-  // A rewrite is only kept if the scene still passes every structural check; the reviewer is advisory, so no reviewer never stops a script.
-  const kinds = plan.scenes.map(s => s.kind), review = { rounds: 0, skipped: null, scenes: [], lesson: null, summary: null, rewritten: 0 };
+  // 4. the review: ONE look at the whole script collects every problem (scene scores, repeats, order, coverage, quizzes before their teaching), ONE combined
+  // fix handles them together (reorder, drop, rewrite each scene with all of its issues and its neighbours), ONE re-check, then it stops and lists what is open.
+  // A fixed version is only kept if it passes every structural check and has no more problems than before. No reviewer never stops a script.
+  const kinds0 = plan.scenes.map(s => s.kind), review = { rounds: 0, skipped: null, scenes: [], lesson: null, summary: null, rewritten: 0, open: [], changes: null };
   if (!env.AI_NO_REVIEW) {
     const jenv = withDifferentJudge(env, ctx.writers);
     try {
-      for (let round = 1; round <= 2; round++) {
-        onProgress?.(round === 1 ? 'Reviewing the script' : 'Reviewing the rewritten scenes');
-        review.scenes = await reviewScenes({ lessonTitle: lesson.title, source, plan, scenes, kinds, env: jenv });
-        review.rounds = round;
-        // in a revision only the scenes the creator commented on may change: another weak scene stays as it is and is flagged in the review
-        const weak = review.scenes.filter(needsRewrite).filter(w => !resume || resume.rewrite.has(w.n - 1)).slice(0, 5);
-        if (!weak.length || round === 2) break;
-        onProgress?.(`Rewriting ${weak.length} scene${weak.length > 1 ? 's' : ''} the reviewer sent back`);
-        const before = weak.map(w => scenes[w.n - 1]);
-        await pool(weak, 3, async (w) => {
-          const i = w.n - 1, prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
-          const low = Object.entries(w.scores).filter(([, v]) => v <= WEAK_AT).map(([d, v]) => `${d} ${v}/5`).join(', ');
-          const fresh = await writeScene(plan.scenes[i], i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx, `- A reviewer scored your last version low (${low}): ${[w.fix, ...w.issues].filter(Boolean).join(' ')}`);
-          if (fresh && !fresh._unresolved) scenes[i] = fresh;
-        });
-        const again = build();
-        if (again.problems.length) { weak.forEach((w, k) => { scenes[w.n - 1] = before[k]; }); }      // a rewrite that breaks a check is thrown away
-        else { r = again; review.rewritten += weak.length; }
-      }
+      onProgress?.('Reviewing the script');
+      const collect = async (pl, sc) => {
+        const kinds = pl.scenes.map(s => s.kind);
+        const rows = await reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv });
+        let lessonReview = null, lessonSkipped = null;
+        try { lessonReview = await reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv }); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
+        // in a revision a weak scene the creator did not comment on is reported, not changed (reviewAndFix freezes it)
+        return { rows, lesson: lessonReview, lessonSkipped, issues: mergeIssues({ rows, lesson: lessonReview, plan: pl, needsRewrite }) };
+      };
+      const frozen = new Set(resume ? scenes.map((_, i) => i).filter(i => !resume.rewrite.has(i)) : []);
+      const out = await reviewAndFix({
+        plan, scenes, frozen, collect, planOk: planProblems, onProgress,
+        rewrite: async (i, instruction, pl, sc) => writeScene(pl.scenes[i], i + 1, pl.scenes.length, pl, i > 0 && pl.scenes[i - 1].kind !== 'quiz' ? `the previous scene was about: ${pl.scenes[i - 1].topic}` : '', ctx, instruction),
+        rebuild: (pl, sc) => build(sc, pl),
+      });
+      void kinds0;
+      if (out.kept && out.built) { plan = out.plan; scenes = out.scenes; total = plan.scenes.length; r = out.built; }
+      review.rounds = out.rounds;
+      review.scenes = out.final.rows;
+      review.lesson = out.final.lesson;
+      if (out.final.lessonSkipped) review.lessonSkipped = out.final.lessonSkipped;
+      review.open = out.open.map(({ type, scenes: ns, note, reason }) => ({ type, scenes: ns, note, reason }));
+      review.rewritten = out.changes.rewritten.length;
+      review.changes = { ...out.changes, kept: out.kept, ...(out.note ? { note: out.note } : {}) };
       review.summary = summarize(review.scenes);
       if (review.scenes.length < scenes.length) review.incomplete = `the reviewer scored ${review.scenes.length} of ${scenes.length} scenes`;
-      try { review.lesson = await reviewLesson({ lessonTitle: lesson.title, source, plan, scenes, kinds, env: jenv }); } catch (e) { review.lessonSkipped = String(e.message).slice(0, 120); }
     } catch (e) { review.skipped = String(e.message || e).slice(0, 200); }
   } else review.skipped = 'switched off (AI_NO_REVIEW)';
   return { script: { ...r.v.script, engine: 'stage' }, review, plan, parts: scenes.map(({ _unresolved, ...rest }) => rest), extraChars: String(extraFacts).trim().length, writers: Object.fromEntries(ctx.writers || []), warnings: [...r.notes, ...unresolved.map(u => `scene needed a manual look: ${u}`), ...(review.skipped ? [`the script was not reviewed by a second model: ${review.skipped}`] : []), ...(review.incomplete ? [`the review is incomplete: ${review.incomplete}`] : [])], source, ai: ctx.ai, attempts: 1, escalations: ctx.escalations || 0, escalationsSkipped: ctx.escalationsSkipped || 0 };
