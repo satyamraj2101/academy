@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
 import { HapticButton } from '../../components/HapticButton';
+import { CourseThumbnail } from '../../components/CourseThumbnail';
 import { Loader2, ArrowLeft, ShieldCheck, CheckCircle2, CreditCard } from 'lucide-react';
 import { toast } from '../../lib/toast';
 
@@ -222,9 +223,11 @@ export default function CheckoutPage() {
   if (loading || userLoading) return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
   if (error || !course) return <div className="min-h-screen pt-32 text-center"><p className="text-red-500 font-medium">{error}</p></div>;
 
-  const priceFormatted = currency === 'USD'
-    ? `$${(course.price_usd / 100).toFixed(2)}`
-    : `₹${(course.price_inr / 100).toFixed(0)}`;
+  // Prices are stored in cents (USD) and paise (INR). Dollars show cents only when there are some; rupees use Indian grouping.
+  const money = (minor: number, cur: 'USD' | 'INR') => cur === 'USD'
+    ? (minor / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: minor % 100 ? 2 : 0 })
+    : (minor / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+  const priceFormatted = currency === 'USD' ? money(course.price_usd, 'USD') : money(course.price_inr, 'INR');
 
   if (success) {
     return (
@@ -233,8 +236,8 @@ export default function CheckoutPage() {
           <div className="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6">
             <CheckCircle2 className="w-10 h-10" />
           </div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white mb-2">You are enrolled</h2>
-          <p className="text-slate-600 dark:text-slate-400 mb-8">You now have full access to {course.title}. Redirecting you to the course player...</p>
+          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white mb-2">You're enrolled in {course.title}</h2>
+          <p className="text-slate-600 dark:text-slate-400 mb-8">Taking you to the first lesson now…</p>
           <Loader2 className="w-6 h-6 animate-spin text-slate-500 mx-auto" />
         </div>
       </div>
@@ -244,7 +247,7 @@ export default function CheckoutPage() {
   return (
     <div className="pt-24 pb-16 min-h-screen bg-slate-50 dark:bg-slate-950">
       <Helmet>
-        <title>Checkout | SpotCLM Academy</title>
+        <title>Complete your enrollment | SpotCLM Academy</title>
       </Helmet>
 
       <div className="max-w-4xl mx-auto px-6">
@@ -256,12 +259,12 @@ export default function CheckoutPage() {
           
           {/* Order summary */}
           <div>
-            <h1 className="text-3xl font-semibold text-slate-900 dark:text-white mb-6">Order summary</h1>
+            <h1 className="text-3xl font-semibold text-slate-900 dark:text-white mb-6">Complete your enrollment</h1>
             
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-card p-6 shadow-sm mb-6">
               <div className="flex gap-4">
                 <div className="w-24 h-24 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0 overflow-hidden">
-                  <img src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=300&auto=format&fit=crop" alt="Course" className="w-full h-full object-cover" />
+                  <CourseThumbnail imageUrl={course.image_url} title={course.title} category={course.category} />
                 </div>
                 <div className="flex-1">
                   <h3 className="font-medium text-slate-900 dark:text-white line-clamp-2 leading-tight mb-2">{course.title}</h3>
@@ -276,14 +279,14 @@ export default function CheckoutPage() {
                 </div>
                 {creditsToApplyCents > 0 && (
                   <div className="flex justify-between items-center mb-3 text-emerald-600 dark:text-emerald-400">
-                    <span>Wallet Credit Applied</span>
-                    <span className="font-medium">−₹{(creditsToApplyCents / 100).toFixed(2)}</span>
+                    <span>Wallet credit</span>
+                    <span className="font-medium">−{money(creditsToApplyCents, 'INR')}</span>
                   </div>
                 )}
                 <div className="flex justify-between items-center text-lg font-semibold mt-6">
                   <span className="text-slate-900 dark:text-white">Total</span>
                   <span className="tabular text-slate-900 dark:text-white">
-                    {currency === 'INR' ? `₹${((course.price_inr - creditsToApplyCents) / 100).toFixed(0)}` : priceFormatted}
+                    {currency === 'INR' ? money(course.price_inr - creditsToApplyCents, 'INR') : priceFormatted}
                   </span>
                 </div>
               </div>
@@ -293,7 +296,7 @@ export default function CheckoutPage() {
               <label className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-card p-4 shadow-sm mb-6 cursor-pointer">
                 <input type="checkbox" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} className="w-4 h-4 accent-indigo-600" />
                 <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  Use my wallet balance (₹{(creditsAvailableCents / 100).toFixed(2)} available)
+                  Use my wallet balance ({money(creditsAvailableCents, 'INR')} available)
                 </span>
               </label>
             )}
@@ -370,7 +373,7 @@ export default function CheckoutPage() {
               ) : (
                 <>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-medium text-slate-900 dark:text-white">Enter Card Details</h3>
+                    <h3 className="font-medium text-slate-900 dark:text-white">Card details</h3>
                     <button 
                       onClick={() => setCheckoutSession(null)}
                       className="text-xs font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -385,7 +388,7 @@ export default function CheckoutPage() {
                       appearance: {
                         theme: 'flat',
                         variables: {
-                          colorPrimary: '#4f46e5',
+                          colorPrimary: '#0a255c',
                         }
                       }
                     }}
