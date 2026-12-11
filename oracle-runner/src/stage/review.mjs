@@ -21,6 +21,26 @@ export function withDifferentJudge(env, writers) {
   return keep.length ? { ...env, AI_JUDGE: keep.join(',') } : env;
 }
 
+/**
+ * Runs a review call with the other-family reviewers first. When they are all used up for now (the daily limit of a free tier), the call is made again
+ * with the whole judge chain, which can end on the writer's own family, so the script is still reviewed; `onSameFamily(why)` says it happened, because a
+ * reviewer of the writer's own family scores a little too kindly. Once the fallback was needed, later calls go straight to the whole chain.
+ */
+export function judgeWithFallback(env, judgeEnv, onSameFamily) {
+  let current = judgeEnv;
+  return async (call) => {
+    try { return await call(current); }
+    catch (e) {
+      const spent = e?.code === 'AI_EXHAUSTED' || /used up|All (usable )?providers failed/i.test(String(e?.message));
+      if (!spent || current === env) throw e;
+      const out = await call(env);
+      current = env;
+      onSameFamily(String(e.message || e).slice(0, 120));
+      return out;
+    }
+  };
+}
+
 export const DIMENSIONS = ['accuracy', 'clarity', 'concreteness', 'flow', 'focus'];
 export const WEAK_AT = 3;     // a score of 3 or less is a candidate
 /** Low means: a score of 2 or less, or a 3 with an average under 4. A scene with one 3 among 4s and 5s is fine and is not sent back or flagged. */

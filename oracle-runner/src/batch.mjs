@@ -60,6 +60,7 @@ export function flagsOf({ script, review, warnings = [], minutes, plan }) {
   const scenes = script?.scenes || [];
   if (minutes != null && minutes < 4) flags.push({ level: 'warn', text: `short: about ${minutes} minutes (the target is 5 to 6 at the faster voice; the lesson text may be too thin)` });
   if (review?.skipped) flags.push({ level: 'warn', text: `not reviewed by a second model: ${review.skipped}` });
+  if (review?.sameFamily) flags.push({ level: 'info', text: `reviewed by the same model family as the writer (less independent), because the other reviewers were used up for now: ${review.sameFamily}` });
   if (review?.incomplete) flags.push({ level: 'warn', text: `review incomplete: ${review.incomplete}` });
   const weak = review?.summary?.weak || [];
   if (weak.length) flags.push({ level: 'warn', text: `the reviewer still rates ${weak.length} scene${weak.length > 1 ? 's' : ''} low: ${weak.map(n => `#${n}`).join(', ')}` });
@@ -71,7 +72,8 @@ export function flagsOf({ script, review, warnings = [], minutes, plan }) {
   for (const o of review?.open || []) if (o.type === 'ahead') flags.push({ level: 'info', text: `order: scene ${o.scenes[0]}: ${o.note}` });
   if (review?.changes?.kept === false && review.changes.note) flags.push({ level: 'warn', text: `the reviewer's fixes were not kept: ${review.changes.note}` });
   if (scenes.filter(s => s.quiz).length < 2) flags.push({ level: 'warn', text: 'fewer than 2 quiz questions' });
-  for (const w of warnings) if (/manual look|could not|not reviewed/i.test(w)) flags.push({ level: 'warn', text: w.slice(0, 200) });
+  // the writer's own warning list repeats that no review happened: it is already flagged above
+  for (const w of warnings) if (/manual look|could not|not reviewed/i.test(w) && !(review?.skipped && /not reviewed/i.test(w))) flags.push({ level: 'warn', text: w.slice(0, 200) });
   if (plan?.objectives?.length && plan.objectives.length < 3) flags.push({ level: 'info', text: 'fewer than 3 learning objectives' });
   return flags;
 }

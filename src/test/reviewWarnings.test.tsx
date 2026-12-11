@@ -44,6 +44,12 @@ describe('what a warning means', () => {
     expect(i.targets).toEqual([]);
     expect(i.notePrompt).toMatch(/Objective 2 is not checked by a question/);
   });
+  it('explains a review by the writer\'s own model family, apart from a review that did not happen', () => {
+    const same = describeIssue({ level: 'info', text: 'reviewed by the same model family as the writer (less independent), because the other reviewers were used up for now: cloudflare daily limit' }, {}, scenes);
+    expect(same.why).toMatch(/same kind of model as the writer/);
+    const none = describeIssue({ level: 'warn', text: 'not reviewed by a second model: capacity used up' }, {}, scenes);
+    expect(none.why).toMatch(/No second model checked/);
+  });
   it('takes the frame late in the scene', () => {
     expect(shotFor(video.chapters, 's2')).toEqual({ start: 20, end: 70, time: 60 });
     expect(shotFor(video.chapters, 'gone')).toBeNull();

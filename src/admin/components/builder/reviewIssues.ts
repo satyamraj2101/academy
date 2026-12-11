@@ -59,6 +59,7 @@ export function describeIssue(flag: Flag, review: DraftReview, scenes: Scene[]):
   if (/^short:/i.test(text)) return whole(text, 'The target length is 5 to 6 minutes. A very short video usually skips explanation or examples.', 'The video is too short. Add explanation and one everyday example to the thinnest scenes, using only the lesson text.');
   if (/fewer than 2 quiz/i.test(text)) return whole(text, 'Questions during the video check that students are following.', 'Add quiz questions so that the video has at least 2.');
   if (/fewer than 3 learning objectives/i.test(text)) return whole(text, 'Very few objectives usually means the lesson text is thin.', 'Cover at least 3 learning objectives, using only the lesson text.');
+  if (/same model family as the writer/i.test(text)) return whole(text, 'The reviewer is the same kind of model as the writer, and such a reviewer tends to score a little too kindly. The check happened, but read the script yourself.', '');
   if (/not reviewed|review incomplete/i.test(text)) return whole(text, 'No second model checked all of this script, so read it yourself before approving.', '');
 
   const named = sceneNumbers(text, scenes.length);

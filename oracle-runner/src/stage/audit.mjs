@@ -102,7 +102,7 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     if (s.card.type === 'cast') for (const p of (s.card.data?.people || [])) if (p.name && !narrLower.includes(String(p.name).toLowerCase())) problems.push(`${where}: the card shows ${p.name} but Soomy never names ${p.name} in the narration; introduce them by name`);
     // the first word of the term ("Renew/Change/End" -> "renew"), compared with the narration's words, so punctuation never hides a match
     const termWord = String(s.card.data?.term || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0];
-    if (s.card.type === 'define' && termWord && !narrLower.split(/[^a-z0-9]+/).some(w => w === termWord || w.startsWith(termWord))) problems.push(`${where}: the card defines "${s.card.data.term}" but Soomy never says it; say the term while he defines it`);
+    if (s.card.type === 'define' && termWord && !narrLower.split(/[^a-z0-9]+/).some(w => w === termWord || w.startsWith(stem(termWord)))) problems.push(`${where}: the card defines "${s.card.data.term}" but Soomy never says it; say the term while he defines it`);
     if (s.card.type === 'timeline') for (const m of (s.card.data?.markers || [])) {
       const w4 = (String(m.label || '').toLowerCase().match(/[a-z]{4,}/g) || []);
       if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the timeline shows "${m.label}" but Soomy never talks about it; name it in the narration`);

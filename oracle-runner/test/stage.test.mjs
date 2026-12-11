@@ -427,3 +427,23 @@ test('the opening card must name what the lesson is about, and a story card show
   assert.equal(audit(hook('What is a', 'contract?')).length, 0);
   assert.equal(audit(hook('Understanding', 'Contracts')).length, 0);
 });
+
+test('a define card whose term is plural ("Foundations") is matched by the singular in the narration', () => {
+  const sc = (narration) => ({ id: 's2', mood: 'warm', soomy: { pose: 'rest' }, narration, card: { type: 'define', data: { term: 'Foundations', meaning: 'The basic ideas everything else builds on.', example: { label: 'EXAMPLE', line: 'Learn the foundation first.' } } } });
+  const audit = (n) => auditScript({ title: 'x', unit: '', scenes: [sc(n)] }, { scenesOnly: true }).problems.filter(p => /never says it/.test(p));
+  assert.equal(audit('Every course starts with the foundation: the basic ideas that the rest builds on.').length, 0);
+  assert.equal(audit('These are the foundations of the course.').length, 0);
+  assert.equal(audit('Every course starts with a few basic ideas that the rest builds on.').length, 1, 'a narration that never says it is still flagged');
+});
+
+test('plan problems say what was planned, so the next try can fix it', async () => {
+  const { planProblems } = await import('../src/stage/write-chunked.mjs');
+  const scene = (kind, objectives) => ({ kind, topic: 't', ...(objectives ? { objectives } : {}) });
+  const base = [scene('hook'), scene('define', [1]), scene('steps', [2]), scene('quiz', [1]), scene('quiz', [2]), scene('story'), scene('define', [3]), scene('recap', [1, 2, 3])];
+  const bad = planProblems({ scenes: base, objectives: ['Explain what CLM means', 'Name the stages', 'Short'] }).join('\n');
+  assert.match(bad, /next to each other \(scenes 4 and 5 are neighbours/);
+  assert.match(bad, /you gave 3; number 3 is too short/);
+  const few = planProblems({ scenes: base, objectives: ['Explain what CLM means'] }).join('\n');
+  assert.match(few, /you gave 1/);
+  assert.match(planProblems({ scenes: base.map(s => (s.kind === 'quiz' ? scene('define') : s)), objectives: ['Explain what CLM means', 'Name the stages', 'Describe a renewal'] }).join('\n'), /you planned 0/);
+});

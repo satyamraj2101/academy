@@ -11,7 +11,7 @@ import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWi
 import { inventedNames } from './spell.mjs';
 import { auditScript } from './audit.mjs';
 import { shapeProblems } from './cards.mjs';
-import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge } from './review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, judgeWithFallback } from './review.mjs';
 import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 
@@ -73,10 +73,13 @@ export function planProblems(plan) {
   if (sc[sc.length - 1].kind !== 'recap') p.push('the last scene must be "recap"');
   if (sc.slice(1).some(s => s.kind === 'hook')) p.push('only scene 1 may be "hook"');
   const q = sc.map((s, i) => s.kind === 'quiz' ? i : -1).filter(i => i >= 0);
-  if (q.length < 2 || q.length > 3) p.push('plan 2 or 3 "quiz" scenes');
+  if (q.length < 2 || q.length > 3) p.push(`plan 2 or 3 "quiz" scenes (you planned ${q.length}${q.length ? `, at scene ${q.map(i => i + 1).join(', ')}` : ''})`);
   // every objective is taught, and checked by a quiz or the recap: this is what makes "students learn everything" something we can verify
   const obj = plan.objectives;
-  if (!Array.isArray(obj) || obj.length < 3 || obj.length > 8 || obj.some(o => typeof o !== 'string' || o.trim().length < 8)) p.push('give 3 to 8 learning objectives in "objectives", each a short testable statement that starts with a verb');
+  if (!Array.isArray(obj) || obj.length < 3 || obj.length > 8 || obj.some(o => typeof o !== 'string' || o.trim().length < 8)) {
+    const n = Array.isArray(obj) ? obj.length : 0, short = Array.isArray(obj) ? obj.map((o, i) => (typeof o !== 'string' || o.trim().length < 8 ? i + 1 : 0)).filter(Boolean) : [];
+    p.push(`give 3 to 8 learning objectives in "objectives", each a short testable statement of at least 8 characters that starts with a verb (you gave ${n}${short.length ? `; number ${short.join(', ')} ${short.length === 1 ? 'is' : 'are'} too short or not text` : ''})`);
+  }
   else {
     const taught = new Set(), checked = new Set();
     for (const s of sc) for (const k of (Array.isArray(s.objectives) ? s.objectives : [])) (['quiz', 'recap'].includes(s.kind) ? checked : taught).add(Number(k));
@@ -86,7 +89,8 @@ export function planProblems(plan) {
     });
   }
   if (q.some(i => i < 3)) p.push('a quiz must come after at least two teaching scenes');
-  if (q.some((i, k) => k && i - q[k - 1] < 2)) p.push('do not put two quiz scenes next to each other');
+  const touching = q.filter((i, k) => k && i - q[k - 1] < 2);
+  if (touching.length) p.push(`do not put two quiz scenes next to each other (scenes ${touching.map(i => `${i} and ${i + 1}`).join('; ')} are neighbours: put a teaching scene or a bridge between them)`);
   if (!sc.some(s => s.kind === 'story')) p.push('plan at least one "story" scene (Lily asks a question)');
   if (sc.filter(s => s.kind === 'bridge').length > 2) p.push('at most 2 "bridge" scenes');
   return p;
@@ -344,14 +348,15 @@ ${String(extraFacts).trim()}` };
   // A fixed version is only kept if it passes every structural check and has no more problems than before. No reviewer never stops a script.
   const kinds0 = plan.scenes.map(s => s.kind), review = { rounds: 0, skipped: null, scenes: [], lesson: null, summary: null, rewritten: 0, open: [], changes: null };
   if (!env.AI_NO_REVIEW) {
-    const jenv = withDifferentJudge(env, ctx.writers);
+    // The reviewer is a different family from the writer; when every such reviewer is used up for now the whole judge chain is used instead, and the review says so.
+    const judged = judgeWithFallback(env, withDifferentJudge(env, ctx.writers), (why) => { review.sameFamily = why; });
     try {
       onProgress?.('Reviewing the script');
       const collect = async (pl, sc) => {
         const kinds = pl.scenes.map(s => s.kind);
-        const rows = await reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv, firstLesson: !!position?.first });
+        const rows = await judged(je => reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first }));
         let lessonReview = null, lessonSkipped = null;
-        try { lessonReview = await reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: jenv, firstLesson: !!position?.first }); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
+        try { lessonReview = await judged(je => reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first })); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
         // the checks that need no model (on-screen text for spoken terms, card shapes, spelling, timing) are a third source in the same list
         const issues = mergeIssues({ rows, lesson: lessonReview, plan: pl, needsRewrite });
         const built = build(sc, pl);
