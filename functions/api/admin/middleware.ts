@@ -27,7 +27,7 @@ export interface AdminContext {
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Cf-Access-Jwt-Assertion',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Cf-Access-Jwt-Assertion, X-Acting-As',
   'Content-Type': 'application/json',
 };
 
@@ -91,6 +91,20 @@ export async function verifyAdminRequest(
     const serviceContext = await resolveServiceApiKey(env, authHeaderForKey.slice(7));
     if (!serviceContext) {
       return { error: errorResponse('Unauthorized — invalid or revoked service API key', 401) };
+    }
+    // The connector gateway signs each course creator in itself and then asks to act as them. Only a key that was given the "act_as"
+    // permission may do that, and only as an admin who exists and is active: that admin's own role and permissions apply, and the audit
+    // log names them. Without the header a service key is what it always was.
+    const actAs = request.headers.get('X-Acting-As')?.trim().toLowerCase();
+    if (actAs) {
+      if (!serviceContext.admin.permissions.includes('act_as')) {
+        return { error: errorResponse('Forbidden — this service key may not act as an admin', 403) };
+      }
+      const person = await env.DB.prepare('SELECT * FROM admin_users WHERE lower(email) = ? AND is_active = 1').bind(actAs).first() as any;
+      if (!person) return { error: errorResponse('Forbidden — that admin account was not found or is inactive', 403) };
+      let personPermissions: string[] = [];
+      try { personPermissions = JSON.parse(person.permissions as unknown as string || '[]'); } catch { /* ignore */ }
+      return { context: { admin: { ...person, permissions: personPermissions }, db: env.DB } };
     }
     return { context: serviceContext };
   }

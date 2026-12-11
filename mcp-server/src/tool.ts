@@ -4,7 +4,8 @@ import { z, type ZodRawShape } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AcademyClient, ApiError } from './client.js';
 
-export interface Ctx { api: AcademyClient }
+import type { FileAccess } from './files.js';
+export interface Ctx { api: AcademyClient; /** what this host can do with files (nothing, a disk, or a place to share a download from) */ files?: FileAccess }
 
 export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   name: string;

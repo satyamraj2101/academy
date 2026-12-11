@@ -1,0 +1,22 @@
+{
+  // The Academy MCP server as an online connector (Settings > Connectors > Add custom connector).
+  // It signs course creators in through Cloudflare Access and acts as them on the studio site. See README.md for the one-time setup.
+  "name": "spotclm-academy-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "kv_namespaces": [
+    // holds the sign-in state, the tokens and the short-lived download links. Create it once: npx wrangler kv namespace create OAUTH_KV
+    { "binding": "OAUTH_KV", "id": "REPLACE_WITH_KV_ID" }
+  ],
+  "vars": {
+    // the studio site's admin API (behind Cloudflare Access)
+    "ACADEMY_ADMIN_BASE_URL": "https://spotclm-academy.pages.dev/api/admin"
+  },
+  // one copy of these, shared with the tools in ../mcp-server/src
+  "alias": {
+    "zod": "./node_modules/zod",
+    "@modelcontextprotocol/sdk": "./node_modules/@modelcontextprotocol/sdk"
+  }
+}

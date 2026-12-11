@@ -13,6 +13,7 @@ import { ALL_TOOLS, buildServer } from '../../mcp-server/src/index';
 import { AcademyClient } from '../../mcp-server/src/client';
 import { piecesOf } from '../../mcp-server/src/helpers';
 import { MAX_REPLY, text } from '../../mcp-server/src/tool';
+import { nodeFiles } from '../../mcp-server/src/nodeFiles';
 import { partsOf } from '../../functions/api/admin/academy/_restructure';
 
 // ---------------------------------------------------------------- the endpoints that exist
@@ -202,10 +203,11 @@ describe('the server, through a real client', () => {
 });
 
 describe('the new tools send what the endpoints expect', () => {
-  const run = async (name: string, args: any, over: Record<string, any> = {}) => {
+  const shared: { name: string; type: string; size: number }[] = [];
+  const run = async (name: string, args: any, over: Record<string, any> = {}, files: any = { ...nodeFiles, share: async (b: Uint8Array, n: string, t: string) => { shared.push({ name: n, type: t, size: b.length }); return `https://connector.example/files/${n}`; } }) => {
     const { api, calls } = fakeApi(over);
     const t = ALL_TOOLS.find(x => x.name === name)!;
-    const result = await t.run(args, { api });
+    const result = await t.run(args, { api, files });
     return { result, calls };
   };
 
@@ -295,5 +297,26 @@ describe('the new tools send what the endpoints expect', () => {
     const { result } = await run('export_plan_zip', { plan_id: 'p1', save_to: to });
     expect(fs.readFileSync(to).length).toBe(2);
     expect(result).toMatchObject({ saved: to, bytes: 2 });
+  });
+
+  it('online, with no disk: a path is refused with a plain reason, and an address works', async () => {
+    const online = { share: async () => 'https://connector.example/files/plan.zip' };
+    await expect(run('import_plan_zip', { plan_id: 'p1', file_path: 'C:/x.zip' }, {}, online)).rejects.toThrow(/cannot read files from your computer/);
+    await expect(run('upload_file', { file_path: 'C:/x.png' }, {}, online)).rejects.toThrow(/cannot read files from your computer/);
+    const exported = await run('export_plan_zip', { plan_id: 'p1' }, {}, online);
+    expect(exported.result).toMatchObject({ download_url: 'https://connector.example/files/plan.zip', expires: 'in one hour' });
+    await expect(run('export_plan_zip', { plan_id: 'p1', save_to: 'C:/out.zip' }, {}, online)).rejects.toThrow(/cannot write files/);
+  });
+
+  it('online, a zip given as an address is fetched and sent on', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(new Uint8Array([80, 75, 3, 4]), { status: 200 })) as any;
+    try {
+      const { calls } = await run('import_plan_zip', { plan_id: 'p1', url: 'https://files.example/plan.zip' }, {}, {});
+      expect(calls[0].body).toEqual({ id: 'p1', file: '[file plan.zip]' });
+      const course = await run('import_course_zip', { course_id: 'c1', url: 'https://files.example/folders.zip' }, {}, {});
+      expect(course.calls[0].path).toBe('/academy/courses/c1/import-zip');
+      await expect(run('import_plan_zip', { plan_id: 'p1', url: 'http://files.example/plan.zip' }, {}, {})).rejects.toThrow(/https/);
+    } finally { globalThis.fetch = real; }
   });
 });

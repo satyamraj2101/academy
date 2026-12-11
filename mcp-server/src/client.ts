@@ -16,12 +16,14 @@ export interface ClientConfig {
   accessId?: string;
   accessSecret?: string;
   timeoutMs?: number;
+  /** headers added to every request (the connector sends X-Acting-As: the admin who signed in) */
+  extraHeaders?: Record<string, string>;
   fetchImpl?: typeof fetch;
   /** waits between tries of a read that failed with a busy server; tests set it to 0 */
   retryDelayMs?: number;
 }
 
-export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ClientConfig {
+export function configFromEnv(env: Record<string, string | undefined> = (globalThis as any).process?.env ?? {}): ClientConfig {
   return {
     baseUrl: (env.ACADEMY_ADMIN_BASE_URL || 'https://spotclm-academy.pages.dev/api/admin').replace(/\/$/, ''),
     key: env.ACADEMY_SERVICE_API_KEY,
@@ -50,6 +52,7 @@ export class AcademyClient {
     const headers: Record<string, string> = { Accept: init.bytes ? '*/*' : 'application/json' };
     if (!init.form) headers['Content-Type'] = 'application/json';   // a form sets its own, with the boundary
     if (this.cfg.key) headers.Authorization = `Bearer ${this.cfg.key}`;
+    if (this.cfg.extraHeaders) Object.assign(headers, this.cfg.extraHeaders);
     if (this.cfg.accessId && this.cfg.accessSecret) { headers['CF-Access-Client-Id'] = this.cfg.accessId; headers['CF-Access-Client-Secret'] = this.cfg.accessSecret; }
     const f = this.cfg.fetchImpl || fetch;
     let attempt = 0;

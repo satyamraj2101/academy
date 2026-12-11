@@ -1,18 +1,16 @@
 // Running a course once it exists: what learners said, grading, students, certificates, coupons, messages, and moving whole plans and courses in and out as zip files.
-import { readFile, writeFile } from 'node:fs/promises';
-import { basename } from 'node:path';
 import { z } from 'zod';
 import { q } from '../client.js';
-import { tool, type ToolDef } from '../tool.js';
+import { tool, type Ctx, type ToolDef } from '../tool.js';
+import { fileBytes } from '../files.js';
 
-const readZip = async (file_path: string) => {
-  const bytes = await readFile(file_path);
-  if (!bytes.length) throw new Error('The file is empty.');
-  if (bytes.length > 90 * 1024 * 1024) throw new Error('The zip is larger than 90 MB.');
+const readZip = async (src: { file_path?: string; url?: string }, ctx: Ctx) => {
+  const { bytes, name } = await fileBytes(src, ctx, 'zip');
   const form = new FormData();
-  form.append('file', new Blob([bytes as BlobPart], { type: 'application/zip' }), basename(file_path));
+  form.append('file', new Blob([bytes as BlobPart], { type: 'application/zip' }), name.endsWith('.zip') ? name : `${name}.zip`);
   return form;
 };
+const WHERE = { file_path: z.string().optional().describe('A zip on this computer (only when this server runs on your computer).'), url: z.string().url().optional().describe('An https address the zip can be downloaded from.') };
 
 export const manageTools: ToolDef<any>[] = [
   // ------------------------------------------------------------ what learners say
@@ -112,31 +110,36 @@ export const manageTools: ToolDef<any>[] = [
   // ------------------------------------------------------------ zip files in and out (this computer's files)
   tool({
     name: 'export_plan_zip', title: 'Save a course plan as a zip',
-    description: 'Writes the whole plan (readable files, its attached documents and instructions for another AI) to a zip file on this computer, so it can be worked on elsewhere and brought back with import_plan_zip.',
-    input: { plan_id: z.string(), save_to: z.string().describe('Where to write the zip, for example C:/Users/me/Desktop/plan.zip') },
-    run: async ({ plan_id, save_to }, { api }) => {
-      const f = await api.download(`/academy/discovery-zip${q({ id: plan_id })}`);
-      await writeFile(save_to, f.bytes);
-      return { saved: save_to, bytes: f.bytes.length };
+    description: 'Gets the whole plan (readable files, its attached documents and instructions for another AI) as a zip, so it can be worked on elsewhere and brought back with import_plan_zip. On your computer give save_to (a path to write). Online it returns a download link that works for one hour.',
+    input: { plan_id: z.string(), save_to: z.string().optional().describe('Where to write the zip, for example C:/Users/me/Desktop/plan.zip. Leave out online.') },
+    run: async ({ plan_id, save_to }, ctx) => {
+      const f = await ctx.api.download(`/academy/discovery-zip${q({ id: plan_id })}`);
+      if (save_to) {
+        if (!ctx.files?.write) throw new Error('This connection cannot write files to your computer. Leave save_to out and you get a download link instead.');
+        await ctx.files.write(save_to, f.bytes);
+        return { saved: save_to, bytes: f.bytes.length };
+      }
+      if (!ctx.files?.share) throw new Error('Give save_to, a path to write the zip to.');
+      return { download_url: await ctx.files.share(f.bytes, `plan-${plan_id.slice(0, 8)}.zip`, 'application/zip'), expires: 'in one hour', bytes: f.bytes.length };
     },
   }),
   tool({
     name: 'import_plan_zip', title: 'Read a changed plan zip back in',
-    description: 'Reads a plan zip (from export_plan_zip) and lists every change it would make. It changes nothing unless apply is true. To apply, pass the plan\'s current version (from get_plan): the save is refused if the plan changed since. Removals are only applied with apply_removals: true.',
-    input: { plan_id: z.string(), file_path: z.string(), apply: z.boolean().default(false), version: z.number().int().optional(), apply_removals: z.boolean().default(false) },
-    run: async ({ plan_id, file_path, apply, version, apply_removals }, { api }) => {
+    description: 'Reads a plan zip (from export_plan_zip) and lists every change it would make. It changes nothing unless apply is true. To apply, pass the plan\'s current version (from get_plan): the save is refused if the plan changed since. Removals are only applied with apply_removals: true. Give the zip as an https url, or a file_path when this server runs on your computer.',
+    input: { plan_id: z.string(), ...WHERE, apply: z.boolean().default(false), version: z.number().int().optional(), apply_removals: z.boolean().default(false) },
+    run: async ({ plan_id, file_path, url, apply, version, apply_removals }, ctx) => {
       if (apply && version === undefined) throw new Error('To apply, pass version (the plan\'s current version from get_plan).');
-      const form = await readZip(file_path);
+      const form = await readZip({ file_path, url }, ctx);
       form.append('id', plan_id);
       if (apply) { form.append('apply', '1'); form.append('version', String(version)); }
       if (apply_removals) form.append('applyRemovals', '1');
-      return api.postForm('/academy/discovery-zip', form);
+      return ctx.api.postForm('/academy/discovery-zip', form);
     },
   }),
   tool({
     name: 'import_course_zip', title: 'Build modules and lessons from a zip of folders',
-    description: 'Reads a zip whose folders are modules ("1_Intro", "02 - Basics") and whose files are lessons and media, and adds them to the course. It ADDS to the course; it does not replace what is there. Use it for bringing existing material in.',
-    input: { course_id: z.string(), file_path: z.string() },
-    run: async ({ course_id, file_path }, { api }) => api.postForm(`/academy/courses/${course_id}/import-zip`, await readZip(file_path)),
+    description: 'Reads a zip whose folders are modules ("1_Intro", "02 - Basics") and whose files are lessons and media, and adds them to the course. It ADDS to the course; it does not replace what is there. Use it for bringing existing material in. Give the zip as an https url, or a file_path when this server runs on your computer.',
+    input: { course_id: z.string(), ...WHERE },
+    run: async ({ course_id, file_path, url }, ctx) => ctx.api.postForm(`/academy/courses/${course_id}/import-zip`, await readZip({ file_path, url }, ctx)),
   }),
 ];

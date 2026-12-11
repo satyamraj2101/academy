@@ -1,19 +1,18 @@
 // What courses are made from and joined with: reusable templates, learning paths, prerequisites, and uploaded files.
-import { readFile } from 'node:fs/promises';
-import { basename, extname } from 'node:path';
 import { z } from 'zod';
 import { q } from '../client.js';
 import { tool, type ToolDef } from '../tool.js';
 import { question } from './assessments.js';
+import { fileBytes } from '../files.js';
 
-const MAX_UPLOAD = 90 * 1024 * 1024; // the site accepts request bodies up to 100 MB
+const extOf = (name: string) => { const i = name.lastIndexOf('.'); return i < 0 ? '' : name.slice(i).toLowerCase(); };
 const TYPES: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.pdf': 'application/pdf', '.json': 'application/json',
   '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.txt': 'text/plain', '.md': 'text/markdown', '.csv': 'text/csv', '.zip': 'application/zip',
 };
-export const typeOf = (name: string) => TYPES[extname(name).toLowerCase()] || 'application/octet-stream';
+export const typeOf = (name: string) => TYPES[extOf(name)] || 'application/octet-stream';
 
 export const libraryTools: ToolDef<any>[] = [
   // ------------------------------------------------------------ assignment and quiz templates
@@ -113,21 +112,12 @@ export const libraryTools: ToolDef<any>[] = [
   // ------------------------------------------------------------ files
   tool({
     name: 'upload_file', title: 'Upload an image, video or document',
-    description: 'Uploads a file and returns its address, which goes into a block (add_lesson_block: image, video, ppt) or a course banner. Give a file_path on this computer or an https url to fetch. Up to 90 MB. By default it is also listed in the asset library (list_assets).',
+    description: 'Uploads a file and returns its address, which goes into a block (add_lesson_block: image, video, ppt) or a course banner. Give an https url to fetch, or (when this server runs on your computer) a file_path. Up to 90 MB. By default it is also listed in the asset library (list_assets).',
     input: { file_path: z.string().optional(), url: z.string().url().optional(), file_name: z.string().optional().describe('Name to store it under. Default: the name in the path or address.'), add_to_library: z.boolean().default(true) },
-    run: async ({ file_path, url, file_name, add_to_library }, { api }) => {
-      if (!!file_path === !!url) throw new Error('Give either file_path or url, not both and not neither.');
-      let bytes: Uint8Array, name = file_name || '';
-      if (file_path) { bytes = await readFile(file_path); name ||= basename(file_path); }
-      else {
-        if (!/^https:\/\//i.test(url!)) throw new Error('Only https addresses can be fetched.');
-        const res = await fetch(url!, { signal: AbortSignal.timeout(60_000) });
-        if (!res.ok) throw new Error(`The address answered ${res.status}.`);
-        bytes = new Uint8Array(await res.arrayBuffer());
-        name ||= basename(new URL(url!).pathname) || 'file';
-      }
-      if (!bytes.length) throw new Error('The file is empty.');
-      if (bytes.length > MAX_UPLOAD) throw new Error(`The file is ${(bytes.length / 1048576).toFixed(0)} MB; the limit is 90 MB.`);
+    run: async ({ file_path, url, file_name, add_to_library }, ctx) => {
+      const { api } = ctx;
+      const got = await fileBytes({ file_path, url }, ctx, 'file');
+      const bytes = got.bytes, name = file_name || got.name;
       const type = typeOf(name);
       const form = new FormData();
       form.append('file', new Blob([bytes as BlobPart], { type }), name);
