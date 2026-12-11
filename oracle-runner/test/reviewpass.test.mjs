@@ -233,3 +233,7 @@ test('the number of rounds never exceeds the fixed limit even when the count kee
   await reviewAndFix({ plan, scenes, ...h, planOk: planProblems });
   assert.equal(h.calls.collect, 1 + MAX_ROUNDS);
 });
+
+test('an "empty" issue is always a removal, even if the reviewer wrote "rewrite"', () => {
+  assert.equal(parseIssues([{ type: 'empty', scenes: [2], action: 'rewrite', note: 'redundant scene' }], 9)[0].action, 'drop');
+});

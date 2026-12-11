@@ -22,7 +22,7 @@ export function parseIssues(list, count) {
     const type = String(r?.type || '').toLowerCase();
     const scenes = [...new Set((Array.isArray(r?.scenes) ? r.scenes : [r?.scene]).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= count))];
     if (!ISSUE_TYPES.includes(type) || !scenes.length || !clip(r?.note, 5)) continue;
-    const action = ['move', 'drop', 'rewrite'].includes(r?.action) ? r.action : 'rewrite';
+    const action = type === 'empty' ? 'drop' : ['move', 'drop', 'rewrite'].includes(r?.action) ? r.action : 'rewrite';       // a scene that adds nothing is removed, whatever the reviewer wrote
     const after = Number(r?.after);
     out.push({ type, scenes, action, ...(action === 'move' && Number.isInteger(after) && after >= 1 && after <= count ? { after } : {}), note: clip(r.note, 300) });
   }
