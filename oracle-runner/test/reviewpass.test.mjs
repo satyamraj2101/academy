@@ -244,3 +244,13 @@ test('in a first lesson the reviewer is told about the fixed classroom scene it 
   assert.ok(reviewPrompt({ ...args, firstLesson: true }).includes(CAST_NOTE));
   assert.ok(!reviewPrompt(args).includes('FIXED SCENE you do not see'));
 });
+
+import { isWeak, summarize } from '../src/stage/review.mjs';
+test('low scene rule: a 2 or less, or a 3 with an average under 4; one 3 among 4s and 5s is fine', () => {
+  const r = (scores) => ({ scores, min: Math.min(...Object.values(scores)), fix: 'x' });
+  assert.equal(isWeak(r({ accuracy: 5, clarity: 3, concreteness: 5, flow: 4, focus: 5 })), false, 'average 4.4 with one 3');
+  assert.equal(isWeak(r({ accuracy: 3, clarity: 3, concreteness: 4, flow: 4, focus: 4 })), true, 'average 3.6');
+  assert.equal(isWeak(r({ accuracy: 5, clarity: 2, concreteness: 5, flow: 5, focus: 5 })), true, 'a 2 always counts');
+  assert.equal(needsRewrite(r({ accuracy: 5, clarity: 3, concreteness: 5, flow: 4, focus: 5 })), false);
+  assert.deepEqual(summarize([{ n: 1, ...r({ accuracy: 5, clarity: 3, concreteness: 5, flow: 4, focus: 5 }) }, { n: 2, ...r({ accuracy: 3, clarity: 3, concreteness: 3, flow: 4, focus: 4 }) }]).weak, [2]);
+});

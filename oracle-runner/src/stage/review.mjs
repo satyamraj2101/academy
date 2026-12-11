@@ -22,7 +22,10 @@ export function withDifferentJudge(env, writers) {
 }
 
 export const DIMENSIONS = ['accuracy', 'clarity', 'concreteness', 'flow', 'focus'];
-export const WEAK_AT = 3;     // a score of 3 or less sends a scene back
+export const WEAK_AT = 3;     // a score of 3 or less is a candidate
+/** Low means: a score of 2 or less, or a 3 with an average under 4. A scene with one 3 among 4s and 5s is fine and is not sent back or flagged. */
+export const isWeak = (r) => r.min <= 2 || (r.min <= WEAK_AT && mean(r.scores) < 4);
+const mean = (sc) => { const v = Object.values(sc || {}).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
 
 const RUBRIC = `You are a strict reviewer of lesson videos for complete beginners in a premium paid course. Score each scene from 1 to 5 on these five things:
 - accuracy: every claim is supported by the LESSON TEXT. An invented fact, a made-up name or number, or a claim the lesson never makes scores 1 or 2. A GENERIC everyday example (a bakery buying flour, a phone plan) is allowed when it only illustrates the lesson's idea and invents no name, number or legal claim.
@@ -81,7 +84,7 @@ export function parseReview(text, from, to) {
   return out;
 }
 
-export const needsRewrite = (r) => r.min <= WEAK_AT && !!r.fix;
+export const needsRewrite = (r) => isWeak(r) && !!r.fix;
 
 /** The reviewer's scores for every scene, four scenes to a call (so the call fits a small free token limit). */
 export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4, firstLesson = false }) {
@@ -130,5 +133,5 @@ Reply with ONLY JSON: {"coverage":[{"objective":1,"taught":true,"checked":true,"
 export function summarize(rows) {
   const avg = {};
   for (const d of DIMENSIONS) { const v = rows.map(r => r.scores[d]).filter(Number.isFinite); avg[d] = v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null; }
-  return { avg, scenes: rows.length, weak: rows.filter(r => r.min <= WEAK_AT).map(r => r.n), lowest: rows.length ? Math.min(...rows.map(r => r.min)) : null };
+  return { avg, scenes: rows.length, weak: rows.filter(isWeak).map(r => r.n), lowest: rows.length ? Math.min(...rows.map(r => r.min)) : null };
 }
