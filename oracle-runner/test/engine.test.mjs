@@ -194,7 +194,21 @@ test('both Google Flash Lite models serve script, analyze and outline, so one pr
   const small = routeFor('small', env).map(e => e.key);
   assert.equal(small[0], 'gemini:gemini-3.5-flash-lite', 'small jobs use the second Flash Lite allowance and leave 3.1 for the scripts');
   assert.ok(small.some(k => /gemma-4-26b/.test(k)) && !/gemma/.test(small[0]), 'Gemma is only a last resort: measured slow and unreliable on the free API');
-  assert.ok(routeFor('judge', env).some(e => /gemma-4-31b/.test(e.key)) && routeFor('fast', env).some(e => /gemma-4-26b/.test(e.key)));
+  assert.ok(routeFor('fast', env).some(e => /gemma-4-26b/.test(e.key)));
+});
+
+test('the reviewer pool: the Gemini Flash models that scored a real script, never the writers, never Gemma; our own Modal model is a separate last stage', () => {
+  const env = { GEMINI_API_KEY: 'g', GEMINI_API_KEY_2: 'g2', MODAL_LLM_URL: 'https://x.modal.run', MODAL_LLM_KEY: 'k', AI_REGISTRY: 'off' };
+  const judge = routeFor('judge', env).map(e => e.key).filter(k => /gemini/.test(k));
+  const models = [...new Set(judge.map(k => k.split(':')[1]))];
+  assert.deepEqual(models, ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-3.7-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'], 'fast and close to the independent baseline first, the lenient 2.5 Flash last');
+  assert.ok(judge.includes('gemini#2:gemini-3.5-flash'), 'both Google projects add their own allowance');
+  assert.ok(!judge.some(k => /flash-lite|gemma/.test(k)), 'the writers (Flash Lite) and the Gemma models that timed out are not reviewers');
+  assert.deepEqual(routeFor('judge_paid', env).map(e => e.provider), ['modal']);
+  assert.equal(routeFor('judge_paid', { AI_REGISTRY: 'off' }).length, 0, 'no Modal model connected: no paid stage');
+  assert.ok(!routeFor('judge', env).some(e => e.provider === 'modal'), 'the paid model is never in the free chain');
+  const strong = routeFor('script_strong', env).map(e => e.key);
+  assert.ok(strong.indexOf('gemini:gemini-3.6-flash') >= 0, 'a scene that fails twice can be escalated to a bigger free Gemini model when Groq is out');
 });
 
 test('Google counts its day from midnight Pacific time, every other provider from midnight UTC', () => {

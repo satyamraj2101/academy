@@ -21,22 +21,29 @@ export function withDifferentJudge(env, writers) {
   return keep.length ? { ...env, AI_JUDGE: keep.join(',') } : env;
 }
 
+const capacitySpent = (e) => e?.code === 'AI_EXHAUSTED' || /used up|All (usable )?providers failed/i.test(String(e?.message));
+
 /**
- * Runs a review call with the other-family reviewers first. When they are all used up for now (the daily limit of a free tier), the call is made again
- * with the whole judge chain, which can end on the writer's own family, so the script is still reviewed; `onSameFamily(why)` says it happened, because a
- * reviewer of the writer's own family scores a little too kindly. Once the fallback was needed, later calls go straight to the whole chain.
+ * Runs a review call through stages of reviewers, moving to the next stage only when the one before is used up for now (a free tier's daily limit):
+ *   1. "independent": other families than the writer (free first);
+ *   2. "same-family": the whole free judge chain, which can end on the writer's own family (a Gemini model other than the writer's), free;
+ *   3. "paid": our own model on Modal, independent of the writer but paid GPU time, so it is the very last.
+ * `stages` is [{ env, kind }]. `onStage(kind, why)` is told once, after a stage other than the first answered: the review notes say which kind of
+ * reviewer it was, because a same-family reviewer scores a little too kindly and a paid one costs money. Once a stage was needed, later calls start there.
  */
-export function judgeWithFallback(env, judgeEnv, onSameFamily) {
-  let current = judgeEnv;
+export function judgeWithFallback(stages, onStage) {
+  let at = 0, told = false, firstWhy = '';
   return async (call) => {
-    try { return await call(current); }
-    catch (e) {
-      const spent = e?.code === 'AI_EXHAUSTED' || /used up|All (usable )?providers failed/i.test(String(e?.message));
-      if (!spent || current === env) throw e;
-      const out = await call(env);
-      current = env;
-      onSameFamily(String(e.message || e).slice(0, 120));
-      return out;
+    for (;;) {
+      try {
+        const out = await call(stages[at].env);
+        if (at > 0 && !told) { told = true; onStage(stages[at].kind, firstWhy); }
+        return out;
+      } catch (e) {
+        if (!capacitySpent(e) || at >= stages.length - 1) throw e;
+        if (!firstWhy) firstWhy = String(e.message || e).slice(0, 120);
+        at++;
+      }
     }
   };
 }

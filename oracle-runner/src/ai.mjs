@@ -34,11 +34,14 @@ const ROLE_DEFAULTS = {
   // A scene that still fails its checks on the third try is written by a stronger resource: gpt-oss-120b (Groq, free; one or two scenes a lesson
   // is well inside its limits), then the paid ones, and our own GPU last. The bigger free Gemini models were tried and left out: on 2026-11-29
   // 3.8 Flash did not answer a 5-token prompt in 150 s and 4 Hydrogen returned 503. See writeScene in stage/write-chunked.mjs.
-  script_strong: 'groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
+  script_strong: 'groq:openai/gpt-oss-120b,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b',
   // The reviewer that scores finished scenes against the teaching rubric (stage/review.mjs). Deliberately NOT the writer's model family
   // (judges favour text from their own family): gpt-oss on Cloudflare (free, no per-minute limit), then Groq, Meta, DeepInfra. A Google
   // model is the last resort. Never our own GPU: a review is not worth a rented H200.
-  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,gemini:gemma-4-31b-it',
+  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash,gemini:gemini-3.6-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.7-flash,gemini:gemini-3.8-flash,gemini:gemini-2.5-flash',
+  // The last stage of a review (stage/review.mjs, judgeWithFallback): our own gpt-oss-120b on Modal. It is independent of the writer but it is rented GPU
+  // time, so it only runs when every free reviewer in the judge chain is used up for now. Empty when no Modal LLM is connected.
+  judge_paid: 'modal:gpt-oss-120b',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash,gemini:gemma-4-26b-a4b-it',
   // Small jobs (rewrite a card text shorter, one-line fixes). Google's open Gemma models allow thousands of requests a day but were measured on
   // 2026-12-07 to be slow and unreliable on the free Gemini API (4 to 25 s for a one-word answer, no answer within 50 s for a short rewrite, JSON
@@ -306,6 +309,10 @@ export const MODEL_LIMITS = {
   'gemini:gemma-4-26b-a4b-it': { rpm: 25, rpd: 13000, tpm: 14000, concurrency: 2 },
   'gemini:gemini-2.5-flash-lite': { rpm: 8, rpd: 18, tpm: 225000, concurrency: 2 },
   'gemini:gemini-3.8-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
+  // the other Flash models are limited like 3.6 and 3.8 (about 5 a minute, 20 a day per project; read from the AI Studio rate-limit page on 2026-12-13): they are the reviewer pool
+  'gemini:gemini-3.5-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
+  'gemini:gemini-3.7-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
+  'gemini:gemini-3-flash-preview': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
   'gemini:gemini-3.6-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
   'gemini:gemini-2.5-flash': { rpm: 4, rpd: 18, tpm: 225000, concurrency: 1 },
 };

@@ -60,6 +60,7 @@ export function flagsOf({ script, review, warnings = [], minutes, plan }) {
   const scenes = script?.scenes || [];
   if (minutes != null && minutes < 4) flags.push({ level: 'warn', text: `short: about ${minutes} minutes (the target is 5 to 6 at the faster voice; the lesson text may be too thin)` });
   if (review?.skipped) flags.push({ level: 'warn', text: `not reviewed by a second model: ${review.skipped}` });
+  if (review?.paidReview) flags.push({ level: 'info', text: `reviewed by our own model on Modal (paid GPU time), because the free reviewers were used up for now: ${review.paidReview}` });
   if (review?.sameFamily) flags.push({ level: 'info', text: `reviewed by the same model family as the writer (less independent), because the other reviewers were used up for now: ${review.sameFamily}` });
   if (review?.incomplete) flags.push({ level: 'warn', text: `review incomplete: ${review.incomplete}` });
   const weak = review?.summary?.weak || [];

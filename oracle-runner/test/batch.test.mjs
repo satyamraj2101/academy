@@ -120,35 +120,49 @@ test('the reviewer is chosen from a family other than the one that wrote the sce
   assert.equal(withDifferentJudge(only, new Map([['gemini:gemini-3.1-flash-lite', 5]])).AI_JUDGE, 'gemini:gemini-3.5-flash-lite', 'if no other family is connected the chain is kept');
 });
 
-test('when every other-family reviewer is used up, the whole judge chain reviews and the review says so', async () => {
+test('reviewers are tried in stages: other family, then the whole free chain, then our own paid model; the review says which answered', async () => {
   const { judgeWithFallback } = await import('../src/stage/review.mjs');
-  const env = { id: 'whole' }, narrowed = { id: 'narrow' }, used = [];
+  const A = { id: 'independent' }, B = { id: 'free-whole' }, C = { id: 'paid' };
   const spent = Object.assign(new Error('AI capacity for "judge" is used up for now (cloudflare: daily limit)'), { code: 'AI_EXHAUSTED' });
-  const judged = judgeWithFallback(env, narrowed, (why) => used.push(why));
-  const seen = [];
-  const out = await judged(async (e) => { seen.push(e.id); if (e === narrowed) throw spent; return 'scored'; });
-  assert.equal(out, 'scored');
-  assert.deepEqual(seen, ['narrow', 'whole']);
-  assert.equal(used.length, 1);
-  assert.match(used[0], /used up/);
+  const stages = [{ env: A, kind: 'independent' }, { env: B, kind: 'same-family' }, { env: C, kind: 'paid' }];
+
+  // stage 1 spent -> stage 2 answers; told once; later calls start at stage 2
+  let told = []; let seen = [];
+  let judged = judgeWithFallback(stages, (kind, why) => told.push([kind, why]));
+  assert.equal(await judged(async (e) => { seen.push(e.id); if (e === A) throw spent; return 'scored'; }), 'scored');
+  assert.deepEqual(seen, ['independent', 'free-whole']);
+  assert.equal(told.length, 1); assert.equal(told[0][0], 'same-family'); assert.match(told[0][1], /used up/);
   await judged(async (e) => { seen.push(e.id); return 'again'; });
-  assert.deepEqual(seen.slice(2), ['whole'], 'later calls go straight to the whole chain');
-  // a reply that is merely bad, or a chain that was never narrowed, is not hidden by the fallback
-  const j2 = judgeWithFallback(env, narrowed, () => assert.fail('must not be called'));
-  await assert.rejects(j2(async () => { throw new Error('bad JSON'); }), /bad JSON/);
-  const j3 = judgeWithFallback(env, env, () => assert.fail('must not be called'));
-  await assert.rejects(j3(async () => { throw spent; }), /used up/);
-  // and when the whole chain is spent too, the error still reaches the caller (the script is then "not reviewed")
-  const j4 = judgeWithFallback(env, narrowed, () => assert.fail('must not be called'));
-  await assert.rejects(j4(async () => { throw spent; }), /used up/);
+  assert.deepEqual(seen.slice(2), ['free-whole']);
+  assert.equal(told.length, 1, 'told once');
+
+  // stages 1 and 2 spent -> the paid model answers and is reported as paid
+  told = []; seen = [];
+  judged = judgeWithFallback(stages, (kind) => told.push(kind));
+  assert.equal(await judged(async (e) => { seen.push(e.id); if (e !== C) throw spent; return 'paid answer'; }), 'paid answer');
+  assert.deepEqual(seen, ['independent', 'free-whole', 'paid']);
+  assert.deepEqual(told, ['paid']);
+
+  // every stage spent -> the error reaches the caller (the script is then "not reviewed")
+  judged = judgeWithFallback(stages, () => assert.fail('must not be called'));
+  await assert.rejects(judged(async () => { throw spent; }), /used up/);
+  // a reply that is merely bad is not hidden by the fallback, and a single stage never moves on
+  judged = judgeWithFallback(stages, () => assert.fail('must not be called'));
+  await assert.rejects(judged(async () => { throw new Error('bad JSON'); }), /bad JSON/);
+  judged = judgeWithFallback([{ env: A, kind: 'independent' }], () => assert.fail('must not be called'));
+  await assert.rejects(judged(async () => { throw spent; }), /used up/);
+  // the first stage answering says nothing
+  judged = judgeWithFallback(stages, () => assert.fail('must not be called'));
+  assert.equal(await judged(async () => 'fine'), 'fine');
 });
 
 test('the review notes say a same-family review, and a skipped review is flagged once', () => {
   const quiz = Array.from({ length: 2 }, () => ({ quiz: { question: 'q' } }));
-  const f = flagsOf({ script: { scenes: quiz }, review: { skipped: 'capacity used up', sameFamily: 'cloudflare daily limit' }, warnings: ['the script was not reviewed by a second model: capacity used up', 'scene needed a manual look: x'] });
+  const f = flagsOf({ script: { scenes: quiz }, review: { skipped: 'capacity used up', sameFamily: 'cloudflare daily limit', paidReview: 'x' }, warnings: ['the script was not reviewed by a second model: capacity used up', 'scene needed a manual look: x'] });
   const text = f.map(x => x.text);
   assert.equal(text.filter(t => /not reviewed/i.test(t)).length, 1, 'one line, not two');
   assert.ok(text.some(t => /same model family as the writer \(less independent\)/.test(t)));
+  assert.ok(text.some(t => /our own model on Modal \(paid GPU time\)/.test(t)));
   assert.ok(text.some(t => /manual look/.test(t)), 'other warnings still come through');
   const g = flagsOf({ script: { scenes: quiz }, review: {}, warnings: ['the script was not reviewed by a second model: x'] });
   assert.equal(g.length, 1, 'without a skipped review the writer warning is kept');

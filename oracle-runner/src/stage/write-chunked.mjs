@@ -348,8 +348,14 @@ ${String(extraFacts).trim()}` };
   // A fixed version is only kept if it passes every structural check and has no more problems than before. No reviewer never stops a script.
   const kinds0 = plan.scenes.map(s => s.kind), review = { rounds: 0, skipped: null, scenes: [], lesson: null, summary: null, rewritten: 0, open: [], changes: null };
   if (!env.AI_NO_REVIEW) {
-    // The reviewer is a different family from the writer; when every such reviewer is used up for now the whole judge chain is used instead, and the review says so.
-    const judged = judgeWithFallback(env, withDifferentJudge(env, ctx.writers), (why) => { review.sameFamily = why; });
+    // The reviewer is a different family from the writer; when every such reviewer is used up for now the whole free judge chain is used (it can end on the
+    // writer's own family), and only after that our own model on Modal (paid). The review says which kind answered (see judgeWithFallback).
+    const narrowed = withDifferentJudge(env, ctx.writers), paid = routeFor('judge_paid', env).length ? { ...env, AI_JUDGE: routeFor('judge_paid', env).map(e => `${e.provider}:${e.model}`).filter((v, k, a) => a.indexOf(v) === k).join(',') } : null;
+    const judged = judgeWithFallback([
+      { env: narrowed, kind: 'independent' },
+      ...(narrowed !== env ? [{ env, kind: 'same-family' }] : []),
+      ...(paid ? [{ env: paid, kind: 'paid' }] : []),
+    ], (kind, why) => { if (kind === 'same-family') review.sameFamily = why; else if (kind === 'paid') review.paidReview = why; });
     try {
       onProgress?.('Reviewing the script');
       const collect = async (pl, sc) => {
