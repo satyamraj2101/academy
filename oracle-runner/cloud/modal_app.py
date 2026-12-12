@@ -231,6 +231,14 @@ def render_stage_frames(timeline_json: str, start: int, end: int) -> bytes:
 def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None) -> dict:
     """The new engine, after the AI step: speak every line on a GPU, draw the frames across many workers, join, and publish."""
     import math
+    import time
+
+    # how long each step took, saved with the job result: this is how we see where the minutes of a video go (the voice, the frames, the join ...)
+    t_start, marks, outer_step = time.time(), [], step
+
+    def step(text: str):  # noqa: F811 - the same name on purpose: every step() call below is timed
+        marks.append((text, time.time()))
+        outer_step(text)
 
     work = tempfile.mkdtemp()
     script_file, out = os.path.join(work, "in.json"), os.path.join(work, "out")
@@ -275,7 +283,12 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
                     "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", os.path.join(out, "video.mp4")], check=True)
     step("Publishing")
     pub = json.loads(_node(["src/stage/publish.mjs", out, lesson_id, *([replace_video_id] if replace_video_id else [])]).strip().splitlines()[-1])
-    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage",
+    t_end = time.time()
+    timings = {"Planning": round((marks[0][1] if marks else t_end) - t_start, 1)}
+    for i, (text, t0) in enumerate(marks):
+        timings[text] = round((marks[i + 1][1] if i + 1 < len(marks) else t_end) - t0, 1)
+    timings["Total"] = round(t_end - t_start, 1)
+    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings,
             "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
             "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
 

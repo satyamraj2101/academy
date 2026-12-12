@@ -4,7 +4,7 @@
 //   2. WRITE: one call per scene, four at a time. Each scene is checked on its own (length, the card, spelling, cut-off text, narration against screen)
 //      and rewritten with the exact problems when it fails; card texts that are too long are shortened by a tiny call instead of being cut.
 //   3. ASSEMBLE: the fixed classroom introduction goes in for a course's first lesson, the opening is made right, and the whole script is checked once more.
-import { complete, routeFor } from '../ai.mjs';
+import { complete, routeFor, PRICES } from '../ai.mjs';
 import { lessonSource } from '../video/lesson-to-script.mjs';
 import { validateScript, MOODS, POSES } from './schema.mjs';
 import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWithoutLilyQuestion } from './repair.mjs';
@@ -14,6 +14,8 @@ import { shapeProblems } from './cards.mjs';
 import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, judgeWithFallback } from './review.mjs';
 import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
+import { repairPlan, objectiveFloor, sceneRange, lessonReadiness } from './plan-fix.mjs';
+import { withTelemetry, mark } from '../telemetry.mjs';
 
 const KINDS = ['hook', 'define', 'steps', 'anatomy', 'timeline', 'story', 'quiz', 'bridge', 'recap'];
 const CARD_OF = { hook: 'hook', define: 'define', steps: 'steps', anatomy: 'anatomy', timeline: 'timeline', story: 'story', recap: 'steps' };
@@ -45,8 +47,8 @@ export function planPrompt({ course, module, lesson, source, position, instructi
 
 ${SHOW}
 
-First write the LEARNING OBJECTIVES: 3 to 8 things a student will be able to DO after this lesson, each one short, testable from the LESSON TEXT, and starting with a verb (Define, Name, Explain, Identify, Compare, Apply). Together they cover EVERYTHING the lesson teaches.
-Then plan 10 to 14 scenes, about 6 to 8 minutes in all. Reply with ONLY this JSON: {"title":"...","objectives":["Define ...","Identify ..."],"scenes":[{"kind":"...","topic":"what this scene teaches, one sentence","objectives":[1],"facts":"the facts from the LESSON TEXT it must use, as a short list","mood":"warm|excited|worried|calm|curious|delighted","focus":"screen"}]}
+First write the LEARNING OBJECTIVES: ${objectiveFloor(source.text.length)} to 8 things a student will be able to DO after this lesson, each one short, testable from the LESSON TEXT, and starting with a verb (Define, Name, Explain, Identify, Compare, Apply). Together they cover EVERYTHING the lesson teaches.
+Then plan ${sceneRange(source.text.length).join(' to ')} scenes, about ${source.text.length < 1200 ? '4 to 6' : '6 to 8'} minutes in all.${source.text.length < 1200 ? ' The lesson text is SHORT: plan only what it really teaches, never pad it with invented examples, filler or the same idea twice.' : ''} Reply with ONLY this JSON: {"title":"...","objectives":["Define ...","Identify ..."],"scenes":[{"kind":"...","topic":"what this scene teaches, one sentence","objectives":[1],"facts":"the facts from the LESSON TEXT it must use, as a short list","mood":"warm|excited|worried|calm|curious|delighted","focus":"screen"}]}
 Every scene (except hook and bridge) lists in "objectives" the numbers of the objectives it teaches or tests.
 KINDS: "hook" (scene 1 only: the welcome), "define" (a key term shown on a key-idea card), "steps" (a process, groups or options), "anatomy" (the parts of a document), "timeline" (dates, order, money), "story" (Soomy explains, then Lily asks a beginner question and he answers), "quiz" (a question asked by Soomy), "bridge" (a warm bridge or encouragement, no card; focus "soomy"), "recap" (the last scene: what to remember and a friendly goodbye).
 RULES:
@@ -65,7 +67,7 @@ LESSON TEXT:
 ${source.text}`;
 }
 
-export function planProblems(plan) {
+export function planProblems(plan, { minObjectives = 3 } = {}) {
   const p = [], sc = plan?.scenes;
   if (!Array.isArray(sc) || sc.length < 8 || sc.length > 16) return [`plan between 8 and 16 scenes (you gave ${Array.isArray(sc) ? sc.length : 0})`];
   sc.forEach((s, i) => { if (!KINDS.includes(s?.kind)) p.push(`scene ${i + 1}: kind must be one of ${KINDS.join(', ')}`); if (!s?.topic) p.push(`scene ${i + 1}: needs a topic`); });
@@ -76,9 +78,9 @@ export function planProblems(plan) {
   if (q.length < 2 || q.length > 3) p.push(`plan 2 or 3 "quiz" scenes (you planned ${q.length}${q.length ? `, at scene ${q.map(i => i + 1).join(', ')}` : ''})`);
   // every objective is taught, and checked by a quiz or the recap: this is what makes "students learn everything" something we can verify
   const obj = plan.objectives;
-  if (!Array.isArray(obj) || obj.length < 3 || obj.length > 8 || obj.some(o => typeof o !== 'string' || o.trim().length < 8)) {
+  if (!Array.isArray(obj) || obj.length < minObjectives || obj.length > 8 || obj.some(o => typeof o !== 'string' || o.trim().length < 8)) {
     const n = Array.isArray(obj) ? obj.length : 0, short = Array.isArray(obj) ? obj.map((o, i) => (typeof o !== 'string' || o.trim().length < 8 ? i + 1 : 0)).filter(Boolean) : [];
-    p.push(`give 3 to 8 learning objectives in "objectives", each a short testable statement of at least 8 characters that starts with a verb (you gave ${n}${short.length ? `; number ${short.join(', ')} ${short.length === 1 ? 'is' : 'are'} too short or not text` : ''})`);
+    p.push(`give ${minObjectives} to 8 learning objectives in "objectives", each a short testable statement of at least 8 characters that starts with a verb (you gave ${n}${short.length ? `; number ${short.join(', ')} ${short.length === 1 ? 'is' : 'are'} too short or not text` : ''})`);
   }
   else {
     const taught = new Set(), checked = new Set();
@@ -254,8 +256,16 @@ async function writeScene(spec, n, total, plan, prevText, ctx, seedFeedback = ''
 }
 
 // ---------------------------------------------------------------- 3. the whole script
-export async function writeChunkedScript({ course, module, lesson, position }, { instruction = '', env = process.env, onProgress, extraFacts = '', resume = null } = {}) {
+/** Writes the script and returns it with `stats`: what the work really did (AI calls, models, time per stage, list-price cost). A throw carries err.stats. */
+export async function writeChunkedScript(...args) {
+  const { result, stats } = await withTelemetry(() => writeChunkedScriptInner(...args), PRICES);
+  return { ...result, stats };
+}
+
+async function writeChunkedScriptInner({ course, module, lesson, position }, { instruction = '', env = process.env, onProgress, extraFacts = '', resume = null } = {}) {
   const own = lessonSource(lesson);
+  const readiness = lessonReadiness(own.text.length);
+  const planOpts = { minObjectives: objectiveFloor(own.text.length) };       // a short lesson is asked for fewer objectives, never padded to reach three
   let source = own;
   if (own.text.length < 120 && !resume) throw new Error(`"${lesson.title}" has too little text (${own.text.length} characters) to make a video from. Write the lesson first.`);
   if (String(extraFacts).trim()) source = { ...own, text: `${own.text}
@@ -265,19 +275,23 @@ ${String(extraFacts).trim()}` };
   const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position, lessonTitle: lesson.title };
 
   // 1. plan
+  mark('plan');
   let plan = resume?.plan || null, feedback = '';
+  const planNotes = [];
   for (let attempt = 1; attempt <= 3 && !plan; attempt++) {
     onProgress?.(attempt === 1 ? 'Planning the video' : `Planning the video (try ${attempt})`);
     try {
       const r = await complete('script', planPrompt({ course, module, lesson, source, position, instruction, feedback }), { json: true, env, maxOut: 4000 });
       ctx.ai = { provider: r.provider, model: r.model };
-      const p = JSON.parse(r.text), bad = planProblems(p);
-      if (!bad.length) plan = p; else feedback = bad.map(x => `- ${x}`).join('\n');
+      // what code can put right (two quizzes side by side, an objective no quiz checks) is put right here instead of costing another call
+      const fixed = repairPlan(JSON.parse(r.text)), bad = planProblems(fixed.plan, planOpts);
+      if (!bad.length) { plan = fixed.plan; planNotes.push(...fixed.notes); } else feedback = bad.map(x => `- ${x}`).join('\n');
     } catch (e) { if (e.code === 'AI_EXHAUSTED') throw e; feedback = `- the reply could not be used: ${e.message}`; }
   }
   if (!plan) throw new Error(`The AI could not plan the video. Last problems:\n${feedback}`);
 
   // 2. write every scene, four at a time
+  mark('write');
   let total = plan.scenes.length;
   const prev = {};                                   // the last sentence of each scene, so the next one can connect to it
   let scenes;
@@ -300,6 +314,7 @@ ${String(extraFacts).trim()}` };
   void prev;
 
   // 3. assemble and check; a scene that is flagged is rewritten on its own (up to two rounds), not the whole script
+  mark('check');
   const build = (sc = scenes, pl = plan) => {
     onProgress?.('Checking the whole script');
     const all = sc.map((s, i) => ({ ...s, id: `s${i + 1}` }));
@@ -338,7 +353,10 @@ ${String(extraFacts).trim()}` };
     r = build();
   }
   let unresolved = scenes.filter(s => s._unresolved).map(s => `${s.id}: ${s._unresolved.replace(/\n/g, ' ')}`);
-  if (r.problems.length) {
+  // A script that cannot be drawn at all (it breaks the schema) is a failure. One that is drawable but still has a narration/card mismatch after the
+  // rewrites is NOT thrown away (about 25 AI calls): it goes on to the review, which may still fix it, and if it cannot, the problems are kept as
+  // BLOCKING flags. A person must fix them (rewrite the scene) or dismiss them before the script can be approved (video-drafts.ts).
+  if (r.problems.length && !r.v.ok) {
     const err = new Error(`The script still has mismatches after writing and checking every scene:\n${r.problems.map(p => `- ${p}`).join('\n')}`);
     err.raw = r.drafted;
     throw err;
@@ -346,6 +364,7 @@ ${String(extraFacts).trim()}` };
   // 4. the review: ONE look at the whole script collects every problem (scene scores, repeats, order, coverage, quizzes before their teaching), ONE combined
   // fix handles them together (reorder, drop, rewrite each scene with all of its issues and its neighbours), ONE re-check, then it stops and lists what is open.
   // A fixed version is only kept if it passes every structural check and has no more problems than before. No reviewer never stops a script.
+  mark('review');
   const kinds0 = plan.scenes.map(s => s.kind), review = { rounds: 0, skipped: null, scenes: [], lesson: null, summary: null, rewritten: 0, open: [], changes: null };
   if (!env.AI_NO_REVIEW) {
     // The reviewer is a different family from the writer; when every such reviewer is used up for now the whole free judge chain is used (it can end on the
@@ -375,7 +394,7 @@ ${String(extraFacts).trim()}` };
       };
       const frozen = new Set(resume ? scenes.map((_, i) => i).filter(i => !resume.rewrite.has(i)) : []);
       const out = await reviewAndFix({
-        plan, scenes, frozen, collect, planOk: planProblems, onProgress,
+        plan, scenes, frozen, collect, planOk: (pl) => planProblems(pl, planOpts), onProgress,
         rewrite: async (i, instruction, pl, sc) => writeScene(pl.scenes[i], i + 1, pl.scenes.length, pl, i > 0 && pl.scenes[i - 1].kind !== 'quiz' ? `the previous scene was about: ${pl.scenes[i - 1].topic}` : '', ctx, instruction),
         rebuild: (pl, sc) => build(sc, pl),
       });
@@ -398,5 +417,8 @@ ${String(extraFacts).trim()}` };
       if (review.scenes.length < scenes.length) review.incomplete = `the reviewer scored ${review.scenes.length} of ${scenes.length} scenes`;
     } catch (e) { review.skipped = String(e.message || e).slice(0, 200); }
   } else review.skipped = 'switched off (AI_NO_REVIEW)';
-  return { script: { ...r.v.script, engine: 'stage' }, review, plan, parts: scenes.map(({ _unresolved, ...rest }) => rest), extraChars: String(extraFacts).trim().length, writers: Object.fromEntries(ctx.writers || []), warnings: [...r.notes, ...unresolved.map(u => `scene needed a manual look: ${u}`), ...(review.skipped ? [`the script was not reviewed by a second model: ${review.skipped}`] : []), ...(review.incomplete ? [`the review is incomplete: ${review.incomplete}`] : [])], source, ai: ctx.ai, attempts: 1, escalations: ctx.escalations || 0, escalationsSkipped: ctx.escalationsSkipped || 0 };
+  mark(null);
+  const blocking = r.v.ok ? r.problems.map(p => clip(p, 400)) : [];
+  if (blocking.length) review.blocking = blocking;
+  return { readiness, planNotes, blocking, script: { ...r.v.script, engine: 'stage' }, review, plan, parts: scenes.map(({ _unresolved, ...rest }) => rest), extraChars: String(extraFacts).trim().length, writers: Object.fromEntries(ctx.writers || []), warnings: [...r.notes, ...unresolved.map(u => `scene needed a manual look: ${u}`), ...(review.skipped ? [`the script was not reviewed by a second model: ${review.skipped}`] : []), ...(review.incomplete ? [`the review is incomplete: ${review.incomplete}`] : [])], source, ai: ctx.ai, attempts: 1, escalations: ctx.escalations || 0, escalationsSkipped: ctx.escalationsSkipped || 0 };
 }

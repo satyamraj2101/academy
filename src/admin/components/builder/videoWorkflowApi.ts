@@ -10,10 +10,13 @@ export interface BriefProgress { total: number; answered: number; unanswered: nu
 export interface BriefLesson { id: string; title: string; module: string; chars: number; hasVideo: boolean }
 export interface BriefData { course: { id: string; title: string }; rows: BriefRowDto[]; progress: BriefProgress; budget: number; meter: Record<string, { chars: number; cut: boolean }>; lessons: BriefLesson[] }
 
-export interface Flag { level: 'warn' | 'info'; text: string }
+/** A flag of level block is something the writer could not put right: the script cannot be approved until the scene is rewritten or the flag is dismissed. */
+export interface Flag { level: 'warn' | 'info' | 'block'; text: string }
 export interface DraftReview {
   minutes?: number; words?: number; overall?: number | null; flags?: Flag[]; warnings?: string[]; skipped?: string | null; incomplete?: unknown; revised?: boolean;
   dismissed?: string[];
+  stats?: { seconds: number; calls: number; failedCalls: number; aiSeconds: number; listUsd: number; byModel: Record<string, { calls: number }>; stages: { name: string; seconds: number }[] } | null;
+  sameFamily?: string | null; paidReview?: string | null;
   scenes?: { n: number; min?: number; fix?: string; issues?: string[]; scores?: Record<string, number> }[];
   lesson?: { summary?: string; coverage?: { objective: number; taught: boolean; checked: boolean; note?: string }[]; repeats?: string[] } | null;
 }

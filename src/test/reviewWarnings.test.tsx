@@ -25,6 +25,26 @@ const serve = (d: object, answer: object = { draftId: 'd2' }) => admin.fetch.moc
 
 beforeEach(() => vi.clearAllMocks());
 
+describe('problems the writer could not put right', () => {
+  const BLOCK = 'scene 2 (s2-steps): Soomy counts up to "sixth" but the card shows only 4 items; show every item he names (or count fewer)';
+  it('says why the script cannot be approved yet, and points at the scene', () => {
+    const i = describeIssue({ level: 'block', text: BLOCK }, review, scenes);
+    expect(i.why).toMatch(/cannot be approved until you rewrite this scene or dismiss/);
+    expect(i.targets.map(t => t.n)).toEqual([2]);
+  });
+  it('shows a Must fix label and the approval rule, and the label goes once it is dismissed', async () => {
+    serve(draft({ status: 'review', review: { ...review, flags: [{ level: 'block', text: BLOCK }] } }));
+    open();
+    expect(await screen.findByText('Must fix')).toBeTruthy();
+    expect(screen.getByText(/cannot be approved until the Must fix items are rewritten or dismissed/)).toBeTruthy();
+  });
+  it('shows what the script took when the engine recorded it', async () => {
+    serve(draft({ status: 'review', review: { ...review, stats: { seconds: 150, calls: 24, failedCalls: 3, aiSeconds: 90, listUsd: 0, byModel: { 'gemini:a': { calls: 20 }, 'groq:b': { calls: 4 } }, stages: [] } } }));
+    open();
+    expect(await screen.findByText(/Made with 24 AI calls \(3 refused or failed and retried\) in 2.5 min · 2 models · free tier/)).toBeTruthy();
+  });
+});
+
 describe('what a warning means', () => {
   it('reads scene numbers from "#2" and "Scene 3", ignoring ones that do not exist', () => {
     expect(sceneNumbers(WEAK, 3)).toEqual([2, 3]);

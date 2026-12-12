@@ -176,3 +176,11 @@ export { FEEDBACK_CATEGORIES, MAX_FEEDBACK, FEEDBACK_PER_HOUR, validateFeedback 
 
 /** Plain text a person can read at a glance: "2:10 in 'Offer', a learner says it is unclear". */
 export const clock = (s: number | null | undefined) => (Number.isFinite(s as number) ? `${Math.floor((s as number) / 60)}:${String(Math.floor((s as number) % 60)).padStart(2, '0')}` : '');
+
+/** The problems the writer could not put right and nobody has dismissed yet: while there are any, the script cannot be approved. */
+export function blockingOf(review: any): string[] {
+  const dismissed = new Set<string>(Array.isArray(review?.dismissed) ? review.dismissed : []);
+  return (Array.isArray(review?.flags) ? review.flags : [])
+    .filter((f: any) => f?.level === 'block' && typeof f?.text === 'string' && !dismissed.has(f.text))
+    .map((f: any) => f.text as string);
+}

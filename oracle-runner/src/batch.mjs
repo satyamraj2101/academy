@@ -55,8 +55,11 @@ export function estimateMinutes(script) {
 }
 
 /** What a person should look at first, from what the writer and the reviewer reported. */
-export function flagsOf({ script, review, warnings = [], minutes, plan }) {
+export function flagsOf({ script, review, warnings = [], minutes, plan, blocking = [], readiness = null }) {
   const flags = [];
+  // problems the writer could not put right: the script is kept so no work is lost, but it cannot be approved until a person rewrites the scene or dismisses the flag
+  for (const b of blocking) flags.push({ level: 'block', text: b });
+  if (readiness && (readiness.level === 'short' || readiness.level === 'very-short')) flags.push({ level: 'info', text: readiness.message });
   const scenes = script?.scenes || [];
   if (minutes != null && minutes < 4) flags.push({ level: 'warn', text: `short: about ${minutes} minutes (the target is 5 to 6 at the faster voice; the lesson text may be too thin)` });
   if (review?.skipped) flags.push({ level: 'warn', text: `not reviewed by a second model: ${review.skipped}` });
@@ -74,7 +77,7 @@ export function flagsOf({ script, review, warnings = [], minutes, plan }) {
   if (review?.changes?.kept === false && review.changes.note) flags.push({ level: 'warn', text: `the reviewer's fixes were not kept: ${review.changes.note}` });
   if (scenes.filter(s => s.quiz).length < 2) flags.push({ level: 'warn', text: 'fewer than 2 quiz questions' });
   // the writer's own warning list repeats that no review happened: it is already flagged above
-  for (const w of warnings) if (/manual look|could not|not reviewed/i.test(w) && !(review?.skipped && /not reviewed/i.test(w))) flags.push({ level: 'warn', text: w.slice(0, 200) });
+  for (const w of warnings) if (/manual look|could not|not reviewed/i.test(w) && !(review?.skipped && /not reviewed/i.test(w)) && !(blocking.length && /manual look/i.test(w))) flags.push({ level: 'warn', text: w.slice(0, 200) });
   if (plan?.objectives?.length && plan.objectives.length < 3) flags.push({ level: 'info', text: 'fewer than 3 learning objectives' });
   return flags;
 }

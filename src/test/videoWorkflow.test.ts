@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  COURSE_QUESTIONS, LESSON_QUESTIONS, BRIEF_BUDGET, MAX_ANSWER, briefProgress, briefText, cleanAnswers, cleanSuggestions,
+  COURSE_QUESTIONS, LESSON_QUESTIONS, BRIEF_BUDGET, MAX_ANSWER, briefProgress, blockingOf, briefText, cleanAnswers, cleanSuggestions,
   canMove, isActiveDraft, validateWrite, commentsFromLearnerFeedback, sceneNumber, validateFeedback, clock, type BriefRow,
 } from '../../functions/api/admin/academy/_videoWorkflow';
 
@@ -167,4 +167,16 @@ describe('validateFeedback (what a learner sends)', () => {
     expect(r.fb).toMatchObject({ videoTime: null, rating: null, chapterId: '' });
   });
   it('shows a moment as minutes and seconds', () => { expect(clock(130)).toBe('2:10'); expect(clock(5)).toBe('0:05'); expect(clock(null)).toBe(''); });
+});
+
+describe('scripts the writer could not finish', () => {
+  const flag = (text: string, level = 'block') => ({ level, text });
+  it('blocks approval while a blocking flag is open, and lets it go once a person dismisses it', () => {
+    const review = { flags: [flag('scene 3: counts to sixth'), flag('short lesson', 'info'), flag('check this', 'warn')] };
+    expect(blockingOf(review)).toEqual(['scene 3: counts to sixth']);
+    expect(blockingOf({ ...review, dismissed: ['scene 3: counts to sixth'] })).toEqual([]);
+  });
+  it('treats a draft with no review, or no flags, as free to approve', () => {
+    expect(blockingOf(null)).toEqual([]); expect(blockingOf({})).toEqual([]); expect(blockingOf({ flags: 'x', dismissed: 5 })).toEqual([]);
+  });
 });

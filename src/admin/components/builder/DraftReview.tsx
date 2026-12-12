@@ -130,6 +130,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-900 truncate">{lessonTitle} <span className="font-normal text-slate-500">· version {d.version}</span></h3>
           <p className="text-xs text-slate-500">{scenes.length} scenes{r.minutes ? ` · about ${r.minutes} minutes` : ''}{r.overall ? ` · reviewer score ${r.overall} of 5` : ''}{r.revised ? ' · revised from an earlier version' : ''}</p>
+          {r.stats && <p className="text-xs text-slate-500" title="What writing and reviewing this script took. The cost is at the providers' list prices; the free tiers cost nothing.">Made with {r.stats.calls} AI calls{r.stats.failedCalls ? ` (${r.stats.failedCalls} refused or failed and retried)` : ''} in {Math.round(r.stats.seconds / 60 * 10) / 10} min{Object.keys(r.stats.byModel || {}).length ? ` · ${Object.keys(r.stats.byModel).length} model${Object.keys(r.stats.byModel).length === 1 ? '' : 's'}` : ''}{r.stats.listUsd ? ` · about $${r.stats.listUsd.toFixed(2)} at list price` : ' · free tier'}</p>}
         </div>
       </div>
 

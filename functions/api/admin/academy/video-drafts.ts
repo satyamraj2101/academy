@@ -1,6 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
-import { SCRIPT_JOB, RENDER_JOB, briefProgress, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
+import { SCRIPT_JOB, RENDER_JOB, briefProgress, blockingOf, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
@@ -167,9 +167,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!ids.length) return errorResponse('draftId is required', 400);
     const done: string[] = [], refused: { draftId: string; why: string }[] = [];
     for (const draftId of ids) {
-      const d = await db.prepare('SELECT id, course_id, lesson_id, status, script FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
+      const d = await db.prepare('SELECT id, course_id, lesson_id, status, script, review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
       if (!d) { refused.push({ draftId, why: 'not found' }); continue; }
       if (!canMove(d.status, 'approved') || !d.script) { refused.push({ draftId, why: `it is "${d.status}", only a script in review can be approved` }); continue; }
+      const open = blockingOf(J(d.review));
+      if (open.length) { refused.push({ draftId, why: `${open.length} problem${open.length === 1 ? '' : 's'} the writer could not fix ${open.length === 1 ? 'is' : 'are'} still open (${open[0].slice(0, 110)}). Rewrite ${open.length === 1 ? 'that scene' : 'those scenes'}, or dismiss the flag if it is acceptable` }); continue; }
       const jobBusy = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}', '${TRANSLATE_JOB}', '${VOICE_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(d.lesson_id).first();
       if (jobBusy) { refused.push({ draftId, why: 'something else is already running for this lesson' }); continue; }
       const info = await lessonInfo(db, d.course_id, d.lesson_id);
@@ -182,7 +184,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       done.push(draftId);
     }
     if (done.length) await logAdminAction(db, admin.email, 'academy.video_draft.approve', 'draft', done.join(','), { count: done.length }, request);
-    return corsResponse({ approved: done.length, refused, started: done.length ? wake(env, waitUntil, account) : false }, done.length ? 202 : 409);
+    return corsResponse({ approved: done.length, refused, ...(done.length ? {} : { error: refused[0]?.why || 'Nothing was approved' }), started: done.length ? wake(env, waitUntil, account) : false }, done.length ? 202 : 409);
   }
 
   // Make the script of a video that already exists editable: the published block keeps the address of its script (scriptSrc); this reads it

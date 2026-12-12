@@ -21,6 +21,7 @@
 // a paid account next to a startup-credit one). Groq is the exception: its acceptable-use policy forbids registering several accounts
 // or using several organisations to get past its rate limits, so only the first Groq key is ever used (see ONE_ACCOUNT_ONLY).
 import { sharedQuota } from './shared-quota.mjs';
+import { record } from './telemetry.mjs';
 import { autoRoute } from './catalog.mjs';
 import { isOff, capFor, refreshRegistry } from './engine-registry.mjs';
 
@@ -414,14 +415,17 @@ export async function complete(role, prompt, { json = false, env = process.env, 
       const r = readiness(entry, est, env, now);
       if (r.skip) { errors.push(`${key} — ${r.why}`); failed.add(entry.mkey); continue; }
       if (!r.ok) { if (r.waitMs < soonest) { soonest = r.waitMs; soonestWhy = `${key}: ${r.why}`; } continue; }
+      const t0 = Date.now();
       try {
         let text = await attempt(entry, { prompt, json, maxOut }, env, est, 4);
         if (json) {
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }
         }
+        record({ role, provider: entry.provider, model: entry.model, ms: Date.now() - t0, inChars: prompt.length, outChars: String(text || '').length, ok: true });
         return { text, provider: entry.provider, model: entry.model, account: entry.account.n };
       } catch (e) {
+        record({ role, provider: entry.provider, model: entry.model, ms: Date.now() - t0, inChars: prompt.length, outChars: 0, ok: false, status: e.status });
         errors.push(`${key} — ${e.message}`);
         if (e.status === 429) continue; // cooled; the loop picks another or waits
         console.error(`[ai] ${key} failed for this call: ${String(e.message).slice(0, 240)}`);

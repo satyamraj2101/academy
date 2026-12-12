@@ -149,17 +149,26 @@ export async function buildDraft(job, onProgress) {
       else instruction = rp.instruction;
     } else instruction = [instruction, ...feedback.map(f => f.text)].filter(Boolean).join(' ');
   }
-  const out = await writeChunkedScript(found, { instruction: resume ? '' : instruction, extraFacts: brief.text || '', resume, onProgress });
+  let out;
+  try { out = await writeChunkedScript(found, { instruction: resume ? '' : instruction, extraFacts: brief.text || '', resume, onProgress }); }
+  catch (e) {
+    // a failed script still says what it did (calls, models, time per stage), so the failure can be understood and counted
+    if (e?.stats) await api('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, review: { stats: e.stats, failed: true } } }).catch(() => {});
+    throw e;
+  }
   const minutes = estimateMinutes(out.script), words = out.script.scenes.reduce((a, s) => a + String(s.narration || '').split(/\s+/).filter(Boolean).length, 0);
   const rv = out.review || {};
   const review = {
     minutes, words, overall: rv.summary?.avg ? Math.round((Object.values(rv.summary.avg).filter(Number.isFinite).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(rv.summary.avg).filter(Number.isFinite).length)) * 100) / 100 : null,
-    summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues })), lesson: rv.lesson || null,
+    summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues, by: r.by })), lesson: rv.lesson || null,
     skipped: rv.skipped || null, incomplete: rv.incomplete || null, rewritten: rv.rewritten || 0, warnings: (out.warnings || []).slice(0, 30), writers: out.writers || {}, escalations: out.escalations || 0, revised: !!resume,
-    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan }),
+    // what the review did and who did it (these were computed but never saved): open items with the reason, the changes made, which kind of reviewer answered
+    open: rv.open || [], changes: rv.changes || null, autoFixed: rv.autoFixed || [], sameFamily: rv.sameFamily || null, paidReview: rv.paidReview || null,
+    blocking: out.blocking || [], readiness: out.readiness || null, planNotes: out.planNotes || [], stats: out.stats || null,
+    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
   };
   await api('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, status: 'review', script: out.script, parts: out.parts, plan: out.plan, review, briefChars: brief.chars || 0, error: null } });
-  return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: aiLabel(out.ai), engine: 'stage', draftId, minutes, revised: !!resume } };
+  return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: aiLabel(out.ai), engine: 'stage', draftId, minutes, revised: !!resume, stats: out.stats || null, blocking: (out.blocking || []).length } };
 }
 
 /** Step 2: the approved script, as the cloud renderer takes it. Only a draft that a person approved (it is "rendering" once approved) can be rendered. */

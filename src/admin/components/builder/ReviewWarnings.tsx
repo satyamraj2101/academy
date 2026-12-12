@@ -59,8 +59,8 @@ export function ReviewWarnings({ draft, scenes, canSend, sceneLevel, pending, bu
     return (
       <li key={f.text}>
         <div className="flex items-start gap-2">
-          <TriangleAlert className={`w-4 h-4 mt-1.5 shrink-0 ${f.level === 'warn' && !isDismissed ? 'text-amber-700' : 'text-slate-400'}`} aria-hidden="true" />
-          <p className={`flex-1 py-1 ${isDismissed ? 'text-slate-500' : ''}`}>{f.text}</p>
+          <TriangleAlert className={`w-4 h-4 mt-1.5 shrink-0 ${isDismissed ? 'text-slate-400' : f.level === 'block' ? 'text-rose-700' : f.level === 'warn' ? 'text-amber-700' : 'text-slate-400'}`} aria-hidden="true" />
+          <p className={`flex-1 py-1 ${isDismissed ? 'text-slate-500' : ''}`}>{f.level === 'block' && !isDismissed && <span className="mr-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">Must fix</span>}{f.text}</p>
           <button type="button" onClick={() => setOpen(on ? null : f.text)} aria-expanded={on} aria-label={`Details: ${f.text}`} className={`${btn} shrink-0 text-indigo-700 hover:bg-white`}>
             {on ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />} Details
           </button>
@@ -89,6 +89,7 @@ export function ReviewWarnings({ draft, scenes, canSend, sceneLevel, pending, bu
   return (
     <section aria-label="Look at these first" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
       <h4 className="font-semibold">Look at these first</h4>
+      {active.some(f => f.level === 'block') && <p className="mt-1 text-rose-800" role="status">This script cannot be approved until the Must fix items are rewritten or dismissed.</p>}
       {active.length ? <ul className="mt-1">{active.map(f => row(f, false))}</ul> : <p className="mt-1">Every warning has been dismissed.</p>}
       {hidden.length > 0 && (
         <>

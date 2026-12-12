@@ -25,7 +25,13 @@ export function sceneNumbers(text: string, count: number): number[] {
 
 const part = (s: Scene | undefined) => (s?.quiz ? 'the question, its options and explanation' : s?.card?.type ? `the spoken words and the "${s.card.type}" card` : 'the spoken words');
 
+/** What a flag means, in plain words. A blocking flag also says why the script cannot be approved yet. */
 export function describeIssue(flag: Flag, review: DraftReview, scenes: Scene[]): Issue {
+  const i = describeBase(flag, review, scenes);
+  return flag.level === 'block' ? { ...i, why: 'The writer tried several times and could not make this scene match its own card. The script is kept so no work is lost, but it cannot be approved until you rewrite this scene or dismiss the flag.' } : i;
+}
+
+function describeBase(flag: Flag, review: DraftReview, scenes: Scene[]): Issue {
   const text = flag.text;
   const target = (n: number, problem: string, prompt: string, alsoSee: number[] = []): IssueTarget => ({ n, problem, prompt, alsoSee, where: `Scene ${n}: ${part(scenes[n - 1])}` });
   const whole = (what: string, why: string, notePrompt: string): Issue => ({ what, why, targets: [], notePrompt });
