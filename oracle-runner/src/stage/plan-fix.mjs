@@ -36,16 +36,26 @@ export function repairPlan(plan) {
   const sc = out.scenes;
   if (!Array.isArray(sc) || sc.length < 4) return { plan: out, notes };
 
-  // 1. two quizzes next to each other: move the second one later, past teaching scenes, never past the recap
+  // 1. two quizzes next to each other. First the second quiz moves later, past a teaching scene (never past the recap). When the pair sits right before the recap
+  //    there is nothing later to move past, so the FIRST quiz moves earlier instead, past one scene that does not teach anything it asks about.
   for (let guard = 0; guard < 12; guard++) {
     const at = sc.findIndex((s, i) => i > 0 && isQuiz(s) && isQuiz(sc[i - 1]));
     if (at < 0) break;
     let j = at + 1;
     while (j < sc.length - 1 && isQuiz(sc[j])) j++;                     // the next scene that is not a quiz, and not the recap (the last one)
-    if (j >= sc.length - 1 || isQuiz(sc[j]) || sc[j]?.kind === 'recap') break;     // nowhere to go: the planner has to decide
-    const [moved] = sc.splice(at, 1);                                    // the quiz leaves its place ...
-    sc.splice(j, 0, moved);                                              // ... and lands after that teaching scene
-    notes.push(`moved the quiz at scene ${at + 1} after scene ${j + 1}, so that two quizzes are not side by side`);
+    if (j < sc.length - 1 && !isQuiz(sc[j]) && sc[j]?.kind !== 'recap') {
+      const [moved] = sc.splice(at, 1);                                  // the quiz leaves its place ...
+      sc.splice(j, 0, moved);                                            // ... and lands after that teaching scene
+      notes.push(`moved the quiz at scene ${at + 1} after scene ${j + 1}, so that two quizzes are not side by side`);
+      continue;
+    }
+    const first = sc[at - 1], before = sc[at - 2];
+    const asks = new Set(first.objectives || []);
+    const teachesWhatItAsks = (before?.objectives || []).some(k => asks.has(k));
+    // the quiz must still come after at least two teaching scenes, must not land next to another quiz, and must not jump above what it asks about
+    if (!before || before.kind === 'hook' || isQuiz(before) || teachesWhatItAsks || at - 2 < 3 || isQuiz(sc[at - 3])) break;
+    sc[at - 2] = first; sc[at - 1] = before;
+    notes.push(`moved the quiz at scene ${at} before scene ${at - 1}, so that two quizzes are not side by side`);
   }
 
   // 2. numbers that point at an objective that does not exist are dropped

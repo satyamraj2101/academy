@@ -3,7 +3,7 @@
 // a weak one; weak scenes are written again with that instruction. The reviewer is deliberately a different model family from the writer, because
 // judge models favour text written by their own family (research on LLM-as-judge self-preference bias). It is advisory: if no reviewer is
 // available the script is still produced and the review pack says it was not reviewed.
-import { complete, routeFor } from '../ai.mjs';
+import { complete, routeFor, thinkingFor } from '../ai.mjs';
 import { parseIssues } from './review-pass.mjs';
 
 // Alignment (the card shows what is said, every label is said) is NOT judged here: audit.mjs checks it exactly, and a language model over-flags the
@@ -121,7 +121,7 @@ export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, e
     // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
     let rows = [], by = '';
     for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
-      const r = await complete('judge', reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson }), { json: true, env, maxOut: 2200 });
+      const r = await complete('judge', reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson }), { json: true, env, maxOut: 2200, thinking: thinkingFor('judge_scenes', env) });
       const got = parseReview(r.text, from, to);
       if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
     }

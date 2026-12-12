@@ -200,8 +200,32 @@ async function warmModal(base, env) {
   }
 }
 
+// How long a model thinks before it answers is a dial: scoring a scene against a rubric needs far less thinking than writing one, and a model that
+// thinks for 30 seconds to score four scenes makes a script wait minutes. Gemini 3 takes a level (minimal | low | medium | high), Gemini 2.5 a token
+// budget; every other model ignores it. A model that refuses the setting is asked again without it, and remembered (see NO_THINKING_DIAL in attempt).
+export const THINKING_LEVELS = ['minimal', 'low', 'medium', 'high'];
+const NO_THINKING_DIAL = new Set();
+export function thinkingConfigFor(model, level) {
+  if (!THINKING_LEVELS.includes(level) || NO_THINKING_DIAL.has(model)) return {};
+  if (/^gemini-3/.test(model)) return { thinkingConfig: { thinkingLevel: level } };
+  if (/^gemini-2\.5/.test(model)) return { thinkingConfig: { thinkingBudget: { minimal: 0, low: 1024, medium: 4096, high: -1 }[level] } };
+  return {};
+}
+/**
+ * The thinking level for a call: the call's own, else AI_THINKING_<ROLE> in the environment, else the role's default. "default" in any of them means "send
+ * nothing, the model thinks as it likes" (so a role default can be switched off without a deploy). undefined = the model's own.
+ */
+export const thinkingFor = (role, env, given) => {
+  const pick = [given, env[`AI_THINKING_${String(role).toUpperCase()}`], ROLE_THINKING[role]].find(v => v === 'default' || THINKING_LEVELS.includes(v));
+  return pick === 'default' ? undefined : pick;
+};
+// Scoring scenes against a rubric is the lightest job the engine gives a model, and a thinking reviewer takes 30 seconds and more for four scenes (a script's
+// review was 91% of its time). The whole-lesson review (repeats, order, coverage) is left to think as it likes: it moved more when thinking was cut.
+// Set AI_THINKING_JUDGE_SCENES=default to put the old behaviour back.
+export const ROLE_THINKING = { judge_scenes: 'low' };
+
 const adapters = {
-  async modal({ model, prompt, maxOut, account }, env) {
+  async modal({ model, prompt, maxOut, thinking, account }, env) {
     const base = String(account.url).replace(/\/$/, '');
     await warmModal(base, env);
     // the model's window is 32k tokens: the reply (which includes its thinking) gets what the prompt leaves
@@ -210,17 +234,17 @@ const adapters = {
     const res = await fetch(`${base}/v1/chat/completions`, {
       method: 'POST', signal: AbortSignal.timeout(Number(env.AI_MODAL_TIMEOUT_MS) || 15 * 60_000),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${account.key}` },
-      body: JSON.stringify({ model: 'llm', max_tokens, temperature: 0.6, messages: [{ role: 'system', content: `Reasoning: ${env.MODAL_LLM_REASONING || 'medium'}` }, { role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model: 'llm', max_tokens, temperature: 0.6, messages: [{ role: 'system', content: `Reasoning: ${env.MODAL_LLM_REASONING || (thinking === 'minimal' || thinking === 'low' ? 'low' : 'medium')}` }, { role: 'user', content: prompt }] }),
     });
     return (await ok(res, 'modal'))?.choices?.[0]?.message?.content;
   },
-  async gemini({ model, prompt, json, account, report }, env) {
+  async gemini({ model, prompt, json, thinking, account, report }, env) {
     const base = env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
     // Gemma on the Gemini API answers in 4 to 25 seconds, and sometimes not at all: a short limit, so a stuck call moves to the next model quickly
     const res = await fetch(`${base}/models/${model}:generateContent`, {
       method: 'POST', ...(/^gemma/.test(model) ? { signal: AbortSignal.timeout(Number(env.AI_GEMMA_TIMEOUT_MS) || 40_000) } : timed(env)),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': account.key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: json && !/^gemma/.test(model) ? { response_mime_type: 'application/json' } : {} }),   // Gemma has no JSON mode: its JSON is checked by the engine
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { ...(json && !/^gemma/.test(model) ? { response_mime_type: 'application/json' } : {}), ...thinkingConfigFor(model, thinking) } }),   // Gemma has no JSON mode: its JSON is checked by the engine
     });
     const data = await ok(res, 'gemini');
     const um = data?.usageMetadata;
@@ -380,6 +404,8 @@ async function attempt(entry, args, env, est, retries) {
         if (!text) throw new AiError(`${entry.provider} returned no text`);
         return text;
       } catch (e) {
+        // a model that does not take the thinking setting is asked again without it, once, and remembered
+        if (args.thinking && e.status === 400 && /think/i.test(String(e.message)) && Object.keys(thinkingConfigFor(entry.model, args.thinking)).length) { NO_THINKING_DIAL.add(entry.model); n--; continue; }
         last = e;
         if (e.fatal || e.status === 429) break;
         if (n < retries - 1) await sleep((env.AI_RETRY_BASE_MS ? Number(env.AI_RETRY_BASE_MS) : 2000) * 2 ** n);
@@ -394,12 +420,13 @@ async function attempt(entry, args, env, est, retries) {
   throw last;
 }
 
-export async function complete(role, prompt, { json = false, env = process.env, maxOut } = {}) {
+export async function complete(role, prompt, { json = false, env = process.env, maxOut, thinking } = {}) {
   await refreshRegistry(env);
   const all = routeFor(role, env);
   const route = Object.assign(all.filter(e => !isOff(e)), { auto: all.auto });       // accounts switched off in the engine console are not used
   if (!all.length) throw new Error(`No configured AI provider for role "${role}" — check AI_${role.toUpperCase()} and the matching API key`);
   if (!route.length) throw new Error(`Every AI account for role "${role}" is switched off in the engine console`);
+  const think = thinkingFor(role, env, thinking);
   const est = estimateTokens(prompt, maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
   const errors = [], failed = new Set(), hard = new Set();      // hard: a model that really failed for this call (not just one that cannot take it right now)
 
@@ -417,7 +444,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
       if (!r.ok) { if (r.waitMs < soonest) { soonest = r.waitMs; soonestWhy = `${key}: ${r.why}`; } continue; }
       const t0 = Date.now();
       try {
-        let text = await attempt(entry, { prompt, json, maxOut }, env, est, 4);
+        let text = await attempt(entry, { prompt, json, maxOut, thinking: think }, env, est, 4);
         if (json) {
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }

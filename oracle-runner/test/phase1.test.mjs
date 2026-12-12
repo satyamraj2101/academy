@@ -24,12 +24,35 @@ test('two quizzes side by side: the second moves down past a teaching scene, nev
 });
 
 test('quizzes that cannot be separated are left to the planner, and a good plan is not touched', () => {
-  const stuck = { objectives: ['Define a', 'Name the b', 'Apply the c'], scenes: [sc('hook'), sc('define', [1]), sc('steps', [2]), sc('story', [3]), sc('define', [3]), sc('quiz', [1]), sc('quiz', [2]), sc('recap', [1, 2, 3])] };
+  const stuck = { objectives: ['Define a', 'Name the b', 'Apply the c'], scenes: [sc('hook'), sc('define', [1]), sc('steps', [2]), sc('story', [1]), sc('define', [3]), sc('quiz', [3]), sc('quiz', [1]), sc('recap', [1, 2, 3])] };
   const r = repairPlan(stuck);
-  assert.deepEqual(r.plan.scenes.map(s => s.kind), stuck.scenes.map(s => s.kind), 'nothing between the quizzes and the recap to move past');
+  assert.deepEqual(r.plan.scenes.map(s => s.kind), stuck.scenes.map(s => s.kind), 'nothing after the quizzes to move past, and the scene before them teaches what the first one asks');
   assert.ok(planProblems(r.plan).some(p => /next to each other/.test(p)));
   const good = { objectives: ['Define a', 'Name the b', 'Apply the c'], scenes: [sc('hook'), sc('define', [1]), sc('steps', [2]), sc('quiz', [1]), sc('story', [3]), sc('quiz', [2, 3]), sc('bridge'), sc('recap', [1, 2, 3])] };
   assert.deepEqual(repairPlan(good), { plan: good, notes: [] });
+});
+
+test('two quizzes stuck right before the recap: the first moves earlier, past a scene that does not teach what it asks (real plans from the test lessons)', () => {
+  const K = { H: 'hook', D: 'define', S: 'steps', Q: 'quiz', B: 'bridge', R: 'recap', T: 'story' };
+  const plan = (spec) => ({ objectives: ['Objective number one', 'Objective number two', 'Objective number three'], scenes: spec.split(' ').map(x => sc(K[x[0]], x.slice(1).split('').filter(Boolean).map(Number))) });
+  const letter = Object.fromEntries(Object.entries(K).map(([l, k]) => [k, l]));
+  const kinds = (p) => p.scenes.map((s, i) => `${i + 1}${letter[s.kind]}${(s.objectives || []).join('')}`).join(' ');
+  // from lesson 04: a bridge sits before the pair, so the first quiz swaps with it
+  let r = repairPlan(plan('H D1 D2 T2 Q2 D3 B Q3 Q1 R123'));
+  assert.equal(kinds(r.plan), '1H 2D1 3D2 4T2 5Q2 6D3 7Q3 8B 9Q1 10R123');
+  assert.match(r.notes.join(' '), /moved the quiz at scene 8 before scene 7/);
+  assert.deepEqual(planProblems(r.plan), []);
+  // from lesson 07: the scene before teaches something else, so the quiz moves up past it
+  r = repairPlan(plan('H D1 S2 B D3 Q1 Q3 R123'.replace('S2 B', 'T2 B')));
+  assert.equal(kinds(r.plan), '1H 2D1 3T2 4B 5Q1 6D3 7Q3 8R123');
+  assert.deepEqual(planProblems(r.plan), []);
+  // the scene before teaches what the quiz asks about: it must not jump above it, so the planner decides
+  r = repairPlan(plan('H D1 D2 T2 B D3 Q3 Q1 R123'));
+  assert.equal(kinds(r.plan), '1H 2D1 3D2 4T2 5B 6D3 7Q3 8Q1 9R123');
+  assert.ok(planProblems(r.plan).some(p => /next to each other/.test(p)));
+  // a quiz is never pulled up above the third scene
+  r = repairPlan(plan('H D1 B Q1 Q2 D3 D2 R123'));
+  assert.ok(r.plan.scenes.every((s, i) => s.kind !== 'quiz' || i >= 3));
 });
 
 test('an objective that is taught but checked by no quiz is checked by the recap; objectives that do not exist are dropped', () => {

@@ -1,0 +1,116 @@
+// Replays the reviewer or the planner on the test lessons (bench/lessons, made by bench/collect.mjs) and says what a setting does to speed, calls and agreement.
+//
+//   node --env-file=<keys> bench/run.mjs judge --model gemini:gemini-3.5-flash-lite --thinking default,low,minimal [--lessons 01,02] [--label name]
+//   node --env-file=<keys> bench/run.mjs plan  --model gemini:gemini-3.1-flash-lite --tries 3 [--lessons 01,02]
+//
+// judge: each lesson's saved scenes are scored by the model once per thinking setting. The FIRST setting is the baseline; every other one is compared to it,
+//        scene by scene: do they agree on which scenes need a rewrite (score 3 or less), and how far apart are the scores? A faster setting that still agrees
+//        with the slow one has lost nothing the reviewer was using.
+// plan:  the planner is asked for a plan `tries` times per lesson; the plans are checked with the old rules (3 objectives, no repair) and the current ones.
+// Only reads the lessons from disk and calls the AI providers named by --model; nothing is written to the studio. Results go to bench/results/<label>.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { reviewScenes, reviewLesson, needsRewrite } from '../src/stage/review.mjs';
+import { planPrompt, planProblems } from '../src/stage/write-chunked.mjs';
+import { repairPlan, objectiveFloor } from '../src/stage/plan-fix.mjs';
+import { complete } from '../src/ai.mjs';
+import { withTelemetry } from '../src/telemetry.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const [mode, ...rest] = process.argv.slice(2);
+const opt = (name, def) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : def; };
+const model = opt('model', mode === 'plan' ? 'gemini:gemini-3.1-flash-lite' : 'gemini:gemini-3.5-flash-lite');
+const settings = String(opt('thinking', 'default')).split(',');
+const only = opt('lessons', '') ? String(opt('lessons')).split(',') : null;
+const tries = Number(opt('tries', 3));
+const label = opt('label', `${mode}-${model.replace(/[^a-z0-9.]+/gi, '_')}-${Date.now().toString(36)}`);
+
+const lessons = fs.readdirSync(path.join(here, 'lessons')).filter(f => f.endsWith('.json')).sort().map(f => JSON.parse(fs.readFileSync(path.join(here, 'lessons', f), 'utf8'))).filter(l => !only || only.includes(l.id));
+if (!lessons.length) { console.error('no lessons: run bench/collect.mjs first'); process.exit(2); }
+const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+const f1 = (n) => (Number.isFinite(n) ? n.toFixed(1) : '-');
+const sceneAvg = (r) => avg(Object.values(r.scores || {}).filter(Number.isFinite));
+
+// "default#2" is the default setting run a second time: two runs of the same setting show how much the scores move by themselves (the noise floor)
+const level = (setting) => String(setting).split('#')[0];
+
+async function judgeOnce(lesson, setting) {
+  const env = { ...process.env, AI_REGISTRY: 'off', AI_JUDGE: model, AI_THINKING_JUDGE: level(setting), AI_THINKING_JUDGE_SCENES: level(setting), AI_MAX_WAIT_MS: '600000' };
+  const t = Date.now();
+  try {
+    const { result, stats } = await withTelemetry(async () => {
+      const rows = await reviewScenes({ lessonTitle: lesson.title, source: { text: lesson.source }, plan: lesson.plan, scenes: lesson.parts, kinds: lesson.kinds, env });
+      let les = null;
+      try { les = await reviewLesson({ lessonTitle: lesson.title, source: { text: lesson.source }, plan: lesson.plan, scenes: lesson.parts, kinds: lesson.kinds, env }); } catch (e) { les = { failed: String(e.message).slice(0, 80) }; }
+      return { rows, les };
+    });
+    return { ok: true, seconds: (Date.now() - t) / 1000, aiSeconds: stats.aiSeconds, calls: stats.calls, failed: stats.failedCalls, rows: result.rows, les: result.les, scenes: lesson.parts.length };
+  } catch (e) { return { ok: false, seconds: (Date.now() - t) / 1000, error: String(e.message).slice(0, 120), scenes: lesson.parts.length }; }
+}
+
+async function runJudge() {
+  const out = { mode, model, settings, lessons: {} };
+  for (const lesson of lessons) {
+    out.lessons[lesson.id] = {};
+    for (const s of settings) {
+      const r = await judgeOnce(lesson, s);
+      out.lessons[lesson.id][s] = r;
+      console.log(`lesson ${lesson.id} (${lesson.chars} chars, ${lesson.scenes} scenes) ${s.padEnd(8)} ${r.ok ? `${r.aiSeconds.toFixed(1)}s of model time (${r.seconds.toFixed(0)}s wall) ${r.calls} calls, ${r.rows.length}/${r.scenes} scenes scored, ${r.rows.filter(needsRewrite).length} weak` : 'FAILED ' + r.error}`);
+    }
+  }
+  const base = settings[0];
+  console.log(`\n${model}  (baseline = ${base})`);
+  console.log('setting   | calls | model s/call | full reviews | scenes scored | weak/lesson | agree on weak | score gap | lesson-level agree');
+  for (const s of settings) {
+    const rs = lessons.map(l => ({ l, r: out.lessons[l.id][s], b: out.lessons[l.id][base] }));
+    const good = rs.filter(x => x.r.ok);
+    const calls = good.reduce((n, x) => n + x.r.calls, 0), secs = good.reduce((n, x) => n + x.r.aiSeconds, 0);
+    const scored = good.reduce((n, x) => n + x.r.rows.length, 0), total = rs.reduce((n, x) => n + x.r.scenes, 0);
+    const weak = avg(good.map(x => x.r.rows.filter(needsRewrite).length));
+    let same = 0, cmp = 0, gap = [], lessonSame = 0, lessonCmp = 0;
+    for (const { r, b } of rs) {
+      if (!r.ok || !b.ok) continue;
+      for (const row of r.rows) {
+        const o = b.rows.find(x => x.n === row.n); if (!o) continue;
+        cmp++; if (needsRewrite(row) === needsRewrite(o)) same++;
+        gap.push(Math.abs(sceneAvg(row) - sceneAvg(o)));
+      }
+      if (r.les && b.les && !r.les.failed && !b.les.failed) {
+        const sig = (x) => `${(x.coverage || []).filter(c => c && (c.taught === false || c.checked === false)).length > 0}|${(x.repeats || []).length > 0}|${(x.order || []).length > 0}`;
+        lessonCmp++; if (sig(r.les) === sig(b.les)) lessonSame++;
+      }
+    }
+    console.log(`${s.padEnd(9)} | ${String(calls).padStart(5)} | ${f1(secs / Math.max(1, calls)).padStart(6)} | ${String(good.length).padStart(2)}/${rs.length}         | ${String(scored).padStart(3)}/${total}        | ${f1(weak).padStart(11)} | ${cmp ? Math.round(100 * same / cmp) + '%' : '-'}`.padEnd(100) + ` | ${f1(avg(gap)).padStart(9)} | ${lessonCmp ? Math.round(100 * lessonSame / lessonCmp) + '%' : '-'}`);
+  }
+  return out;
+}
+
+async function runPlan() {
+  const out = { mode, model, tries, lessons: {} };
+  let oldOk = 0, newOk = 0, n = 0, calls = 0, secs = 0;
+  const env = { ...process.env, AI_REGISTRY: 'off', AI_SCRIPT: model };
+  for (const lesson of lessons) {
+    const row = out.lessons[lesson.id] = { chars: lesson.chars, old: 0, now: 0, tries: 0, problems: {} };
+    for (let i = 0; i < tries; i++) {
+      const t = Date.now();
+      try {
+        const r = await complete('script', planPrompt({ course: { title: 'Course' }, module: { title: 'Module' }, lesson: { title: lesson.title }, source: { text: lesson.source }, position: { first: false }, instruction: '', feedback: '' }), { json: true, env, maxOut: 4000 });
+        const p = JSON.parse(r.text);
+        const old = planProblems(p), now = planProblems(repairPlan(p).plan, { minObjectives: objectiveFloor(lesson.chars) });
+        row.tries++; n++; calls++; secs += (Date.now() - t) / 1000;
+        if (!old.length) { row.old++; oldOk++; } if (!now.length) { row.now++; newOk++; }
+        for (const x of now) row.problems[x.slice(0, 50)] = (row.problems[x.slice(0, 50)] || 0) + 1;
+      } catch (e) { row.problems[`error: ${String(e.message).slice(0, 40)}`] = (row.problems[`error: ${String(e.message).slice(0, 40)}`] || 0) + 1; }
+    }
+    console.log(`lesson ${lesson.id} (${String(lesson.chars).padStart(5)} chars): first-try plans passing: old rules ${row.old}/${row.tries}, current rules ${row.now}/${row.tries}${Object.keys(row.problems).length ? ' | still failing: ' + Object.entries(row.problems).map(([k, v]) => `${v}x ${k}`).join('; ') : ''}`);
+  }
+  console.log(`\nALL: old rules ${oldOk}/${n} (${Math.round(100 * oldOk / Math.max(1, n))}%), current rules ${newOk}/${n} (${Math.round(100 * newOk / Math.max(1, n))}%) | ${f1(secs / Math.max(1, calls))} s per plan on ${model}`);
+  return out;
+}
+
+const result = mode === 'judge' ? await runJudge() : mode === 'plan' ? await runPlan() : (console.error('usage: run.mjs judge|plan ...'), process.exit(2));
+fs.mkdirSync(path.join(here, 'results'), { recursive: true });
+const slim = JSON.parse(JSON.stringify(result, (k, v) => (k === 'rows' ? v.map(r => ({ n: r.n, scores: r.scores, min: r.min })) : k === 'les' ? v && { failed: v.failed, repeats: (v.repeats || []).length, order: (v.order || []).length, gaps: (v.coverage || []).filter(c => c && (c.taught === false || c.checked === false)).length } : v)));
+fs.writeFileSync(path.join(here, 'results', `${label}.json`), JSON.stringify(slim, null, 1));
+console.log(`saved bench/results/${label}.json`);
