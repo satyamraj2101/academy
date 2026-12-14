@@ -58,6 +58,7 @@ image = (
     )
     .pip_install("fastapi")  # only for the small web endpoint that wakes the worker; late in the image so the heavy layers stay cached
     .add_local_file(RUNNER / "cloud" / "cache_prune.py", "/root/cache_prune.py", copy=True)
+    .add_local_file(RUNNER / "cloud" / "render_plan.py", "/root/render_plan.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
     .env({"ACADEMY_MODAL_ACCOUNT": _account_name()})  # last, so the heavy layers above stay cached
@@ -216,7 +217,7 @@ def run_jobs() -> str:
 
 
 # One core: drawing the frames is single-threaded (resvg), so a second core was paid for and never used. Halves the frame-drawing CPU cost.
-@app.function(cpu=1, memory=6144, timeout=1800, max_containers=12, retries=modal.Retries(max_retries=2, initial_delay=2.0))
+@app.function(cpu=1, memory=6144, timeout=1800, max_containers=32, retries=modal.Retries(max_retries=2, initial_delay=2.0))      # 32 = render_plan.FRAME_MAX_WORKERS
 def render_stage_frames(timeline_json: str, start: int, end: int) -> bytes:
     """Draws frames [start, end) of a stage video and returns them as a silent video segment."""
     d = tempfile.mkdtemp()
@@ -232,6 +233,8 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     """The new engine, after the AI step: speak every line on a GPU, draw the frames across many workers, join, and publish."""
     import math
     import time
+
+    import render_plan
 
     # how long each step took, saved with the job result: this is how we see where the minutes of a video go (the voice, the frames, the join ...)
     t_start, marks, outer_step = time.time(), [], step
@@ -255,18 +258,23 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
         req = json.load(f)
     raw = os.path.join(out, "voice", "raw")
     os.makedirs(raw, exist_ok=True)
+    voice_gpus = 0
     if req["items"]:
         speak = modal.Function.from_name("academy-studio-tts", "speak")
         qa = {"account": os.environ.get("CF_ACCOUNT_ID"), "token": os.environ.get("CF_API_TOKEN")}   # lets the voice step listen to its own lines
-        for r in speak.remote(req["items"], req["refs"], qa):
-            with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
-                f.write(r["wav"])
+        # the lines are dealt out to up to four GPUs, which speak at the same time (one GPU took 9 of the 17 minutes of a render); a short video stays on one
+        groups = render_plan.voice_groups(req["items"])
+        print(f"speaking {len(req['items'])} lines on {len(groups)} GPU{'s' if len(groups) != 1 else ''}")
+        voice_gpus = len(groups)
+        batches = [speak.remote(groups[0], req["refs"], qa)] if len(groups) == 1 else list(speak.starmap([(g, req["refs"], qa) for g in groups]))
+        for batch in batches:
+            for r in batch:
+                with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
+                    f.write(r["wav"])
     asm = json.loads(_node(["src/stage/steps.mjs", "assemble", out]).strip().splitlines()[-1])
     step("Drawing the frames")
     frames = asm["frames"]
-    n = min(12, max(1, math.ceil(frames / 90)))
-    per = math.ceil(frames / n)
-    ranges = [(i * per, min(frames, (i + 1) * per)) for i in range(n) if i * per < frames]
+    ranges = render_plan.frame_ranges(frames)          # at most 32 pieces (it was 12): the frames of one video are drawn side by side
     with open(os.path.join(out, "timeline.json")) as f:
         tl_text = f.read()
     segs = list(render_stage_frames.starmap([(tl_text, a, b) for a, b in ranges], order_outputs=True))
@@ -288,7 +296,7 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     for i, (text, t0) in enumerate(marks):
         timings[text] = round((marks[i + 1][1] if i + 1 < len(marks) else t_end) - t0, 1)
     timings["Total"] = round(t_end - t_start, 1)
-    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings,
+    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges),
             "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
             "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
 
