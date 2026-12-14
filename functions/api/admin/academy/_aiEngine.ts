@@ -34,7 +34,7 @@ export const PROVIDER_INFO: Record<Provider, ProviderInfo> = {
     terms: 'Cloudflare\'s terms do not forbid several accounts, but check them before adding accounts only to get more free neurons.',
   },
   groq: {
-    id: 'groq', name: 'Groq', cost: 'free', oneAccountOnly: true, vars: n => [`GROQ_API_KEY${sfx(n)}`], callsPerDay: 900, tokensPerDay: 200_000,
+    id: 'groq', name: 'Groq', cost: 'free', oneAccountOnly: true, vars: n => [`GROQ_API_KEY${sfx(n)}`], callsPerDay: 95, tokensPerDay: 200_000,
     where: 'console.groq.com, API Keys.',
     limits: 'Free plan: 8,000 tokens a minute and 200,000 a day. About two lesson scripts a day.',
     terms: 'Groq\'s acceptable-use policy forbids using several accounts to get past its limits, so only one Groq account may be used. A second one is refused here. The Developer plan lifts the limits.',

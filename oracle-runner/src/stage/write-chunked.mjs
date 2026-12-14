@@ -375,11 +375,12 @@ ${String(extraFacts).trim()}` };
       ...(narrowed !== env ? [{ env, kind: 'same-family' }] : []),
       ...(paid ? [{ env: paid, kind: 'paid' }] : []),
     ], (kind, why) => { if (kind === 'same-family') review.sameFamily = why; else if (kind === 'paid') review.paidReview = why; });
+    const scoreCache = new Map();        // one per script: groups of scenes the combined fix did not change are not scored again
     try {
       onProgress?.('Reviewing the script');
       const collect = async (pl, sc) => {
         const kinds = pl.scenes.map(s => s.kind);
-        const rows = await judged(je => reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first }));
+        const rows = await judged(je => reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first, cache: scoreCache }));
         let lessonReview = null, lessonSkipped = null;
         try { lessonReview = await judged(je => reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first })); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
         // the checks that need no model (on-screen text for spoken terms, card shapes, spelling, timing) are a third source in the same list

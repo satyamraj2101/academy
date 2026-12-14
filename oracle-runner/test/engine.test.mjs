@@ -201,7 +201,7 @@ test('the reviewer pool: the Gemini Flash models that scored a real script, neve
   const env = { GEMINI_API_KEY: 'g', GEMINI_API_KEY_2: 'g2', MODAL_LLM_URL: 'https://x.modal.run', MODAL_LLM_KEY: 'k', AI_REGISTRY: 'off' };
   const judge = routeFor('judge', env).map(e => e.key).filter(k => /gemini/.test(k));
   const models = [...new Set(judge.map(k => k.split(':')[1]))];
-  assert.deepEqual(models, ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-3.7-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'], 'fast and close to the independent baseline first, the lenient 2.5 Flash last');
+  assert.deepEqual(models, ['gemini-3.5-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.7-flash', 'gemini-3.8-flash'], 'fast and close to the independent baseline first, then the lenient but quick 2.5 Flash, and the two that needed about 150 s last');
   assert.ok(judge.includes('gemini#2:gemini-3.5-flash'), 'both Google projects add their own allowance');
   assert.ok(!judge.some(k => /flash-lite|gemma/.test(k)), 'the writers (Flash Lite) and the Gemma models that timed out are not reviewers');
   assert.deepEqual(routeFor('judge_paid', env).map(e => e.provider), ['modal']);

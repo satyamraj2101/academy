@@ -39,7 +39,7 @@ const ROLE_DEFAULTS = {
   // The reviewer that scores finished scenes against the teaching rubric (stage/review.mjs). Deliberately NOT the writer's model family
   // (judges favour text from their own family): gpt-oss on Cloudflare (free, no per-minute limit), then Groq, Meta, DeepInfra. A Google
   // model is the last resort. Never our own GPU: a review is not worth a rented H200.
-  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash,gemini:gemini-3.6-flash,gemini:gemini-3-flash-preview,gemini:gemini-3.7-flash,gemini:gemini-3.8-flash,gemini:gemini-2.5-flash',
+  judge: 'cloudflare:@cf/openai/gpt-oss-120b,groq:openai/gpt-oss-120b,meta:muse-ember-1.0,deepinfra:openai/gpt-oss-120b,gemini:gemini-3.5-flash,gemini:gemini-3.6-flash,gemini:gemini-3-flash-preview,gemini:gemini-2.5-flash,gemini:gemini-3.7-flash,gemini:gemini-3.8-flash',
   // The last stage of a review (stage/review.mjs, judgeWithFallback): our own gpt-oss-120b on Modal. It is independent of the writer but it is rented GPU
   // time, so it only runs when every free reviewer in the judge chain is used up for now. Empty when no Modal LLM is connected.
   judge_paid: 'modal:gpt-oss-120b',
@@ -60,7 +60,7 @@ const ROLE_DEFAULTS = {
 // minute, read from its response headers). On the Developer plan set GROQ_PLAN=developer (GROQ_DEVELOPER below).
 export const DEFAULT_LIMITS = {
   gemini: { rpm: 8, rpd: 150, tpm: 200000, concurrency: 2 },
-  groq: { rpm: 25, rpd: 900, tpm: 7500, concurrency: 2 },
+  groq: { rpm: 25, rpd: 95, tpm: 7500, concurrency: 2 },        // Groq's own response headers (2026-12-14): 100 requests a day and 8,000 tokens a minute on gpt-oss-120b; kept a little under
   mistral: { rpm: 30, tpm: 400000, concurrency: 2 },
   cloudflare: { rpm: 30, concurrency: 3 },
   modal: { rpm: 120, concurrency: 4 },
@@ -223,6 +223,27 @@ export const thinkingFor = (role, env, given) => {
 // review was 91% of its time). The whole-lesson review (repeats, order, coverage) is left to think as it likes: it moved more when thinking was cut.
 // Set AI_THINKING_JUDGE_SCENES=default to put the old behaviour back.
 export const ROLE_THINKING = { judge_scenes: 'low' };
+
+// A reviewer that has not answered in this long is given up on and the next model is asked at once, with no retry on the same one: on 2026-12-14 Gemini 3.7 and
+// 3.8 Flash needed about 150 seconds to answer "Reply: ok", and the default 120 second wait with four tries could hold a script for minutes on one reviewer.
+// AI_TIMEOUT_<ROLE>_MS overrides it. Roles not listed keep the long wait and the retries (a writer that is slow may still be worth waiting for).
+export const ROLE_FAST_FAIL_MS = { judge: 45_000 };
+export const fastFailFor = (role, env) => { const v = Number(env[`AI_TIMEOUT_${String(role).toUpperCase()}_MS`] ?? ROLE_FAST_FAIL_MS[role]); return Number.isFinite(v) && v > 0 ? v : 0; };
+
+/**
+ * Entries of the same model but different accounts (two Google projects) are tried fewest-calls-today first, so both accounts share the work instead of
+ * the first one taking everything until it is limited (the second account made no calls at all in four days). A stable sort: ties keep the configured order.
+ */
+export function balanceAccounts(route, callsToday) {
+  const out = [];
+  for (let i = 0; i < route.length;) {
+    let j = i; while (j + 1 < route.length && route[j + 1].mkey === route[i].mkey) j++;
+    const group = route.slice(i, j + 1);
+    out.push(...(group.length > 1 ? group.map((e, k) => ({ e, k, n: callsToday(e) })).sort((a, b) => a.n - b.n || a.k - b.k).map(x => x.e) : group));
+    i = j + 1;
+  }
+  return out;
+}
 
 const adapters = {
   async modal({ model, prompt, maxOut, thinking, account }, env) {
@@ -408,6 +429,7 @@ async function attempt(entry, args, env, est, retries) {
         if (args.thinking && e.status === 400 && /think/i.test(String(e.message)) && Object.keys(thinkingConfigFor(entry.model, args.thinking)).length) { NO_THINKING_DIAL.add(entry.model); n--; continue; }
         last = e;
         if (e.fatal || e.status === 429) break;
+        if (args.fastFail && (e.name === 'TimeoutError' || /aborted|timed? ?out/i.test(String(e.message)))) break;       // too slow: the next model gets the call, not another try here
         if (n < retries - 1) await sleep((env.AI_RETRY_BASE_MS ? Number(env.AI_RETRY_BASE_MS) : 2000) * 2 ** n);
       }
     }
@@ -427,6 +449,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
   if (!all.length) throw new Error(`No configured AI provider for role "${role}" — check AI_${role.toUpperCase()} and the matching API key`);
   if (!route.length) throw new Error(`Every AI account for role "${role}" is switched off in the engine console`);
   const think = thinkingFor(role, env, thinking);
+  const fastFail = fastFailFor(role, env), callEnv = fastFail ? { ...env, AI_TIMEOUT_MS: String(fastFail) } : env;      // adapters read their wait from AI_TIMEOUT_MS
   const est = estimateTokens(prompt, maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
   const errors = [], failed = new Set(), hard = new Set();      // hard: a model that really failed for this call (not just one that cannot take it right now)
 
@@ -435,7 +458,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
     let soonest = Infinity, soonestWhy = '';
     await foldInShared(route, env, now);
     // an "auto" route is re-ranked on every pass: what has room right now goes first, in the catalog's order (a stable sort)
-    const order = route.auto ? [...route].sort((a, b) => Number(!readiness(a, est, env, now).ok) - Number(!readiness(b, est, env, now).ok)) : route;
+    const order = route.auto ? [...route].sort((a, b) => Number(!readiness(a, est, env, now).ok) - Number(!readiness(b, est, env, now).ok)) : balanceAccounts(route, (e) => slot(e).dayCount || 0);
     for (const entry of order) {
       const key = entry.key;
       if (failed.has(entry.mkey)) continue;     // a real failure of this model for this call: its other accounts would fail the same way
@@ -444,7 +467,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
       if (!r.ok) { if (r.waitMs < soonest) { soonest = r.waitMs; soonestWhy = `${key}: ${r.why}`; } continue; }
       const t0 = Date.now();
       try {
-        let text = await attempt(entry, { prompt, json, maxOut, thinking: think }, env, est, 4);
+        let text = await attempt(entry, { prompt, json, maxOut, thinking: think, fastFail: fastFail > 0 }, callEnv, est, 4);
         if (json) {
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }

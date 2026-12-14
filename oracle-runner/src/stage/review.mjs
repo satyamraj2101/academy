@@ -3,6 +3,7 @@
 // a weak one; weak scenes are written again with that instruction. The reviewer is deliberately a different model family from the writer, because
 // judge models favour text written by their own family (research on LLM-as-judge self-preference bias). It is advisory: if no reviewer is
 // available the script is still produced and the review pack says it was not reviewed.
+import { createHash } from 'node:crypto';
 import { complete, routeFor, thinkingFor } from '../ai.mjs';
 import { parseIssues } from './review-pass.mjs';
 
@@ -113,19 +114,29 @@ export function parseReview(text, from, to) {
 
 export const needsRewrite = (r) => isWeak(r) && !!r.fix;
 
-/** The reviewer's scores for every scene, four scenes to a call (so the call fits a small free token limit). */
-export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4, firstLesson = false }) {
+/**
+ * The reviewer's scores for every scene, four scenes to a call (so the call fits a small free token limit).
+ * `cache` (a Map, one per script) remembers the answer to each exact question: the prompt holds the rubric, the lesson, the scenes asked about and the sentence
+ * before them, so when a combined fix has changed some scenes, every group of four that did NOT change (and did not move) is answered from the cache and costs no call.
+ */
+export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4, firstLesson = false, cache = null }) {
   const all = [];
   for (let from = 0; from < scenes.length; from += chunk) {
     const to = Math.min(scenes.length, from + chunk);
+    const prompt = reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson });
+    const think = thinkingFor('judge_scenes', env);
+    const key = cache ? createHash('sha1').update(`${think || ''}\n${prompt}`).digest('hex') : '';
+    if (key && cache.has(key)) { all.push(...cache.get(key)); cache.hits = (cache.hits || 0) + 1; continue; }
     // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
     let rows = [], by = '';
     for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
-      const r = await complete('judge', reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson }), { json: true, env, maxOut: 2200, thinking: thinkingFor('judge_scenes', env) });
+      const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, thinking: think });
       const got = parseReview(r.text, from, to);
       if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
     }
-    all.push(...rows.map(x => ({ ...x, by })));
+    const done = rows.map(x => ({ ...x, by }));
+    if (key && done.length === to - from) cache.set(key, done);          // only a complete answer is remembered
+    all.push(...done);
   }
   return all;
 }
