@@ -5,13 +5,19 @@ A render has two long steps, and on the first measured render (a 3.8-minute vide
   - drawing the frames: 451 s (44%), on 12 CPU workers.
 Both are the same work done many times over, so both can be split: the lines over a few GPUs, the frames over more CPU workers. The cost is about the same (the
 same work is paid for) plus a model load for each extra GPU.
+
+The second measured render (252 s video, 60 lines) showed what is left: the voice model loads in only 16 s, so a GPU's time is its lines, and the five GPUs, given the
+same 12 lines each, took from 92 to 168 s (a line that is made again takes longer); the frame pieces took from 38 to 114 s for the same number of frames (some scenes
+are heavier). The step lasts as long as its slowest piece, so the pieces are made smaller: more GPUs with fewer lines each, and more frame pieces than workers, so a
+worker that finishes early takes another piece.
 """
 import math
 
-VOICE_LINES_PER_GPU = 10      # fewer lines than this are not worth another GPU (each one loads the voice model first)
-VOICE_MAX_GPUS = 5            # two renders at once use all 10 GPUs a Modal workspace may run (a third waits for one to finish)
-FRAMES_PER_SEGMENT = 90       # a segment is at least this many frames (three seconds of video)
-FRAME_MAX_WORKERS = 64        # CPU workers for the frames of one video
+VOICE_LINES_PER_GPU = 6       # fewer lines than this are not worth another GPU (each one loads the voice model first, 16 s)
+VOICE_MAX_GPUS = 10           # all the GPUs a Modal workspace may run: a second render at the same time waits for GPUs to be free, which costs the same in all and finishes the first sooner
+FRAMES_PER_SEGMENT = 48       # a piece is at least this many frames (a little over a second and a half of video)
+FRAME_MAX_PIECES = 128        # pieces of one video: twice the workers, so a worker that finishes early takes another piece
+FRAME_MAX_WORKERS = 64        # CPU workers (containers) for the frames of one video: render_stage_frames allows this many at once
 
 
 def voice_groups(items: list, lines_per_gpu: int = VOICE_LINES_PER_GPU, max_gpus: int = VOICE_MAX_GPUS) -> list:
@@ -27,11 +33,11 @@ def voice_groups(items: list, lines_per_gpu: int = VOICE_LINES_PER_GPU, max_gpus
     return [items[i::k] for i in range(k)]
 
 
-def frame_ranges(frames: int, per_segment: int = FRAMES_PER_SEGMENT, max_workers: int = FRAME_MAX_WORKERS) -> list:
-    """[(start, end), ...] covering frames 0 to `frames` exactly once, in order, in at most `max_workers` pieces of at least `per_segment` frames where it can."""
+def frame_ranges(frames: int, per_segment: int = FRAMES_PER_SEGMENT, max_pieces: int = FRAME_MAX_PIECES) -> list:
+    """[(start, end), ...] covering frames 0 to `frames` exactly once, in order, in at most `max_pieces` pieces of at least `per_segment` frames where it can."""
     frames = max(0, int(frames))
     if frames == 0:
         return []
-    n = min(max(1, max_workers), max(1, math.ceil(frames / max(1, per_segment))))
+    n = min(max(1, max_pieces), max(1, math.ceil(frames / max(1, per_segment))))
     per = math.ceil(frames / n)
     return [(i * per, min(frames, (i + 1) * per)) for i in range(n) if i * per < frames]
