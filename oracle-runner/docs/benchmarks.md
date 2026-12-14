@@ -46,3 +46,30 @@ It prints how stable each is (run 1 against run 2), the panel against the single
 `MODAL_BUDGET_USD` (a Pages variable) sets a monthly budget for videos (about $0.62 each, counted like the engine page does). Once the videos made this month plus the one being
 approved would pass it, approving a script is refused with the reason; the engine page shows the budget next to the estimate and turns to "nearly used" at
 `MODAL_BUDGET_WARN_PCT` (default 80). A superadmin can pass `overBudgetOk: true` to go past it. Nothing set means no limit.
+
+## Human labels: the only way to know which reviewer is right (2026-12-15)
+Stability is not accuracy. Mark every scene of the test lessons weak or fine, without looking at any reviewer, and score the reviewers against you:
+
+```
+node bench/label.mjs sheet                        # bench/labels/labels.csv: one row per scene (80 scenes in 8 lessons), about 2 to 3 minutes a lesson
+# write y (weak: needs fixing before students see it) or n (fine) in the "weak" column, save
+node bench/label.mjs score bench/results/panel-v1.json bench/results/groq-effort.json
+```
+It prints, for each reviewer setting: how many of your weak scenes it caught, how many of your fine scenes it flagged, agreement and Cohen's kappa (agreement beyond chance).
+`bench/lessons/` and `bench/labels/` are git-ignored (course text) and must stay together: `collect.mjs` refuses to replace a labelled set. If a second person labels a copy of
+the sheet, `score --labels other.csv` shows how much two people agree, which is the most any reviewer can be expected to.
+
+## The review queue
+A script whose review could not be done when it was written (the free reviewers were used up) is saved at once and marked `review.pending`. The site queues one
+`lesson_script_review` job for it, to start when the limit starts again (about ten minutes later when no time is known). The job scores the saved scenes and the whole lesson with the
+free reviewer stages (never the paid model), updates the draft's review and flags, and clears the mark. While `pending` is set, approving is refused with the reason
+and the time (a superadmin may pass `acceptUnreviewed: true`). A real failure (not a limit) stops the waiting: the script becomes approvable, flagged "not reviewed".
+
+## The router
+A model's day of tokens is now budgeted (Groq: 190,000 a day, kept under its 200,000), counted at the expected size of the answer (`estOut`), not the most it may take. A model that
+fails three calls in a row (a timeout, a 5xx, an answer that is not JSON) is left alone for 5 minutes, then one call probes it; a 429 never counts. The thinking level sets
+gpt-oss's reasoning effort on Groq (low for scene scoring), which is what fills the token budget.
+
+## What the research doc's reviewers did here (2026-12-15)
+GLM-4.7-Flash on Cloudflare answered, but took 113 s a call and flagged no scene as weak in lesson 01 (the others flagged 1 to 4); Qwen3.8-27B on Cloudflare timed out (408);
+DeepSeek v4.1 Flash is not available on the Workers Free plan (403). None fits as a live reviewer. Qwen3.8-27B on Groq was not tested (Groq's daily tokens were used up that day).

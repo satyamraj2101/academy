@@ -63,7 +63,7 @@ const ROLE_DEFAULTS = {
 // minute, read from its response headers). On the Developer plan set GROQ_PLAN=developer (GROQ_DEVELOPER below).
 export const DEFAULT_LIMITS = {
   gemini: { rpm: 8, rpd: 150, tpm: 200000, concurrency: 2 },
-  groq: { rpm: 25, rpd: 95, tpm: 7500, concurrency: 2 },        // Groq's own response headers (2026-12-14): 100 requests a day and 8,000 tokens a minute on gpt-oss-120b; kept a little under
+  groq: { rpm: 25, rpd: 95, tpm: 7500, tpd: 190_000, concurrency: 2 },        // Groq's own response headers (2026-12-14): 100 requests a day and 8,000 tokens a minute on gpt-oss-120b; kept a little under
   mistral: { rpm: 30, tpm: 400000, concurrency: 2 },
   cloudflare: { rpm: 30, concurrency: 3 },
   modal: { rpm: 120, concurrency: 4 },
@@ -207,6 +207,8 @@ async function warmModal(base, env) {
 // thinks for 30 seconds to score four scenes makes a script wait minutes. Gemini 3 takes a level (minimal | low | medium | high), Gemini 2.5 a token
 // budget; every other model ignores it. A model that refuses the setting is asked again without it, and remembered (see NO_THINKING_DIAL in attempt).
 export const THINKING_LEVELS = ['minimal', 'low', 'medium', 'high'];
+/** gpt-oss takes an effort (low | medium | high): its reasoning tokens are what fill a daily token budget, so the thinking level maps onto it. No level: the usual medium. */
+export const reasoningEffortFor = (level) => (level === 'minimal' || level === 'low' ? 'low' : level === 'high' ? 'high' : 'medium');
 const NO_THINKING_DIAL = new Set();
 export function thinkingConfigFor(model, level) {
   if (!THINKING_LEVELS.includes(level) || NO_THINKING_DIAL.has(model)) return {};
@@ -288,7 +290,7 @@ const adapters = {
   openai: ({ model, prompt, json, account, report }, env) => chatCompletions({ base: env.OPENAI_BASE_URL || 'https://api.openai.com/v1', key: account.key, model, prompt, json, env, name: 'openai', report }),
   // gpt-oss models think before they answer; the effort is a quality/cost dial (GROQ_REASONING: low | medium | high). Groq's JSON mode rejects replies
   // with a 400 ("Failed to validate JSON") that a plain reply would have survived, so for gpt-oss the engine's own JSON check is used instead.
-  groq: ({ model, prompt, json, account, report, learn }, env) => chatCompletions({ base: env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1', key: account.key, model, prompt, json: json && !/gpt-oss/.test(model), env, name: 'groq', report, learn, extra: /gpt-oss/.test(model) ? { reasoning_effort: env.GROQ_REASONING || 'medium' } : undefined }),
+  groq: ({ model, prompt, json, thinking, account, report, learn }, env) => chatCompletions({ base: env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1', key: account.key, model, prompt, json: json && !/gpt-oss/.test(model), env, name: 'groq', report, learn, extra: /gpt-oss/.test(model) ? { reasoning_effort: env.GROQ_REASONING || reasoningEffortFor(thinking) } : undefined }),
   mistral: ({ model, prompt, json, account, report }, env) => chatCompletions({ base: env.MISTRAL_BASE_URL || 'https://api.mistral.ai/v1', key: account.key, model, prompt, json, env, name: 'mistral', report }),
   // Meta Model API (Muse Ember, Standard mode: not used for training). Without a reasoning_effort it thinks at "max" and burns hidden
   // tokens, so one is always sent. No response_format: its JSON mode is json_schema only, and the engine already validates the reply.
@@ -322,10 +324,27 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ---- pacing: what each provider+model has used, in this process ----
 const usage = new Map();
-const slot = (e) => { const k = e.key; if (!usage.has(k)) usage.set(k, { starts: [], tokens: [], day: '', dayCount: 0, cooldownUntil: 0, cooldownReason: '', active: 0, tokensIn: 0, tokensCached: 0, tokensOut: 0, listUsd: 0, learned: null }); return usage.get(k); };
+const slot = (e) => { const k = e.key; if (!usage.has(k)) usage.set(k, { starts: [], tokens: [], day: '', dayCount: 0, dayTokens: 0, cooldownUntil: 0, cooldownReason: '', active: 0, tokensIn: 0, tokensCached: 0, tokensOut: 0, listUsd: 0, learned: null }); return usage.get(k); };
 /** The usage record of one account (for tests and the status report). */
 export const usageOf = slot;
-export const resetAiState = () => usage.clear();
+export const resetAiState = () => { usage.clear(); breakers.clear(); };
+
+// ---------------------------------------------------------------- the circuit breaker
+// A model that has just failed three calls in a row (a timeout, a 5xx, an answer that is not JSON) is left alone for a few minutes instead of being tried again by
+// every call that follows, each waiting for its own failure; after that one call is let through, and a success closes the breaker. Counted per MODEL, not per
+// account: a "high demand" 503 is the same on every key. A 429 is not a failure (it has its own cooldown).
+const breakers = new Map();      // model key -> { streak, until }
+const breakerAfter = (env) => Number(env?.AI_BREAKER_AFTER) || 3;
+const breakerMs = (env) => Number(env?.AI_BREAKER_MS) || 5 * 60_000;
+export function noteFailure(mkey, env = process.env, now = Date.now()) {
+  const b = breakers.get(mkey) || { streak: 0, until: 0 };
+  b.streak++;
+  if (b.streak >= breakerAfter(env)) b.until = now + breakerMs(env);
+  breakers.set(mkey, b);
+}
+export const noteSuccess = (mkey) => { breakers.delete(mkey); };
+export const breakerOpen = (mkey, now = Date.now()) => (breakers.get(mkey)?.until || 0) > now;
+export const breakerState = (mkey) => breakers.get(mkey) || { streak: 0, until: 0 };
 
 /** The limits a provider reports in its response headers (Groq: x-ratelimit-limit-tokens per minute, x-ratelimit-limit-requests per day).
  *  These replace our defaults, kept a little under the real limit, so a plan change (free -> Developer) is noticed without a setting. */
@@ -383,8 +402,9 @@ async function foldInShared(route, env, now) {
     const today = dayOf(e.provider, now);
     const u = slot(e), st = state[e.key];
     if (!st) continue;
-    if (u.day !== today) { u.day = today; u.dayCount = 0; }
+    if (u.day !== today) { u.day = today; u.dayCount = 0; u.dayTokens = 0; }
     u.dayCount = Math.max(u.dayCount, st.calls);
+    u.dayTokens = Math.max(u.dayTokens, st.tokens || 0);
     if (st.cooldownUntil > u.cooldownUntil) { u.cooldownUntil = st.cooldownUntil; u.cooldownReason = st.reason || 'cooling (another worker)'; }
   }
 }
@@ -396,10 +416,12 @@ export function readiness(entry, est, env, now) {
   const cap = capFor(entry);                                                       // a daily cap set in the engine console, lower than the provider's own
   if (cap) lim.rpd = Math.min(lim.rpd || Infinity, cap);
   const today = dayOf(entry.provider, now);
-  if (u.day !== today) { u.day = today; u.dayCount = 0; }
+  if (u.day !== today) { u.day = today; u.dayCount = 0; u.dayTokens = 0; }
   if (u.cooldownUntil > now) return { ok: false, waitMs: u.cooldownUntil - now, why: u.cooldownReason };
+  if (breakerOpen(entry.mkey, now)) return { ok: false, skip: true, why: 'left alone for a few minutes after repeated failures' };
   if (lim.tpm && est > lim.tpm) return { ok: false, skip: true, why: `needs about ${est} tokens, over its ${lim.tpm} a minute` };
   if (lim.rpd && u.dayCount >= lim.rpd) return { ok: false, waitMs: untilReset(entry.provider), why: 'daily request limit reached' };
+  if (lim.tpd && u.dayTokens + est > lim.tpd) return { ok: false, waitMs: untilReset(entry.provider), why: 'daily token limit reached' };
   u.starts = u.starts.filter(t => now - t < win);
   u.tokens = u.tokens.filter(t => now - t[0] < win);
   if (lim.rpm && u.starts.length >= lim.rpm) return { ok: false, waitMs: u.starts[0] + win - now + 1, why: 'requests per minute' };
@@ -417,7 +439,7 @@ export function readiness(entry, est, env, now) {
 // One reserved call: 5xx and timeouts are retried with backoff on the same provider; a 429 is not (it cools the provider).
 async function attempt(entry, args, env, est, retries) {
   const u = slot(entry), now = Date.now();
-  u.starts.push(now); u.tokens.push([now, est]); u.dayCount++; u.active++;
+  u.starts.push(now); u.tokens.push([now, est]); u.dayCount++; u.dayTokens += est; u.active++;
   const shared = sharedQuota(env), sharedKey = entry.key;
   shared?.record(sharedKey, est);
   let last;
@@ -445,7 +467,9 @@ async function attempt(entry, args, env, est, retries) {
   throw last;
 }
 
-export async function complete(role, prompt, { json = false, env = process.env, maxOut, thinking } = {}) {
+// `estOut`: how many tokens the answer is EXPECTED to take, for the budgets (a day's tokens, a minute's tokens). It defaults to maxOut, the most the answer may take, which
+// for a short JSON answer is several times too many and used up a third of Groq's daily allowance on paper.
+export async function complete(role, prompt, { json = false, env = process.env, maxOut, estOut, thinking } = {}) {
   await refreshRegistry(env);
   const all = routeFor(role, env);
   const route = Object.assign(all.filter(e => !isOff(e)), { auto: all.auto });       // accounts switched off in the engine console are not used
@@ -453,7 +477,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
   if (!route.length) throw new Error(`Every AI account for role "${role}" is switched off in the engine console`);
   const think = thinkingFor(role, env, thinking);
   const fastFail = fastFailFor(role, env), callEnv = fastFail ? { ...env, AI_TIMEOUT_MS: String(fastFail) } : env;      // adapters read their wait from AI_TIMEOUT_MS
-  const est = estimateTokens(prompt, maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
+  const est = estimateTokens(prompt, estOut ?? maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
   const errors = [], failed = new Set(), hard = new Set();      // hard: a model that really failed for this call (not just one that cannot take it right now)
 
   for (;;) {
@@ -475,6 +499,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }
         }
+        noteSuccess(entry.mkey);
         record({ role, provider: entry.provider, model: entry.model, ms: Date.now() - t0, inChars: prompt.length, outChars: String(text || '').length, ok: true });
         return { text, provider: entry.provider, model: entry.model, account: entry.account.n };
       } catch (e) {
@@ -482,6 +507,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
         errors.push(`${key} — ${e.message}`);
         if (e.status === 429) continue; // cooled; the loop picks another or waits
         console.error(`[ai] ${key} failed for this call: ${String(e.message).slice(0, 240)}`);
+        noteFailure(entry.mkey, env);
         failed.add(entry.mkey); hard.add(entry.mkey); // a real failure for this call: do not try this model again for it
       }
     }

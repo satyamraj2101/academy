@@ -1,7 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
 import { budgetFrom, overBudgetMessage, wouldExceed } from './_aiBudget';
-import { SCRIPT_JOB, RENDER_JOB, briefProgress, blockingOf, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
+import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, briefProgress, blockingOf, canMove, reviewPending, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
@@ -181,7 +181,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const d = await db.prepare('SELECT id, course_id, lesson_id, status, script, review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
       if (!d) { refused.push({ draftId, why: 'not found' }); continue; }
       if (!canMove(d.status, 'approved') || !d.script) { refused.push({ draftId, why: `it is "${d.status}", only a script in review can be approved` }); continue; }
-      const open = blockingOf(J(d.review));
+      const rv = J(d.review);
+      if (reviewPending(rv) && !(body?.acceptUnreviewed === true && (admin.role === 'superadmin' || admin.role === 'service'))) {
+        const when = typeof rv?.retryAt === 'string' && !Number.isNaN(Date.parse(rv.retryAt)) ? ` (the free reviewers start again about ${new Date(rv.retryAt).toISOString().slice(0, 16).replace('T', ' ')} UTC)` : '';
+        refused.push({ draftId, why: `this script is waiting for its review${when}. It is reviewed by itself and can be approved after that` }); continue;
+      }
+      const open = blockingOf(rv);
       if (open.length) { refused.push({ draftId, why: `${open.length} problem${open.length === 1 ? '' : 's'} the writer could not fix ${open.length === 1 ? 'is' : 'are'} still open (${open[0].slice(0, 110)}). Rewrite ${open.length === 1 ? 'that scene' : 'those scenes'}, or dismiss the flag if it is acceptable` }); continue; }
       const jobBusy = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}', '${TRANSLATE_JOB}', '${VOICE_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(d.lesson_id).first();
       if (jobBusy) { refused.push({ draftId, why: 'something else is already running for this lesson' }); continue; }
@@ -294,14 +299,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 };
 
 // PATCH /video-drafts { id, status?, script?, parts?, plan?, review?, error?, videoId?, briefChars? }  — the cloud worker only
-export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPatch: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
   const { admin, db } = auth.context;
   if (admin.role !== 'service' && admin.role !== 'superadmin') return errorResponse('Forbidden — runner only', 403);
   let b: any; try { b = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   const id = typeof b?.id === 'string' && ID.test(b.id) ? b.id : '';
-  const cur = id ? await db.prepare('SELECT id, lesson_id, status, based_on FROM academy_video_drafts WHERE id = ?').bind(id).first() as any : null;
+  const cur = id ? await db.prepare('SELECT id, course_id, lesson_id, status, based_on FROM academy_video_drafts WHERE id = ?').bind(id).first() as any : null;
   if (!cur) return errorResponse('Draft not found', 404);
   const sets: string[] = ['updated_at = ?'], vals: unknown[] = [new Date().toISOString()];
   for (const [field, col] of [['script', 'script'], ['parts', 'parts'], ['plan', 'plan'], ['review', 'review']] as const) {
@@ -324,6 +329,16 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env }) => {
     }
   }
   await db.batch([db.prepare(`UPDATE academy_video_drafts SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id), ...extra]);
+  // A script saved with its review still to do (the free reviewers were used up) gets a queued review job, once, to start when they start again.
+  if (reviewPending(b.review) && (b.status === 'review' || cur.status === 'review')) {
+    const dup = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type = ? AND status IN ('queued', 'running') AND json_extract(payload, '$.draftId') = ?").bind(REVIEW_JOB, id).first();
+    if (!dup) {
+      const at = typeof b.review.retryAt === 'string' && !Number.isNaN(Date.parse(b.review.retryAt)) ? Date.parse(b.review.retryAt) : Date.now() + 10 * 60_000;      // no time given: try again in ten minutes
+      await db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at, run_after) VALUES (?, ?, 'queued', ?, '{\"step\":\"Waiting for the free reviewers\",\"done\":0,\"total\":0}', ?, ?, ?)")
+        .bind(crypto.randomUUID(), REVIEW_JOB, JSON.stringify({ courseId: cur.course_id, lessonId: cur.lesson_id, draftId: id }), admin.email, new Date().toISOString(), new Date(at).toISOString()).run();
+      if (at <= Date.now()) kickAll(env as any, waitUntil);
+    }
+  }
   return corsResponse({ ok: true });
 };
 

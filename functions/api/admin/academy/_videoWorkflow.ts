@@ -3,7 +3,8 @@
 
 export const SCRIPT_JOB = 'lesson_script_write';
 export const RENDER_JOB = 'lesson_video_render';
-export const WORKFLOW_JOBS = [SCRIPT_JOB, RENDER_JOB] as const;
+export const REVIEW_JOB = 'lesson_script_review';
+export const WORKFLOW_JOBS = [SCRIPT_JOB, RENDER_JOB, REVIEW_JOB] as const;
 
 // ---------------------------------------------------------------- the brief
 export interface Question { key: string; question: string; required: boolean }
@@ -184,3 +185,7 @@ export function blockingOf(review: any): string[] {
     .filter((f: any) => f?.level === 'block' && typeof f?.text === 'string' && !dismissed.has(f.text))
     .map((f: any) => f.text as string);
 }
+
+/** Is the script still waiting for its review (the free reviewers were used up when it was written)? While it is, it cannot be approved. */
+export const reviewPending = (review: any): boolean => review?.pending === true;
+

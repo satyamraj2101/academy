@@ -139,6 +139,11 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
         {d.status === 'published' && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">This is the script of the video students watch. A rewrite or an edit saves a new version for review; the live video stays as it is until you approve the new version and it is made again.</p>}
         {canEdit && !sceneLevel && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">Single scenes of this script cannot be rewritten by AI. Use the note at the end to rewrite the whole script, or edit the words by hand.</p>}
 
+        {editable && r.pending && (
+          <p className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-sm text-sky-900" role="status">
+            This script is waiting for its review: the free AI reviewers were used up when it was written{r.retryAt ? ` and start again about ${new Date(r.retryAt).toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}. It is reviewed by itself, this page then updates, and only after that can it be approved. You can read and edit it meanwhile.
+          </p>
+        )}
         <ReviewWarnings draft={d} scenes={scenes} canSend={canEdit} sceneLevel={sceneLevel} pending={withText.length > 0 || note.trim().length > 0 || editedIds.length > 0}
           busy={!!busy} onPlace={placeIssue} onSend={sendIssue} onDismiss={(f, v) => void dismiss(f, v)} />
 
@@ -215,7 +220,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
             <button type="button" onClick={() => void regenerate()} disabled={!canRegen} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg border border-indigo-600 text-indigo-700 text-sm font-medium disabled:opacity-50 disabled:border-slate-300 disabled:text-slate-500">
               {busy === 'regen' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : withText.length ? <RefreshCw className="w-4 h-4" aria-hidden="true" /> : <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />} Rewrite {withText.length ? `${withText.length} scene${withText.length === 1 ? '' : 's'}` : 'with my note'}
             </button>
-            {editable && <button type="button" onClick={approve} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50">
+            {editable && <button type="button" onClick={approve} disabled={!!busy || !!r.pending} title={r.pending ? 'Waiting for the script\'s review' : undefined} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50">
               {busy === 'approve' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="w-4 h-4" aria-hidden="true" />} Approve and make the video
             </button>}
           </div>

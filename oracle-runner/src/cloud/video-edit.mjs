@@ -12,11 +12,12 @@ import { fetchLesson, lessonToScript, lessonSource, finalize, isWelcomeScene, IN
 import { writeStageScript } from '../stage/write-script.mjs';
 import { writeChunkedScript } from '../stage/write-chunked.mjs';
 import { flagsOf, estimateMinutes } from '../batch.mjs';
+import { reviewDraftJob, reviewIsPending, REVIEW_JOB } from './review-draft.mjs';
 
 export const JOB_TYPE = 'lesson_video_edit';
 export const SCRIPT_JOB = 'lesson_script_write';
 export const RENDER_JOB = 'lesson_video_render';
-export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB, 'lesson_script_translate', 'lesson_voice_render'];
+export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB, 'lesson_script_translate', 'lesson_voice_render', REVIEW_JOB];
 
 /** The interactive-video section of a lesson that holds this video, parsed; or null. */
 export function findVideo(lesson, videoId) {
@@ -163,6 +164,8 @@ export async function buildDraft(job, onProgress) {
     summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues, by: r.by, ...(r.panel ? { panel: r.panel } : {}) })), lesson: rv.lesson || null,
     skipped: rv.skipped || null, incomplete: rv.incomplete || null, rewritten: rv.rewritten || 0, warnings: (out.warnings || []).slice(0, 30), writers: out.writers || {}, escalations: out.escalations || 0, revised: !!resume,
     // what the review did and who did it (these were computed but never saved): open items with the reason, the changes made, which kind of reviewer answered
+    // a review that could not be done (the free reviewers were used up) is queued: the script is saved and readable but cannot be approved until it has been reviewed
+    pending: reviewIsPending(rv), retryAt: rv.retryAt || null,
     panel: rv.panel || null, open: rv.open || [], changes: rv.changes || null, autoFixed: rv.autoFixed || [], sameFamily: rv.sameFamily || null, paidReview: rv.paidReview || null,
     blocking: out.blocking || [], readiness: out.readiness || null, planNotes: out.planNotes || [], stats: out.stats || null,
     flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
@@ -217,6 +220,10 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
       const { script, info } = await buildDraft(job, (m) => { console.error(m); chain = chain.then(() => patchJob(job.id, { progress: { step: m } })).catch(() => {}); });
       await chain;
       writeFileSync(b, JSON.stringify(script));
+      console.log(JSON.stringify(info));
+    } else if (cmd === 'review-script') {
+      const job = JSON.parse(readFileSync(a, 'utf8')); deferId = job.id;
+      const info = await reviewDraftJob(job, { onProgress: (m) => console.error(m) });
       console.log(JSON.stringify(info));
     } else if (cmd === 'render-script') {
       const job = JSON.parse(readFileSync(a, 'utf8'));

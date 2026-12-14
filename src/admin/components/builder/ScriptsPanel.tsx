@@ -129,7 +129,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
           const tooShort = chars < MIN_TEXT;
           return (
             <li key={l.id} className="px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              {d?.status === 'review' && <input type="checkbox" checked={ticked.has(d.id)} onChange={() => setTicked(t => { const n = new Set(t); n.has(d.id) ? n.delete(d.id) : n.add(d.id); return n; })} aria-label={`Select ${l.title} for approval`} className="w-5 h-5" />}
+              {d?.status === 'review' && <input type="checkbox" disabled={!!d.review?.pending} checked={ticked.has(d.id)} onChange={() => setTicked(t => { const n = new Set(t); n.has(d.id) ? n.delete(d.id) : n.add(d.id); return n; })} aria-label={`Select ${l.title} for approval`} className="w-5 h-5" />}
               <div className="min-w-0 flex-1 basis-56">
                 <p className="text-sm font-medium text-slate-900 truncate">{l.title}{(() => { const t = lessonTextLevel(chars); return t.level === 'short' || t.level === 'very-short' ? <span title={t.hint} className={`ml-2 align-middle text-xs font-medium px-1.5 py-0.5 rounded ${t.level === 'very-short' ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>{t.label}</span> : null; })()}</p>
                 <p className="text-xs text-slate-500 truncate">
@@ -137,6 +137,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
                 </p>
               </div>
               <span className={`text-xs font-medium px-2 py-1 rounded-md ${TONE_CLASS[st.tone]}`}>{st.label}{(d?.status === 'writing' || d?.status === 'rendering') && step ? `: ${step}` : ''}</span>
+              {d?.status === 'review' && d.review?.pending && <span className="text-xs font-medium px-2 py-1 rounded-md bg-sky-100 text-sky-900" title="The free AI reviewers were used up. The script is reviewed by itself later and can be approved after that.">Waiting for its review</span>}
               {(d?.status === 'writing' || d?.status === 'rendering') && <Loader2 className="w-4 h-4 animate-spin text-slate-400" aria-hidden="true" />}
               {d?.status === 'review' && <button type="button" onClick={() => setReview(d.id)} className="min-h-[40px] px-3 rounded-lg border border-slate-300 text-sm font-medium text-slate-800 hover:bg-slate-50">Review script</button>}
               {d?.status === 'published' && <button type="button" onClick={() => setReview(d.id)} className="min-h-[40px] inline-flex items-center gap-1 px-3 text-sm text-slate-700"><Play className="w-4 h-4" aria-hidden="true" /> Read or edit script</button>}

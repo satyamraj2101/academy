@@ -11,7 +11,7 @@ import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWi
 import { inventedNames } from './spell.mjs';
 import { auditScript } from './audit.mjs';
 import { shapeProblems } from './cards.mjs';
-import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, judgeWithFallback, panelMembers, panelEnabled } from './review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, makeJudge, finishedNumbering, panelMembers, panelEnabled } from './review.mjs';
 import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 import { repairPlan, objectiveFloor, sceneRange, lessonReadiness } from './plan-fix.mjs';
@@ -256,6 +256,15 @@ async function writeScene(spec, n, total, plan, prevText, ctx, seedFeedback = ''
 }
 
 // ---------------------------------------------------------------- 3. the whole script
+/** The lesson text with the creator's confirmed notes after it: the facts, names and numbers in them are allowed in the script. Used by the writer and by a queued review. */
+export function sourceWithNotes(own, extraFacts = '') {
+  const notes = String(extraFacts || '').trim();
+  return notes ? { ...own, text: `${own.text}
+
+CREATOR NOTES (confirmed by the course creator: use them like lesson text; the names and numbers in them are allowed):
+${notes}` } : own;
+}
+
 /** Writes the script and returns it with `stats`: what the work really did (AI calls, models, time per stage, list-price cost). A throw carries err.stats. */
 export async function writeChunkedScript(...args) {
   const { result, stats } = await withTelemetry(() => writeChunkedScriptInner(...args), PRICES);
@@ -266,12 +275,8 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
   const own = lessonSource(lesson);
   const readiness = lessonReadiness(own.text.length);
   const planOpts = { minObjectives: objectiveFloor(own.text.length) };       // a short lesson is asked for fewer objectives, never padded to reach three
-  let source = own;
   if (own.text.length < 120 && !resume) throw new Error(`"${lesson.title}" has too little text (${own.text.length} characters) to make a video from. Write the lesson first.`);
-  if (String(extraFacts).trim()) source = { ...own, text: `${own.text}
-
-CREATOR NOTES (confirmed by the course creator: use them like lesson text; the names and numbers in them are allowed):
-${String(extraFacts).trim()}` };
+  const source = sourceWithNotes(own, extraFacts);
   const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position, lessonTitle: lesson.title };
 
   // 1. plan
@@ -369,12 +374,7 @@ ${String(extraFacts).trim()}` };
   if (!env.AI_NO_REVIEW) {
     // The reviewer is a different family from the writer; when every such reviewer is used up for now the whole free judge chain is used (it can end on the
     // writer's own family), and only after that our own model on Modal (paid). The review says which kind answered (see judgeWithFallback).
-    const narrowed = withDifferentJudge(env, ctx.writers), paid = routeFor('judge_paid', env).length ? { ...env, AI_JUDGE: routeFor('judge_paid', env).map(e => `${e.provider}:${e.model}`).filter((v, k, a) => a.indexOf(v) === k).join(',') } : null;
-    const judged = judgeWithFallback([
-      { env: narrowed, kind: 'independent' },
-      ...(narrowed !== env ? [{ env, kind: 'same-family' }] : []),
-      ...(paid ? [{ env: paid, kind: 'paid' }] : []),
-    ], (kind, why) => { if (kind === 'same-family') review.sameFamily = why; else if (kind === 'paid') review.paidReview = why; });
+    const { judged, narrowed } = makeJudge(env, ctx.writers, (kind, why) => { if (kind === 'same-family') review.sameFamily = why; else if (kind === 'paid') review.paidReview = why; });
     const scoreCache = new Map();        // one per script: groups of scenes the combined fix did not change are not scored again
     const panel = panelEnabled(env) ? panelMembers(env, ctx.writers) : null;       // AI_REVIEW_PANEL=on: two judges of different families, a third on disagreement
     try {
@@ -404,8 +404,7 @@ ${String(extraFacts).trim()}` };
       if (out.built) { plan = out.plan; scenes = out.scenes; total = plan.scenes.length; r = out.built; }
       review.rounds = out.rounds;
       // the studio shows the finished script, where the classroom scene sits second: its numbers are the written scenes' numbers with that one skipped
-      const no = (n) => (position?.first && n >= 2 ? n + 1 : n);
-      const txt = (t) => (position?.first ? String(t).replace(/\b(scenes?\s+#?|#)(\d{1,2})\b/gi, (m, p, d) => `${p}${no(Number(d))}`) : String(t));
+      const { no, txt } = finishedNumbering(!!position?.first);
       review.scenes = out.final.rows.map(x => ({ ...x, n: no(x.n) }));
       review.lesson = out.final.lesson && { ...out.final.lesson, repeats: out.final.lesson.repeats.map(txt), order: out.final.lesson.order.map(txt), summary: txt(out.final.lesson.summary), issues: out.final.lesson.issues.map(x => ({ ...x, scenes: x.scenes.map(no), note: txt(x.note) })) };
       if (out.final.lessonSkipped) review.lessonSkipped = out.final.lessonSkipped;
@@ -418,7 +417,7 @@ ${String(extraFacts).trim()}` };
       // a scene the writer gave up on that the checks (or the combined fix) put right is no longer a manual job
       if (!r.problems.length) unresolved = [];
       if (review.scenes.length < scenes.length) review.incomplete = `the reviewer scored ${review.scenes.length} of ${scenes.length} scenes`;
-    } catch (e) { review.skipped = String(e.message || e).slice(0, 200); }
+    } catch (e) { review.skipped = String(e.message || e).slice(0, 200); if (e?.retryAt) review.retryAt = e.retryAt; }       // retryAt: when the free limit that ran out starts again
   } else review.skipped = 'switched off (AI_NO_REVIEW)';
   mark(null);
   const blocking = r.v.ok ? r.problems.map(p => clip(p, 400)) : [];

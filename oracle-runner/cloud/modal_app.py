@@ -302,7 +302,7 @@ def _reason(e: Exception) -> str:
 def _run_video_edit(job: dict) -> dict:
     """One video job. Five kinds: 'lesson_script_write' writes a script and saves it as a draft for a person to review (nothing is rendered);
     'lesson_video_render' renders a script a person APPROVED and publishes it; 'lesson_video_edit' is the older one-step path (write, render, publish);
-    'lesson_script_translate' translates the narration into another language for a person to review; 'lesson_voice_render' makes the voice and the
+    'lesson_script_review' reviews a saved script whose review had to wait for the free AI limits; 'lesson_script_translate' translates the narration into another language for a person to review; 'lesson_voice_render' makes the voice and the
     captions of an approved translation and puts them on the existing video (the picture is not made again)."""
     jid, p = job["id"], job["payload"]
     jtype = job.get("type") or "lesson_video_edit"
@@ -330,6 +330,15 @@ def _run_video_edit(job: dict) -> dict:
                 return {"job": jid, "ok": True, "deferred": True}
             with open(result_file, "w") as f:
                 json.dump({"draftId": p.get("draftId"), "lessonId": p["lessonId"], "scenes": info.get("scenes"), "minutes": info.get("minutes"), "ai": info.get("ai"), "revised": info.get("revised")}, f)
+            _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
+            return {"job": jid, "ok": True}
+        if jtype == "lesson_script_review":
+            step("Reviewing the saved script")
+            info = json.loads(_node(["src/cloud/video-edit.mjs", "review-script", job_file]).strip().splitlines()[-1])
+            if info.get("deferred"):  # the free reviewers are used up again: the job was put back in the queue for the next reset
+                return {"job": jid, "ok": True, "deferred": True}
+            with open(result_file, "w") as f:
+                json.dump({**info, "lessonId": p.get("lessonId")}, f)
             _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
             return {"job": jid, "ok": True}
         if jtype == "lesson_script_translate":
@@ -409,7 +418,7 @@ def _claimable_types() -> list:
             return True
         except Exception:
             return False
-    types = ["lesson_script_write", "lesson_script_translate"]               # these only need the AI, not a GPU
+    types = ["lesson_script_write", "lesson_script_translate", "lesson_script_review"]               # these only need the AI, not a GPU
     if has("academy-studio-tts", "speak"):
         types += ["lesson_video_render", "lesson_video_edit"]
     else:

@@ -53,6 +53,29 @@ export function judgeWithFallback(stages, onStage) {
   };
 }
 
+/**
+ * The staged judge for one review: other families than the writer first, then the whole free chain, and (unless `allowPaid` is false) our own model on Modal last.
+ * `onKind(kind, why)` is told once when a stage after the first answered. Returns { judged, narrowed }: `judged(call)` runs call(env) through the stages, and
+ * `narrowed` is the first stage's environment (the one a panel replaces).
+ */
+export function makeJudge(env, writers, onKind, { allowPaid = true } = {}) {
+  const narrowed = withDifferentJudge(env, writers);
+  const paidRoute = allowPaid ? routeFor('judge_paid', env) : [];
+  const paid = paidRoute.length ? { ...env, AI_JUDGE: [...new Set(paidRoute.map(e => `${e.provider}:${e.model}`))].join(',') } : null;
+  const stages = [{ env: narrowed, kind: 'independent' }, ...(narrowed !== env ? [{ env, kind: 'same-family' }] : []), ...(paid ? [{ env: paid, kind: 'paid' }] : [])];
+  return { judged: judgeWithFallback(stages, onKind), narrowed };
+}
+
+/**
+ * The studio shows a course's first lesson with a fixed classroom scene second, so the written scenes' numbers from the second on are one more in what a person sees.
+ * `no` turns a written scene's number into the number in the studio; `txt` does the same for "scene 4" and "#4" inside a sentence.
+ */
+export function finishedNumbering(firstLesson) {
+  const no = (n) => (firstLesson && n >= 2 ? n + 1 : n);
+  const txt = (t) => (firstLesson ? String(t).replace(/\b(scenes?\s+#?|#)(\d{1,2})\b/gi, (m, p, d) => `${p}${no(Number(d))}`) : String(t));
+  return { no, txt };
+}
+
 export const DIMENSIONS = ['accuracy', 'clarity', 'concreteness', 'flow', 'focus'];
 export const WEAK_AT = 3;     // a score of 3 or less is a candidate
 /** Low means: a score of 2 or less, or a 3 with an average under 4. A scene with one 3 among 4s and 5s is fine and is not sent back or flagged. */
@@ -141,7 +164,7 @@ async function scoreChunk({ prompt, from, to, env, think, cache }) {
   // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
   let rows = [], by = '';
   for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
-    const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, thinking: think });
+    const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, estOut: 1000, thinking: think });      // four scenes of scores come to well under 1,000 tokens
     const got = parseReview(r.text, from, to);
     if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
   }

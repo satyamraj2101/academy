@@ -9,6 +9,10 @@ import { api, assertConfigured } from '../src/api.mjs';
 import { fetchLesson, lessonSource } from '../src/video/lesson-to-script.mjs';
 
 assertConfigured();
+// Once a person has labelled these lessons, the set must not change: a label is "scene 4 of lesson 02", and a new collection picks other drafts.
+const labelled = path.join(path.dirname(fileURLToPath(import.meta.url)), 'labels', 'labels.csv');
+if (fs.existsSync(labelled) && !process.argv.includes('--force')) { console.error(`${labelled} exists: the lessons are labelled and must stay as they are. Use --force only to start a new set (and a new sheet).`); process.exit(2); }
+
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lessons');
 const want = Number(process.argv[2]) || 8;
 const J = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
