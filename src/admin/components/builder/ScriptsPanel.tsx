@@ -4,13 +4,13 @@ import { CheckCircle2, Loader2, PenLine, Play, TriangleAlert } from 'lucide-reac
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 import { DraftReview } from './DraftReview';
+import { MIN_TEXT, lessonTextLevel } from './lessonText';
 import { STATUS_LABEL, TONE_CLASS, errorText, post, stamp, type BriefProgress, type DraftRow } from './videoWorkflowApi';
 
 export interface LessonLite { id: string; title: string; sections?: { section_type: string; content: string }[] }
 export interface ModuleLite { id?: string; title?: string; lessons?: LessonLite[] }
 interface JobRow { id: string; status: string; draft_id?: string | null; progress?: { step?: string } | null }
 
-const MIN_TEXT = 120;
 const textLength = (l: LessonLite) => (l.sections || []).filter(s => s.section_type === 'markdown').reduce((n, s) => n + (s.content || '').replace(/\s+/g, ' ').trim().length, 0);
 const hasVideo = (l: LessonLite) => (l.sections || []).some(s => s.section_type === 'interactive_video');
 
@@ -131,7 +131,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
             <li key={l.id} className="px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               {d?.status === 'review' && <input type="checkbox" checked={ticked.has(d.id)} onChange={() => setTicked(t => { const n = new Set(t); n.has(d.id) ? n.delete(d.id) : n.add(d.id); return n; })} aria-label={`Select ${l.title} for approval`} className="w-5 h-5" />}
               <div className="min-w-0 flex-1 basis-56">
-                <p className="text-sm font-medium text-slate-900 truncate">{l.title}</p>
+                <p className="text-sm font-medium text-slate-900 truncate">{l.title}{(() => { const t = lessonTextLevel(chars); return t.level === 'short' || t.level === 'very-short' ? <span title={t.hint} className={`ml-2 align-middle text-xs font-medium px-1.5 py-0.5 rounded ${t.level === 'very-short' ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>{t.label}</span> : null; })()}</p>
                 <p className="text-xs text-slate-500 truncate">
                   {tooShort && !d ? 'Too little lesson text to write from yet' : d ? `Version ${d.version} · ${stamp(d.updated_at)}${d.review?.minutes ? ` · about ${d.review.minutes} min` : ''}${d.review?.flags?.length ? ` · ${d.review.flags.length} thing${d.review.flags.length === 1 ? '' : 's'} to look at` : ''}` : hasVideo(l) ? 'Already has a video' : `${chars.toLocaleString('en-US')} characters of lesson text`}
                 </p>

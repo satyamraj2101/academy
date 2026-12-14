@@ -43,6 +43,9 @@ const ROLE_DEFAULTS = {
   // The last stage of a review (stage/review.mjs, judgeWithFallback): our own gpt-oss-120b on Modal. It is independent of the writer but it is rented GPU
   // time, so it only runs when every free reviewer in the judge chain is used up for now. Empty when no Modal LLM is connected.
   judge_paid: 'modal:gpt-oss-120b',
+  // The review PANEL (stage/review.mjs, AI_REVIEW_PANEL=on): one model of each family, so the judges' leanings differ. Two answer, a third breaks a tie. Order is the order
+  // they are asked in; a model of a family already listed (the second gpt-oss) only replaces a member that is used up. Add a Mistral or other key and its entry is used.
+  panel: 'groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash,cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,mistral:mistral-small-latest,cloudflare:@cf/openai/gpt-oss-120b',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash,gemini:gemma-4-26b-a4b-it',
   // Small jobs (rewrite a card text shorter, one-line fixes). Google's open Gemma models allow thousands of requests a day but were measured on
   // 2026-12-07 to be slow and unreliable on the free Gemini API (4 to 25 s for a one-word answer, no answer within 50 s for a short rewrite, JSON

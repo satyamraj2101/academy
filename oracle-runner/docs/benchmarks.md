@@ -29,3 +29,20 @@ bulk runs and a Flash model for a lesson or two.
 
 So scoring scenes runs at `low` thinking by default (`ROLE_THINKING.judge_scenes`); the whole-lesson review keeps the model's own setting;
 `AI_THINKING_JUDGE_SCENES=default` puts the old behaviour back; `minimal` is not used because it broke the JSON on small models.
+
+## The review panel (2026-12-15)
+`AI_REVIEW_PANEL=on` turns scene scoring into a panel: the first two models of the `panel` role (one per model family) score each group of four scenes side by side,
+each with the rubric lines in a different order (a judge leans toward the first line), and a third is asked only when they disagree (one calls a scene weak and the
+other does not, or a dimension is two points apart). A scene's score is the lower middle value of the judges' scores, so a problem one judge saw is not averaged away.
+A member that is used up is replaced by the next one; with nobody left the review falls back to the single-reviewer stages as before. It is off by default because it
+asks about twice as many reviewer calls. Measure it with:
+
+```
+node --env-file=KEYS bench/run.mjs panel --single groq:openai/gpt-oss-120b --panel groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast --runs 2 --lessons 01,04,06
+```
+It prints how stable each is (run 1 against run 2), the panel against the single reviewer, the calls, and how often the judges split.
+
+## The Modal budget
+`MODAL_BUDGET_USD` (a Pages variable) sets a monthly budget for videos (about $0.62 each, counted like the engine page does). Once the videos made this month plus the one being
+approved would pass it, approving a script is refused with the reason; the engine page shows the budget next to the estimate and turns to "nearly used" at
+`MODAL_BUDGET_WARN_PCT` (default 80). A superadmin can pass `overBudgetOk: true` to go past it. Nothing set means no limit.

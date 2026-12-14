@@ -10,13 +10,17 @@ import { parseIssues } from './review-pass.mjs';
 // Alignment (the card shows what is said, every label is said) is NOT judged here: audit.mjs checks it exactly, and a language model over-flags the
 // supplementary detail text that cards carry by design.
 /** The model family: judges favour text from their own family, so the reviewer must not be the family that wrote the scenes. */
-export const familyOf = (provider, model) => /gpt-oss/i.test(model) ? 'openai-oss' : /gemini|gemma/i.test(model) ? 'google' : /muse/i.test(model) ? 'meta' : /kimi/i.test(model) ? 'moonshot' : /qwen/i.test(model) ? 'qwen' : String(provider);
+export const familyOf = (provider, model) => /gpt-oss/i.test(model) ? 'openai-oss' : /gemini|gemma/i.test(model) ? 'google' : /muse/i.test(model) ? 'meta' : /llama/i.test(model) ? 'llama' : /mistral|mixtral/i.test(model) ? 'mistral' : /kimi/i.test(model) ? 'moonshot' : /qwen/i.test(model) ? 'qwen' : /deepseek/i.test(model) ? 'deepseek' : /nemotron/i.test(model) ? 'nvidia' : /glm/i.test(model) ? 'zhipu' : String(provider);
 
 /** The environment for a review: the judge chain without the family that wrote most of the scenes (the whole chain if that would leave nothing). */
-export function withDifferentJudge(env, writers) {
+export function topWriterFamily(writers) {
   const counts = {};
   for (const [k, n] of writers || []) { const i = k.indexOf(':'); const f = familyOf(k.slice(0, i), k.slice(i + 1)); counts[f] = (counts[f] || 0) + n; }
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+export function withDifferentJudge(env, writers) {
+  const top = topWriterFamily(writers);
   if (!top) return env;
   const keep = [...new Set(routeFor('judge', env).filter(e => familyOf(e.provider, e.model) !== top).map(e => `${e.provider}:${e.model}`))];
   return keep.length ? { ...env, AI_JUDGE: keep.join(',') } : env;
@@ -80,10 +84,26 @@ export function brief(sc, n, kind) {
 /** In a course's first lesson a fixed classroom scene is added after scene 1; the reviewer does not see it, so it is told. */
 export const CAST_NOTE = "A FIXED SCENE you do not see follows scene 1 in this course's first lesson: it introduces Soomy (teacher), Indoo (helper) and Lily (a new analyst) and shows the classroom. Do not judge it. A scene that introduces or describes these three characters again repeats it; Lily may still ask her question in a story scene.";
 
-export function reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson = false }) {
+/**
+ * The rubric with its five scoring lines turned round by `rotate` places. A judge tends to favour the score line that comes first (a position bias), so
+ * the members of a panel each see a different order and their leanings do not add up. rotate 0 is the rubric exactly as written.
+ */
+export function rubricFor(rotate = 0) {
+  const k = ((Number(rotate) || 0) % DIMENSIONS.length + DIMENSIONS.length) % DIMENSIONS.length;
+  if (!k) return RUBRIC;
+  const lines = RUBRIC.split('\n');
+  const idx = lines.map((l, i) => (DIMENSIONS.some(d => l.startsWith(`- ${d}:`)) ? i : -1)).filter(i => i >= 0);
+  if (idx.length !== DIMENSIONS.length) return RUBRIC;
+  const block = idx.map(i => lines[i]), turned = [...block.slice(k), ...block.slice(0, k)];
+  idx.forEach((i, j) => { lines[i] = turned[j]; });
+  return lines.join('\n');
+}
+const dimensionsFor = (rotate = 0) => { const k = ((Number(rotate) || 0) % DIMENSIONS.length + DIMENSIONS.length) % DIMENSIONS.length; return [...DIMENSIONS.slice(k), ...DIMENSIONS.slice(0, k)]; };
+
+export function reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson = false, rotate = 0 }) {
   const items = scenes.slice(from, to).map((sc, k) => brief(sc, from + k + 1, kinds[from + k]));
   const prev = from > 0 ? lastSentence(scenes[from - 1].narration) : '';
-  return `${RUBRIC}${firstLesson ? `\n${CAST_NOTE}` : ''}
+  return `${rubricFor(rotate)}${firstLesson ? `\n${CAST_NOTE}` : ''}
 
 LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
@@ -93,7 +113,7 @@ ${source.text}
 ${prev ? `The scene before the first one below ends with: "${prev}"\n` : ''}SCENES TO REVIEW (numbered as in the video):
 ${JSON.stringify(items)}
 
-Reply with ONLY JSON: {"scenes":[{"n":${from + 1},"scores":{"accuracy":4,"clarity":4,"concreteness":4,"flow":4,"focus":4},"issues":["short problem"],"fix":"one concrete instruction, or empty if every score is 4 or 5"}]} with one entry per scene above.`;
+Reply with ONLY JSON: {"scenes":[{"n":${from + 1},"scores":{${dimensionsFor(rotate).map(d => `"${d}":4`).join(',')}},"issues":["short problem"],"fix":"one concrete instruction, or empty if every score is 4 or 5"}]} with one entry per scene above.`;
 }
 
 /** Parses and cleans a reviewer's reply for the scenes numbered from+1 .. to. Anything unusable is dropped, never guessed. */
@@ -114,32 +134,112 @@ export function parseReview(text, from, to) {
 
 export const needsRewrite = (r) => isWeak(r) && !!r.fix;
 
+/** One group of scenes put to ONE reviewer: the prompt, its answer parsed, and remembered in `cache` when the answer is complete. */
+async function scoreChunk({ prompt, from, to, env, think, cache }) {
+  const key = cache ? createHash('sha1').update(`${env.AI_JUDGE || ''}|${think || ''}\n${prompt}`).digest('hex') : '';
+  if (key && cache.has(key)) { cache.hits = (cache.hits || 0) + 1; return cache.get(key); }
+  // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
+  let rows = [], by = '';
+  for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
+    const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, thinking: think });
+    const got = parseReview(r.text, from, to);
+    if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
+  }
+  const done = rows.map(x => ({ ...x, by }));
+  if (key && done.length === to - from) cache.set(key, done);          // only a complete answer is remembered
+  return done;
+}
+
 /**
  * The reviewer's scores for every scene, four scenes to a call (so the call fits a small free token limit).
  * `cache` (a Map, one per script) remembers the answer to each exact question: the prompt holds the rubric, the lesson, the scenes asked about and the sentence
  * before them, so when a combined fix has changed some scenes, every group of four that did NOT change (and did not move) is answered from the cache and costs no call.
+ * `members` (from panelMembers) turns the review into a panel: see reviewScenesPanel.
  */
-export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4, firstLesson = false, cache = null }) {
+export async function reviewScenes({ lessonTitle, source, plan, scenes, kinds, env, chunk = 4, firstLesson = false, cache = null, members = null }) {
+  if (members && members.length >= 2) return reviewScenesPanel({ lessonTitle, source, plan, scenes, kinds, env, chunk, firstLesson, cache, members });
   const all = [];
   for (let from = 0; from < scenes.length; from += chunk) {
     const to = Math.min(scenes.length, from + chunk);
-    const prompt = reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson });
-    const think = thinkingFor('judge_scenes', env);
-    const key = cache ? createHash('sha1').update(`${think || ''}\n${prompt}`).digest('hex') : '';
-    if (key && cache.has(key)) { all.push(...cache.get(key)); cache.hits = (cache.hits || 0) + 1; continue; }
-    // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
-    let rows = [], by = '';
-    for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
-      const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, thinking: think });
-      const got = parseReview(r.text, from, to);
-      if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
-    }
-    const done = rows.map(x => ({ ...x, by }));
-    if (key && done.length === to - from) cache.set(key, done);          // only a complete answer is remembered
-    all.push(...done);
+    all.push(...await scoreChunk({ prompt: reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson }), from, to, env, think: thinkingFor('judge_scenes', env), cache }));
   }
   return all;
 }
+
+// ---------------------------------------------------------------- a panel of reviewers
+// Research on LLM judges (Verga et al. 2024 and later work) finds that a few judges from DIFFERENT families beat one big judge: their leanings differ, so they do not
+// add up, and a family is never asked to mark its own homework. Calls are what a free tier is short of, so the panel is thrifty: two judges answer each group of
+// scenes, and a third is asked only when those two disagree.
+
+/** The lower middle value: with two judges the lower score, so a problem one of them saw is not averaged away. */
+const lowerMedian = (xs) => { const v = [...xs].sort((a, b) => a - b); return v[Math.floor((v.length - 1) / 2)]; };
+
+/** Do the judges disagree about a scene: one says it is weak and another does not, or a dimension is two points apart? */
+export function panelDisagrees(answers) {
+  const byScene = new Map();
+  for (const a of answers) for (const r of a.rows) (byScene.get(r.n) || byScene.set(r.n, []).get(r.n)).push(r);
+  for (const rows of byScene.values()) {
+    if (rows.length < 2) continue;
+    if (new Set(rows.map(isWeak)).size > 1) return true;
+    for (const d of DIMENSIONS) { const v = rows.map(r => r.scores?.[d]).filter(Number.isFinite); if (v.length > 1 && Math.max(...v) - Math.min(...v) >= 2) return true; }
+  }
+  return false;
+}
+
+/** One row per scene from the judges' answers: the lower-middle score of each dimension, the problems any judge who found the scene weak named, the fix of the harshest judge. */
+export function aggregatePanel(answers, from, to) {
+  const out = [];
+  for (let n = from + 1; n <= to; n++) {
+    const got = answers.map(a => ({ label: a.label, r: a.rows.find(x => x.n === n) })).filter(x => x.r);
+    if (!got.length) continue;
+    const scores = {};
+    for (const d of DIMENSIONS) { const v = got.map(x => x.r.scores?.[d]).filter(Number.isFinite); if (v.length) scores[d] = lowerMedian(v); }
+    const harsh = [...got].sort((a, b) => a.r.min - b.r.min)[0];
+    const issues = [...new Set(got.filter(x => x.r.min <= WEAK_AT).flatMap(x => x.r.issues))].slice(0, 4);
+    const spread = Math.max(...got.map(x => mean(x.r.scores))) - Math.min(...got.map(x => mean(x.r.scores)));
+    out.push({ n, scores, min: Math.min(...Object.values(scores)), issues, fix: harsh.r.fix || got.find(x => x.r.fix)?.r.fix || '', by: `panel:${got.map(x => x.label).join('+')}`, panel: { judges: got.length, spread: Math.round(spread * 10) / 10, disagreed: got.length > 1 && panelDisagrees(got.map(x => ({ rows: [x.r] }))) } });
+  }
+  return out;
+}
+
+async function reviewScenesPanel({ lessonTitle, source, plan, scenes, kinds, env, chunk, firstLesson, cache, members }) {
+  const all = [], think = thinkingFor('judge_scenes', env);
+  for (let from = 0; from < scenes.length; from += chunk) {
+    const to = Math.min(scenes.length, from + chunk);
+    const ask = (m, k) => scoreChunk({ prompt: reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, to, firstLesson, rotate: k }), from, to, env: m.env, think, cache })
+      .then(rows => ({ label: m.label, rows }), err => ({ label: m.label, err }));
+    const answers = [], errors = [];
+    let used = Math.min(2, members.length);
+    for (const a of await Promise.all(members.slice(0, used).map((m, k) => ask(m, k)))) (a.err ? errors : answers).push(a);
+    while (answers.length < 2 && used < members.length) { const a = await ask(members[used], used); used++; (a.err ? errors : answers).push(a); }       // a member that failed is replaced
+    if (!answers.length) throw errors.find(e => e.err?.code === 'AI_EXHAUSTED')?.err || errors[0]?.err || new Error('no reviewer answered');
+    if (answers.length >= 2 && panelDisagrees(answers) && used < members.length) {          // the tie-breaker is asked only when the first two disagree
+      const a = await ask(members[used], used); used++;
+      if (!a.err) answers.push(a);
+    }
+    all.push(...aggregatePanel(answers, from, to));
+  }
+  return all;
+}
+
+/**
+ * The members of a review panel: the first model of each different family from the `panel` role (AI_PANEL overrides it), in order; the writer's own family is left
+ * out while at least two others remain; models of a family already on the list come after as replacements for a member that is used up.
+ * Each member is { label, family, env } where env pins the reviewer to that one model.
+ */
+export function panelMembers(env, writers) {
+  const seenModel = new Set(), seenFamily = new Set(), primary = [], spare = [];
+  for (const e of routeFor('panel', env)) {
+    if (seenModel.has(e.mkey)) continue;
+    seenModel.add(e.mkey);
+    const m = { label: e.mkey, family: familyOf(e.provider, e.model), env: { ...env, AI_JUDGE: e.mkey } };
+    if (seenFamily.has(m.family)) spare.push(m); else { seenFamily.add(m.family); primary.push(m); }
+  }
+  const top = topWriterFamily(writers), others = primary.filter(m => m.family !== top);
+  return [...(others.length >= 2 ? others : primary), ...spare];
+}
+/** The panel is switched on with AI_REVIEW_PANEL=on (it asks about twice as many reviewer calls, so it is off until its capacity is known). */
+export const panelEnabled = (env) => /^(on|1|true|yes)$/i.test(String(env.AI_REVIEW_PANEL || ''));
 
 /** Does the whole lesson cover every objective, repeat itself, or teach in the wrong order? One call reads all the scenes in full, so it can name every problem at once. */
 export async function reviewLesson({ lessonTitle, source, plan, scenes, kinds, env, firstLesson = false }) {

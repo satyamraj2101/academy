@@ -1,5 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
+import { budgetFrom, overBudgetMessage, wouldExceed } from './_aiBudget';
 import { SCRIPT_JOB, RENDER_JOB, briefProgress, blockingOf, canMove, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
@@ -166,7 +167,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const ids = (Array.isArray(body?.draftIds) ? body.draftIds : [body?.draftId]).filter((x: unknown) => typeof x === 'string' && ID.test(x)).slice(0, MAX_BATCH) as string[];
     if (!ids.length) return errorResponse('draftId is required', 400);
     const done: string[] = [], refused: { draftId: string; why: string }[] = [];
+    // the monthly Modal budget (MODAL_BUDGET_USD): videos made this month, counted like the engine page does, plus the ones approved in this request
+    const budget = budgetFrom(env as any);
+    let videosSoFar = 0;
+    if (budget.monthlyUsd) {
+      const m = await db.prepare("SELECT COUNT(*) AS n FROM academy_video_drafts WHERE status IN ('published', 'rendering') AND created_at >= ?").bind(`${new Date().toISOString().slice(0, 7)}-01`).first() as any;
+      videosSoFar = Number(m?.n) || 0;
+    }
     for (const draftId of ids) {
+      if (budget.monthlyUsd && wouldExceed(videosSoFar, done.length + 1, budget) && !(body?.overBudgetOk === true && (admin.role === 'superadmin' || admin.role === 'service'))) {
+        refused.push({ draftId, why: overBudgetMessage(videosSoFar + done.length, budget) }); continue;
+      }
       const d = await db.prepare('SELECT id, course_id, lesson_id, status, script, review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
       if (!d) { refused.push({ draftId, why: 'not found' }); continue; }
       if (!canMove(d.status, 'approved') || !d.script) { refused.push({ draftId, why: `it is "${d.status}", only a script in review can be approved` }); continue; }

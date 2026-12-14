@@ -11,6 +11,7 @@ configured and not limited; one entry expands to one per account (two Google key
 | Shorten text | `small` | Gemini 3.5 Flash Lite, 3.1 Flash Lite, Cloudflare gpt-oss, Gemma 4 26B | |
 | **Review** (scores, repeats, order, coverage) | `judge` | Cloudflare gpt-oss-120b, Groq gpt-oss-120b, Meta, DeepInfra, then **Gemini 3.5 Flash, 3.6 Flash, 3 Flash preview, 3.7 Flash, 3.8 Flash, 2.5 Flash** | see the stages below |
 | Last stage of a review | `judge_paid` | our own gpt-oss-120b on Modal | rented GPU time: only when every free reviewer is used up |
+| **Review panel** (optional, `AI_REVIEW_PANEL=on`) | `panel` | Groq gpt-oss-120b, Gemini 3.5 Flash, Cloudflare Llama 3.3 70B, Mistral small (when a key is added), Cloudflare gpt-oss as a spare | one model of each family; two score each group of scenes and a third only when they disagree; the writer's family is left out |
 | Outline drafting: read documents / design modules | `analyze` / `outline` | Gemini 3.1 / 3.5 Flash Lite, Cloudflare, Groq, Meta, DeepInfra | |
 | Older engine drafts, video edits, course from a prompt | `draft` | Gemini 2.5 Flash | |
 | English narration | Chatterbox TTS | Modal GPU app `academy-studio-tts` | no text AI |

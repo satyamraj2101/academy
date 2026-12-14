@@ -97,7 +97,7 @@ export default function AiEnginePage() {
           ['Lesson scripts a day', Number.isFinite(cap.scripts.freeLessonsPerDay) ? cap.scripts.freeLessonsPerDay : 0, 'from the free accounts that work'],
           ['Videos at once', cap.render.parallel, cap.render.workspaces ? `${cap.render.workspaces} Modal workspace${cap.render.workspaces === 1 ? '' : 's'}, about ${cap.render.perDay} a day` : 'no Modal workspace is set up'],
           ['Jobs now', e.queue.running + e.queue.waiting, `${e.queue.running} running, ${e.queue.waiting} waiting`],
-          [`Estimated Modal spend, ${e.spend.month}`, `$${e.spend.estimatedUsd.toFixed(2)}`, `${e.spend.videosRendered} videos at about $${e.spend.perVideoUsd}`],
+          [`Estimated Modal spend, ${e.spend.month}`, `$${e.spend.estimatedUsd.toFixed(2)}`, `${e.spend.videosRendered} videos at about $${e.spend.perVideoUsd}${e.spend.budget?.monthlyUsd ? ` · budget $${e.spend.budget.monthlyUsd} (${e.spend.budget.pct}% used${e.spend.budget.state === 'over' ? ', reached: new videos are refused' : e.spend.budget.state === 'warn' ? ', nearly used' : ''})` : ' · no monthly budget set (MODAL_BUDGET_USD)'}`],
         ] as const).map(([k, v, s]) => (
           <div key={k} className={CARD}><dt className="text-xs text-slate-500">{k}</dt><dd className="mt-1 text-2xl font-medium text-slate-900 tabular-nums">{v}</dd><p className="mt-0.5 text-xs text-slate-500">{s}</p></div>
         ))}

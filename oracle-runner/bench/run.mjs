@@ -2,16 +2,19 @@
 //
 //   node --env-file=<keys> bench/run.mjs judge --model gemini:gemini-3.5-flash-lite --thinking default,low,minimal [--lessons 01,02] [--label name]
 //   node --env-file=<keys> bench/run.mjs plan  --model gemini:gemini-3.1-flash-lite --tries 3 [--lessons 01,02]
+//   node --env-file=<keys> bench/run.mjs panel --single groq:openai/gpt-oss-120b --panel groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast --runs 2 --lessons 01,04,06
 //
 // judge: each lesson's saved scenes are scored by the model once per thinking setting. The FIRST setting is the baseline; every other one is compared to it,
 //        scene by scene: do they agree on which scenes need a rewrite (score 3 or less), and how far apart are the scores? A faster setting that still agrees
 //        with the slow one has lost nothing the reviewer was using.
 // plan:  the planner is asked for a plan `tries` times per lesson; the plans are checked with the old rules (3 objectives, no repair) and the current ones.
+// panel: the scenes are scored `runs` times by ONE reviewer and `runs` times by a PANEL (two judges of different families, a third on disagreement). Two runs of the same
+//        thing show how stable it is (a reviewer that disagrees with itself cannot be trusted); the panel and the single reviewer are also compared with each other.
 // Only reads the lessons from disk and calls the AI providers named by --model; nothing is written to the studio. Results go to bench/results/<label>.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reviewScenes, reviewLesson, needsRewrite } from '../src/stage/review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, panelMembers } from '../src/stage/review.mjs';
 import { planPrompt, planProblems } from '../src/stage/write-chunked.mjs';
 import { repairPlan, objectiveFloor } from '../src/stage/plan-fix.mjs';
 import { complete } from '../src/ai.mjs';
@@ -109,7 +112,37 @@ async function runPlan() {
   return out;
 }
 
-const result = mode === 'judge' ? await runJudge() : mode === 'plan' ? await runPlan() : (console.error('usage: run.mjs judge|plan ...'), process.exit(2));
+async function runPanel() {
+  const single = opt('single', 'groq:openai/gpt-oss-120b'), panelRoute = opt('panel', ''), runs = Number(opt('runs', 2));
+  const base = { ...process.env, AI_REGISTRY: 'off', AI_MAX_WAIT_MS: '600000' };
+  const singleEnv = { ...base, AI_JUDGE: single }, panelEnv = { ...base, ...(panelRoute ? { AI_PANEL: panelRoute } : {}) };
+  const members = panelMembers(panelEnv, new Map());
+  console.log(`single reviewer: ${single}\npanel: ${members.map(m => `${m.label} (${m.family})`).join('  +  ')} (the first two answer, the third on disagreement)\n`);
+  const out = { mode, single, panel: members.map(m => m.label), runs, lessons: {} };
+  const one = async (lesson, useMembers) => {
+    const t = Date.now();
+    try {
+      const { result, stats } = await withTelemetry(() => reviewScenes({ lessonTitle: lesson.title, source: { text: lesson.source }, plan: lesson.plan, scenes: lesson.parts, kinds: lesson.kinds, env: useMembers ? panelEnv : singleEnv, members: useMembers ? members : null }));
+      return { ok: true, rows: result, calls: stats.calls, seconds: stats.aiSeconds, wall: (Date.now() - t) / 1000 };
+    } catch (e) { return { ok: false, error: String(e.message).slice(0, 100), calls: 0, seconds: 0 }; }
+  };
+  for (const lesson of lessons) {
+    const rec = out.lessons[lesson.id] = { single: [], panel: [] };
+    for (let i = 0; i < runs; i++) { rec.single.push(await one(lesson, false)); rec.panel.push(await one(lesson, true)); }
+    console.log(`lesson ${lesson.id} (${lesson.scenes} scenes): single ${rec.single.map(r => r.ok ? `${r.rows.filter(needsRewrite).length} weak/${r.calls}c` : 'FAILED').join(' , ')} | panel ${rec.panel.map(r => r.ok ? `${r.rows.filter(needsRewrite).length} weak/${r.calls}c/${r.rows.filter(x => x.panel?.disagreed).length} split` : 'FAILED ' + r.error).join(' , ')}`);
+  }
+  // agreement between two sets of rows for the same lesson: same weak decision per scene, and the mean gap between scene averages
+  const cmp = (a, b) => { let same = 0, n = 0, gap = 0; for (const r of a) { const o = b.find(x => x.n === r.n); if (!o) continue; n++; if (needsRewrite(r) === needsRewrite(o)) same++; gap += Math.abs(sceneAvg(r) - sceneAvg(o)); } return { same, n, gap }; };
+  const tally = (pairs) => { const t = pairs.reduce((a, p) => ({ same: a.same + p.same, n: a.n + p.n, gap: a.gap + p.gap }), { same: 0, n: 0, gap: 0 }); return t.n ? `${Math.round(100 * t.same / t.n)}% agree on weak, scores ${f1(t.gap / t.n)} apart (${t.n} scenes)` : 'no data'; };
+  const stable = (kind) => lessons.flatMap(l => { const r = out.lessons[l.id][kind].filter(x => x.ok); return r.length >= 2 ? [cmp(r[0].rows, r[1].rows)] : []; });
+  const cross = lessons.flatMap(l => { const a = out.lessons[l.id].single.find(x => x.ok), b = out.lessons[l.id].panel.find(x => x.ok); return a && b ? [cmp(b.rows, a.rows)] : []; });
+  const sum = (kind, key) => lessons.reduce((n, l) => n + out.lessons[l.id][kind].reduce((m, r) => m + (r[key] || 0), 0), 0);
+  const splits = lessons.reduce((n, l) => n + out.lessons[l.id].panel.reduce((m, r) => m + (r.ok ? r.rows.filter(x => x.panel?.disagreed).length : 0), 0), 0), scenes = lessons.reduce((n, l) => n + out.lessons[l.id].panel.reduce((m, r) => m + (r.ok ? r.rows.length : 0), 0), 0);
+  console.log(`\nSTABILITY (run 1 against run 2 of the same thing)\n  single reviewer: ${tally(stable('single'))}\n  panel:           ${tally(stable('panel'))}\nPANEL against SINGLE: ${tally(cross)}\nCALLS: single ${sum('single', 'calls')}, panel ${sum('panel', 'calls')} (${(sum('panel', 'calls') / Math.max(1, sum('single', 'calls'))).toFixed(1)}x) | MODEL TIME: single ${sum('single', 'seconds').toFixed(0)} s, panel ${sum('panel', 'seconds').toFixed(0)} s (the two judges run side by side)\nTHE JUDGES SPLIT on ${splits} of ${scenes} scene scores (${Math.round(100 * splits / Math.max(1, scenes))}%)`);
+  return out;
+}
+
+const result = mode === 'judge' ? await runJudge() : mode === 'plan' ? await runPlan() : mode === 'panel' ? await runPanel() : (console.error('usage: run.mjs judge|plan ...'), process.exit(2));
 fs.mkdirSync(path.join(here, 'results'), { recursive: true });
 const slim = JSON.parse(JSON.stringify(result, (k, v) => (k === 'rows' ? v.map(r => ({ n: r.n, scores: r.scores, min: r.min })) : k === 'les' ? v && { failed: v.failed, repeats: (v.repeats || []).length, order: (v.order || []).length, gaps: (v.coverage || []).filter(c => c && (c.taught === false || c.checked === false)).length } : v)));
 fs.writeFileSync(path.join(here, 'results', `${label}.json`), JSON.stringify(slim, null, 1));

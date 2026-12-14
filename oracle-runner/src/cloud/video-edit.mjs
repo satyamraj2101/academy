@@ -160,10 +160,10 @@ export async function buildDraft(job, onProgress) {
   const rv = out.review || {};
   const review = {
     minutes, words, overall: rv.summary?.avg ? Math.round((Object.values(rv.summary.avg).filter(Number.isFinite).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(rv.summary.avg).filter(Number.isFinite).length)) * 100) / 100 : null,
-    summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues, by: r.by })), lesson: rv.lesson || null,
+    summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues, by: r.by, ...(r.panel ? { panel: r.panel } : {}) })), lesson: rv.lesson || null,
     skipped: rv.skipped || null, incomplete: rv.incomplete || null, rewritten: rv.rewritten || 0, warnings: (out.warnings || []).slice(0, 30), writers: out.writers || {}, escalations: out.escalations || 0, revised: !!resume,
     // what the review did and who did it (these were computed but never saved): open items with the reason, the changes made, which kind of reviewer answered
-    open: rv.open || [], changes: rv.changes || null, autoFixed: rv.autoFixed || [], sameFamily: rv.sameFamily || null, paidReview: rv.paidReview || null,
+    panel: rv.panel || null, open: rv.open || [], changes: rv.changes || null, autoFixed: rv.autoFixed || [], sameFamily: rv.sameFamily || null, paidReview: rv.paidReview || null,
     blocking: out.blocking || [], readiness: out.readiness || null, planNotes: out.planNotes || [], stats: out.stats || null,
     flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
   };

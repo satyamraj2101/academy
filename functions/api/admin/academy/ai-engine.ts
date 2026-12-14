@@ -1,6 +1,7 @@
 import { dayFor } from './_aiQuota';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, kickConfigs, modalAccounts, withAccount } from './_videoEdit';
+import { budgetFrom, budgetState } from './_aiBudget';
 import { keyMetas, openAll, forgetVaultCache } from './_keyVaultStore';
 import { fieldsFor, last4, masterKeyProblem, openValues, sealValues, validateKeyValues } from './_keyVault';
 import { testKey } from './_keyTest';
@@ -91,7 +92,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     jobs: ((jobs.results || []) as any[]).map(r => ({ ...r, progress: j(r.progress) })),
     queue: { waiting: active.filter(r => r.status === 'queued').length, running: active.filter(r => r.status === 'running').length },
     capacity: { scripts: caps, render, batchOf16: planBatch(16, caps.freeLessonsPerDay, render), leftToday: left, waitingScripts, daysToClear: daysToClear(waitingScripts, left, caps.freeLessonsPerDay) },
-    spend: { month: day().slice(0, 7), scriptsWritten: written, videosRendered: rendered, estimatedUsd: Math.round(rendered * RENDER.usd * 100) / 100, perVideoUsd: RENDER.usd, note: 'An estimate: the number of videos rendered this month times the measured cost of one. The real balance is on the Modal dashboard.' },
+    spend: { month: day().slice(0, 7), scriptsWritten: written, videosRendered: rendered, estimatedUsd: Math.round(rendered * RENDER.usd * 100) / 100, perVideoUsd: RENDER.usd, budget: { monthlyUsd: budgetFrom(env as any).monthlyUsd, warnPct: budgetFrom(env as any).warnPct, ...budgetState(Math.round(rendered * RENDER.usd * 100) / 100, budgetFrom(env as any)) }, note: 'An estimate: the number of videos rendered this month times the measured cost of one. The real balance is on the Modal dashboard.' },
   });
 };
 

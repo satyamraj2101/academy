@@ -11,7 +11,7 @@ import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWi
 import { inventedNames } from './spell.mjs';
 import { auditScript } from './audit.mjs';
 import { shapeProblems } from './cards.mjs';
-import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, judgeWithFallback } from './review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, withDifferentJudge, judgeWithFallback, panelMembers, panelEnabled } from './review.mjs';
 import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 import { repairPlan, objectiveFloor, sceneRange, lessonReadiness } from './plan-fix.mjs';
@@ -376,11 +376,12 @@ ${String(extraFacts).trim()}` };
       ...(paid ? [{ env: paid, kind: 'paid' }] : []),
     ], (kind, why) => { if (kind === 'same-family') review.sameFamily = why; else if (kind === 'paid') review.paidReview = why; });
     const scoreCache = new Map();        // one per script: groups of scenes the combined fix did not change are not scored again
+    const panel = panelEnabled(env) ? panelMembers(env, ctx.writers) : null;       // AI_REVIEW_PANEL=on: two judges of different families, a third on disagreement
     try {
       onProgress?.('Reviewing the script');
       const collect = async (pl, sc) => {
         const kinds = pl.scenes.map(s => s.kind);
-        const rows = await judged(je => reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first, cache: scoreCache }));
+        const rows = await judged(je => reviewScenes({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first, cache: scoreCache, members: panel && panel.length >= 2 && je === narrowed ? panel : null }));
         let lessonReview = null, lessonSkipped = null;
         try { lessonReview = await judged(je => reviewLesson({ lessonTitle: lesson.title, source, plan: pl, scenes: sc, kinds, env: je, firstLesson: !!position?.first })); } catch (e) { lessonSkipped = String(e.message).slice(0, 120); }
         // the checks that need no model (on-screen text for spoken terms, card shapes, spelling, timing) are a third source in the same list
@@ -413,6 +414,7 @@ ${String(extraFacts).trim()}` };
       review.rewritten = out.changes.rewritten.length;
       review.changes = { moved: out.changes.moved, dropped: out.changes.dropped.map(no), rewritten: out.changes.rewritten.map(no), failed: out.changes.failed, refused: out.changes.refused.map(x => ({ ...x, scenes: x.scenes.map(no) })), kept: out.kept, rounds: out.rounds, ...(out.note ? { note: out.note } : {}) };
       review.summary = summarize(review.scenes);
+      if (review.scenes.some(x => x.panel)) review.panel = { members: panel.map(m => m.label), judges: Math.max(...review.scenes.map(x => x.panel?.judges || 0)), disagreed: review.scenes.filter(x => x.panel?.disagreed).length, scenes: review.scenes.length };
       // a scene the writer gave up on that the checks (or the combined fix) put right is no longer a manual job
       if (!r.problems.length) unresolved = [];
       if (review.scenes.length < scenes.length) review.incomplete = `the reviewer scored ${review.scenes.length} of ${scenes.length} scenes`;

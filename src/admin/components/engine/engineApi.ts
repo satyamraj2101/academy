@@ -20,7 +20,7 @@ export interface Engine {
   pages: { geminiKeys: number; workersAi: boolean; workers: number };
   usage: UsageRow[]; today: TodayRow[]; jobs: EngineJob[]; queue: { waiting: number; running: number };
   capacity: { scripts: Capacity; render: RenderCapacity; batchOf16: { scriptDays: number | null; renderHours: number | null; renderUsd: number }; leftToday: number; waitingScripts: number; daysToClear: number | null };
-  spend: { month: string; scriptsWritten: number; videosRendered: number; estimatedUsd: number; perVideoUsd: number; note: string };
+  spend: { month: string; scriptsWritten: number; videosRendered: number; estimatedUsd: number; perVideoUsd: number; note: string; budget?: { monthlyUsd: number | null; warnPct: number; state: 'none' | 'ok' | 'warn' | 'over'; pct: number | null; leftUsd: number | null } };
 }
 
 const post = (body: unknown) => adminFetch('/academy/ai-engine', { method: 'POST', body: JSON.stringify(body) });
