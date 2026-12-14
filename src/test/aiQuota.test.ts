@@ -65,3 +65,21 @@ describe('the day a limit is counted in', () => {
     }
   });
 });
+
+describe('the second and later accounts of a provider', () => {
+  it('are accepted by name, so their use and cooldowns are shared like the first one\'s', () => {
+    expect(parseKeys('gemini:gemini-3.5-flash,gemini#2:gemini-3.5-flash,gemini#10:x')).toEqual(['gemini:gemini-3.5-flash', 'gemini#2:gemini-3.5-flash', 'gemini#10:x']);
+    const r = validateQuotaPost({ key: 'gemini#2:gemini-3.1-flash-lite', calls: 1, tokens: 500 });
+    expect(r.ok).toBe(true);
+  });
+  it('still refuse a key that is not a plain name', () => {
+    expect(parseKeys('gemini#2:a b,x;y,gemini#2:ok')).toEqual(['gemini#2:ok']);
+    expect(validateQuotaPost({ key: 'gemini#2:<script>', calls: 1 }).ok).toBe(false);
+  });
+  it('count the day for a second Google account on Pacific time, like the first', () => {
+    const at = Date.parse('2026-12-14T07:30:00Z');        // Pacific is UTC-8 in winter: still the 13th there
+    expect(dayFor('gemini#2:gemini-3.5-flash', at)).toBe(dayFor('gemini:gemini-3.5-flash', at));
+    expect(dayFor('gemini#2:gemini-3.5-flash', at)).toBe('2026-12-13');
+  });
+});
+

@@ -3,7 +3,8 @@
 export const MAX_KEYS = 24;
 export const MAX_COOLDOWN_MS = 48 * 3600_000;
 
-const KEY = /^[\w.:@/-]{1,120}$/;
+// '#' is part of the name of a second account ("gemini#2:gemini-3.5-flash"): without it the use and the cooldowns of every account after the first were refused and never shared.
+const KEY = /^[\w.:@/#-]{1,120}$/;
 
 export function parseKeys(raw: string | null): string[] {
   return (raw || '').split(',').map(s => s.trim()).filter(k => KEY.test(k)).slice(0, MAX_KEYS);
