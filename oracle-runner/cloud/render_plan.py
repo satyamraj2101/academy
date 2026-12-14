@@ -8,10 +8,10 @@ same work is paid for) plus a model load for each extra GPU.
 """
 import math
 
-VOICE_LINES_PER_GPU = 12      # fewer lines than this are not worth another GPU (each one loads the voice model first)
-VOICE_MAX_GPUS = 4            # two renders at once use 8 of the 10 GPUs a Modal workspace may run
+VOICE_LINES_PER_GPU = 10      # fewer lines than this are not worth another GPU (each one loads the voice model first)
+VOICE_MAX_GPUS = 5            # two renders at once use all 10 GPUs a Modal workspace may run (a third waits for one to finish)
 FRAMES_PER_SEGMENT = 90       # a segment is at least this many frames (three seconds of video)
-FRAME_MAX_WORKERS = 32        # CPU workers for the frames of one video
+FRAME_MAX_WORKERS = 64        # CPU workers for the frames of one video
 
 
 def voice_groups(items: list, lines_per_gpu: int = VOICE_LINES_PER_GPU, max_gpus: int = VOICE_MAX_GPUS) -> list:

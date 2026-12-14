@@ -158,13 +158,18 @@ def _similarity(text: str, heard) -> float:
 
 
 # Any of these will do: the model fits all of them, and a shortage of one type must not stall a video. They are tried in this order.
-@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=2400, volumes={"/cache": cache})
+# scaledown_window: a GPU stays warm for two minutes after its batch, so the next render of a batch (the creator approves many scripts at once) does not load the model
+# again on it. A lone render pays for those two idle minutes on each GPU it used (about 15 cents).
+@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=2400, volumes={"/cache": cache}, scaledown_window=120)
 def speak(items: list, refs: dict, qa: dict = None) -> list:
+    import time
     import torch
     import torchaudio
     from chatterbox.tts import ChatterboxTTS
 
+    t_start = time.time()
     model = ChatterboxTTS.from_pretrained(device="cuda")
+    load_s = time.time() - t_start
     tmp = tempfile.mkdtemp()
     paths = {}
     for name, b64 in (refs or {}).items():
@@ -261,6 +266,10 @@ def speak(items: list, refs: dict, qa: dict = None) -> list:
             o["heard"], o["wav"] = best
             o["tries"] += 1
         print(f"listened to {len(out)} lines: {sum(1 for o in out if o.get('heard') is not None and o['heard'] < PRONOUNCE_MIN)} still below {PRONOUNCE_MIN} after retries")
+    # how this batch went (which GPU, how long the model took to load, how long all of it took): the render keeps it in its result, so a slow GPU or a slow load can be seen
+    info = {"gpu": torch.cuda.get_device_name(0), "lines": len(items), "load_s": round(load_s, 1), "seconds": round(time.time() - t_start, 1)}
+    for o in out:
+        o["_batch"] = info
     return out
 
 

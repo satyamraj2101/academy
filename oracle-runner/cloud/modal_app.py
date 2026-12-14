@@ -217,16 +217,18 @@ def run_jobs() -> str:
 
 
 # One core: drawing the frames is single-threaded (resvg), so a second core was paid for and never used. Halves the frame-drawing CPU cost.
-@app.function(cpu=1, memory=6144, timeout=1800, max_containers=32, retries=modal.Retries(max_retries=2, initial_delay=2.0))      # 32 = render_plan.FRAME_MAX_WORKERS
-def render_stage_frames(timeline_json: str, start: int, end: int) -> bytes:
-    """Draws frames [start, end) of a stage video and returns them as a silent video segment."""
+@app.function(cpu=1, memory=6144, timeout=1800, max_containers=64, retries=modal.Retries(max_retries=2, initial_delay=2.0))      # 64 = render_plan.FRAME_MAX_WORKERS
+def render_stage_frames(timeline_json: str, start: int, end: int) -> tuple:
+    """Draws frames [start, end) of a stage video; returns (the silent video segment, the seconds it took here)."""
+    import time
+    t0 = time.time()
     d = tempfile.mkdtemp()
     with open(os.path.join(d, "timeline.json"), "w") as f:
         f.write(timeline_json)
     seg = os.path.join(d, "seg.mp4")
     _node(["src/stage/steps.mjs", "frames", d, str(start), str(end), seg])
     with open(seg, "rb") as f:
-        return f.read()
+        return f.read(), round(time.time() - t0, 1)
 
 
 def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None) -> dict:
@@ -259,6 +261,7 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     raw = os.path.join(out, "voice", "raw")
     os.makedirs(raw, exist_ok=True)
     voice_gpus = 0
+    voice_batches = []
     if req["items"]:
         speak = modal.Function.from_name("academy-studio-tts", "speak")
         qa = {"account": os.environ.get("CF_ACCOUNT_ID"), "token": os.environ.get("CF_API_TOKEN")}   # lets the voice step listen to its own lines
@@ -268,6 +271,8 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
         voice_gpus = len(groups)
         batches = [speak.remote(groups[0], req["refs"], qa)] if len(groups) == 1 else list(speak.starmap([(g, req["refs"], qa) for g in groups]))
         for batch in batches:
+            if batch and batch[0].get("_batch"):
+                voice_batches.append(batch[0]["_batch"])
             for r in batch:
                 with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
                     f.write(r["wav"])
@@ -277,7 +282,9 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     ranges = render_plan.frame_ranges(frames)          # at most 32 pieces (it was 12): the frames of one video are drawn side by side
     with open(os.path.join(out, "timeline.json")) as f:
         tl_text = f.read()
-    segs = list(render_stage_frames.starmap([(tl_text, a, b) for a, b in ranges], order_outputs=True))
+    results = list(render_stage_frames.starmap([(tl_text, a, b) for a, b in ranges], order_outputs=True))
+    segs = [r[0] for r in results]
+    seg_seconds = sorted(r[1] for r in results)      # how long each piece took: if they are all about as long as each other the pieces are what costs, if not the start of a worker is
     step("Joining the video")
     listing = []
     for i, data in enumerate(segs):
@@ -296,7 +303,8 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     for i, (text, t0) in enumerate(marks):
         timings[text] = round((marks[i + 1][1] if i + 1 < len(marks) else t_end) - t0, 1)
     timings["Total"] = round(t_end - t_start, 1)
-    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges),
+    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges), "voice_batches": voice_batches,
+            "frame_seconds": {"min": seg_seconds[0], "median": seg_seconds[len(seg_seconds) // 2], "max": seg_seconds[-1]} if seg_seconds else None,
             "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
             "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
 

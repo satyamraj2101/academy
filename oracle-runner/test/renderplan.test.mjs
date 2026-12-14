@@ -12,13 +12,13 @@ const run = (code) => {
 };
 const T = python ? test : test.skip;
 
-T('the lines to speak are dealt out to at most four GPUs, none empty, every line once', () => {
-  const sizes = run('print(json.dumps({n: [len(g) for g in rp.voice_groups(list(range(n)))] for n in [0, 1, 11, 12, 13, 24, 25, 59, 500]}))');
+T('the lines to speak are dealt out to at most five GPUs, none empty, every line once', () => {
+  const sizes = run('print(json.dumps({n: [len(g) for g in rp.voice_groups(list(range(n)))] for n in [0, 1, 10, 11, 20, 21, 59, 500]}))');
   assert.deepEqual(sizes['0'], []);
-  assert.deepEqual(sizes['1'], [1]); assert.deepEqual(sizes['12'], [12], 'twelve lines or fewer stay on one GPU');
-  assert.deepEqual(sizes['13'], [7, 6]); assert.deepEqual(sizes['24'], [12, 12]); assert.deepEqual(sizes['25'], [9, 8, 8]);
-  assert.deepEqual(sizes['59'], [15, 15, 15, 14], 'the measured render: 59 lines on 4 GPUs instead of 1');
-  assert.equal(sizes['500'].length, 4, 'never more than four');
+  assert.deepEqual(sizes['1'], [1]); assert.deepEqual(sizes['10'], [10], 'ten lines or fewer stay on one GPU');
+  assert.deepEqual(sizes['11'], [6, 5]); assert.deepEqual(sizes['20'], [10, 10]); assert.deepEqual(sizes['21'], [7, 7, 7]);
+  assert.deepEqual(sizes['59'], [12, 12, 12, 12, 11], 'the measured render had 59 lines: five GPUs instead of one');
+  assert.equal(sizes['500'].length, 5, 'never more than five');
   for (const g of Object.values(sizes)) assert.ok(g.every(x => x > 0));
 });
 
@@ -30,14 +30,14 @@ T('the lines are dealt like cards: every line is in exactly one group, in order 
   assert.deepEqual(run('print(json.dumps(rp.voice_groups(list(range(5)), lines_per_gpu=0, max_gpus=0)))'), [[0, 1, 2, 3, 4]], 'nonsense settings never divide by zero or drop lines');
 });
 
-T('the frames are cut into contiguous pieces that cover every frame once, up to 32 workers', () => {
+T('the frames are cut into contiguous pieces that cover every frame once, up to 64 workers', () => {
   const r = run('print(json.dumps({f: rp.frame_ranges(f) for f in [0, 1, 90, 100, 6810]}))');
   assert.deepEqual(r['0'], []); assert.deepEqual(r['1'], [[0, 1]]); assert.deepEqual(r['90'], [[0, 90]]); assert.deepEqual(r['100'], [[0, 50], [50, 100]]);
   const long = r['6810'];
-  assert.equal(long.length, 32, 'the measured render had 6,810 frames: 32 pieces of about 213 frames instead of 12 of 567');
+  assert.equal(long.length, 64, 'the measured render had 6,810 frames: 64 pieces of about 107 frames instead of 12 of 567');
   assert.equal(long[0][0], 0); assert.equal(long.at(-1)[1], 6810);
   long.forEach((p, i) => { if (i) assert.equal(p[0], long[i - 1][1], 'no gap and no overlap'); assert.ok(p[1] > p[0]); });
-  assert.ok(Math.max(...long.map(p => p[1] - p[0])) - Math.min(...long.map(p => p[1] - p[0])) <= 214, 'pieces are about the same size (the last may be shorter)');
+  assert.ok(Math.max(...long.map(p => p[1] - p[0])) - Math.min(...long.map(p => p[1] - p[0])) <= 107, 'pieces are about the same size (the last may be shorter)');
 });
 
 test('the settings the code runs with match the limits it assumes', () => {
@@ -50,3 +50,15 @@ test('the settings the code runs with match the limits it assumes', () => {
   assert.match(modal, /voice_groups\(req\["items"\]\)/); assert.match(modal, /frame_ranges\(frames\)/);
   assert.match(modal, /"voice_gpus": voice_gpus, "frame_workers": len\(ranges\)/, 'the result says how the render was split');
 });
+
+test('the voice step says how each GPU did (which GPU, load time, total time) and stays warm for two minutes after a batch', () => {
+  const tts = readFileSync(new URL('../cloud/studio_tts.py', import.meta.url), 'utf8');
+  assert.match(tts, /scaledown_window=120\)\r?\ndef speak/);
+  assert.match(tts, /"gpu": torch\.cuda\.get_device_name\(0\), "lines": len\(items\), "load_s": round\(load_s, 1\), "seconds": round\(time\.time\(\) - t_start, 1\)/);
+  assert.match(tts, /o\["_batch"\] = info/);
+  const modal = readFileSync(new URL('../cloud/modal_app.py', import.meta.url), 'utf8');
+  assert.match(modal, /voice_batches\.append\(batch\[0\]\["_batch"\]\)/);
+  assert.match(modal, /-> tuple:\r?\n    \"\"\"Draws frames[\s\S]*return f\.read\(\), round\(time\.time\(\) - t0, 1\)/, 'a frame piece returns its video and the seconds it took');
+  assert.match(modal, /"frame_seconds": \{"min": seg_seconds\[0\], "median": seg_seconds\[len\(seg_seconds\) \/\/ 2\], "max": seg_seconds\[-1\]\}/);
+});
+
