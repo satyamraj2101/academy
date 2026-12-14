@@ -8,10 +8,15 @@ import { PageBand } from '../../components/PageBand';
 
 interface VerifyResult {
   valid: boolean;
+  status?: 'valid' | 'revoked' | 'unverifiable';
   credentialId?: string;
+  holderName?: string;
   studentName?: string;
   courseTitle?: string;
   issuedAt?: string;
+  issuer?: string;
+  revokedAt?: string | null;
+  replacedBy?: string | null;
 }
 
 const STEPS = [
@@ -149,19 +154,29 @@ export function CertificationsComponent() {
             </div>
           </div>
         )}
-        {result && result !== 'not_found' && !result.valid && (
+        {result && result !== 'not_found' && !result.valid && result.status === 'revoked' && (
           <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <p className="page-frame py-4 text-sm text-slate-700 dark:text-slate-300">This certificate could not be verified.</p>
+            <p className="page-frame flex flex-wrap items-center gap-x-2 py-4 text-sm text-rose-700 dark:text-rose-400">
+              <XCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              This certificate was revoked{result.revokedAt ? ` on ${new Date(result.revokedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''} and is no longer valid.
+              {result.replacedBy && <span className="text-slate-700 dark:text-slate-300">It was replaced by <button type="button" className="font-mono underline" onClick={() => { setCredentialId(result.replacedBy!); runVerify(result.replacedBy!); }}>{result.replacedBy}</button>.</span>}
+            </p>
+          </div>
+        )}
+        {result && result !== 'not_found' && !result.valid && result.status !== 'revoked' && (
+          <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <p className="page-frame py-4 text-sm text-slate-700 dark:text-slate-300">This certificate could not be verified. Please contact SpotCLM Academy before relying on it.</p>
           </div>
         )}
         {valid && (
           <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="page-frame grid items-center gap-6 py-6 md:grid-cols-[minmax(0,340px)_1fr]">
-              <CertificateSheet title={valid.courseTitle || ''} holder={valid.studentName} issuedAt={valid.issuedAt || new Date().toISOString()} credentialId={valid.credentialId || credentialId} />
+              <CertificateSheet title={valid.courseTitle || ''} holder={valid.holderName || valid.studentName} issuedAt={valid.issuedAt || new Date().toISOString()} credentialId={valid.credentialId || credentialId} />
               <div>
-                <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Verified by SpotCLM Academy</p>
-                <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{valid.studentName}</p>
+                <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Valid certificate, issued by {valid.issuer || 'SpotCLM Academy'}</p>
+                <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{valid.holderName || valid.studentName}</p>
                 <p className="mt-1 text-slate-600 dark:text-slate-400">{valid.courseTitle}</p>
+                {valid.issuedAt && <p className="mt-1 text-sm text-slate-500">Issued {new Date(valid.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>}
               </div>
             </div>
           </div>

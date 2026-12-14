@@ -1,43 +1,47 @@
-import { Env, corsResponse, corsOptionsResponse, errorResponse } from '../../academy/auth/middleware';
-import { verifyCertificate } from '../../utils/certificates';
+import { Env, corsOptionsResponse, errorResponse } from '../../academy/auth/middleware';
+import { checkStoredCertificate, keyringFrom, normalizeCredentialId } from '../../utils/certificates';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env, params }) => {
-  const credentialId = params.credentialId as string;
-  if (!credentialId) return errorResponse('Credential ID required', 400);
+// Public, so anyone (an employer, a client) can check a certificate code. It shows only what the certificate itself
+// says, read from the signed record frozen at issue time: never the student's current profile, email or internal ids.
+const PUBLIC_HEADERS = {
+  'Content-Type': 'application/json',
+  'Access-Control-Allow-Origin': '*',
+  'Cache-Control': 'no-store',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: PUBLIC_HEADERS });
 
+export const onRequestGet: PagesFunction<Env> = async ({ env, params }) => {
+  const credentialId = normalizeCredentialId(params.credentialId);
+  if (!credentialId) return reply({ error: 'Certificate not found' }, 404);
   if (!env.DB) return errorResponse('Database not configured', 500);
 
   const cert = await env.DB.prepare(`
-    SELECT c.id, c.credential_id, c.signature, c.metadata_json, c.issued_at,
-           u.full_name as student_name, crs.title as course_title
-    FROM academy_user_certificates c
-    JOIN academy_users u ON c.user_id = u.id
-    JOIN academy_courses crs ON c.course_id = crs.id
-    WHERE c.credential_id = ?
+    SELECT credential_id, signature, metadata_json, key_id, issued_at,
+           COALESCE(status, 'valid') AS status, revoked_at, replaced_by_credential_id
+    FROM academy_user_certificates
+    WHERE credential_id = ?
   `).bind(credentialId).first() as any;
+  if (!cert) return reply({ error: 'Certificate not found' }, 404);
 
-  if (!cert) return errorResponse('Certificate not found', 404);
-
-  let isValid = false;
-  let metadata = {};
-  
-  if (cert.metadata_json && cert.signature && env.CERTIFICATE_SECRET) {
-    try {
-      metadata = JSON.parse(cert.metadata_json);
-      isValid = await verifyCertificate(metadata, cert.signature, env.CERTIFICATE_SECRET);
-    } catch (err) {
-      console.error('Error verifying certificate signature', err);
-    }
+  const checked = await checkStoredCertificate(cert, keyringFrom(env));
+  if (!checked.signatureValid) {
+    // a record whose seal does not check out: say so, and show nothing it claims
+    return reply({ valid: false, status: 'unverifiable', credentialId });
   }
 
-  return corsResponse({
-    valid: isValid,
-    credentialId: cert.credential_id,
-    studentName: cert.student_name,
-    courseTitle: cert.course_title,
-    issuedAt: cert.issued_at,
-    metadata
-  });
+  const base = {
+    credentialId,
+    holderName: checked.holderName,
+    studentName: checked.holderName, // older front ends read this name
+    courseTitle: checked.courseTitle,
+    issuedAt: checked.issuedAt,
+    issuer: checked.issuer,
+  };
+  if (cert.status === 'revoked') {
+    return reply({ ...base, valid: false, status: 'revoked', revokedAt: cert.revoked_at, replacedBy: cert.replaced_by_credential_id || null });
+  }
+  return reply({ ...base, valid: true, status: 'valid' });
 };

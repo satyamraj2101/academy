@@ -7,12 +7,21 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+// Plain statement of what the certificate is and is not (see the certificate audit, wording to be confirmed by the company).
+export const DEFAULT_FOOTNOTE = 'Certificate of completion for an online course. It is not a degree, diploma or government-recognised qualification.';
+
 export function generateCertificateHtml(certData: {
   studentName: string;
   courseTitle: string;
   issuedAt: string;
   credentialId: string;
   verifyUrl?: string;
+  /** Who issues it, from the signed record (CERTIFICATE_ISSUER_NAME at issue time). */
+  issuerName?: string;
+  /** Optional second line under the issuer, e.g. registered office or CIN (CERTIFICATE_ISSUER_DETAILS). */
+  issuerDetails?: string;
+  /** Small print at the bottom (CERTIFICATE_FOOTNOTE). Falls back to DEFAULT_FOOTNOTE. */
+  footnote?: string;
 }): string {
   const date = new Date(certData.issuedAt).toLocaleDateString('en-US', {
     year: 'numeric',
@@ -24,6 +33,9 @@ export function generateCertificateHtml(certData: {
   const courseTitle = escapeHtml(certData.courseTitle);
   const credentialId = escapeHtml(certData.credentialId);
   const verifyUrl = certData.verifyUrl ? escapeHtml(certData.verifyUrl) : '';
+  const issuerName = escapeHtml(certData.issuerName || 'SpotCLM Academy');
+  const issuerDetails = certData.issuerDetails ? escapeHtml(certData.issuerDetails) : '';
+  const footnote = escapeHtml(certData.footnote || DEFAULT_FOOTNOTE);
 
   return `
 <!DOCTYPE html>
@@ -31,7 +43,7 @@ export function generateCertificateHtml(certData: {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Certificate - ${certData.credentialId}</title>
+  <title>Certificate - ${credentialId}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
     
@@ -102,7 +114,7 @@ export function generateCertificateHtml(certData: {
       font-size: 32px;
       font-weight: 700;
       color: #0f172a;
-      margin-bottom: 60px;
+      margin-bottom: 36px;
     }
 
     .footer {
@@ -131,6 +143,18 @@ export function generateCertificateHtml(certData: {
       color: #0f172a;
       font-weight: 700;
       font-family: monospace;
+    }
+
+    .issuer {
+      margin-top: 28px;
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .footnote {
+      margin-top: 10px;
+      font-size: 11px;
+      color: #94a3b8;
     }
 
     .logo {
@@ -177,7 +201,7 @@ export function generateCertificateHtml(certData: {
 
       <div class="meta-block" style="text-align: center;">
         <div class="meta-label">Verify at</div>
-        <div class="meta-value" style="font-size: 13px;">${verifyUrl || 'spotclm.com/certifications'}</div>
+        <div class="meta-value" style="font-size: 13px;">${verifyUrl || 'academy.spotclm.com/certifications'}</div>
       </div>
 
       <div class="meta-block" style="text-align: right;">
@@ -185,6 +209,8 @@ export function generateCertificateHtml(certData: {
         <div class="meta-value">${credentialId}</div>
       </div>
     </div>
+    <div class="issuer">Issued by ${issuerName}${issuerDetails ? ` · ${issuerDetails}` : ''}</div>
+    <div class="footnote">${footnote}</div>
   </div>
   <script>
     // Automatically trigger print dialog so user can save as PDF

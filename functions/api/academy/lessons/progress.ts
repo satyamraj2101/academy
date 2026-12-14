@@ -76,11 +76,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   
   // Get completed lessons
   const completedLessonsRes = await db.prepare(`
-    SELECT COUNT(p.id) as completed
+    SELECT COUNT(DISTINCT p.lesson_id) as completed
     FROM academy_lesson_progress p
     JOIN academy_lessons l ON p.lesson_id = l.id
     JOIN academy_modules m ON l.module_id = m.id
-    WHERE m.course_id = ? AND p.user_id = ? AND p.completed = 1
+    WHERE m.course_id = ? AND p.user_id = ? AND p.completed = 1 AND l.is_published = 1
   `).bind(courseId, user.id).first() as any;
 
   const total = totalLessonsRes?.total || 1;
@@ -98,7 +98,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (!wasAlreadyDone) {
       await onCourseCompleted(db, user.id);
     }
-    credentialId = await issueCertificateIfEligible(db, user.id, courseId, env.CERTIFICATE_SECRET);
+    credentialId = await issueCertificateIfEligible(db, user.id, courseId, env);
     if (credentialId) {
       await onCertificateIssued(db, user.id);
     }

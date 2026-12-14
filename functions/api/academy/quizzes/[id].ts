@@ -1,5 +1,5 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
-import { generateCredentialId, signCertificate } from '../../utils/certificates';
+import { issueCertificate } from '../../utils/certificates';
 import { onQuizPassed } from '../_gamification';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -168,45 +168,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   await db.prepare('UPDATE academy_quiz_sessions SET status = "completed", completed_at = ? WHERE id = ?')
     .bind(nowIso, body.sessionId).run();
 
-  let credentialId = null;
-
-  // Issue certificate if passed and it's a certification exam
+    // Passing a certification exam never issues a certificate on its own: the same rule as finishing the last lesson
+  // applies (published course, every published lesson complete, every certification exam passed). See utils/certificates.
+  let credentialId: string | null = null;
   if (passed && quiz.is_certification_exam) {
-    // Check if they already have one
-    const existingCert = await db.prepare('SELECT id FROM academy_user_certificates WHERE user_id = ? AND course_id = ?')
-      .bind(user.id, quiz.course_id).first();
-
-    if (!existingCert && env.CERTIFICATE_SECRET) {
-      const [userRow, courseRow] = await Promise.all([
-        db.prepare('SELECT full_name FROM academy_users WHERE id = ?').bind(user.id).first() as Promise<any>,
-        db.prepare('SELECT title FROM academy_courses WHERE id = ?').bind(quiz.course_id).first() as Promise<any>,
-      ]);
-
-      credentialId = await generateCredentialId();
-      const certId = crypto.randomUUID();
-      const legacyCertId = crypto.randomUUID();
-
-      const metadata = {
-        studentName: userRow?.full_name,
-        courseTitle: courseRow?.title,
-        quizAttemptId: attemptId,
-        issuedAt: nowIso
-      };
-      const signature = await signCertificate(metadata, env.CERTIFICATE_SECRET);
-
-      await db.prepare(`
-        INSERT INTO certificates (id, student_name, course_name, issue_date, status)
-        VALUES (?, ?, ?, ?, 'valid')
-      `).bind(legacyCertId, userRow?.full_name, courseRow?.title, nowIso).run();
-
-      await db.prepare(`
-        INSERT INTO academy_user_certificates (id, user_id, certificate_id, course_id, quiz_attempt_id, issued_at, credential_id, signature, metadata_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        certId, user.id, legacyCertId, quiz.course_id, attemptId, nowIso,
-        credentialId, signature, JSON.stringify(metadata)
-      ).run();
-    }
+    credentialId = (await issueCertificate(db, user.id, quiz.course_id, env, { basis: 'certification_exam', quizAttemptId: attemptId })).credentialId;
   }
 
   return new Response(JSON.stringify({

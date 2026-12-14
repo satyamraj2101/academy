@@ -8,6 +8,11 @@ export interface Env {
   RESEND_FROM_EMAIL?: string;
   RESEND_TO_EMAIL?: string;
   CERTIFICATE_SECRET?: string;
+  CERTIFICATE_KEY_ID?: string;
+  CERTIFICATE_PREVIOUS_SECRETS?: string;
+  CERTIFICATE_ISSUER_NAME?: string;
+  CERTIFICATE_ISSUER_DETAILS?: string;
+  CERTIFICATE_FOOTNOTE?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   RAZORPAY_KEY_ID?: string;
