@@ -19,6 +19,16 @@ export function topWriterFamily(writers) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 
+/**
+ * Did any of these scores come from a model of the family that wrote most of the script? The review notes say "reviewed by the same family as the writer" only when this is
+ * true: a later stage of the judge chain answering is not enough (the chain can also end on, or simply include, a model of another family).
+ */
+export function ranInWriterFamily(rows, writers) {
+  const top = topWriterFamily(writers);
+  if (!top) return false;
+  return (rows || []).some(r => { const by = String(r?.by || '').replace(/^panel:/, '').split('+'); return by.some(b => { const i = b.indexOf(':'); return i > 0 && familyOf(b.slice(0, i), b.slice(i + 1)) === top; }); });
+}
+
 export function withDifferentJudge(env, writers) {
   const top = topWriterFamily(writers);
   if (!top) return env;

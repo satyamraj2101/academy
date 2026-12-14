@@ -5,7 +5,7 @@
 // the review screen already has. While it is waiting, the script cannot be approved (video-drafts.ts), so no draft reaches a video unreviewed.
 import { api } from '../api.mjs';
 import { fetchLesson, lessonSource } from '../video/lesson-to-script.mjs';
-import { reviewScenes, reviewLesson, needsRewrite, summarize, makeJudge, finishedNumbering, panelMembers, panelEnabled } from '../stage/review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, makeJudge, finishedNumbering, panelMembers, panelEnabled, ranInWriterFamily } from '../stage/review.mjs';
 import { sourceWithNotes } from '../stage/write-chunked.mjs';
 import { mergeIssues } from '../stage/review-pass.mjs';
 import { flagsOf } from '../batch.mjs';
@@ -72,7 +72,7 @@ export async function reviewDraftJob(job, { env = process.env, deps = {}, onProg
     skipped: null, incomplete: result.rows.length < parts.length ? `the reviewer scored ${result.rows.length} of ${parts.length} scenes` : null,
     pending: false, retryAt: null, reviewedLater: new Date().toISOString(),
     open: issues.filter(x => x.type !== 'audit').map(({ type, scenes, note }) => ({ type, scenes: (scenes || []).map(no), note: txt(note) })),
-    sameFamily: state.sameFamily || null, paidReview: null,
+    sameFamily: state.sameFamily && ranInWriterFamily(result.rows, writers) ? state.sameFamily : null, paidReview: null,
     stats: { ...(old.stats || {}), queuedReview: { calls: stats.calls, failedCalls: stats.failedCalls, aiSeconds: stats.aiSeconds, listUsd: stats.listUsd } },
     ...(result.lessonSkipped ? { lessonSkipped: result.lessonSkipped } : {}),
   };
@@ -81,5 +81,5 @@ export async function reviewDraftJob(job, { env = process.env, deps = {}, onProg
     warnings: (old.warnings || []).filter(w => !/not reviewed by a second model|the review is incomplete/i.test(w)),
   });
   await A('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, review } });
-  return { draftId, scenes: rows.length, weak: (review.summary?.weak || []).length, open: review.open.length, calls: stats.calls, ...(state.sameFamily ? { sameFamily: true } : {}) };
+  return { draftId, scenes: rows.length, weak: (review.summary?.weak || []).length, open: review.open.length, calls: stats.calls, ...(review.sameFamily ? { sameFamily: true } : {}) };
 }

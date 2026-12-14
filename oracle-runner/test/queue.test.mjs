@@ -111,3 +111,24 @@ test('a first lesson\'s scene numbers are the ones the studio shows (the classro
   await reviewDraftJob(job, { env: ENV, deps: { api: mkApi(draft(), patches), fetchLesson: async () => ({ ...LESSON, position: { first: true } }) } });
   assert.deepEqual(patches[0].review.scenes.map(s => s.n), [1, 3, 4, 5, 6]);
 });
+
+test('"reviewed by the writer\'s family" is said only when a model of that family really scored', async () => {
+  const { ranInWriterFamily } = await import('../src/stage/review.mjs');
+  const writers = new Map([['gemini:gemini-3.1-flash-lite', 14], ['gemini:gemini-3.5-flash-lite', 2]]);
+  assert.equal(ranInWriterFamily([{ by: 'cloudflare:@cf/openai/gpt-oss-120b' }, { by: 'groq:openai/gpt-oss-120b' }], writers), false, 'a later stage answered, with another family');
+  assert.equal(ranInWriterFamily([{ by: 'groq:openai/gpt-oss-120b' }, { by: 'gemini:gemini-3.5-flash' }], writers), true);
+  assert.equal(ranInWriterFamily([{ by: 'panel:groq:openai/gpt-oss-120b+gemini:gemini-3.5-flash-lite' }], writers), true, 'one member of a panel was of the writer\'s family');
+  assert.equal(ranInWriterFamily([{ by: 'panel:groq:openai/gpt-oss-120b+cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast' }], writers), false);
+  assert.equal(ranInWriterFamily([{ by: 'gemini:gemini-3.5-flash' }], new Map()), false, 'no known writer: nothing to be the same as');
+  assert.equal(ranInWriterFamily([], writers), false);
+});
+
+test('a queued review keeps the "same family" note only when it was true', async () => {
+  // the first stage (other families) is used up, so the whole chain answers; here the chain's answer comes from groq, a different family from the Gemini writer
+  const env = { ...ENV, AI_JUDGE: 'groq:openai/gpt-oss-120b' };
+  globalThis.fetch = groqReply(5);
+  const patches = [];
+  await reviewDraftJob(job, { env, deps: { api: mkApi(draft(), patches), fetchLesson: async () => LESSON } });
+  assert.equal(patches[0].review.sameFamily, null);
+  assert.doesNotMatch(patches[0].review.flags.map(f => f.text).join(' | '), /same model family/);
+});

@@ -11,7 +11,7 @@ import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWi
 import { inventedNames } from './spell.mjs';
 import { auditScript } from './audit.mjs';
 import { shapeProblems } from './cards.mjs';
-import { reviewScenes, reviewLesson, needsRewrite, summarize, makeJudge, finishedNumbering, panelMembers, panelEnabled } from './review.mjs';
+import { reviewScenes, reviewLesson, needsRewrite, summarize, makeJudge, finishedNumbering, panelMembers, panelEnabled, ranInWriterFamily } from './review.mjs';
 import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 import { repairPlan, objectiveFloor, sceneRange, lessonReadiness } from './plan-fix.mjs';
@@ -413,6 +413,7 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
       review.rewritten = out.changes.rewritten.length;
       review.changes = { moved: out.changes.moved, dropped: out.changes.dropped.map(no), rewritten: out.changes.rewritten.map(no), failed: out.changes.failed, refused: out.changes.refused.map(x => ({ ...x, scenes: x.scenes.map(no) })), kept: out.kept, rounds: out.rounds, ...(out.note ? { note: out.note } : {}) };
       review.summary = summarize(review.scenes);
+      if (review.sameFamily && !ranInWriterFamily(review.scenes, ctx.writers)) review.sameFamily = null;       // a later stage answered, but with a model of another family: say nothing about the writer's
       if (review.scenes.some(x => x.panel)) review.panel = { members: panel.map(m => m.label), judges: Math.max(...review.scenes.map(x => x.panel?.judges || 0)), disagreed: review.scenes.filter(x => x.panel?.disagreed).length, scenes: review.scenes.length };
       // a scene the writer gave up on that the checks (or the combined fix) put right is no longer a manual job
       if (!r.problems.length) unresolved = [];
