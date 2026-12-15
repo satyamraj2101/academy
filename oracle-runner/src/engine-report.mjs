@@ -49,7 +49,7 @@ export async function buildSnapshot(env = process.env, { probe = probeEntry, wor
       key: entry.key, provider: entry.provider, slot: entry.account.n, model: entry.model, roles, configured: true,
       ok: r ? !!r.ok : null, ms: r ? r.ms : null, error: r && !r.ok ? (r.error || 'no answer') : null,
       limits: Object.fromEntries(['rpm', 'rpd', 'tpm', 'concurrency'].filter(k => lim?.[k]).map(k => [k, lim[k]])),
-      callsToday: st.calls, cooldownUntil: st.cooldownUntil > Date.now() ? new Date(st.cooldownUntil).toISOString() : null, reason: st.cooldownReason || '',
+      callsToday: st.calls, neuronsToday: st.neuronsToday, neuronBudget: st.neuronBudget, cooldownUntil: st.cooldownUntil > Date.now() ? new Date(st.cooldownUntil).toISOString() : null, reason: st.cooldownReason || '',
     };
   });
   return { reportedAt: new Date().toISOString(), workerId, accounts: presence(env), entries: list, routes };

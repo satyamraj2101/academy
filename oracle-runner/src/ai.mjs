@@ -88,6 +88,21 @@ export const PRICES = {
   'cloudflare:@cf/openai/gpt-oss-120b': [0.35, 0.75, 0.35],      // free up to 10,000 "neurons" a day for the whole account, then these prices
 };
 
+// Cloudflare Workers AI is paid in "neurons": 1,000 neurons cost $0.011, and every account gets 10,000 FREE neurons a day (reset at 00:00 UTC) that are shared by ALL
+// of its models. A call's neurons = its tokens x the model's rate. The rates are Cloudflare's list prices (US dollars per million tokens) divided by $0.000011, in
+// neurons per million tokens [input, output]; a model that is not listed is counted at the dearest rate, so it is never under-counted.
+export const NEURON_USD = 0.000011;
+export const CF_FREE_NEURONS = 10_000;
+const NEURON_RATES = {
+  '@cf/openai/gpt-oss-120b': [31_818, 68_182],
+  '@cf/meta/llama-3.1-8b-instruct': [25_636, 75_182],
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast': [26_636, 204_818],
+};
+const NEURON_DEAREST = [31_818, 204_818];
+export const neuronsFor = (model, tokensIn, tokensOut) => { const r = NEURON_RATES[model] || NEURON_DEAREST; return Math.ceil((Math.max(0, tokensIn) * r[0] + Math.max(0, tokensOut) * r[1]) / 1e6); };
+/** What one Cloudflare account may spend in a day: 90% of the free 10,000 (the rest is a margin for the estimate), or AI_CF_NEURONS_PER_DAY; 0 switches the budget off (a Workers Paid account). */
+export const neuronBudget = (env = process.env) => { const v = env.AI_CF_NEURONS_PER_DAY; const n = v === undefined || v === '' ? Math.floor(CF_FREE_NEURONS * 0.9) : Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+
 const KEY_VAR = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', groq: 'GROQ_API_KEY', mistral: 'MISTRAL_API_KEY', meta: 'META_API_KEY', deepinfra: 'DEEPINFRA_API_KEY', nvidia: 'NVIDIA_API_KEY' };
 export const ONE_ACCOUNT_ONLY = new Set(['groq']);
 const SUFFIXES = ['', ...Array.from({ length: 8 }, (_, i) => `_${i + 2}`)];
@@ -327,7 +342,17 @@ const usage = new Map();
 const slot = (e) => { const k = e.key; if (!usage.has(k)) usage.set(k, { starts: [], tokens: [], day: '', dayCount: 0, dayTokens: 0, cooldownUntil: 0, cooldownReason: '', active: 0, tokensIn: 0, tokensCached: 0, tokensOut: 0, listUsd: 0, learned: null }); return usage.get(k); };
 /** The usage record of one account (for tests and the status report). */
 export const usageOf = slot;
-export const resetAiState = () => { usage.clear(); breakers.clear(); };
+// The neurons a Cloudflare ACCOUNT has used today, over all its models (the daily allowance belongs to the account, not to a model).
+const neurons = new Map();      // "cloudflare#2" -> { day, used }
+const neuronKey = (e) => `${e.provider}#${e.account?.n ?? 1}:neurons`;
+const neuronSlot = (e, now = Date.now()) => {
+  const k = neuronKey(e), today = dayOf(e.provider, now);
+  let s = neurons.get(k);
+  if (!s || s.day !== today) { s = { day: today, used: 0 }; neurons.set(k, s); }
+  return s;
+};
+export const neuronsUsedOf = (e, now) => neuronSlot(e, now).used;
+export const resetAiState = () => { usage.clear(); breakers.clear(); neurons.clear(); };
 
 // ---------------------------------------------------------------- the circuit breaker
 // A model that has just failed three calls in a row (a timeout, a 5xx, an answer that is not JSON) is left alone for a few minutes instead of being tried again by
@@ -396,8 +421,10 @@ export const estimateTokens = (prompt, maxOut) => Math.ceil(prompt.length / 4) +
 async function foldInShared(route, env, now) {
   const shared = sharedQuota(env);
   if (!shared) return;
-  const keys = route.map(e => e.key);
+  const accounts = new Map(route.filter(e => e.provider === 'cloudflare').map(e => [neuronKey(e), e]));
+  const keys = [...route.map(e => e.key), ...accounts.keys()];
   const state = await shared.hydrate(keys);
+  for (const [k, e] of accounts) { const n = neuronSlot(e, now); n.used = Math.max(n.used, state[k]?.tokens || 0); }
   for (const e of route) {
     const today = dayOf(e.provider, now);
     const u = slot(e), st = state[e.key];
@@ -410,7 +437,7 @@ async function foldInShared(route, env, now) {
 }
 
 /** Can this entry take the call right now? Returns { ok } or { ok:false, waitMs } (wait this long) or { ok:false, skip } (never, for this call). */
-export function readiness(entry, est, env, now) {
+export function readiness(entry, est, env, now, estN) {
   const u = slot(entry), win = windowMs(env);
   const lim = { ...limitsFor(entry.provider, env, entry.model), ...(u.learned?.limits || {}), ...explicitLimits(entry.provider, env) };   // defaults, then what the provider reported, then an explicit AI_LIMITS
   const cap = capFor(entry);                                                       // a daily cap set in the engine console, lower than the provider's own
@@ -422,6 +449,13 @@ export function readiness(entry, est, env, now) {
   if (lim.tpm && est > lim.tpm) return { ok: false, skip: true, why: `needs about ${est} tokens, over its ${lim.tpm} a minute` };
   if (lim.rpd && u.dayCount >= lim.rpd) return { ok: false, waitMs: untilReset(entry.provider), why: 'daily request limit reached' };
   if (lim.tpd && u.dayTokens + est > lim.tpd) return { ok: false, waitMs: untilReset(entry.provider), why: 'daily token limit reached' };
+  if (estN !== undefined && entry.provider === 'cloudflare') {          // the account's free neurons for today, shared by its models
+    const budget = neuronBudget(env);
+    if (budget) {
+      if (estN > budget) return { ok: false, skip: true, why: `needs about ${estN} neurons, over the ${budget} a day` };
+      if (neuronSlot(entry, now).used + estN > budget) return { ok: false, waitMs: untilReset(entry.provider), why: 'daily neuron budget used' };
+    }
+  }
   u.starts = u.starts.filter(t => now - t < win);
   u.tokens = u.tokens.filter(t => now - t[0] < win);
   if (lim.rpm && u.starts.length >= lim.rpm) return { ok: false, waitMs: u.starts[0] + win - now + 1, why: 'requests per minute' };
@@ -437,17 +471,23 @@ export function readiness(entry, est, env, now) {
 }
 
 // One reserved call: 5xx and timeouts are retried with backoff on the same provider; a 429 is not (it cools the provider).
-async function attempt(entry, args, env, est, retries) {
+async function attempt(entry, args, env, est, retries, estN) {
   const u = slot(entry), now = Date.now();
   u.starts.push(now); u.tokens.push([now, est]); u.dayCount++; u.dayTokens += est; u.active++;
   const shared = sharedQuota(env), sharedKey = entry.key;
   shared?.record(sharedKey, est);
+  // a Cloudflare call reserves its expected neurons now (so calls running together cannot overspend) and is corrected to the real use when the answer reports it
+  const acct = estN !== undefined ? neuronSlot(entry, now) : null;
+  let reported = null, settled = false;
+  if (acct) acct.used += estN;
+  const settle = (final) => { if (!acct || settled) return; settled = true; acct.used += final - estN; shared?.record(neuronKey(entry), final); };
   let last;
   try {
     for (let n = 0; n < retries; n++) {
       try {
-        const text = await adapters[entry.provider]({ ...args, model: entry.model, account: entry.account, report: (usageBlock) => addUsage(entry, usageBlock), learn: (h) => learnFrom(entry, h) }, env);
+        const text = await adapters[entry.provider]({ ...args, model: entry.model, account: entry.account, report: (usageBlock) => { addUsage(entry, usageBlock); if (usageBlock) reported = neuronsFor(entry.model, Number(usageBlock.prompt_tokens) || 0, Number(usageBlock.completion_tokens) || 0); }, learn: (h) => learnFrom(entry, h) }, env);
         if (!text) throw new AiError(`${entry.provider} returned no text`);
+        settle(reported ?? estN);
         return text;
       } catch (e) {
         // a model that does not take the thinking setting is asked again without it, once, and remembered
@@ -459,6 +499,11 @@ async function attempt(entry, args, env, est, retries) {
       }
     }
   } finally { u.active--; }
+  if (acct && last?.status === 429 && last.daily) {          // Cloudflare says the account's day is used: every model of it stops until the reset
+    const budget = neuronBudget(env) || CF_FREE_NEURONS, gap = Math.max(0, budget - acct.used);
+    acct.used = Math.max(acct.used, budget); settled = true;
+    if (gap) shared?.record(neuronKey(entry), gap);
+  } else settle(estN);          // a call that failed may still have been billed: its estimate stays counted
   if (last?.status === 429) {
     u.cooldownUntil = Date.now() + (last.retryAfterMs ?? 60_000); u.cooldownReason = last.daily ? 'daily limit (provider)' : 'rate limited (provider)';
     shared?.cool(sharedKey, u.cooldownUntil, u.cooldownReason);
@@ -477,7 +522,7 @@ export async function complete(role, prompt, { json = false, env = process.env, 
   if (!route.length) throw new Error(`Every AI account for role "${role}" is switched off in the engine console`);
   const think = thinkingFor(role, env, thinking);
   const fastFail = fastFailFor(role, env), callEnv = fastFail ? { ...env, AI_TIMEOUT_MS: String(fastFail) } : env;      // adapters read their wait from AI_TIMEOUT_MS
-  const est = estimateTokens(prompt, estOut ?? maxOut), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
+  const est = estimateTokens(prompt, estOut ?? maxOut), estIn = Math.ceil(prompt.length / 4), estNOf = (e) => (e.provider === 'cloudflare' ? neuronsFor(e.model, estIn, est - estIn) : undefined), maxWait = Number(env.AI_MAX_WAIT_MS ?? 300_000), started = Date.now();
   const errors = [], failed = new Set(), hard = new Set();      // hard: a model that really failed for this call (not just one that cannot take it right now)
 
   for (;;) {
@@ -485,16 +530,16 @@ export async function complete(role, prompt, { json = false, env = process.env, 
     let soonest = Infinity, soonestWhy = '';
     await foldInShared(route, env, now);
     // an "auto" route is re-ranked on every pass: what has room right now goes first, in the catalog's order (a stable sort)
-    const order = route.auto ? [...route].sort((a, b) => Number(!readiness(a, est, env, now).ok) - Number(!readiness(b, est, env, now).ok)) : balanceAccounts(route, (e) => slot(e).dayCount || 0);
+    const order = route.auto ? [...route].sort((a, b) => Number(!readiness(a, est, env, now, estNOf(a)).ok) - Number(!readiness(b, est, env, now, estNOf(b)).ok)) : balanceAccounts(route, (e) => (e.provider === 'cloudflare' ? neuronSlot(e, now).used : slot(e).dayCount || 0));
     for (const entry of order) {
       const key = entry.key;
       if (failed.has(entry.mkey)) continue;     // a real failure of this model for this call: its other accounts would fail the same way
-      const r = readiness(entry, est, env, now);
+      const r = readiness(entry, est, env, now, estNOf(entry));
       if (r.skip) { errors.push(`${key} — ${r.why}`); failed.add(entry.mkey); continue; }
       if (!r.ok) { if (r.waitMs < soonest) { soonest = r.waitMs; soonestWhy = `${key}: ${r.why}`; } continue; }
       const t0 = Date.now();
       try {
-        let text = await attempt(entry, { prompt, json, maxOut, thinking: think, fastFail: fastFail > 0 }, callEnv, est, 4);
+        let text = await attempt(entry, { prompt, json, maxOut, thinking: think, fastFail: fastFail > 0 }, callEnv, est, 4, estNOf(entry));
         if (json) {
           text = stripFences(text); // providers without a JSON mode wrap output in ```json fences
           try { JSON.parse(text); } catch { throw new AiError('invalid JSON'); }
@@ -544,7 +589,7 @@ export async function probeEntry(entry, env = process.env) {
 }
 
 /** What an entry has used or learned so far in this process (for the status report). */
-export const stateOf = (entry) => { const u = slot(entry); return { calls: u.dayCount, tokensIn: u.tokensIn, tokensOut: u.tokensOut, listUsd: u.listUsd, cooldownUntil: u.cooldownUntil, cooldownReason: u.cooldownReason, learned: u.learned }; };
+export const stateOf = (entry) => { const u = slot(entry); return { neuronsToday: entry.provider === 'cloudflare' ? neuronSlot(entry).used : undefined, neuronBudget: entry.provider === 'cloudflare' ? neuronBudget() : undefined, calls: u.dayCount, tokensIn: u.tokensIn, tokensOut: u.tokensOut, listUsd: u.listUsd, cooldownUntil: u.cooldownUntil, cooldownReason: u.cooldownReason, learned: u.learned }; };
 
 export const generateText = async (prompt, role = 'draft') =>(await complete(role, prompt)).text;
 export const generateJson = async (prompt, role = 'draft') => JSON.parse((await complete(role, prompt, { json: true })).text);
