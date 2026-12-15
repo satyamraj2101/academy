@@ -1,3 +1,4 @@
+import { PublishTab } from '../../components/builder/PublishTab';
 import { PublishChecklist } from '../../components/builder/PublishChecklist';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -71,9 +72,9 @@ export default function CourseBuilderPage() {
   const [saving, setSaving] = useState(false);
   const [showPublishCheck, setShowPublishCheck] = useState(false);
   // ?tab=curriculum opens that tab (the lesson board links here)
-  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings' | 'publish'>(() => {
     const t = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
-    return (['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings'] as const).find(x => x === t) || 'details';
+    return (['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings', 'publish'] as const).find(x => x === t) || 'details';
   });
 
   const gradingPolicy = parseGradingPolicy(course.grading_policy_json);
@@ -233,7 +234,7 @@ export default function CourseBuilderPage() {
       </div>
 
       <div className="hidden sm:flex gap-3 sm:gap-4 border-b border-slate-200 pb-px overflow-x-auto px-4 sm:px-0">
-        {(['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings'] as const).map(tab => (
+        {(['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings', 'publish'] as const).map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab as any)}
@@ -320,6 +321,12 @@ export default function CourseBuilderPage() {
             ) : (
               <AiStudioTab courseId={course.id || ''} />
             )}
+          </div>
+        )}
+
+        {activeTab === 'publish' && (
+          <div>
+            {isNew ? <div className="text-center py-20 text-slate-400"><p>Save the course details first, then publish it from here.</p></div> : <PublishTab courseId={course.id || ''} />}
           </div>
         )}
 

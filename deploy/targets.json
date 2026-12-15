@@ -57,6 +57,51 @@
       "why": "Plan tools"
     },
     {
+      "match": "functions/api/admin/academy/_publishPackage.ts",
+      "target": "both",
+      "why": "Course package: built on dev, applied on prod"
+    },
+    {
+      "match": "functions/api/admin/academy/_publishCheck.ts",
+      "target": "both",
+      "why": "Package checker: same code on dev before sending and on prod when it arrives"
+    },
+    {
+      "match": "functions/api/admin/academy/_publishFlow.ts",
+      "target": "both",
+      "why": "Receive, approve, reject, roll back and apply (prod); dev shares the apply step"
+    },
+    {
+      "match": "functions/api/admin/academy/publish-intake*.ts",
+      "target": "school",
+      "why": "Prod front door for a course sent from dev"
+    },
+    {
+      "match": "functions/api/admin/academy/publish-review.ts",
+      "target": "school",
+      "why": "Prod incoming courses: review, approve, reject, roll back"
+    },
+    {
+      "match": "functions/api/admin/academy/_publish*.ts",
+      "target": "studio",
+      "why": "Publish from dev: ready check and sending"
+    },
+    {
+      "match": "functions/api/admin/academy/publish.ts",
+      "target": "studio",
+      "why": "Publish button on dev"
+    },
+    {
+      "match": "functions/api/admin/academy/_assetPack.ts",
+      "target": "studio",
+      "why": "Asset pack: images and page text made on the creation side"
+    },
+    {
+      "match": "functions/api/admin/academy/course-assets.ts",
+      "target": "studio",
+      "why": "Asset pack endpoint"
+    },
+    {
       "match": "functions/api/admin/academy/*memory*.ts",
       "target": "studio",
       "why": "Course memory: rules and rejections"
