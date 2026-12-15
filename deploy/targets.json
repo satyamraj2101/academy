@@ -107,6 +107,21 @@
       "why": "Course memory: rules and rejections"
     },
     {
+      "match": "functions/api/admin/academy/_failures.ts",
+      "target": "studio",
+      "why": "Failures in plain words"
+    },
+    {
+      "match": "functions/api/admin/academy/_engineSwitches.ts",
+      "target": "studio",
+      "why": "Pause switches and the event feed"
+    },
+    {
+      "match": "functions/api/admin/academy/failures.ts",
+      "target": "studio",
+      "why": "Failures view and pause"
+    },
+    {
       "match": "functions/api/admin/academy/_board.ts",
       "target": "studio",
       "why": "Lesson board"

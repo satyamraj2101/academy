@@ -1,3 +1,4 @@
+import { FailuresPanel } from '../../components/engine/FailuresPanel';
 import { ModalAccountSelect } from '../../components/builder/ModalAccountSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
@@ -102,6 +103,8 @@ export default function AiEnginePage() {
           <div key={k} className={CARD}><dt className="text-xs text-slate-500">{k}</dt><dd className="mt-1 text-2xl font-medium text-slate-900 tabular-nums">{v}</dd><p className="mt-0.5 text-xs text-slate-500">{s}</p></div>
         ))}
       </dl>
+
+      <FailuresPanel />
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-6 items-start">
         <div className="space-y-6 min-w-0">

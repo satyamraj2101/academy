@@ -1,4 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse } from '../../middleware';
+import { addEvent } from '../_engineSwitches';
+import { eventText } from '../_failures';
 
 interface Env { DB?: D1Database }
 
@@ -49,5 +51,17 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
   ).run();
 
   if (!res.meta.changes) return errorResponse('Job not found or not running', 404);
+  // F9: a finished or failed job goes in the feed that tells people what happened while they were away
+  if (body.status === 'done' || body.status === 'failed') {
+    try {
+      const j = await db.prepare('SELECT type, payload FROM academy_ai_jobs WHERE id = ?').bind(params.id).first() as any;
+      const p = j ? JSON.parse(j.payload || '{}') : {};
+      if (j && ['lesson_script_write', 'lesson_script_review', 'lesson_video_render'].includes(j.type)) {
+        const t = p.lessonId ? ((await db.prepare('SELECT title FROM academy_lessons WHERE id = ?').bind(p.lessonId).first()) as any)?.title || 'a lesson' : 'a lesson';
+        const e = eventText(j.type, body.status, t, body.error);
+        await addEvent(db, { kind: body.status === 'done' ? 'job_done' : 'job_failed', level: e.level, courseId: p.courseId, lessonId: p.lessonId, jobId: String(params.id), jobType: j.type, text: e.text });
+      }
+    } catch { /* the feed is best effort */ }
+  }
   return corsResponse({ success: true });
 };
