@@ -57,6 +57,11 @@
       "why": "Plan tools"
     },
     {
+      "match": "functions/api/admin/academy/_board.ts",
+      "target": "studio",
+      "why": "Lesson board"
+    },
+    {
       "match": "functions/api/admin/academy/plan-*.ts",
       "target": "studio",
       "why": "Plan change approval and log"

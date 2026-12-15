@@ -70,7 +70,11 @@ export default function CourseBuilderPage() {
   
   const [saving, setSaving] = useState(false);
   const [showPublishCheck, setShowPublishCheck] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings'>('details');
+  // ?tab=curriculum opens that tab (the lesson board links here)
+  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings'>(() => {
+    const t = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
+    return (['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings'] as const).find(x => x === t) || 'details';
+  });
 
   const gradingPolicy = parseGradingPolicy(course.grading_policy_json);
   const updateGradingPolicy = (patch: Partial<GradingPolicy>) => {

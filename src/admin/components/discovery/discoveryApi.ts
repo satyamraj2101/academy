@@ -7,6 +7,9 @@ import type { PlanChange, Affects } from '../../../../functions/api/admin/academ
 
 export type { PlanChange, Affects } from '../../../../functions/api/admin/academy/_planChange';
 export { SOURCE_NAMES } from '../../../../functions/api/admin/academy/_planChange';
+import type { Board } from '../../../../functions/api/admin/academy/_board';
+export type { Board, BoardRow, BoardCounts, ViewKey, FilterKey } from '../../../../functions/api/admin/academy/_board';
+export { filterRows } from '../../../../functions/api/admin/academy/_board';
 
 export type { DiscoveryDoc, DModule, DLesson, DNote, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
 export { describeOp, readiness, newLesson, newModule, newId, applyOps, lessonsOf, LIMITS, LEVELS } from '../../../../functions/api/admin/academy/_discovery';
@@ -57,6 +60,10 @@ export interface PlanLogRow { id: string; at: string; actor: string; kind: strin
 export interface StaleRow { id: string; lesson_id: string; kind: string; reason: string; marked_at: string; lesson_title: string | null }
 export interface PlanChangeList { version: number; pending: PlanChangeRow[]; decided: PlanChangeRow[]; log: PlanLogRow[]; stale: StaleRow[] }
 export interface DecideResult { ok: true; version: number; applied: number; skipped: number; conflicts: { id: string; label: string; why: string }[]; staleMarked: number }
+
+export const boardApi = {
+  get: (discoveryId: string) => call<{ courseId: string | null; version: number; board: Board; error?: string }>(`/academy/lesson-board?discoveryId=${encodeURIComponent(discoveryId)}`),
+};
 
 export const planChangesApi = {
   list: (discoveryId: string) => call<PlanChangeList>(`/academy/plan-changes?discoveryId=${encodeURIComponent(discoveryId)}`),
