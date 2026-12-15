@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { Resvg } from '@resvg/resvg-js';
 import { renderCard, shapeProblems, overflowsOfScene, itemIds } from '../src/stage/cards.mjs';

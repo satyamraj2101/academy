@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { repairScript } from '../src/stage/repair.mjs';
 import { validateScript } from '../src/stage/schema.mjs';

@@ -1,6 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
-import { budgetFrom, overBudgetMessage, wouldExceed } from './_aiBudget';
+import { effectiveBudget, freeCreditMessage, overBudgetMessage, wouldExceed } from './_aiBudget';
+import { ALLOW_PAID, isOn } from './_engineSwitches';
 import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, briefProgress, blockingOf, canMove, reviewPending, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
@@ -199,7 +200,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!ids.length) return errorResponse('draftId is required', 400);
     const done: string[] = [], refused: { draftId: string; why: string }[] = [];
     // the monthly Modal budget (MODAL_BUDGET_USD): videos made this month, counted like the engine page does, plus the ones approved in this request
-    const budget = budgetFrom(env as any);
+    const allowPaid = (env as any)?.MODAL_ALLOW_PAID === '1' || await isOn(db, ALLOW_PAID);
+    const budget = effectiveBudget(env as any, allowPaid);
     let videosSoFar = 0;
     if (budget.monthlyUsd) {
       const m = await db.prepare("SELECT COUNT(*) AS n FROM academy_video_drafts WHERE status IN ('published', 'rendering') AND created_at >= ?").bind(`${new Date().toISOString().slice(0, 7)}-01`).first() as any;
@@ -207,7 +209,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     }
     for (const draftId of ids) {
       if (budget.monthlyUsd && wouldExceed(videosSoFar, done.length + 1, budget) && !(body?.overBudgetOk === true && (admin.role === 'superadmin' || admin.role === 'service') && cleanReason(body?.reason))) {
-        refused.push({ draftId, why: overBudgetMessage(videosSoFar + done.length, budget) }); continue;
+        refused.push({ draftId, why: budget.freeOnly ? freeCreditMessage(videosSoFar + done.length, budget) : overBudgetMessage(videosSoFar + done.length, budget) }); continue;
       }
       const d = await db.prepare('SELECT id, course_id, lesson_id, status, script, review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
       if (!d) { refused.push({ draftId, why: 'not found' }); continue; }

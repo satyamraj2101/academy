@@ -1,5 +1,6 @@
 // The batch queue: lesson ranges, the approval gate, the review pack, and the guarantees that make a batch safe to leave running.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

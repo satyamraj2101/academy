@@ -1,6 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { explain, failureItems, repeatedRenders, summarize, type JobRow } from './_failures';
-import { PAUSE_ALL, addEvent, getSwitches, pauseCourseKey, setSwitch } from './_engineSwitches';
+import { ALLOW_PAID, PAUSE_ALL, addEvent, getSwitches, pauseCourseKey, setSwitch } from './_engineSwitches';
+import { freeCreditUsd } from './_aiBudget';
 import { RENDER_JOB } from './_videoWorkflow';
 
 interface Env { DB?: D1Database }
@@ -68,7 +69,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const feedRows = (((await db.prepare(`SELECT id, at, kind, level, course_id, lesson_id, text FROM academy_engine_events ${courseId ? 'WHERE course_id = ?' : ''} ORDER BY at DESC LIMIT 40`).bind(...(courseId ? [courseId] : [])).all()).results) || []) as any[];
   const unseen = feedRows.filter(e => !seen?.seen_at || e.at > seen.seen_at);
 
+  const allowPaid = sw.some(x => x.key === ALLOW_PAID) || (env as any)?.MODAL_ALLOW_PAID === '1';
   return corsResponse({
+    spend: { allowPaid, freeCreditUsd: freeCreditUsd(env as any), by: sw.find(x => x.key === ALLOW_PAID)?.set_by || null, reason: sw.find(x => x.key === ALLOW_PAID)?.reason || '' },
     paused, isPaused, items, repeats, unrebuildable, summary: summarize(scoped, now, isPaused),
     feed: feedRows, unseen: unseen.length, unseenErrors: unseen.filter(e => e.level === 'error').length,
     backup: { note: 'The database keeps 30 days of point-in-time history (D1 Time Travel). Each draft keeps its script with the video made from it.', unrebuildableCount: unrebuildable.length },
@@ -85,6 +88,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (body?.action === 'seen') {
     await db.prepare('INSERT INTO academy_admin_seen (admin_email, seen_at) VALUES (?, ?) ON CONFLICT(admin_email) DO UPDATE SET seen_at = excluded.seen_at').bind(admin.email, new Date().toISOString()).run();
     return corsResponse({ ok: true });
+  }
+  // C1, C2: spending is zero unless a person switches paid use on; the AI engine and a connector acting as a person never do
+  if (body?.action === 'allow-paid') {
+    if (admin.role === 'service' || request.headers.get('X-Acting-As')) return errorResponse('Paid use is switched on by a person in the admin panel.', 403);
+    const on = body.on === true, why = typeof body.reason === 'string' ? body.reason.replace(/\s+/g, ' ').trim() : '';
+    if (on && why.length < 5) return errorResponse('Say why paid use is needed. The reason is kept.', 400);
+    await setSwitch(db, ALLOW_PAID, on, admin.email, why);
+    await addEvent(db, { kind: on ? 'paid_on' : 'paid_off', level: on ? 'warn' : 'info', text: `Paid use was switched ${on ? 'ON' : 'off'} by ${admin.email}${why ? `: ${why}` : ''}. ${on ? 'Renders may now go past the free Modal credit.' : 'Spending is zero again.'}` });
+    await logAdminAction(db, admin.email, `academy.engine.paid_${on ? 'on' : 'off'}`, 'engine', 'all', { reason: why }, request);
+    return corsResponse({ ok: true, allowPaid: on });
   }
   if (body?.action !== 'pause' && body?.action !== 'resume') return errorResponse('Unknown action', 400);
   const courseId = typeof body.courseId === 'string' && ID.test(body.courseId) ? body.courseId : '';

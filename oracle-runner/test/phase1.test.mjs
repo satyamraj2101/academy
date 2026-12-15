@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { repairPlan, objectiveFloor, sceneRange, lessonReadiness, THIN_CHARS, SHORT_CHARS } from '../src/stage/plan-fix.mjs';
 import { planProblems, planPrompt, writeChunkedScript } from '../src/stage/write-chunked.mjs';

@@ -12,6 +12,7 @@ const when = (iso?: string | null) => { if (!iso) return ''; const d = new Date(
 export interface FailuresData {
   paused: { all: boolean; allReason: string; courses: string[] }; isPaused: boolean;
   items: (FailureItem & { lessonTitle: string })[]; repeats: { lessonId: string; title: string; n: number; next: string }[]; unrebuildable: { lessonId: string; title: string }[];
+  spend?: { allowPaid: boolean; freeCreditUsd: number; by: string | null; reason: string };
   summary: Summary; feed: { id: string; at: string; kind: string; level: string; text: string }[]; unseen: number; unseenErrors: number; backup: { note: string };
 }
 const errMsg = (e: unknown) => { const raw = e instanceof Error ? e.message : String(e); try { return String(JSON.parse(raw).error || raw); } catch { return raw.slice(0, 200); } };
@@ -64,6 +65,20 @@ export function FailuresPanel({ courseId }: { courseId?: string }) {
           Last 24 hours: {s.moved.scriptsWritten} script{s.moved.scriptsWritten === 1 ? '' : 's'} written, {s.moved.scriptsReviewed} reviewed, {s.moved.videosMade} video{s.moved.videosMade === 1 ? '' : 's'} made · {s.failed} failed · {s.parked} parked · {s.waiting} waiting for free quota{s.stuck ? ` · ${s.stuck} stuck` : ''}
         </p>
       </section>
+
+      {!courseId && d.spend && (
+        <section className={`${CARD} space-y-2`} aria-label="Spending">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-[14rem]">
+              <h2 className="text-base font-medium text-slate-900">Spending: {d.spend.allowPaid ? 'paid use is ON' : 'zero'}</h2>
+              <p className="text-xs text-slate-500">{d.spend.allowPaid ? `Switched on by ${d.spend.by || 'a person'}${d.spend.reason ? `: ${d.spend.reason}` : ''}. Renders may go past the free credit.` : `No paid model is used, and rendering stops when the free Modal credit (about $${d.spend.freeCreditUsd} a month) is used. Writing and review use free accounts only.`}</p>
+            </div>
+            {d.spend.allowPaid
+              ? <button type="button" className={QUIET} disabled={busy} onClick={() => void act(() => post({ action: 'allow-paid', on: false }), 'Spending is zero again')}>Back to zero spend</button>
+              : <button type="button" className={QUIET} disabled={busy} onClick={() => { const why = (window.prompt('Why is paid use needed? (kept in the log). Renders may then go past the free credit.') || '').trim(); if (why.length < 5) { toast.error('A reason is needed'); return; } void act(() => post({ action: 'allow-paid', on: true, reason: why }), 'Paid use is on'); }}>Allow paid use…</button>}
+          </div>
+        </section>
+      )}
 
       {d.feed.length > 0 && (
         <section className={`${CARD} space-y-2`} aria-label="While you were away">

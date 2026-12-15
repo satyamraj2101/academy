@@ -126,12 +126,18 @@ export function accountsFor(provider, env = process.env) {
 
 // AI_<ROLE>="provider:model,provider:model" is tried in that order. AI_<ROLE>=auto lets the orchestrator (catalog.mjs) pick: only resources
 // with a passing benchmark verdict, ordered by AI_POLICY, and re-ordered on every call by what has room right now (see complete()).
+// True zero spend (C1, C2): the providers that charge money are left out of every route unless a person sets AI_ALLOW_PAID=1 on the worker. The free ones
+// (Gemini, Groq, Cloudflare's free neurons, Mistral, NVIDIA) always stay. A paid provider with no key was skipped anyway; this makes sure that adding a key cannot
+// start spending by accident.
+export const PAID_PROVIDERS = new Set(['meta', 'deepinfra', 'modal', 'anthropic', 'openai']);
+export const paidAllowed = (env = process.env) => ['1', 'true', 'yes', 'on'].includes(String(env.AI_ALLOW_PAID ?? process.env.AI_ALLOW_PAID ?? '').trim().toLowerCase());
+
 export function routeFor(role, env = process.env) {
   const raw = (env[`AI_${role.toUpperCase()}`] ?? ROLE_DEFAULTS[role] ?? '').trim();
   const auto = raw === 'auto';
   const pairs = auto ? autoRoute(role, env, { configured: (p) => isConfigured(p, env) })
     : raw.split(',').map(s => s.trim()).filter(Boolean).map(entry => { const i = entry.indexOf(':'); return { provider: entry.slice(0, i), model: entry.slice(i + 1) }; });
-  const route = pairs.filter(r => r.provider && r.model).flatMap(r => entriesFor(r.provider, r.model, env));
+  const route = pairs.filter(r => r.provider && r.model && (paidAllowed(env) || !PAID_PROVIDERS.has(r.provider))).flatMap(r => entriesFor(r.provider, r.model, env));
   route.auto = auto;
   return route;
 }

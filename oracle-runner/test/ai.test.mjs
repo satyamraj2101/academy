@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { resetSharedQuota } from '../src/shared-quota.mjs';
 import { routeFor, complete, stripFences, reviewEnabled, resetAiState, parseDuration, estimateTokens, quotaSnapshot } from '../src/ai.mjs';

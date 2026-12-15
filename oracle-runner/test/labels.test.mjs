@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { parseCsv, toCsv, sheetRows, readLabels, cohensKappa, compareWithHuman, reviewersIn, SHEET_HEADER } from '../bench/labels-lib.mjs';
 

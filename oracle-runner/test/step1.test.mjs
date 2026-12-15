@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { balanceAccounts, fastFailFor, limitsFor, complete, routeFor, resetAiState } from '../src/ai.mjs';
 import { resetSharedQuota } from '../src/shared-quota.mjs';

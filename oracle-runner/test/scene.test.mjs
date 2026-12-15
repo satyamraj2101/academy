@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { frameSvg, highlights, HOLD } from '../src/video/scene.mjs';
 import { WAVE_POINTS } from '../src/video/robot.mjs';

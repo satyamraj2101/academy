@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { reviewDraftJob, reviewIsPending, REVIEW_JOB } from '../src/cloud/review-draft.mjs';
 import { VIDEO_JOBS } from '../src/cloud/video-edit.mjs';

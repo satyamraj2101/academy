@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { htmlToText, lessonSource, planSource, sourceMatches, finalize, ungroundedNumbers, lessonToScript, INTRO_SCENE, isWelcomeScene } from '../src/video/lesson-to-script.mjs';
 

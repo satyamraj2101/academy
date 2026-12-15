@@ -3,7 +3,8 @@
 
 export const PAUSE_ALL = 'pause:all';
 export const pauseCourseKey = (courseId: string) => `pause:course:${courseId}`;
-export const ZERO_SPEND = 'zero_spend';
+/** Paid use is OFF unless a person switches it on (C1, C2): no paid model calls and no render that would be charged. */
+export const ALLOW_PAID = 'allow_paid';
 
 export interface Switch { key: string; value: string; reason: string | null; set_by: string | null; set_at: string }
 
