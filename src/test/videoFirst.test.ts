@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { realChars, isStarterText } from '../../functions/api/admin/academy/_courseChecklist';
 import { planRecordGate, scriptGate, textFromScript, liveGate } from '../../functions/api/admin/academy/_videoFirst';
 
 const rec = (over: object = {}) => ({ summary: 'Who pays when something goes wrong.', objectives: ['Explain indemnity'], keyPoints: ['It shifts loss', 'It is capped'], ...over });
@@ -41,5 +42,13 @@ describe('liveGate (ST-I)', () => {
   it('lists each piece that is still missing', () => {
     expect(liveGate({ videoLive: true, textReviewed: true, quizApproved: true })).toEqual({ ok: true, missing: [] });
     expect(liveGate({ videoLive: true, textReviewed: false, quizApproved: false }).missing).toEqual(['reviewed lesson text', 'an approved quiz']);
+  });
+});
+
+describe('starter text is not lesson text (N7)', () => {
+  const starter = '> Who pays.\n\n## What you will learn\n\n- Explain indemnity\n\n*Part of the module "Risk". Expand this lesson with the AI studio tab.*';
+  it('counts as no text, so a plan-only lesson is not mistaken for a written one', () => {
+    expect(isStarterText(starter)).toBe(true); expect(realChars(starter)).toBe(0);
+    expect(realChars('A real lesson about indemnity.')).toBe(30);
   });
 });

@@ -51,9 +51,12 @@ export function sourceMatches(script, lesson) {
   return !!h && (h === textSource(lesson).hash || h === planSource(lesson)?.hash);
 }
 
+// A lesson made from its plan starts with the plan copied in, ending with this line. That is not a written lesson.
+export const STARTER_MARK = 'Expand this lesson with the AI studio tab';
+
 export function lessonSource(lesson) {
   const t = textSource(lesson);
-  if (t.text.length >= MIN_TEXT_CHARS) return t;
+  if (t.text.length >= MIN_TEXT_CHARS && !t.text.includes(STARTER_MARK)) return t;
   return planSource(lesson) || t;
 }
 

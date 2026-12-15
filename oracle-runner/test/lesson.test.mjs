@@ -199,3 +199,11 @@ test('with neither text nor a complete record, no script is written and the mess
   const thin = { ...bare, planRecord: { title: 'Indemnity', summary: '', objectives: [], keyPoints: [] } };
   await assert.rejects(() => lessonToScript({ course: ctx.course, module: ctx.module, lesson: thin }, {}), /plan is not complete|plan record/);
 });
+
+test('the starter text a course gets from its plan is not a written lesson: the plan record is used instead', () => {
+  const starter = '> Who pays when something goes wrong.\n\n## What you will learn\n\n- Explain an indemnity clause\n\n*Part of the module \"Risk\". Expand this lesson with the AI studio tab.*';
+  const l = { id: 'l3', title: 'Indemnity', content_type: 'blocks', sections: [{ section_type: 'markdown', content: starter }], planRecord: record };
+  assert.equal(lessonSource(l).kind, 'plan');
+  assert.equal(sourceMatches({ source: { hash: lessonSource({ ...l, planRecord: null }).hash } }, l), true);   // an old script made from the starter text still matches
+  assert.equal(lessonSource({ ...l, planRecord: null }).kind, 'text');                                          // no plan record: unchanged behaviour
+});

@@ -5,6 +5,7 @@ import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, briefProgress, blockingOf, canMove,
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 import { scriptGate, textFromScript } from './_videoFirst';
+import { realChars } from './_courseChecklist';
 import { replaceSections } from './_lessonVersions';
 import { parseDoc } from './_planChangeDb';
 
@@ -28,7 +29,7 @@ async function lessonInfo(db: D1Database, courseId: string, lessonId: string) {
   const { results } = await db.prepare("SELECT section_type, content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type IN ('markdown', 'interactive_video') ORDER BY sort_order").bind(lessonId).all();
   let chars = 0, videoId = '';
   for (const s of (results || []) as any[]) {
-    if (s.section_type === 'markdown') chars += String(s.content || '').replace(/\s+/g, ' ').trim().length;
+    if (s.section_type === 'markdown') chars += realChars(String(s.content || ''));
     else { try { videoId = JSON.parse(s.content)?.videoId || videoId; } catch { /* not a video block we can read */ } }
   }
   return { id: l.id as string, title: l.title as string, chars, videoId };

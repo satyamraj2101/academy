@@ -20,7 +20,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { results: lessonRows } = await db.prepare(`
     SELECT m.id AS module_id, m.title AS module_title, m.sort_order AS m_order, l.id AS lesson_id, l.title AS lesson_title, l.sort_order AS l_order,
       COALESCE(LENGTH(l.content_body), 0) AS body_chars,
-      (SELECT COALESCE(SUM(LENGTH(s.content)), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS text_chars,
+      (SELECT COALESCE(SUM(CASE WHEN s.content LIKE '%Expand this lesson with the AI studio tab%' THEN 0 ELSE LENGTH(s.content) END), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS text_chars,
       (SELECT COUNT(*) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'interactive_video') AS videos,
       (SELECT COUNT(*) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'quiz') AS quizzes,
       (SELECT MAX(s.created_at) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type != 'interactive_video') AS content_at,

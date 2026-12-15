@@ -10,7 +10,7 @@ export async function collectPlanFacts(db: D1Database, courseId: string): Promis
   const { results: lessons } = await db.prepare(`
     SELECT l.id, l.module_id, l.title, l.sort_order,
       COALESCE(LENGTH(l.content_body), 0) AS body_chars,
-      (SELECT COALESCE(SUM(LENGTH(s.content)), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS text_chars,
+      (SELECT COALESCE(SUM(CASE WHEN s.content LIKE '%Expand this lesson with the AI studio tab%' THEN 0 ELSE LENGTH(s.content) END), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS text_chars,
       (SELECT COUNT(*) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'interactive_video') AS videos,
       (SELECT MAX(s.created_at) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type != 'interactive_video') AS content_at,
       (SELECT COUNT(*) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'quiz') AS quiz_blocks,
