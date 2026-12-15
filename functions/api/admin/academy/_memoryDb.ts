@@ -1,6 +1,7 @@
 // Reads and writes course memory (rules, rejections) and builds the timeline of a lesson. The rules of what goes into the memory are in _memory.ts.
 import { memoryPack, mergeTimeline, reasonLabel, type Rejection, type Rule, type TimelineEvent, type MemoryPack } from './_memory';
 import { parseJson } from './_planChangeDb';
+import { GATE_NAMES, listOverrides } from './_overrides';
 
 export async function loadRules(db: D1Database, courseId: string): Promise<(Rule & { created_by: string | null; created_at: string })[]> {
   const { results } = await db.prepare('SELECT id, text, tag, source, status, created_by, created_at FROM academy_course_rules WHERE course_id = ? ORDER BY created_at').bind(courseId).all();
@@ -41,6 +42,9 @@ export async function lessonTimeline(db: D1Database, courseId: string, lessonId:
   });
   await run(async () => {
     for (const r of await loadRejections(db, courseId, lessonId)) ev.push({ at: r.at, kind: 'rejection', who: r.by || '', what: 'Script rejected', why: [...r.tags.map(reasonLabel), r.note].filter(Boolean).join('; ') });
+  });
+  await run(async () => {
+    for (const o of await listOverrides(db, courseId, lessonId)) ev.push({ at: o.at, kind: 'override', who: o.by_who, what: GATE_NAMES[o.gate] || 'A gate was overridden', why: `${o.reason}${o.detail ? ` (${o.detail.slice(0, 120)})` : ''}` });
   });
   await run(async () => {
     const { results } = await db.prepare('SELECT created_at, created_by, reason, summary FROM academy_lesson_versions WHERE lesson_id = ? ORDER BY created_at DESC LIMIT 30').bind(lessonId).all();

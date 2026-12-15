@@ -107,6 +107,11 @@
       "why": "Course memory: rules and rejections"
     },
     {
+      "match": "functions/api/admin/academy/_overrides.ts",
+      "target": "studio",
+      "why": "Override reasons"
+    },
+    {
       "match": "functions/api/admin/academy/_failures.ts",
       "target": "studio",
       "why": "Failures in plain words"

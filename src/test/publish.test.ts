@@ -13,7 +13,7 @@ function seedCourse(sqlite: any, over: { l2Text?: string; extraLesson?: boolean 
     INSERT INTO academy_modules (id, course_id, title, description, sort_order, is_published) VALUES ('M1', 'C1', 'Risk', 'Risk clauses', 1, 1);
     INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published) VALUES ('L1', 'M1', 'Indemnity', 'blocks', 1, 1), ('L2', 'M1', 'Liability', 'blocks', 2, 1);`);
   sqlite.prepare("INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES ('s1', 'L1', 'markdown', 1, ?, 1, 'now'), ('s2', 'L1', 'interactive_video', 2, ?, 0, 'now'), ('s3', 'L2', 'markdown', 1, ?, 1, 'now')")
-    .run(TEXT, JSON.stringify({ src: '/api/assets/videos/l1.mp4', videoId: 'v1', chapters: [{ id: 'a', start: 0, end: 30 }] }), over.l2Text ?? TEXT);
+    .run(TEXT, JSON.stringify({ src: '/api/assets/videos/l1.mp4', videoId: 'v1', chapters: [{ id: 'a', start: 0, end: 30 }], captions: [{ start: 0, end: 2, text: 'Hello.' }] }), over.l2Text ?? TEXT);
   sqlite.exec(`INSERT INTO academy_quizzes (id, course_id, module_id, title, passing_score) VALUES ('Q1', 'C1', 'M1', 'Risk quiz', 70);
     INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order) VALUES ('QQ1', 'Q1', 'Who pays under an indemnity?', 'mcq', '["The indemnifier","The other party"]', 'The indemnifier', 'It shifts loss.', 1, 1);`);
   if (over.extraLesson) sqlite.exec("INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published) VALUES ('L3', 'M1', 'Caps', 'blocks', 3, 1); INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES ('s4', 'L3', 'markdown', 1, '" + TEXT + "', 1, 'now')");
@@ -59,8 +59,25 @@ describe('the checker (same code on dev and prod)', () => {
     dev.sqlite.prepare("UPDATE academy_lesson_sections SET content = '{\"src\":\"/api/assets/gone.mp4\",\"chapters\":[]}' WHERE id = 's2'").run();
     dev.sqlite.prepare("UPDATE academy_quiz_questions SET correct_answer = 'Nobody' WHERE id = 'QQ1'").run();
     const f = checkPackage(await build(1, { assets: assets(['cover']) }));
-    expect(blocking(f).map(x => x.id).sort()).toEqual(['assets', 'bad-quiz', 'broken-video', 'starter-text']);
+    expect(blocking(f).map(x => x.id).sort()).toEqual(['assets', 'bad-quiz', 'broken-video', 'no-captions', 'starter-text']);
     expect(blocking(f).find(x => x.id === 'assets')!.text).toMatch(/missing share_image, description, outcomes/);
+  });
+});
+
+describe('captions on every published video (Q9)', () => {
+  const video = (extra: object) => JSON.stringify({ src: '/api/assets/videos/l1.mp4', videoId: 'v1', chapters: [{ id: 'a', start: 0, end: 30 }], ...extra });
+  const ids = async () => blocking(checkPackage(await build(1))).map(x => x.id);
+  it('a video with no captions blocks Publish, and says which lesson', async () => {
+    dev.sqlite.prepare("UPDATE academy_lesson_sections SET content = ? WHERE id = 's2'").run(video({}));
+    expect(await ids()).toEqual(['no-captions']);
+    const f = checkPackage(await build(1)).find(x => x.id === 'no-captions')!;
+    expect(f.lessons).toEqual(['Indemnity']);
+  });
+  it('timed captions, a caption file, or a captioned picture with its plain copy all count', async () => {
+    for (const extra of [{ captions: [{ start: 0, end: 2, text: 'Hello.' }] }, { captionsSrc: '/api/assets/c.vtt' }, { srcPlain: '/api/assets/plain.mp4' }]) {
+      dev.sqlite.prepare("UPDATE academy_lesson_sections SET content = ? WHERE id = 's2'").run(video(extra));
+      expect(await ids()).toEqual([]);
+    }
   });
 });
 

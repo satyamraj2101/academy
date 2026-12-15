@@ -82,9 +82,9 @@ describe('approving a script against the budget', () => {
 
   it('can be overridden by a superadmin who says so, never by anyone else', async () => {
     state.db = db(2); state.role = 'superadmin';
-    expect((await approve({ MODAL_BUDGET_USD: '1.25' }, { overBudgetOk: true })).body.error ?? '').not.toMatch(/budget/);
+    expect((await approve({ MODAL_BUDGET_USD: '1.25' }, { overBudgetOk: true, reason: 'Approved for the launch batch' })).body.error ?? '').not.toMatch(/budget/);
     state.role = 'editor';
-    const r = await approve({ MODAL_BUDGET_USD: '1.25' }, { overBudgetOk: true });
+    const r = await approve({ MODAL_BUDGET_USD: '1.25' }, { overBudgetOk: true, reason: 'Approved for the launch batch' });
     expect(r.status).toBe(409); expect(r.body.error).toMatch(/budget/);
   });
 });

@@ -41,6 +41,13 @@ describe('failures view (F1, F3, F4, C4)', () => {
     expect(r.items.find((i: any) => i.jobId === 'b')).toMatchObject({ title: 'Waiting for free AI capacity', lessonTitle: 'Liability', resumesAt: expect.any(String) });
     expect(r.summary).toMatchObject({ parked: 1, waiting: 1, paused: false });
   });
+  it('a failed draft with no newer draft is a failure however long ago it was', async () => {
+    h.sqlite.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, error, created_at, updated_at) VALUES ('dx', 'C1', 'L2', 1, 'failed', 'timeout while rendering', '2026-11-01', '2026-11-01')").run();
+    const r = (await call(failuresGet, PERSON, { method: 'GET', url: 'https://x.test/api?courseId=C1' })).body;
+    expect(r.items).toMatchObject([{ jobId: 'dx', state: 'failed', lessonTitle: 'Liability', title: 'It took too long' }]);
+    h.sqlite.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, created_at, updated_at) VALUES ('dy', 'C1', 'L2', 2, 'review', 'n', 'n')").run();
+    expect((await call(failuresGet, PERSON, { method: 'GET', url: 'https://x.test/api?courseId=C1' })).body.items).toEqual([]);
+  });
   it('flags a lesson that was rendered more than three times', async () => {
     for (let i = 0; i < 4; i++) job(`r${i}`, 'lesson_video_render', 'done', 'L1', { finished_at: new Date().toISOString() });
     expect((await call(failuresGet, PERSON, { method: 'GET', url: 'https://x.test/api?courseId=C1' })).body.repeats).toMatchObject([{ lessonId: 'L1', n: 4, title: 'Indemnity' }]);

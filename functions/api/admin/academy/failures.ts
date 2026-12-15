@@ -1,5 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
-import { failureItems, repeatedRenders, summarize, type JobRow } from './_failures';
+import { explain, failureItems, repeatedRenders, summarize, type JobRow } from './_failures';
 import { PAUSE_ALL, addEvent, getSwitches, pauseCourseKey, setSwitch } from './_engineSwitches';
 import { RENDER_JOB } from './_videoWorkflow';
 
@@ -34,7 +34,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const part = lessonIds.slice(i, i + 50);
     for (const r of (((await db.prepare(`SELECT id, title FROM academy_lessons WHERE id IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results) || []) as any[]) titles.set(r.id, r.title);
   }
-  const items = failureItems(scoped, now).map(i => ({ ...i, lessonTitle: titles.get(i.lessonId) || '' }));
+  const items: (ReturnType<typeof failureItems>[number] & { lessonTitle: string })[] = failureItems(scoped, now).map(i => ({ ...i, lessonTitle: titles.get(i.lessonId) || '' }));
+  // a draft that failed and has no newer draft is still a failure, however long ago (older than the job window)
+  const failedDrafts = (((await db.prepare(`SELECT d.id, d.course_id, d.lesson_id, d.error, d.updated_at, l.title FROM academy_video_drafts d LEFT JOIN academy_lessons l ON l.id = d.lesson_id
+    WHERE d.status = 'failed' ${courseId ? 'AND d.course_id = ?' : ''} AND d.version = (SELECT MAX(x.version) FROM academy_video_drafts x WHERE x.lesson_id = d.lesson_id AND x.status != 'superseded') ORDER BY d.updated_at DESC LIMIT 100`).bind(...(courseId ? [courseId] : [])).all()).results) || []) as any[];
+  for (const d of failedDrafts) {
+    if (items.some(i => i.lessonId === d.lesson_id && i.state !== 'waiting')) continue;
+    items.push({ jobId: d.id, lessonId: d.lesson_id, courseId: d.course_id, type: 'draft', state: 'failed', at: d.updated_at, resumesAt: null, attempts: 1, lessonTitle: d.title || '', ...explain(d.error, '') });
+  }
 
   // C4: renders per lesson
   const renderRows = (((await db.prepare("SELECT json_extract(payload, '$.lessonId') AS lesson_id, COUNT(*) AS n FROM academy_ai_jobs WHERE type = ? AND status IN ('done', 'failed') " + (courseId ? "AND json_extract(payload, '$.courseId') = ? " : '') + 'GROUP BY lesson_id HAVING n > 3').bind(RENDER_JOB, ...(courseId ? [courseId] : [])).all()).results) || []) as any[];

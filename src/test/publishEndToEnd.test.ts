@@ -46,7 +46,7 @@ beforeEach(async () => {
     INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order) VALUES ('QQ1', 'Q1', 'Who pays?', 'mcq', '["The indemnifier","The other party"]', 'The indemnifier', 'x', 1, 1);
     INSERT INTO academy_lesson_reviews VALUES ('L1', 'satyam@x.com', '2026-06-01T00:00:00Z', NULL);`);
   dev.sqlite.prepare("INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES ('s1', 'L1', 'markdown', 1, ?, 1, '2026-01-01T00:00:00Z'), ('s2', 'L1', 'interactive_video', 2, ?, 0, '2026-01-01T00:00:00Z')")
-    .run(TEXT, JSON.stringify({ src: '/api/assets/videos/l1.mp4', videoId: 'v1', chapters: [{ id: 'a', start: 0, end: 30 }] }));
+    .run(TEXT, JSON.stringify({ src: '/api/assets/videos/l1.mp4', videoId: 'v1', chapters: [{ id: 'a', start: 0, end: 30 }], captions: [{ start: 0, end: 2, text: 'Hello.' }] }));
   // prod's side of the wire: dev's fetch goes to prod's own endpoints, on prod's database and bucket
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const u = new URL(url); const path = u.pathname.split('/').pop();

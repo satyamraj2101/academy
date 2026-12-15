@@ -38,14 +38,21 @@ describe('draft API for the review screen', () => {
     state.db = fakeDb({ id: 'd1', lesson_id: 'l1', video_id: 'v1' }, [other, section]);
     expect((await call(onRequestGet, 'http://x/video-drafts?id=d1')).body.video).toMatchObject({ src: '/api/assets/v.mp4', isThisVersion: true });
   });
-  it('keeps a dismissed warning with the review, and refuses one that is not on the script', async () => {
+  it('keeps a dismissed warning with its reason, shows it on the review, and refuses one that is not on the script', async () => {
     const writes: unknown[][] = [];
-    state.db = fakeDb({ review: JSON.stringify({ flags: [{ level: 'info', text: 'repeats: recap' }] }) }, [], writes);
-    const ok = await call(onRequestPost, 'http://x/video-drafts', { action: 'dismiss', draftId: 'd1', text: 'repeats: recap' });
+    state.db = fakeDb({ review: JSON.stringify({ flags: [{ level: 'info', text: 'repeats: recap' }] }), course_id: 'c1', lesson_id: 'l1' }, [], writes);
+    // Q10: a reason is needed to go past a flag
+    expect((await call(onRequestPost, 'http://x/video-drafts', { action: 'dismiss', draftId: 'd1', text: 'repeats: recap' })).status).toBe(400);
+    expect(writes).toHaveLength(0);
+    const ok = await call(onRequestPost, 'http://x/video-drafts', { action: 'dismiss', draftId: 'd1', text: 'repeats: recap', reason: 'The recap repeats on purpose' });
     expect(ok.body.dismissed).toEqual(['repeats: recap']);
-    expect(JSON.parse(writes[0][0] as string).dismissed).toEqual(['repeats: recap']);
-    expect((await call(onRequestPost, 'http://x/video-drafts', { action: 'dismiss', draftId: 'd1', text: 'other' })).status).toBe(404);
-    expect(writes).toHaveLength(1);
+    const saved = JSON.parse(writes.find(w => typeof w[0] === 'string' && (w[0] as string).startsWith('{'))![0] as string);
+    expect(saved.dismissed).toEqual(['repeats: recap']);
+    expect(saved.dismissals[0]).toMatchObject({ text: 'repeats: recap', reason: 'The recap repeats on purpose' });
+    expect(writes.some(w => w.includes('The recap repeats on purpose') && w.includes('review_flag'))).toBe(true);        // kept as an override on the lesson
+    const before = writes.length;
+    expect((await call(onRequestPost, 'http://x/video-drafts', { action: 'dismiss', draftId: 'd1', text: 'other', reason: 'Fine because of the plan' })).status).toBe(404);
+    expect(writes).toHaveLength(before);
   });
 
   it('refuses to approve a script with an open blocking flag, says which problem, and approves it once the flag is dismissed', async () => {

@@ -1,3 +1,4 @@
+import { cleanReason, recordOverride, REASON_NEEDED } from './_overrides';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { buildChecklist, reviewState, type ModuleFacts } from './_courseChecklist';
 
@@ -60,6 +61,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const courseId = typeof body?.courseId === 'string' ? body.courseId : '';
   if (!courseId) return errorResponse('courseId is required', 400);
   const unmet = (Array.isArray(body?.unmet) ? body.unmet : []).filter((x: unknown) => typeof x === 'string').slice(0, 12);
+  // Q10: publishing with items open needs a reason, which is kept with the course
+  if (unmet.length) {
+    const why = cleanReason(body?.reason);
+    if (!why) return errorResponse(REASON_NEEDED, 400);
+    await recordOverride(db, { courseId, gate: 'publish_checklist', reason: why, by: admin.email, detail: unmet.join('; ') });
+  }
   await logAdminAction(db, admin.email, 'academy.course.publish_override', 'course', courseId, { unmet }, request);
   return corsResponse({ success: true });
 };

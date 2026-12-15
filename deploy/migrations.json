@@ -13,7 +13,8 @@
     { "file": "0043_video_locales.sql", "why": "Video languages" },
     { "file": "0044_plan_changes.sql", "why": "Plan change approval, plan log and out-of-date marks (authoring)" },
     { "file": "0045_course_memory.sql", "why": "Course rules and script rejections (authoring)" },
-    { "file": "0048_engine_switches.sql", "why": "Pause switches and the engine event feed (authoring)" }
+    { "file": "0048_engine_switches.sql", "why": "Pause switches and the engine event feed (authoring)" },
+    { "file": "0049_overrides.sql", "why": "Override reasons (authoring)" }
   ],
   "mixed": [
     { "file": "0037_video_workflow.sql", "why": "Creates academy_content_feedback, which the student feedback endpoint writes in both builds, together with academy_course_briefs and academy_video_drafts, which only the studio uses. Applied in both for now; the two authoring tables stay empty in the school. Split into two files when the school database is created." }

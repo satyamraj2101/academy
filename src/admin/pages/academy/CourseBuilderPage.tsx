@@ -626,7 +626,12 @@ export default function CourseBuilderPage() {
           onClose={() => setShowPublishCheck(false)}
           onPublish={async (unmet) => {
             setShowPublishCheck(false);
-            if (unmet.length) await adminFetch('/academy/course-checklist', { method: 'POST', body: JSON.stringify({ courseId: course.id, unmet }) }).catch(() => { /* the log is best effort */ });
+            if (unmet.length) {
+              // Q10: publishing with items open needs a reason, which is kept with the course
+              const reason = (window.prompt(`Some checks are still open (${unmet.slice(0, 3).join(', ')}). Why publish anyway? (kept with the course)`) || '').trim();
+              if (reason.length < 5) { toast.error('A reason is needed', 'Write a few words on why it is fine to publish now.'); return; }
+              try { await adminFetch('/academy/course-checklist', { method: 'POST', body: JSON.stringify({ courseId: course.id, unmet, reason }) }); } catch { toast.error('The reason could not be saved, so the course was not published.'); return; }
+            }
             handleSave(true);
           }}
         />

@@ -66,7 +66,7 @@ export function memoryPack(opts: { rules: Pick<Rule, 'text' | 'status'>[]; rejec
 }
 
 /** M1: one readable timeline per lesson from many sources, newest first. */
-export interface TimelineEvent { at: string; kind: 'plan' | 'text' | 'script' | 'video' | 'review' | 'feedback' | 'rejection'; who: string; what: string; why?: string }
+export interface TimelineEvent { at: string; kind: 'plan' | 'text' | 'script' | 'video' | 'review' | 'feedback' | 'rejection' | 'override'; who: string; what: string; why?: string }
 export function mergeTimeline(events: TimelineEvent[], limit = 80): TimelineEvent[] {
   return [...events].filter(e => e.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }

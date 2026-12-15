@@ -9,6 +9,7 @@ import { realChars } from './_courseChecklist';
 import { replaceSections } from './_lessonVersions';
 import { parseDoc } from './_planChangeDb';
 import { cleanTags } from './_memory';
+import { cleanReason, recordOverride, REASON_NEEDED } from './_overrides';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
@@ -192,17 +193,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       videosSoFar = Number(m?.n) || 0;
     }
     for (const draftId of ids) {
-      if (budget.monthlyUsd && wouldExceed(videosSoFar, done.length + 1, budget) && !(body?.overBudgetOk === true && (admin.role === 'superadmin' || admin.role === 'service'))) {
+      if (budget.monthlyUsd && wouldExceed(videosSoFar, done.length + 1, budget) && !(body?.overBudgetOk === true && (admin.role === 'superadmin' || admin.role === 'service') && cleanReason(body?.reason))) {
         refused.push({ draftId, why: overBudgetMessage(videosSoFar + done.length, budget) }); continue;
       }
       const d = await db.prepare('SELECT id, course_id, lesson_id, status, script, review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
       if (!d) { refused.push({ draftId, why: 'not found' }); continue; }
       if (!canMove(d.status, 'approved') || !d.script) { refused.push({ draftId, why: `it is "${d.status}", only a script in review can be approved` }); continue; }
       const rv = J(d.review);
-      if (reviewPending(rv) && !(body?.acceptUnreviewed === true && (admin.role === 'superadmin' || admin.role === 'service'))) {
+      if (reviewPending(rv) && !(body?.acceptUnreviewed === true && (admin.role === 'superadmin' || admin.role === 'service') && cleanReason(body?.reason))) {
         const when = typeof rv?.retryAt === 'string' && !Number.isNaN(Date.parse(rv.retryAt)) ? ` (the free reviewers start again about ${new Date(rv.retryAt).toISOString().slice(0, 16).replace('T', ' ')} UTC)` : '';
         refused.push({ draftId, why: `this script is waiting for its review${when}. It is reviewed by itself and can be approved after that` }); continue;
       }
+      if (reviewPending(rv) && cleanReason(body?.reason)) await recordOverride(db, { courseId: d.course_id, lessonId: d.lesson_id, gate: 'review_skipped', reason: cleanReason(body.reason), by: admin.email, detail: 'Approved before its review finished' });
       const open = blockingOf(rv);
       if (open.length) { refused.push({ draftId, why: `${open.length} problem${open.length === 1 ? '' : 's'} the writer could not fix ${open.length === 1 ? 'is' : 'are'} still open (${open[0].slice(0, 110)}). Rewrite ${open.length === 1 ? 'that scene' : 'those scenes'}, or dismiss the flag if it is acceptable` }); continue; }
       const jobBusy = await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND type IN ('lesson_video_edit', '${SCRIPT_JOB}', '${RENDER_JOB}', '${TRANSLATE_JOB}', '${VOICE_JOB}') AND json_extract(payload, '$.lessonId') = ?`).bind(d.lesson_id).first();
@@ -303,13 +305,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   // A warning the creator has read and accepts (for example a recap that repeats on purpose). Kept with the review, keyed by its sentence.
   if (body?.action === 'dismiss') {
     const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
-    const d = draftId ? await db.prepare('SELECT review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    const d = draftId ? await db.prepare('SELECT review, course_id, lesson_id FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
     if (!d) return errorResponse('Draft not found', 404);
     const review = J(d.review);
     const text = typeof body?.text === 'string' ? body.text : '';
     if (!review?.flags?.some((f: any) => f?.text === text)) return errorResponse('That warning is not on this script', 404);
     const set = new Set<string>(review.dismissed || []);
-    if (body.dismissed === false) set.delete(text); else set.add(text);
+    // Q10: going past a flag needs a reason, which is kept and shown on the lesson
+    const why = cleanReason(body?.reason);
+    if (body.dismissed !== false && !why) return errorResponse(REASON_NEEDED, 400);
+    if (body.dismissed === false) set.delete(text); else { set.add(text); review.dismissals = [...(review.dismissals || []).filter((x: any) => x?.text !== text), { text, reason: why, by: admin.email, at: new Date().toISOString() }]; await recordOverride(db, { courseId: d.course_id, lessonId: d.lesson_id, gate: 'review_flag', reason: why, by: admin.email, detail: text }); }
     review.dismissed = [...set];
     await db.prepare('UPDATE academy_video_drafts SET review = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(review), new Date().toISOString(), draftId).run();
     await logAdminAction(db, admin.email, 'academy.video_draft.dismiss_warning', 'draft', draftId, { dismissed: body.dismissed !== false }, request);

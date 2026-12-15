@@ -82,7 +82,13 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const dismiss = async (flag: Flag, dismissed: boolean) => {
     if (!d) return;
     try {
-      const r = await post<{ dismissed: string[] }>('/academy/video-drafts', { action: 'dismiss', draftId: d.id, text: flag.text, dismissed });
+      let reason: string | undefined;
+      if (dismissed) {
+        // Q10: going past a flag needs a reason; it is kept and shown on the lesson
+        reason = (window.prompt('Why is it fine to leave this as it is? (kept on the lesson)') || '').trim();
+        if (reason.length < 5) { toast.error('A reason is needed', 'Write a few words on why it is fine.'); return; }
+      }
+      const r = await post<{ dismissed: string[] }>('/academy/video-drafts', { action: 'dismiss', draftId: d.id, text: flag.text, dismissed, ...(reason ? { reason } : {}) });
       setD(x => (x ? { ...x, review: { ...x.review, dismissed: r.dismissed } } : x));
     } catch (e) { toast.error('Could not save that', errorText(e)); }
   };

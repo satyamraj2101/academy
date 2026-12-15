@@ -61,6 +61,14 @@ export function checkPackage(pkg: CoursePackage): Finding[] {
     if (!v || !v.src || (Array.isArray(v.chapters) && !v.chapters.length && !v.duration) || (key && !mediaKeys.has(decodeURIComponent(key)))) brokenVideo.push(l.title);
   }
   if (brokenVideo.length) add({ id: 'broken-video', level: 'block', area: 'video', text: `${brokenVideo.length} lesson video${brokenVideo.length === 1 ? ' is' : 's are'} broken: no file, no chapters, or the file is not in the package.`, lessons: [...new Set(brokenVideo)].slice(0, 6) });
+  // Q9: every published video has captions: timed text for the player, or a captioned picture with a plain copy for the captions button
+  const noCaptions: string[] = [];
+  for (const l of lessons) for (const b of byLesson.get(l.id) || []) {
+    if (b.section_type !== 'interactive_video') continue;
+    let v: any = null; try { v = JSON.parse(b.content); } catch { continue; }
+    if (v && v.src && !((Array.isArray(v.captions) && v.captions.length) || v.captionsSrc || v.srcPlain)) noCaptions.push(l.title);
+  }
+  if (noCaptions.length) add({ id: 'no-captions', level: 'block', area: 'video', text: `${noCaptions.length} video${noCaptions.length === 1 ? ' has' : 's have'} no captions. Every published video needs them: make the video again, or add a caption file.`, lessons: [...new Set(noCaptions)].slice(0, 6) });
   const noHash = (pkg.media || []).filter(m => !m.sha256);
   if (noHash.length) add({ id: 'media-unhashed', level: 'warn', area: 'media', text: `${noHash.length} file${noHash.length === 1 ? ' has' : 's have'} no recorded size and checksum, so prod cannot verify ${noHash.length === 1 ? 'it' : 'them'} after copying.`, lessons: [] });
 
