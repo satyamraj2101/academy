@@ -18,8 +18,8 @@
 // (Modal: MODAL_LLM_URL / MODAL_LLM_KEY and the same with _2; Cloudflare: CF_ACCOUNT_ID / CF_API_TOKEN and _2). One route entry
 // ("meta:muse-ember-1.0") expands to one entry per account, in order. Each account has its own pacing, cooldown and usage, so when the
 // first is limited the call moves to the second. Use this for accounts that really are separate (your own teams, billing owners,
-// a paid account next to a startup-credit one). Groq is the exception: its acceptable-use policy forbids registering several accounts
-// or using several organisations to get past its rate limits, so only the first Groq key is ever used (see ONE_ACCOUNT_ONLY).
+// a paid account next to a startup-credit one). Groq used to be the exception (one account only); the team has confirmed with Groq that several accounts are
+// allowed, so ONE_ACCOUNT_ONLY is empty now. Keep Groq's written reply. Each Groq account still has its own pacing, cooldown and counts.
 import { sharedQuota } from './shared-quota.mjs';
 import { record } from './telemetry.mjs';
 import { autoRoute } from './catalog.mjs';
@@ -104,7 +104,7 @@ export const neuronsFor = (model, tokensIn, tokensOut) => { const r = NEURON_RAT
 export const neuronBudget = (env = process.env) => { const v = env.AI_CF_NEURONS_PER_DAY; const n = v === undefined || v === '' ? Math.floor(CF_FREE_NEURONS * 0.9) : Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 
 const KEY_VAR = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', groq: 'GROQ_API_KEY', mistral: 'MISTRAL_API_KEY', meta: 'META_API_KEY', deepinfra: 'DEEPINFRA_API_KEY', nvidia: 'NVIDIA_API_KEY' };
-export const ONE_ACCOUNT_ONLY = new Set(['groq']);
+export const ONE_ACCOUNT_ONLY = new Set();   // providers whose policy limits a team to one account. None now: Groq confirmed that several are allowed.
 const SUFFIXES = ['', ...Array.from({ length: 8 }, (_, i) => `_${i + 2}`)];
 let warnedMulti = false;
 

@@ -189,7 +189,7 @@ export default function AiEnginePage() {
           <section className={`${CARD} space-y-2`} aria-labelledby="eng-rules">
             <h2 id="eng-rules" className="text-base font-medium text-slate-900">Rules to keep</h2>
             <ul className="list-disc pl-5 text-xs leading-relaxed text-slate-600 space-y-1">
-              <li>Groq allows one account only. Its policy forbids several accounts to get past its limits, so a second one is refused here.</li>
+              <li>Several Groq accounts are connected on the team's confirmation from Groq. Keep Groq's written reply where the team can find it. Each account has its own limits and its own count.</li>
               <li>Google may use free-tier Gemini content to improve its products, and people may read it. Use paid or Cloudflare accounts if the content must stay private.</li>
               <li>Modal's terms point to a "No-Fee Use Limitations" document that has not been read. Read it before opening more workspaces for the free credit.</li>
               <li>NVIDIA's trial is for evaluation only and is never used for real lessons.</li>

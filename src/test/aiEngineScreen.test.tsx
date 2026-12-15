@@ -76,14 +76,14 @@ describe('AI engine console', () => {
     await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.body && JSON.parse(c[1].body).cap === 120)).toBe(true));
   });
 
-  it('refuses a second Groq account on the screen, and walks through connecting another Gemini project', async () => {
+  it('lets a second Groq account be added on the screen, and walks through connecting another Gemini project', async () => {
     render(<AiEnginePage />);
     await screen.findByLabelText('Daily cap for Satyam Google project');
     fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'groq' } });
-    expect(screen.getByText(/already has an account, and its terms allow only one/)).toBeInTheDocument();
+    expect(screen.queryByText(/allow only one/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Another' } });
-    expect(screen.getByRole('button', { name: /add and show the steps/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /only list it/i })).toBeEnabled();
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'gemini' } });
     expect(screen.getByLabelText('Slot')).toHaveValue('3');                                           // the next free slot
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Third project' } });
