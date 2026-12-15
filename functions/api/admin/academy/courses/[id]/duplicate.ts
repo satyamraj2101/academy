@@ -1,4 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../../../middleware';
+import { COPY_POLICY, copyCourseRules } from '../../_edgeCases';
 
 interface Env {
   DB?: D1Database;
@@ -139,7 +140,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
   try {
     await db.batch(statements);
-    await logAdminAction(db, admin.email, 'academy.course.duplicate', 'course', newCourseId, { sourceCourseId }, request);
+    // E10: the copy keeps the course rules and starts clean on its history (plan, rejections, asset pack, publish versions)
+    const rulesCopied = await copyCourseRules(db, sourceCourseId, newCourseId, admin.email).catch(() => 0);
+    await logAdminAction(db, admin.email, 'academy.course.duplicate', 'course', newCourseId, { sourceCourseId, rulesCopied }, request);
     return corsResponse({
       success: true,
       id: newCourseId,
@@ -147,6 +150,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
       lessonsCopied: (lessons as any[]).length,
       quizzesCopied: (quizzes as any[]).length,
       assignmentsCopied: (assignments as any[]).length,
+      rulesCopied,
+      startsClean: COPY_POLICY.startsClean,
     });
   } catch (err: any) {
     console.error('Course duplication failed:', err);

@@ -83,6 +83,14 @@ export function MemoryTab({ courseId }: { courseId: string | null }) {
         </section>
       )}
 
+      {m.fromLearners && m.fromLearners.items.length > 0 && (
+        <section className={`${CARD} space-y-2`} aria-label="From learners">
+          <h3 className="text-sm font-semibold text-slate-900">From learners{m.fromLearners.open ? ` (${m.fromLearners.open} waiting)` : ''}</h3>
+          <p className="text-xs text-slate-500">What learners said is wrong or unclear. Each waiting report is a rework item on its lesson, and the next script for that lesson is told about it.</p>
+          <ul className="space-y-1 text-sm text-slate-700">{m.fromLearners.items.map((x, i) => <li key={i}><Chip tone={x.status === 'new' ? 'amber' : 'slate'}>{x.category === 'wrong' ? 'wrong' : x.category === 'unclear' ? 'unclear' : x.category}{x.status === 'new' ? ', waiting' : ''}</Chip> <span className="font-medium">{x.lesson || 'A lesson'}</span>: {x.message}</li>)}</ul>
+        </section>
+      )}
+
       <section className={`${CARD} space-y-3`} aria-label="Lessons learned">
         <h3 className="text-sm font-semibold text-slate-900">Lessons learned</h3>
         {m.rejections.length === 0 ? <p className="text-sm text-slate-500">No script has been rejected yet. When you reject one, give a reason: it is kept here and told to the AI for that lesson.</p> : (

@@ -18,7 +18,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const [rules, rejections] = await Promise.all([loadRules(db, courseId), loadRejections(db, courseId)]);
   const byTag = new Map<string, { lessons: Set<string>; times: number }>();
   for (const r of rejections) for (const t of r.tags) { const e = byTag.get(t) || { lessons: new Set<string>(), times: 0 }; e.lessons.add(r.lessonTitle || r.lessonId); e.times++; byTag.set(t, e); }
+  // M7: what learners said is wrong or unclear is part of what the course remembers, and each unhandled report is a rework item on its lesson
+  const fb = (((await db.prepare("SELECT f.category, f.message, f.status, f.created_at, f.lesson_id, l.title AS lesson_title FROM academy_content_feedback f LEFT JOIN academy_lessons l ON l.id = f.lesson_id WHERE f.course_id = ? AND f.category IN ('wrong', 'unclear', 'typo', 'audio_video') ORDER BY f.created_at DESC LIMIT 40").bind(courseId).all()).results) || []) as any[];
+  const fromLearners = { open: fb.filter(x => x.status === 'new').length, items: fb.slice(0, 12).map(x => ({ category: x.category, lesson: x.lesson_title || '', message: String(x.message || '').slice(0, 200), status: x.status, at: x.created_at })) };
   return corsResponse({
+    fromLearners,
     rules, reasons: REASONS.map(r => ({ key: r.key, label: r.label, rule: r.rule })),
     suggestions: suggestRules(rejections, rules),
     learned: [...byTag.entries()].map(([tag, e]) => ({ tag, label: reasonLabel(tag), times: e.times, lessons: [...e.lessons].slice(0, 8) })).sort((a, b) => b.times - a.times),

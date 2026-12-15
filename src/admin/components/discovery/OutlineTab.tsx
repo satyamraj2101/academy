@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Merge, Plus, Sparkles, Split
 import { mergeDocLessons, splitDocLesson } from '../../../../functions/api/admin/academy/_restructure';
 import { MergeDialog, SplitDialog } from '../builder/RestructureDialog';
 import { LessonGaps } from './LessonGaps';
+import { SourceProblems } from './SourceProblems';
 import { LIMITS, newLesson, newModule, lessonsOf, type DiscoveryDoc, type DLesson, type DModule, type PlanCompare, type Readiness, type ResourceMeta } from './discoveryApi';
 import { STAGE_LABEL, stageTone } from './PlanPanel';
 import { BTN_QUIET, CARD, Chip, Field, INPUT, LinesField } from './ui';
@@ -52,6 +53,7 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, pl
         <p className="text-sm text-slate-600">{doc.modules.length} modules, {total} lessons. A lesson is complete with a summary, an objective, two key points and an example.</p>
         {doc.modules.length > 0 && !draftBusy && <button type="button" className={BTN_QUIET} aria-expanded={draftOpen} onClick={() => setShowDraft(s => !s)}><Sparkles className="w-4 h-4" aria-hidden /> {draftOpen ? 'Hide the AI draft panel' : 'Draft more with AI'}</button>}
       </div>
+      {draftOpen && <SourceProblems resources={resources} />}
       {draftOpen && draft}
 
       {!doc.modules.length ? (

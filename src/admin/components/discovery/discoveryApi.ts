@@ -67,6 +67,7 @@ export interface CourseMemory {
   suggestions: { tag: string; label: string; text: string; lessons: string[]; times: number }[];
   learned: { tag: string; label: string; times: number; lessons: string[] }[];
   rejections: { lessonId: string; lessonTitle?: string; tags: string[]; note: string; by?: string | null; at: string }[];
+  fromLearners?: { open: number; items: { category: string; lesson: string; message: string; status: string; at: string }[] };
 }
 export interface TimelineEvent { at: string; kind: string; who: string; what: string; why?: string }
 export const memoryApi = {

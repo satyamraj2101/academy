@@ -1,3 +1,4 @@
+import { archiveLessonVideos } from './_edgeCases';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
 interface Env {
@@ -141,8 +142,10 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   if (!id) return errorResponse('Missing lesson id', 400);
 
   try {
+    // E4: the scripts of a deleted lesson are kept and marked, and the video block goes with the lesson, so nothing stays live with no lesson (N9)
+    const archived = await archiveLessonVideos(db, id, admin.email).catch(() => 0);
     await db.prepare('DELETE FROM academy_lessons WHERE id = ?').bind(id).run();
-    await logAdminAction(db, admin.email, 'academy.lesson.delete', 'lesson', id, {}, request);
+    await logAdminAction(db, admin.email, 'academy.lesson.delete', 'lesson', id, { scriptsKept: archived }, request);
 
     return corsResponse({ success: true });
   } catch (err: any) {

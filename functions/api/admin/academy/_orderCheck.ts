@@ -16,7 +16,8 @@ export function orderCheck(doc: DiscoveryDoc): OrderIssue[] {
   // concepts and where each is taught: the first lesson whose title or objectives carry it
   const concepts = new Map<string, { label: string; at: number }>();
   const addConcept = (label: string, at: number) => { const k = phrase(label); if (k && !concepts.has(k)) concepts.set(k, { label, at }); };
-  lessons.forEach(({ l }, i) => addConcept(l.title, i));
+  // a one-word title is only a concept when it is a long, specific word: "Match" or "Review" would flag half the plan
+  lessons.forEach(({ l }, i) => { const w = words(l.title); if (w.length === 1 && w[0].length < 8) return; addConcept(l.title, i); });
   for (const g of doc.glossary) {
     const k = phrase(g.term);
     const at = lessons.findIndex(({ l }) => has(phrase([l.title, ...l.objectives, ...l.keyPoints].join(' ')), k));

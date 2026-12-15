@@ -76,6 +76,16 @@ describe('course rules (M3, M5)', () => {
   });
 });
 
+describe('what learners said (M7)', () => {
+  it('wrong and unclear reports are part of the course memory, with the waiting ones counted', async () => {
+    sqlite.prepare("INSERT INTO academy_content_feedback (id, course_id, lesson_id, category, message, user_id, status, created_at) VALUES ('f1', 'C1', 'L1', 'wrong', 'The cap is not always 100%', 'u1', 'new', '2026-12-13T09:00:00Z'), ('f2', 'C1', 'L1', 'unclear', 'Scene 3 is hard to follow', 'u2', 'done', '2026-12-12T09:00:00Z'), ('f3', 'C1', 'L1', 'love', 'Great video', 'u3', 'new', '2026-12-12T10:00:00Z')").run();
+    const m = (await get(getMemory, 'courseId=C1')).body;
+    expect(m.fromLearners.open).toBe(1);
+    expect(m.fromLearners.items.map((x: any) => x.category)).toEqual(['wrong', 'unclear']);              // praise is not a problem report
+    expect(m.fromLearners.items[0]).toMatchObject({ lesson: 'Indemnity', status: 'new' });
+  });
+});
+
 describe('lesson timeline (M1)', () => {
   it('lists scripts, rejections with their reasons, text saves, reviews, learner feedback and plan changes, newest first', async () => {
     sqlite.prepare("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, created_by, created_at, updated_at) VALUES ('d9', 'C1', 'L1', 1, 'review', 'ai', '2026-12-01T10:00:00Z', 'x')").run();
