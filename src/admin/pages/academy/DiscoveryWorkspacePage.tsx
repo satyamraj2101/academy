@@ -66,8 +66,8 @@ export default function DiscoveryWorkspacePage() {
           <input aria-label="Name of the discovery" className={`${INPUT} text-lg font-semibold`} value={s.title} onChange={e => s.setTitle(e.target.value)} />
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
             <span role="status" className={s.state === 'error' || s.state === 'conflict' ? 'text-rose-700' : ''}>{SAVE_TEXT[s.state]}</span>
-            <span className="inline-flex items-center gap-2">Ready for the video engine <span className="w-24"><Meter value={ready.score} label="Ready for the video engine" /></span> <span className="tabular-nums">{ready.score}</span></span>
-            {s.session.status === 'converted' && <Chip tone="green">Course created{sum ? `, ${sum.percent}% complete` : ''}</Chip>}
+            <span className="inline-flex items-center gap-2">Plan filled in <span className="w-24"><Meter value={ready.score} label="Plan filled in: how much of the plan the video engine can work from" /></span> <span className="tabular-nums">{ready.score}</span></span>
+            {s.session.status === 'converted' && <Chip tone="green">Course created{sum ? `, ${sum.complete} of ${sum.lessons} lessons complete` : ''}</Chip>}
             {sum && sum.drift + sum.extra > 0 && <button type="button" className="underline underline-offset-2 text-amber-800" onClick={() => setTab('finish')}>The course differs from this plan</button>}
           </div>
         </div>
@@ -116,8 +116,9 @@ export default function DiscoveryWorkspacePage() {
         <aside aria-label="Where you are" className="hidden xl:block xl:sticky xl:top-4 space-y-4">
           <NextCard step={step} onGo={setTab} />
           <section className={`${CARD} space-y-3`} aria-labelledby="rail-ready">
-            <div className="flex items-center justify-between"><h2 id="rail-ready" className="text-sm font-medium text-slate-900">Ready for the video engine</h2><span className="text-sm tabular-nums text-slate-700">{ready.score}</span></div>
-            <Meter value={ready.score} label="Ready for the video engine" />
+            <div className="flex items-center justify-between"><h2 id="rail-ready" className="text-sm font-medium text-slate-900">Plan filled in</h2><span className="text-sm tabular-nums text-slate-700">{ready.score}</span></div>
+            <Meter value={ready.score} label="Plan filled in" />
+            <p className="text-xs text-slate-500">How much of the plan the video engine can work from. It says nothing about the lessons themselves{sum ? `: ${sum.complete} of ${sum.lessons} are complete in the course.` : ', which exist once the course is created.'}</p>
             <dl className="grid grid-cols-3 gap-2 text-center">
               {([['Modules', doc.modules.length], ['Lessons', lessons], ['Documents', s.resources.length]] as const).map(([k, v]) => <div key={k}><dd className="text-lg font-medium text-slate-900 tabular-nums">{v}</dd><dt className="text-xs text-slate-500">{k}</dt></div>)}
             </dl>
