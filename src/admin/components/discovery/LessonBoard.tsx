@@ -24,13 +24,14 @@ const load = (id: string): Saved => { try { return { view: 'everything', filter:
 /** The board: every lesson of the course on one list (ST-A). The view, the filter and the open lesson are remembered per course (V6). */
 export function LessonBoard({ id, courseId }: { id: string; courseId: string | null }) {
   const [board, setBoard] = useState<Board | null>(null);
+  const [order, setOrder] = useState<{ kind: string; lessonIds: string[]; text: string }[]>([]);
   const [error, setError] = useState('');
   const [st, setSt] = useState<Saved>(() => load(id));
   const [q, setQ] = useState('');
   const set = (p: Partial<Saved>) => setSt(s => { const n = { ...s, ...p }; try { localStorage.setItem(KEY(id), JSON.stringify(n)); } catch { /* private mode */ } return n; });
 
   const refresh = useCallback(async () => {
-    try { const r = await boardApi.get(id); setBoard(r.board); setError(r.error || ''); } catch (e) { setError(parseError(e).message); }
+    try { const r = await boardApi.get(id); setBoard(r.board); setOrder(r.order || []); setError(r.error || ''); } catch (e) { setError(parseError(e).message); }
   }, [id]);
   useEffect(() => { void refresh(); window.addEventListener('plan-changes-updated', refresh); return () => window.removeEventListener('plan-changes-updated', refresh); }, [refresh]);
 
@@ -67,6 +68,14 @@ export function LessonBoard({ id, courseId }: { id: string; courseId: string | n
         </div>
         <p className="text-xs text-slate-500">Every view reads the same records. To edit, open the lesson in the <Link className="underline" to={builder}>course builder</Link>; changes to the plan go through the Changes tab.</p>
       </section>
+
+      {order.length > 0 && (
+        <details className={`${CARD} text-sm`} aria-label="Order check">
+          <summary className="cursor-pointer font-medium text-slate-900">Order check: {order.length} thing{order.length === 1 ? '' : 's'} to look at</summary>
+          <p className="text-xs text-slate-500 mt-1">An idea used before the lesson that teaches it, and lessons that cover almost the same ground. Read from the plan.</p>
+          <ul className="mt-2 space-y-1 text-slate-700">{order.map((o, i) => <li key={i}><Chip tone={o.kind === 'ahead' ? 'amber' : 'slate'}>{o.kind === 'ahead' ? 'used too early' : 'overlap'}</Chip> {o.text}</li>)}</ul>
+        </details>
+      )}
 
       {open && (
         <LessonDetail courseId={courseId} row={open} pos={idx} total={rows.length} builder={builder} refresh={refresh}

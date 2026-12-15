@@ -107,6 +107,16 @@
       "why": "Course memory: rules and rejections"
     },
     {
+      "match": "functions/api/admin/academy/_legalSafety.ts",
+      "target": "both",
+      "why": "Legal-safety pass: used by the package checker on both sides and by the studio's script review"
+    },
+    {
+      "match": "functions/api/admin/academy/_orderCheck.ts",
+      "target": "studio",
+      "why": "Order and overlap check of a plan"
+    },
+    {
       "match": "functions/api/admin/academy/_overrides.ts",
       "target": "studio",
       "why": "Override reasons"

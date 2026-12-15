@@ -5,6 +5,7 @@
 // asset-pack item). Warnings can be approved past by an admin with a one-line reason that goes into the approval log.
 
 import type { CoursePackage } from './_publishPackage';
+import { legalFlags } from './_legalSafety';
 
 export type Level = 'block' | 'warn';
 export interface Finding { id: string; level: Level; area: 'course' | 'text' | 'quiz' | 'video' | 'assets' | 'media' | 'code'; text: string; lessons: string[] }
@@ -45,6 +46,12 @@ export function checkPackage(pkg: CoursePackage): Finding[] {
   if (noText.length) add({ id: 'no-text', level: 'block', area: 'text', text: `${noText.length} lesson${noText.length === 1 ? ' has' : 's have'} less than ${MIN_TEXT} characters of text. Every lesson needs written text with its video.`, lessons: names(noText) });
   const short = lessons.filter(l => !starter.includes(l) && !noText.includes(l) && textOf(l).length < SHORT_TEXT);
   if (short.length) add({ id: 'short-text', level: 'warn', area: 'text', text: `${short.length} lesson${short.length === 1 ? ' has' : 's have'} short text (under ${SHORT_TEXT} characters).`, lessons: names(short) });
+  // Q6, N8: the legal-safety pass over the lesson text itself (a lesson never states law as advice and never invents a case or a statute)
+  const ground = [c.title, c.description, c.long_description].filter(Boolean).join(' ');
+  const legal = lessons.map(l => ({ l, f: legalFlags([{ where: 'Text', text: textOf(l) }], ground) })).filter(x => x.f.length);
+  const legalBlock = legal.filter(x => x.f.some(f => f.level === 'block')), legalWarn = legal.filter(x => !x.f.some(f => f.level === 'block'));
+  if (legalBlock.length) add({ id: 'legal-text', level: 'block', area: 'text', text: `${legalBlock.length} lesson${legalBlock.length === 1 ? ' states' : 's state'} law as advice, or name a case or statute that may be invented: ${legalBlock.slice(0, 2).map(x => `"${x.f[0].quote}"`).join(', ')}. A person must check each one.`, lessons: names(legalBlock.map(x => x.l)) });
+  if (legalWarn.length) add({ id: 'legal-country', level: 'warn', area: 'text', text: `${legalWarn.length} lesson${legalWarn.length === 1 ? ' makes' : 's make'} a claim that depends on the country without saying which.`, lessons: names(legalWarn.map(x => x.l)) });
   const seen = new Map<string, number>(); for (const l of lessons) seen.set(String(l.title).trim().toLowerCase(), (seen.get(String(l.title).trim().toLowerCase()) || 0) + 1);
   const dup = lessons.filter(l => (seen.get(String(l.title).trim().toLowerCase()) || 0) > 1);
   if (dup.length) add({ id: 'dup-titles', level: 'warn', area: 'text', text: 'Some lessons share a title.', lessons: [...new Set(names(dup))] });

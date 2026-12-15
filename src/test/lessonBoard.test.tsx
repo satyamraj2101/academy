@@ -83,6 +83,14 @@ describe('Lesson board', () => {
     expect(screen.getByText(/Repeats itself/)).toBeInTheDocument();
   });
 
+  it('shows the order check from the plan: an idea used too early, and overlap', async () => {
+    api.get.mockResolvedValue({ courseId: 'C', version: 1, board: board(), order: [{ kind: 'ahead', lessonIds: ['a', 'b'], text: '"Indemnity" uses "Liability", which "Liability" teaches later.' }, { kind: 'overlap', lessonIds: ['a', 'b'], text: '"A" and "B" cover almost the same ground.' }] });
+    open();
+    fireEvent.click(await screen.findByText(/Order check: 2 things to look at/));
+    expect(screen.getByText(/uses "Liability", which "Liability" teaches later/)).toBeInTheDocument();
+    expect(screen.getByText('used too early')).toBeInTheDocument(); expect(screen.getByText('overlap')).toBeInTheDocument();
+  });
+
   it('says the board opens once the course exists', async () => {
     api.get.mockResolvedValue({ courseId: null, version: 1, board: buildBoard(d, null, []) });
     render(<MemoryRouter><LessonBoard id="d1" courseId={null} /></MemoryRouter>);

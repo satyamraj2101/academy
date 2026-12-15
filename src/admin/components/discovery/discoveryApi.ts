@@ -84,7 +84,7 @@ export const videoFirstApi = {
 };
 
 export const boardApi = {
-  get: (discoveryId: string) => call<{ courseId: string | null; version: number; board: Board; error?: string }>(`/academy/lesson-board?discoveryId=${encodeURIComponent(discoveryId)}`),
+  get: (discoveryId: string) => call<{ courseId: string | null; version: number; board: Board; order?: { kind: 'ahead' | 'overlap'; lessonIds: string[]; text: string }[]; error?: string }>(`/academy/lesson-board?discoveryId=${encodeURIComponent(discoveryId)}`),
 };
 
 export const planChangesApi = {

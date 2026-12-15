@@ -2,6 +2,7 @@ import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, h
 import { collectPlanFacts } from './_planDb';
 import { parseDoc } from './_planChangeDb';
 import { buildBoard } from './_board';
+import { orderCheck } from './_orderCheck';
 
 interface Env { DB?: D1Database }
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -20,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const d = await db.prepare('SELECT doc, version, course_id, title FROM academy_discovery WHERE id = ?').bind(discoveryId).first() as any;
   if (!d) return errorResponse('Discovery not found', 404);
   const doc = parseDoc(d.doc);
-  if (!d.course_id) return corsResponse({ courseId: null, version: d.version, board: buildBoard(doc, null, []) });
+  if (!d.course_id) return corsResponse({ courseId: null, version: d.version, order: orderCheck(doc), board: buildBoard(doc, null, []) });
   const facts = await collectPlanFacts(db, d.course_id);
   if (!facts) return corsResponse({ courseId: d.course_id, version: d.version, board: buildBoard(doc, null, []), error: 'The course no longer exists.' });
 
@@ -41,5 +42,5 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const fb = ((await db.prepare("SELECT lesson_id, COUNT(*) AS n FROM academy_content_feedback WHERE course_id = ? AND status = 'new' AND category IN ('wrong', 'unclear', 'typo', 'audio_video') GROUP BY lesson_id").bind(d.course_id).all()).results || []) as any[];
   const feedback: Record<string, number> = {};
   for (const r of fb) feedback[r.lesson_id] = Number(r.n) || 0;
-  return corsResponse({ courseId: d.course_id, version: d.version, board: buildBoard(doc, facts, stale.map(s => ({ lessonId: s.lesson_id, kind: s.kind, reason: s.reason })), snippets, scripts, feedback) });
+  return corsResponse({ courseId: d.course_id, version: d.version, order: orderCheck(doc), board: buildBoard(doc, facts, stale.map(s => ({ lessonId: s.lesson_id, kind: s.kind, reason: s.reason })), snippets, scripts, feedback) });
 };

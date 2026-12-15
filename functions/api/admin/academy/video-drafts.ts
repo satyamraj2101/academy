@@ -10,6 +10,7 @@ import { replaceSections } from './_lessonVersions';
 import { parseDoc } from './_planChangeDb';
 import { cleanTags } from './_memory';
 import { cleanReason, recordOverride, REASON_NEEDED } from './_overrides';
+import { legalFlags, scriptParts, withLegalFlags } from './_legalSafety';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
@@ -43,6 +44,18 @@ async function planRecord(db: D1Database, courseId: string, lessonId: string) {
   if (!row) return null;
   for (const m of parseDoc(row.doc).modules) for (const l of m.lessons) if (l.lessonId === lessonId) return l;
   return null;
+}
+
+/** Everything the lesson material itself says (text, plan record), so a case or statute it names is allowed and one it never mentions is flagged (Q6). */
+async function groundText(db: D1Database, courseId: string, lessonId: string): Promise<string> {
+  const parts: string[] = [];
+  const { results } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'markdown'").bind(lessonId).all();
+  for (const r of (results || []) as any[]) parts.push(String(r.content || ''));
+  const l = await planRecord(db, courseId, lessonId);
+  if (l) parts.push(l.title, l.summary, ...l.objectives, ...l.keyPoints, l.mistake, l.example, l.include, l.notes);
+  const d = await db.prepare('SELECT doc FROM academy_discovery WHERE course_id = ? ORDER BY updated_at DESC LIMIT 1').bind(courseId).first() as any;
+  if (d) { const doc = parseDoc(d.doc); parts.push(...doc.glossary.map(g => `${g.term} ${g.definition}`), ...doc.requirements.facts, ...doc.requirements.must); }
+  return parts.join('\n');
 }
 
 /** The video students watch now (the lesson's own video block, not the newest draft marked published). */
@@ -269,7 +282,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (sj.length > MAX_JSON || (pj && pj.length > MAX_JSON)) return errorResponse('The script is too large', 413);
     const now = new Date().toISOString();
     if (d.status === 'review') {
-      await db.prepare("UPDATE academy_video_drafts SET script = ?, parts = ?, updated_at = ?, note = COALESCE(note, ?) WHERE id = ? AND status = 'review'").bind(sj, pj, now, `Edited by ${admin.email}`, draftId).run();
+      const rvNow = await db.prepare('SELECT review, course_id, lesson_id FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
+      const rv2 = withLegalFlags(J(rvNow?.review), legalFlags(scriptParts(J(sj)), await groundText(db, rvNow.course_id, rvNow.lesson_id)));
+      await db.prepare("UPDATE academy_video_drafts SET script = ?, parts = ?, review = ?, updated_at = ?, note = COALESCE(note, ?) WHERE id = ? AND status = 'review'").bind(sj, pj, JSON.stringify(rv2), now, `Edited by ${admin.email}`, draftId).run();
       await logAdminAction(db, admin.email, 'academy.video_draft.edit', 'draft', draftId, { changed: r.changed.length }, request);
       return corsResponse({ ok: true, changed: r.changed.length, draftId });
     }
@@ -352,6 +367,12 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, waitUnt
   const id = typeof b?.id === 'string' && ID.test(b.id) ? b.id : '';
   const cur = id ? await db.prepare('SELECT id, course_id, lesson_id, status, based_on FROM academy_video_drafts WHERE id = ?').bind(id).first() as any : null;
   if (!cur) return errorResponse('Draft not found', 404);
+  // Q6, N8: the accuracy and legal-safety pass reads every script that is saved, and its flags go to a person on the review screen
+  if (b.script !== undefined || b.review !== undefined) {
+    const stored = await db.prepare('SELECT script, review FROM academy_video_drafts WHERE id = ?').bind(id).first() as any;
+    const script = b.script !== undefined ? b.script : J(stored?.script);
+    if (script) b.review = withLegalFlags(b.review !== undefined ? b.review : J(stored?.review), legalFlags(scriptParts(script), await groundText(db, cur.course_id, cur.lesson_id)));
+  }
   const sets: string[] = ['updated_at = ?'], vals: unknown[] = [new Date().toISOString()];
   for (const [field, col] of [['script', 'script'], ['parts', 'parts'], ['plan', 'plan'], ['review', 'review']] as const) {
     if (b[field] === undefined) continue;
