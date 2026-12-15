@@ -2,12 +2,15 @@
 //
 //   node --env-file=<keys> bench/run.mjs judge --model gemini:gemini-3.5-flash-lite --thinking default,low,minimal [--lessons 01,02] [--label name]
 //   node --env-file=<keys> bench/run.mjs plan  --model gemini:gemini-3.1-flash-lite --tries 3 [--lessons 01,02]
+//   node --env-file=<keys> bench/run.mjs scene --model gemini:gemini-3.6-flash --thinking default,low --lessons 01,04 --per 3
 //   node --env-file=<keys> bench/run.mjs panel --single groq:openai/gpt-oss-120b --panel groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast --runs 2 --lessons 01,04,06
 //
 // judge: each lesson's saved scenes are scored by the model once per thinking setting. The FIRST setting is the baseline; every other one is compared to it,
 //        scene by scene: do they agree on which scenes need a rewrite (score 3 or less), and how far apart are the scores? A faster setting that still agrees
 //        with the slow one has lost nothing the reviewer was using.
 // plan:  the planner is asked for a plan `tries` times per lesson; the plans are checked with the old rules (3 objectives, no repair) and the current ones.
+// scene: the writer a scene is escalated to (role script_strong) writes `per` real scenes of each lesson, once per thinking setting, from the saved plan with no
+//        feedback; each scene gets the same checks as in a real script. Shows how long a call takes and how often the scene passes at each setting.
 // panel: the scenes are scored `runs` times by ONE reviewer and `runs` times by a PANEL (two judges of different families, a third on disagreement). Two runs of the same
 //        thing show how stable it is (a reviewer that disagrees with itself cannot be trusted); the panel and the single reviewer are also compared with each other.
 // Only reads the lessons from disk and calls the AI providers named by --model; nothing is written to the studio. Results go to bench/results/<label>.json.
@@ -15,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reviewScenes, reviewLesson, needsRewrite, panelMembers } from '../src/stage/review.mjs';
-import { planPrompt, planProblems } from '../src/stage/write-chunked.mjs';
+import { planPrompt, planProblems, scenePrompt, buildScene, sceneProblems } from '../src/stage/write-chunked.mjs';
 import { repairPlan, objectiveFloor } from '../src/stage/plan-fix.mjs';
 import { complete } from '../src/ai.mjs';
 import { withTelemetry } from '../src/telemetry.mjs';
@@ -142,7 +145,40 @@ async function runPanel() {
   return out;
 }
 
-const result = mode === 'judge' ? await runJudge() : mode === 'plan' ? await runPlan() : mode === 'panel' ? await runPanel() : (console.error('usage: run.mjs judge|plan ...'), process.exit(2));
+async function runScene() {
+  const kinds = ['define', 'steps', 'anatomy', 'timeline', 'story'], per = Number(opt('per', 3));
+  const out = { mode, model, settings, lessons: {} };
+  const tally = Object.fromEntries(settings.map(s => [s, { n: 0, pass: 0, valid: 0, secs: 0, problems: 0 }]));
+  for (const lesson of lessons) {
+    const idx = lesson.plan.scenes.map((s, i) => (kinds.includes(s.kind) ? i : -1)).filter(i => i >= 0);
+    const chosen = idx.filter((_, k) => k % Math.max(1, Math.floor(idx.length / per)) === 0).slice(0, per);
+    out.lessons[lesson.id] = [];
+    for (const i of chosen) {
+      const spec = lesson.plan.scenes[i], n = i + 1, total = lesson.plan.scenes.length;
+      const prompt = scenePrompt({ spec, n, total, plan: lesson.plan, prevText: i > 0 && lesson.plan.scenes[i - 1].kind !== 'quiz' ? `the previous scene was about: ${lesson.plan.scenes[i - 1].topic}` : '', source: { text: lesson.source }, feedback: '', position: { first: false } });
+      for (const s of settings) {
+        const env = { ...process.env, AI_REGISTRY: 'off', AI_SCRIPT_STRONG: model, AI_THINKING_SCRIPT_STRONG: level(s), AI_MAX_WAIT_MS: '600000', AI_TIMEOUT_MS: '300000' };
+        const t = Date.now(); let row;
+        try {
+          const r = await complete('script_strong', prompt, { json: true, env, maxOut: 4000 });
+          const secs = (Date.now() - t) / 1000;
+          let raw; try { raw = JSON.parse(r.text); } catch { raw = null; }
+          if (!raw) row = { n, kind: spec.kind, setting: s, secs, valid: false, problems: ['not JSON'] };
+          else { const sc = buildScene(raw, spec, n); const problems = await sceneProblems(sc, spec, { env, sourceText: lesson.source, shortenCuts: false, firstLesson: false, lessonTitle: lesson.title }); row = { n, kind: spec.kind, setting: s, secs, valid: true, problems }; }
+        } catch (e) { row = { n, kind: spec.kind, setting: s, secs: (Date.now() - t) / 1000, valid: false, problems: [`error: ${String(e.message).slice(0, 80)}`] }; }
+        out.lessons[lesson.id].push(row);
+        const ty = tally[s]; ty.n++; ty.secs += row.secs; if (row.valid) { ty.valid++; ty.problems += row.problems.length; if (!row.problems.length) ty.pass++; }
+        console.log(`lesson ${lesson.id} scene ${String(n).padStart(2)} ${spec.kind.padEnd(8)} ${s.padEnd(8)} ${row.secs.toFixed(1).padStart(6)}s ${row.valid ? (row.problems.length ? row.problems.length + ' problem(s): ' + String(row.problems[0]).slice(0, 80) : 'passes every check') : 'FAILED ' + row.problems[0]}`);
+      }
+    }
+  }
+  console.log(`\n${model}: one try per scene, no feedback`);
+  console.log('setting   | scenes | valid JSON | pass every check | avg problems | avg seconds a scene');
+  for (const s of settings) { const t = tally[s]; console.log(`${s.padEnd(9)} | ${String(t.n).padStart(6)} | ${String(t.valid).padStart(10)} | ${String(t.pass).padStart(16)} | ${f1(t.valid ? t.problems / t.valid : NaN).padStart(12)} | ${f1(t.n ? t.secs / t.n : NaN).padStart(19)}`); }
+  return out;
+}
+
+const result = mode === 'judge' ? await runJudge() : mode === 'scene' ? await runScene() : mode === 'plan' ? await runPlan() : mode === 'panel' ? await runPanel() : (console.error('usage: run.mjs judge|plan ...'), process.exit(2));
 fs.mkdirSync(path.join(here, 'results'), { recursive: true });
 const slim = JSON.parse(JSON.stringify(result, (k, v) => (k === 'rows' ? v.map(r => ({ n: r.n, scores: r.scores, min: r.min })) : k === 'les' ? v && { failed: v.failed, repeats: (v.repeats || []).length, order: (v.order || []).length, gaps: (v.coverage || []).filter(c => c && (c.taught === false || c.checked === false)).length } : v)));
 fs.writeFileSync(path.join(here, 'results', `${label}.json`), JSON.stringify(slim, null, 1));

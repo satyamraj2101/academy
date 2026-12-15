@@ -232,7 +232,7 @@ export const ROLE_THINKING = { judge_scenes: 'low' };
 // A reviewer that has not answered in this long is given up on and the next model is asked at once, with no retry on the same one: on 2026-12-14 Gemini 3.7 and
 // 3.8 Flash needed about 150 seconds to answer "Reply: ok", and the default 120 second wait with four tries could hold a script for minutes on one reviewer.
 // AI_TIMEOUT_<ROLE>_MS overrides it. Roles not listed keep the long wait and the retries (a writer that is slow may still be worth waiting for).
-export const ROLE_FAST_FAIL_MS = { judge: 45_000 };
+export const ROLE_FAST_FAIL_MS = { judge: 45_000, script_strong: 75_000 };
 export const fastFailFor = (role, env) => { const v = Number(env[`AI_TIMEOUT_${String(role).toUpperCase()}_MS`] ?? ROLE_FAST_FAIL_MS[role]); return Number.isFinite(v) && v > 0 ? v : 0; };
 
 /**

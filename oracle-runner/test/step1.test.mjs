@@ -56,7 +56,7 @@ test('the reviewer pool puts the slowest models last: 3.7 and 3.8 Flash answered
 
 // ---------------------------------------------------------------- a slow reviewer is given up on at once
 test('a reviewer that is too slow is not retried: the next model gets the call', async () => {
-  assert.equal(fastFailFor('judge', {}), 45000); assert.equal(fastFailFor('script', {}), 0, 'writers keep the long wait');
+  assert.equal(fastFailFor('judge', {}), 45000); assert.equal(fastFailFor('script', {}), 0, 'the cheap writer keeps the long wait'); assert.equal(fastFailFor('script_strong', {}), 75000, 'the stronger writer is cut at 75 s (scenes take 10 to 22 s; real runs showed 112 s calls)');
   assert.equal(fastFailFor('judge', { AI_TIMEOUT_JUDGE_MS: '30' }), 30);
   const asked = [];
   globalThis.fetch = async (u, init) => {
