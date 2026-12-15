@@ -78,6 +78,28 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env, params
   }
 
   try {
+    // Certificates are kept when an account is deleted, so they still verify (company decision, 15 Dec 2026). Their
+    // signed record carries the printed name, course and date, so the account itself is closed and stripped of its
+    // sign-in and profile details instead of being removed, and the certificates stay linked to it.
+    const hasCertificates = await env.DB.prepare('SELECT 1 AS x FROM academy_user_certificates WHERE user_id = ? LIMIT 1').bind(targetUserId).first();
+    if (hasCertificates) {
+      const now = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare(`
+          UPDATE academy_users
+          SET email = ?, password_hash = '', full_name = 'Deleted account', avatar_url = NULL, bio = NULL,
+              totp_secret = NULL, totp_enabled = 0, is_active = 0, signup_ip_hash = NULL, instructor_bio = NULL, updated_at = ?
+          WHERE id = ?
+        `).bind(`deleted-${targetUserId}@deleted.invalid`, now, targetUserId),
+        env.DB.prepare('DELETE FROM academy_refresh_tokens WHERE user_id = ?').bind(targetUserId),
+      ]);
+      return new Response(JSON.stringify({
+        success: true,
+        certificatesKept: true,
+        message: 'Account closed. Its certificates are kept so they can still be verified.',
+      }), { status: 200, headers: CORS_HEADERS });
+    }
+
     await env.DB.prepare(`DELETE FROM academy_users WHERE id = ?`).bind(targetUserId).run();
     return new Response(JSON.stringify({ success: true, message: 'User deleted successfully' }), { status: 200, headers: CORS_HEADERS });
   } catch (err: any) {

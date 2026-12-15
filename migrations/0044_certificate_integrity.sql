@@ -30,3 +30,8 @@ CREATE TABLE IF NOT EXISTS academy_certificate_events (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_certificate_events_credential ON academy_certificate_events(credential_id);
+
+-- The name printed on a student's certificates, confirmed by the student at enrolment (before the course).
+-- Profile name changes do not touch it. Once a valid certificate carries it, only an admin reissue changes it.
+ALTER TABLE academy_users ADD COLUMN certificate_name TEXT;
+ALTER TABLE academy_users ADD COLUMN certificate_name_confirmed_at TEXT;

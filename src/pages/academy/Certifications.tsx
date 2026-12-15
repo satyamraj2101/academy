@@ -5,6 +5,7 @@ import { ACADEMY_CERTIFICATIONS } from '../../academy-data';
 import { Search, Loader2, Check, XCircle, BookOpen, FileCheck2, Award, ArrowRight, ShieldCheck, X } from 'lucide-react';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { PageBand } from '../../components/PageBand';
+import { CERTIFICATE_PRIVACY_LINE } from '../../components/CertificateNameConfirm';
 
 interface VerifyResult {
   valid: boolean;
@@ -15,6 +16,7 @@ interface VerifyResult {
   courseTitle?: string;
   issuedAt?: string;
   issuer?: string;
+  issuerCin?: string | null;
   revokedAt?: string | null;
   replacedBy?: string | null;
 }
@@ -129,6 +131,7 @@ export function CertificationsComponent() {
           {verifying ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Verifying" /> : 'Verify'}
         </button>
       </div>
+      <p className="mt-2 text-xs text-slate-400">{CERTIFICATE_PRIVACY_LINE}</p>
     </form>
   );
 
@@ -173,7 +176,7 @@ export function CertificationsComponent() {
             <div className="page-frame grid items-center gap-6 py-6 md:grid-cols-[minmax(0,340px)_1fr]">
               <CertificateSheet title={valid.courseTitle || ''} holder={valid.holderName || valid.studentName} issuedAt={valid.issuedAt || new Date().toISOString()} credentialId={valid.credentialId || credentialId} />
               <div>
-                <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Valid certificate, issued by {valid.issuer || 'SpotCLM Academy'}</p>
+                <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Valid certificate, issued by {valid.issuer || 'SpotCLM Academy'}{valid.issuerCin ? ` (CIN ${valid.issuerCin})` : ''}</p>
                 <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{valid.holderName || valid.studentName}</p>
                 <p className="mt-1 text-slate-600 dark:text-slate-400">{valid.courseTitle}</p>
                 {valid.issuedAt && <p className="mt-1 text-sm text-slate-500">Issued {new Date(valid.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>}

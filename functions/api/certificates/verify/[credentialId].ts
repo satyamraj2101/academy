@@ -39,6 +39,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, params }) => {
     courseTitle: checked.courseTitle,
     issuedAt: checked.issuedAt,
     issuer: checked.issuer,
+    issuerCin: checked.issuerCin,
   };
   if (cert.status === 'revoked') {
     return reply({ ...base, valid: false, status: 'revoked', revokedAt: cert.revoked_at, replacedBy: cert.replaced_by_credential_id || null });

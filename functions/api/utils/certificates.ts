@@ -28,11 +28,21 @@ export interface CertificateEnv {
   CERTIFICATE_KEY_ID?: string;
   /** Retired keys that still verify old certificates: "k1:oldsecret,k2:oldersecret". */
   CERTIFICATE_PREVIOUS_SECRETS?: string;
-  /** Who issues the certificate, as printed on it, e.g. the company's registered name. */
+  /** Who issues the certificate, as printed on it. Defaults to the company's registered name. */
   CERTIFICATE_ISSUER_NAME?: string;
+  /** The issuer's Corporate Identity Number, printed beside its name. */
+  CERTIFICATE_ISSUER_CIN?: string;
+  /** Who signs for the issuer, and their role. */
+  CERTIFICATE_SIGNATORY_NAME?: string;
+  CERTIFICATE_SIGNATORY_TITLE?: string;
 }
 
-export const DEFAULT_ISSUER = 'SpotCLM Academy';
+// Decided by the company on 15 Dec 2026: the registered name and CIN (from the Certificate of Incorporation) are printed,
+// the registered office is not, and a director signs. Each can be overridden per environment.
+export const DEFAULT_ISSUER = 'SpotCLM Technologies and Solutions Private Limited';
+export const DEFAULT_ISSUER_CIN = 'U62099OD2026PTC054995';
+export const DEFAULT_SIGNATORY_NAME = 'Rosalin Pani';
+export const DEFAULT_SIGNATORY_TITLE = 'Director';
 
 /** The signed record (version 2). Field names are part of the signature; do not rename. */
 export interface CertificateClaims {
@@ -46,6 +56,9 @@ export interface CertificateClaims {
   basis: CertificateBasis;
   quizAttemptId: string | null;
   issuer: string;
+  issuerCin: string | null;
+  signatoryName: string | null;
+  signatoryTitle: string | null;
   keyId: string;
 }
 
@@ -133,6 +146,9 @@ export interface CheckedCertificate {
   courseTitle: string | null;
   issuedAt: string;
   issuer: string;
+  issuerCin: string | null;
+  signatoryName: string | null;
+  signatoryTitle: string | null;
 }
 
 /**
@@ -140,7 +156,7 @@ export interface CheckedCertificate {
  * v2 records are checked with the key named in key_id. v1 records (no credential id inside) are tried against every key.
  */
 export async function checkStoredCertificate(row: StoredCertificate, keyring: Keyring): Promise<CheckedCertificate> {
-  const fail: CheckedCertificate = { signatureValid: false, holderName: null, courseTitle: null, issuedAt: row.issued_at, issuer: DEFAULT_ISSUER };
+  const fail: CheckedCertificate = { signatureValid: false, holderName: null, courseTitle: null, issuedAt: row.issued_at, issuer: DEFAULT_ISSUER, issuerCin: null, signatoryName: null, signatoryTitle: null };
   if (!row.signature || !row.metadata_json) return fail;
   let meta: any;
   try { meta = JSON.parse(row.metadata_json); } catch { return fail; }
@@ -152,13 +168,17 @@ export async function checkStoredCertificate(row: StoredCertificate, keyring: Ke
     // the signed record must be about this very credential and key: a signature copied from another row does not verify
     if (!secret || meta.credentialId !== row.credential_id || meta.keyId !== keyId) return fail;
     const ok = timingSafeEqualHex(await signClaims(meta as CertificateClaims, secret), row.signature);
-    return ok ? { signatureValid: true, holderName: meta.holderName, courseTitle: meta.courseTitle, issuedAt: meta.issuedAt, issuer: meta.issuer || DEFAULT_ISSUER } : fail;
+    return ok ? {
+      signatureValid: true, holderName: meta.holderName, courseTitle: meta.courseTitle, issuedAt: meta.issuedAt, issuer: meta.issuer || DEFAULT_ISSUER,
+      issuerCin: meta.issuerCin ?? null, signatoryName: meta.signatoryName ?? null, signatoryTitle: meta.signatoryTitle ?? null,
+    } : fail;
   }
 
   // v1: { studentName, courseTitle, issuedAt[, quizAttemptId] }
   for (const secret of keyring.byId.values()) {
     if (await verifyCertificate(meta, row.signature, secret)) {
-      return { signatureValid: true, holderName: meta.studentName ?? null, courseTitle: meta.courseTitle ?? null, issuedAt: meta.issuedAt || row.issued_at, issuer: DEFAULT_ISSUER };
+      // v1 certificates were issued before the issuer details were decided, so they show the issuer's name only
+      return { signatureValid: true, holderName: meta.studentName ?? null, courseTitle: meta.courseTitle ?? null, issuedAt: meta.issuedAt || row.issued_at, issuer: DEFAULT_ISSUER, issuerCin: null, signatoryName: null, signatoryTitle: null };
     }
   }
   return fail;
@@ -213,7 +233,7 @@ export async function checkCertificateEligibility(db: D1Database, userId: string
 export interface IssueOptions {
   basis: CertificateBasis;
   quizAttemptId?: string | null;
-  /** Name to print, for an admin reissue after a verified name correction. Defaults to the profile name. */
+  /** Name to print, for an admin reissue after a verified name correction. Defaults to the name the student confirmed. */
   holderName?: string;
   actor?: string;
 }
@@ -240,8 +260,10 @@ export async function issueCertificate(db: D1Database, userId: string, courseId:
   const eligibility = await checkCertificateEligibility(db, userId, courseId);
   if (!eligibility.eligible) return { credentialId: null, reason: eligibility.reason };
 
-  const user = await db.prepare('SELECT full_name FROM academy_users WHERE id = ?').bind(userId).first() as any;
-  const holderName = (opts.holderName ?? user?.full_name ?? '').trim();
+  const user = await db.prepare('SELECT full_name, certificate_name, certificate_name_confirmed_at FROM academy_users WHERE id = ?').bind(userId).first() as any;
+  // the name the student confirmed at enrolment; students who enrolled before that step existed fall back to their profile name
+  const confirmed = user?.certificate_name_confirmed_at && user?.certificate_name ? user.certificate_name : null;
+  const holderName = (opts.holderName ?? confirmed ?? user?.full_name ?? '').trim();
   if (!holderName) return { credentialId: null, reason: 'student has no name' };
 
   const credentialId = generateCredentialId();
@@ -249,7 +271,11 @@ export async function issueCertificate(db: D1Database, userId: string, courseId:
   const claims: CertificateClaims = {
     v: 2, credentialId, userId, courseId, holderName, courseTitle: eligibility.title!, issuedAt,
     basis: opts.basis, quizAttemptId: opts.quizAttemptId ?? null,
-    issuer: (env.CERTIFICATE_ISSUER_NAME || DEFAULT_ISSUER).trim(), keyId: keyring.current.id,
+    issuer: (env.CERTIFICATE_ISSUER_NAME || DEFAULT_ISSUER).trim(),
+    issuerCin: (env.CERTIFICATE_ISSUER_CIN || DEFAULT_ISSUER_CIN).trim() || null,
+    signatoryName: (env.CERTIFICATE_SIGNATORY_NAME || DEFAULT_SIGNATORY_NAME).trim() || null,
+    signatoryTitle: (env.CERTIFICATE_SIGNATORY_TITLE || DEFAULT_SIGNATORY_TITLE).trim() || null,
+    keyId: keyring.current.id,
   };
   const signature = await signClaims(claims, keyring.current.secret);
   const legacyCertId = crypto.randomUUID();
@@ -298,3 +324,26 @@ export async function revokeCertificate(db: D1Database, credentialId: string, re
   }
   return changed;
 }
+
+// ---------------------------------------------------------------- the name on the certificate
+
+/**
+ * Cleans up a name the student typed for their certificate. Returns null when it does not look like a person's name:
+ * 2 to 100 characters, letters (any script), spaces and . , ' - only.
+ */
+export function normalizeCertificateName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const name = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (name.length < 2 || name.length > 100) return null;
+  if (!/^[\p{L}\p{M}][\p{L}\p{M} .,'\u2019-]*$/u.test(name)) return null;
+  return name;
+}
+
+/** True when the course offers a certificate and the student has not yet confirmed the name to print on it. */
+export async function needsCertificateName(db: D1Database, userId: string, courseHasCertification: unknown): Promise<boolean> {
+  if (!Number(courseHasCertification)) return false;
+  const row = await db.prepare('SELECT certificate_name, certificate_name_confirmed_at FROM academy_users WHERE id = ?').bind(userId).first() as any;
+  return !(row?.certificate_name && row?.certificate_name_confirmed_at);
+}
+
+export const CONFIRM_NAME_ERROR = 'Confirm the name to print on your certificate before you enrol.';

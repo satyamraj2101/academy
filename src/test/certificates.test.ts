@@ -6,10 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const state = vi.hoisted(() => ({ userId: 'u1' }));
+const state = vi.hoisted(() => ({ userId: 'u1', role: 'student' }));
 vi.mock('../../functions/api/academy/auth/middleware', async importOriginal => ({
   ...(await importOriginal<any>()),
-  verifyAcademyUser: async (_req: Request, env: any) => ({ context: { user: { id: state.userId, email: 'x@y.z', role: 'student', partnerStatus: 'none' }, db: env.DB } }),
+  verifyAcademyUser: async (_req: Request, env: any) => ({ context: { user: { id: state.userId, email: 'x@y.z', role: state.role, partnerStatus: 'none' }, db: env.DB } }),
 }));
 vi.mock('../../functions/api/admin/middleware', () => ({
   verifyAdminRequest: async (_req: Request, env: any) => ({ context: { admin: { email: 'admin@spotclm.test', role: 'admin', permissions: ['academy'] }, db: env.DB } }),
@@ -22,12 +22,15 @@ vi.mock('../../functions/api/admin/middleware', () => ({
 
 import {
   generateCredentialId, normalizeCredentialId, CREDENTIAL_ALPHABET, issueCertificate, issueCertificateIfEligible,
-  checkStoredCertificate, keyringFrom, signCertificate, revokeCertificate, canonicalJson,
+  checkStoredCertificate, keyringFrom, signCertificate, revokeCertificate, canonicalJson, normalizeCertificateName,
 } from '../../functions/api/utils/certificates';
 import { onRequestGet as verifyGet } from '../../functions/api/certificates/verify/[credentialId]';
 import { onRequestGet as downloadGet } from '../../functions/api/certificates/download/[credentialId]';
 import { onRequestPost as enrolPost } from '../../functions/api/academy/enrollments/index';
 import { onRequestGet as adminGet, onRequestPost as adminPost } from '../../functions/api/admin/academy/certificates';
+import { onRequestGet as nameGet, onRequestPut as namePut } from '../../functions/api/academy/certificates/name';
+import { onRequestPost as createOrderPost } from '../../functions/api/academy/payments/create-order';
+import { onRequestDelete as adminUserDelete } from '../../functions/api/academy/admin/users/[id]';
 
 // ---------------------------------------------------------------- a D1-shaped wrapper around node:sqlite
 
@@ -41,14 +44,16 @@ function d1(sqlite: DatabaseSync): D1Database {
       run: async () => { const r = sqlite.prepare(sql).run(...params); return { meta: { changes: Number(r.changes) } }; },
     };
   };
-  return {
+  const api = {
     prepare: (sql: string) => stmt(sql),
     batch: async (stmts: any[]) => {
       sqlite.exec('BEGIN');
       try { const out = []; for (const s of stmts) out.push(await s.run()); sqlite.exec('COMMIT'); return out; }
       catch (e) { sqlite.exec('ROLLBACK'); throw e; }
     },
-  } as unknown as D1Database;
+    withSession: () => api,
+  };
+  return api as unknown as D1Database;
 }
 
 const MIGRATIONS = join(__dirname, '../../migrations');
@@ -83,6 +88,7 @@ beforeEach(() => {
   for (const f of readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()) sqlite.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
   db = d1(sqlite);
   state.userId = 'u1';
+  state.role = 'student';
 });
 
 describe('credential codes', () => {
@@ -169,7 +175,7 @@ describe('the public verify page', () => {
     const code = await issued();
     const { status, body } = await verify(code.toLowerCase());
     expect(status).toBe(200);
-    expect(body).toEqual({ valid: true, status: 'valid', credentialId: code, holderName: 'Asha Verma', studentName: 'Asha Verma', courseTitle: 'CLM Foundations', issuedAt: expect.any(String), issuer: 'SpotCLM Test Pvt Ltd' });
+    expect(body).toEqual({ valid: true, status: 'valid', credentialId: code, holderName: 'Asha Verma', studentName: 'Asha Verma', courseTitle: 'CLM Foundations', issuedAt: expect.any(String), issuer: 'SpotCLM Test Pvt Ltd', issuerCin: 'U62099OD2026PTC054995' });
     expect(JSON.stringify(body)).not.toMatch(/u1|asha@example|c1"|signature/);
   });
   it('keeps the name the certificate was issued in when the student later renames their profile', async () => {
@@ -234,8 +240,22 @@ describe('the public verify page', () => {
     expect(page).toContain('Asha Verma');
     expect(page).not.toContain('<script>x</script>');
     expect(page).toContain(`https://academy.spotclm.com/certifications?verify=${code}`);
-    expect(page).toContain('Issued by SpotCLM Test Pvt Ltd');
-    expect(page).toContain('not a degree, diploma or government-recognised qualification');
+    expect(page).toContain('Issued by SpotCLM Test Pvt Ltd · CIN U62099OD2026PTC054995');
+    expect(page).toContain('Rosalin Pani');
+    expect(page).toContain('Director, SpotCLM Test Pvt Ltd');
+    // no footnote unless one is configured, and no course hours
+    expect(page).not.toContain('not a degree');
+    expect(page).not.toMatch(/\bhours?\b/i);
+  });
+  it('prints the company name and CIN by default, and a footnote only when one is set', async () => {
+    seed(); complete('l1', 'l2');
+    const env = { CERTIFICATE_SECRET: 'test-secret-one', CERTIFICATE_KEY_ID: 'k1', CERTIFICATE_FOOTNOTE: 'Test footnote.' };
+    const code = (await issueCertificateIfEligible(db, 'u1', 'c1', env))!;
+    expect((await verify(code, env)).body).toMatchObject({ issuer: 'SpotCLM Technologies and Solutions Private Limited', issuerCin: 'U62099OD2026PTC054995' });
+    const dl = await downloadGet({ env: { ...env, DB: db }, params: { credentialId: code }, request: new Request('https://academy.spotclm.com/x') } as any);
+    const page = await dl.text();
+    expect(page).toContain('Issued by SpotCLM Technologies and Solutions Private Limited · CIN U62099OD2026PTC054995');
+    expect(page).toContain('Test footnote.');
   });
 });
 
@@ -280,6 +300,12 @@ describe('admin ledger', () => {
   });
 });
 
+const confirmName = async (name: string, userId = 'u2') => {
+  state.userId = userId;
+  const r = await namePut({ request: new Request('https://x', { method: 'PUT', body: JSON.stringify({ name }) }), env: { DB: db } } as any);
+  return { status: r.status, body: await r.json() as any };
+};
+
 describe('free enrolment', () => {
   const enrol = async (courseId: string) => {
     state.userId = 'u2';
@@ -294,6 +320,87 @@ describe('free enrolment', () => {
     seed({ published: false });
     expect(await enrol('c1')).toBe(404);
     sqlite.exec("UPDATE academy_courses SET status = 'published', is_published = 1");
+    expect(await enrol('c1')).toBe(409);
+    expect((await confirmName('Ravi Kumar')).status).toBe(200);
     expect(await enrol('c1')).toBe(201);
+  });
+  it('needs no name for a course without a certificate', async () => {
+    seed({ cert: false });
+    expect(await enrol('c1')).toBe(201);
+  });
+});
+
+describe('the name printed on a certificate', () => {
+  it('is tidied, and must be a real name', () => {
+    expect(normalizeCertificateName('  Asha   Verma ')).toBe('Asha Verma');
+    expect(normalizeCertificateName("Seán O'Brien-Nair")).toBe("Seán O'Brien-Nair");
+    expect(normalizeCertificateName('आशा वर्मा')).toBe('आशा वर्मा');
+    expect(normalizeCertificateName('A')).toBeNull();
+    expect(normalizeCertificateName('<b>Asha</b>')).toBeNull();
+    expect(normalizeCertificateName('Asha 2')).toBeNull();
+    expect(normalizeCertificateName('x'.repeat(101))).toBeNull();
+    expect(normalizeCertificateName(42)).toBeNull();
+  });
+  it('is confirmed before paying for a course that offers a certificate', async () => {
+    seed({ priceUsd: 49 });
+    state.userId = 'u2';
+    const order = () => createOrderPost({ request: new Request('https://x', { method: 'POST', body: JSON.stringify({ courseId: 'c1', provider: 'razorpay', currency: 'INR' }) }), env: { DB: db } } as any);
+    const r = await order();
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ code: 'confirm_name' });
+    await confirmName('Ravi Kumar');
+    expect((await order()).status).not.toBe(409);
+  });
+  it('is the confirmed one, not a later profile name', async () => {
+    seed();
+    await confirmName('Asha Verma Singh', 'u1');
+    sqlite.exec("UPDATE academy_users SET full_name = 'Nickname' WHERE id = 'u1'");
+    complete('l1', 'l2');
+    const code = (await issueCertificateIfEligible(db, 'u1', 'c1', ENV))!;
+    expect((await verify(code)).body.holderName).toBe('Asha Verma Singh');
+  });
+  it('falls back to the profile name for students who enrolled before names were confirmed', async () => {
+    seed(); complete('l1', 'l2');
+    const code = (await issueCertificateIfEligible(db, 'u1', 'c1', ENV))!;
+    expect((await verify(code)).body.holderName).toBe('Asha Verma');
+  });
+  it('can be changed by the student until a valid certificate carries it', async () => {
+    seed();
+    state.userId = 'u1';
+    let g = await (await nameGet({ request: new Request('https://x'), env: { DB: db } } as any)).json() as any;
+    expect(g).toMatchObject({ certificateName: null, suggestedName: 'Asha Verma', locked: false });
+    expect((await confirmName('<script>', 'u1')).status).toBe(400);
+    expect((await confirmName('Asha Verma', 'u1')).status).toBe(200);
+    expect((await confirmName('Asha V', 'u1')).status).toBe(200);
+    complete('l1', 'l2');
+    await issueCertificateIfEligible(db, 'u1', 'c1', ENV);
+    g = await (await nameGet({ request: new Request('https://x'), env: { DB: db } } as any)).json() as any;
+    expect(g).toMatchObject({ certificateName: 'Asha V', locked: true });
+    expect((await confirmName('Asha V', 'u1')).status).toBe(200);
+    expect((await confirmName('Someone Else', 'u1')).status).toBe(409);
+  });
+});
+
+describe('deleting an account', () => {
+  const del = async (id: string) => {
+    state.userId = 'admin1'; state.role = 'admin';
+    const r = await adminUserDelete({ request: new Request('https://x', { method: 'DELETE' }), env: { DB: db }, params: { id } } as any);
+    return { status: r.status, body: await r.json() as any };
+  };
+  it('keeps its certificates verifiable and closes the account instead', async () => {
+    seed(); complete('l1', 'l2');
+    const code = (await issueCertificateIfEligible(db, 'u1', 'c1', ENV))!;
+    const r = await del('u1');
+    expect(r.status).toBe(200);
+    expect(r.body.certificatesKept).toBe(true);
+    const u = sqlite.prepare('SELECT email, full_name, password_hash, is_active FROM academy_users WHERE id = ?').get('u1') as any;
+    expect(u).toEqual({ email: 'deleted-u1@deleted.invalid', full_name: 'Deleted account', password_hash: '', is_active: 0 });
+    expect((await verify(code)).body).toMatchObject({ valid: true, holderName: 'Asha Verma' });
+  });
+  it('removes an account with no certificates as before', async () => {
+    seed();
+    const r = await del('u2');
+    expect(r.status).toBe(200);
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM academy_users WHERE id = ?').get('u2')).toEqual({ n: 0 });
   });
 });

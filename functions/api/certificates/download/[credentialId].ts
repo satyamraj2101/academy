@@ -31,7 +31,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     issuedAt: checked.issuedAt,
     verifyUrl: `${origin}/certifications?verify=${credentialId}`,
     issuerName: checked.issuer,
-    issuerDetails: env.CERTIFICATE_ISSUER_DETAILS,
+    issuerCin: checked.issuerCin,
+    signatoryName: checked.signatoryName,
+    signatoryTitle: checked.signatoryTitle,
     footnote: env.CERTIFICATE_FOOTNOTE,
   }), 200);
 };

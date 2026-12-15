@@ -7,20 +7,18 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// Plain statement of what the certificate is and is not (see the certificate audit, wording to be confirmed by the company).
-export const DEFAULT_FOOTNOTE = 'Certificate of completion for an online course. It is not a degree, diploma or government-recognised qualification.';
-
 export function generateCertificateHtml(certData: {
   studentName: string;
   courseTitle: string;
   issuedAt: string;
   credentialId: string;
   verifyUrl?: string;
-  /** Who issues it, from the signed record (CERTIFICATE_ISSUER_NAME at issue time). */
+  /** Who issues it and who signs for them, from the signed record. */
   issuerName?: string;
-  /** Optional second line under the issuer, e.g. registered office or CIN (CERTIFICATE_ISSUER_DETAILS). */
-  issuerDetails?: string;
-  /** Small print at the bottom (CERTIFICATE_FOOTNOTE). Falls back to DEFAULT_FOOTNOTE. */
+  issuerCin?: string | null;
+  signatoryName?: string | null;
+  signatoryTitle?: string | null;
+  /** Optional small print at the bottom (CERTIFICATE_FOOTNOTE). None by default. */
   footnote?: string;
 }): string {
   const date = new Date(certData.issuedAt).toLocaleDateString('en-US', {
@@ -34,8 +32,10 @@ export function generateCertificateHtml(certData: {
   const credentialId = escapeHtml(certData.credentialId);
   const verifyUrl = certData.verifyUrl ? escapeHtml(certData.verifyUrl) : '';
   const issuerName = escapeHtml(certData.issuerName || 'SpotCLM Academy');
-  const issuerDetails = certData.issuerDetails ? escapeHtml(certData.issuerDetails) : '';
-  const footnote = escapeHtml(certData.footnote || DEFAULT_FOOTNOTE);
+  const issuerCin = certData.issuerCin ? escapeHtml(certData.issuerCin) : '';
+  const signatoryName = certData.signatoryName ? escapeHtml(certData.signatoryName) : '';
+  const signatoryTitle = certData.signatoryTitle ? escapeHtml(certData.signatoryTitle) : '';
+  const footnote = certData.footnote ? escapeHtml(certData.footnote) : '';
 
   return `
 <!DOCTYPE html>
@@ -151,6 +151,28 @@ export function generateCertificateHtml(certData: {
       color: #475569;
     }
 
+    .signatory {
+      margin: 36px auto 0;
+      width: 260px;
+      text-align: center;
+    }
+
+    .signatory-line {
+      border-top: 1px solid #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .signatory-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .signatory-title {
+      font-size: 12px;
+      color: #64748b;
+    }
+
     .footnote {
       margin-top: 10px;
       font-size: 11px;
@@ -209,8 +231,13 @@ export function generateCertificateHtml(certData: {
         <div class="meta-value">${credentialId}</div>
       </div>
     </div>
-    <div class="issuer">Issued by ${issuerName}${issuerDetails ? ` · ${issuerDetails}` : ''}</div>
-    <div class="footnote">${footnote}</div>
+    ${signatoryName ? `<div class="signatory">
+      <div class="signatory-line"></div>
+      <div class="signatory-name">${signatoryName}</div>
+      <div class="signatory-title">${signatoryTitle ? `${signatoryTitle}, ` : ''}${issuerName}</div>
+    </div>` : ''}
+    <div class="issuer">Issued by ${issuerName}${issuerCin ? ` · CIN ${issuerCin}` : ''}</div>
+    ${footnote ? `<div class="footnote">${footnote}</div>` : ''}
   </div>
   <script>
     // Automatically trigger print dialog so user can save as PDF
