@@ -37,5 +37,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const drafts = ((await db.prepare("SELECT lesson_id, id FROM academy_video_drafts WHERE course_id = ? AND status IN ('approved', 'rendering', 'published') ORDER BY version").bind(d.course_id).all()).results || []) as any[];
   const scripts: Record<string, string> = {};
   for (const r of drafts) scripts[r.lesson_id] = r.id;
-  return corsResponse({ courseId: d.course_id, version: d.version, board: buildBoard(doc, facts, stale.map(s => ({ lessonId: s.lesson_id, kind: s.kind, reason: s.reason })), snippets, scripts) });
+  // learner reports nobody has handled yet (wrong, unclear, typo, audio or picture): a rework item on the lesson (M7)
+  const fb = ((await db.prepare("SELECT lesson_id, COUNT(*) AS n FROM academy_content_feedback WHERE course_id = ? AND status = 'new' AND category IN ('wrong', 'unclear', 'typo', 'audio_video') GROUP BY lesson_id").bind(d.course_id).all()).results || []) as any[];
+  const feedback: Record<string, number> = {};
+  for (const r of fb) feedback[r.lesson_id] = Number(r.n) || 0;
+  return corsResponse({ courseId: d.course_id, version: d.version, board: buildBoard(doc, facts, stale.map(s => ({ lessonId: s.lesson_id, kind: s.kind, reason: s.reason })), snippets, scripts, feedback) });
 };

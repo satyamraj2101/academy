@@ -1,3 +1,4 @@
+import { REASONS } from '../../../../functions/api/admin/academy/_memory';
 import { ModalAccountSelect } from './ModalAccountSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, Pencil, RefreshCw, Save, XCircle } from 'lucide-react';
@@ -27,6 +28,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [comments, setComments] = useState<Record<number, string>>({});
   const [note, setNote] = useState('');
+  const [reasons, setReasons] = useState<Set<string>>(new Set());     // one-tap reasons for a rejection: kept as course memory and told to the AI for this lesson
   const [busy, setBusy] = useState<'' | 'regen' | 'approve' | 'reject' | 'save'>('');
   const [edits, setEdits] = useState<Record<string, SceneEdit>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -34,7 +36,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
 
   useEffect(() => {
     let alive = true;
-    setD(null); setPicked(new Set()); setComments({}); setNote(''); setEdits({}); setOpen(new Set()); setProblems([]);
+    setD(null); setPicked(new Set()); setComments({}); setNote(''); setReasons(new Set()); setEdits({}); setOpen(new Set()); setProblems([]);
     adminFetch(`/academy/video-drafts?id=${encodeURIComponent(draftId)}`).then(r => { if (alive) setD(r as DraftFull); }).catch(e => alive && setError(errorText(e, 'The script could not be opened.')));
     return () => { alive = false; };
   }, [draftId]);
@@ -112,7 +114,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const reject = async () => {
     if (!d) return;
     setBusy('reject');
-    try { await post('/academy/video-drafts', { action: 'reject', draftId: d.id, note: note.trim() || undefined }); toast.success('Script rejected'); onChanged(); onBack(); }
+    try { await post('/academy/video-drafts', { action: 'reject', draftId: d.id, note: note.trim() || undefined, tags: [...reasons] }); toast.success('Script rejected'); onChanged(); onBack(); }
     catch (e) { toast.error('Could not reject', errorText(e)); } finally { setBusy(''); }
   };
 
@@ -204,6 +206,17 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
         {canEdit && (
           <section aria-label="Notes for the whole script">
             <label htmlFor="draft-note" className="text-sm font-semibold text-slate-900">A note for the whole script <span className="font-normal text-slate-500">(optional)</span></label>
+            {editable && (
+              <div className="mt-1 mb-2" role="group" aria-label="Why would you reject this script?">
+                <p className="text-xs text-slate-500 mb-1">Rejecting it? Tap the reasons. They are kept for the course, and the AI is told them the next time it writes this lesson.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {REASONS.map(r => (
+                    <button key={r.key} type="button" aria-pressed={reasons.has(r.key)} onClick={() => setReasons(prev => { const n = new Set(prev); if (n.has(r.key)) n.delete(r.key); else if (n.size < 4) n.add(r.key); return n; })}
+                      className={`min-h-[36px] px-3 rounded-full text-xs border ${reasons.has(r.key) ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>{r.label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <textarea id="draft-note" value={note} onChange={e => setNote(e.target.value)} maxLength={MAX_NOTE} rows={2} placeholder="For example: make the tone a little warmer." className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-indigo-600" />
           </section>
         )}

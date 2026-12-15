@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { toast } from '../../../lib/toast';
-import { boardApi, videoFirstApi, filterRows, parseError, type Board, type BoardRow, type FilterKey, type ViewKey } from './discoveryApi';
+import { boardApi, videoFirstApi, memoryApi, filterRows, parseError, type TimelineEvent, type Board, type BoardRow, type FilterKey, type ViewKey } from './discoveryApi';
 import { BTN_QUIET, CARD, Chip, INPUT } from './ui';
 
 const VIEWS: [ViewKey, string, string][] = [
@@ -69,7 +69,7 @@ export function LessonBoard({ id, courseId }: { id: string; courseId: string | n
       </section>
 
       {open && (
-        <LessonDetail row={open} pos={idx} total={rows.length} builder={builder} refresh={refresh}
+        <LessonDetail courseId={courseId} row={open} pos={idx} total={rows.length} builder={builder} refresh={refresh}
           onPrev={() => idx > 0 && set({ lesson: rows[idx - 1].itemId })} onNext={() => idx >= 0 && idx < rows.length - 1 && set({ lesson: rows[idx + 1].itemId })} onClose={() => set({ lesson: '' })} />
       )}
 
@@ -119,8 +119,10 @@ function FragmentRow({ showModule, row, cols, children }: { showModule: boolean;
 }
 
 /** One lesson with its plan record, text and video side by side (the Everything view, V4). */
-function LessonDetail({ row: r, pos, total, builder, refresh, onPrev, onNext, onClose }: { row: BoardRow; pos: number; total: number; builder: string; refresh: () => Promise<void>; onPrev: () => void; onNext: () => void; onClose: () => void }) {
+function LessonDetail({ courseId, row: r, pos, total, builder, refresh, onPrev, onNext, onClose }: { row: BoardRow; pos: number; total: number; builder: string; courseId: string; refresh: () => Promise<void>; onPrev: () => void; onNext: () => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [timeline, setTimeline] = useState<TimelineEvent[] | null>(null);
+  useEffect(() => { let alive = true; setTimeline(null); if (r.lessonId) memoryApi.timeline(courseId, r.lessonId).then(e => alive && setTimeline(e)).catch(() => alive && setTimeline([])); return () => { alive = false; }; }, [courseId, r.lessonId]);
   const draftText = async () => {
     if (!r.video.scriptId) return;
     let replace = false;
@@ -155,6 +157,16 @@ function LessonDetail({ row: r, pos, total, builder, refresh, onPrev, onNext, on
           {(r.outOfDate.text || r.outOfDate.script || r.outOfDate.video) && <p className="text-amber-900 text-xs">Out of date: {r.outOfDate.reasons.join('; ')}</p>}
         </div>
       </div>
+      <details className="text-sm" open={false}>
+        <summary className="cursor-pointer text-slate-600">History of this lesson{timeline ? ` (${timeline.length})` : ''}</summary>
+        {timeline === null ? <p className="text-xs text-slate-500 mt-1">Loading</p> : timeline.length === 0 ? <p className="text-xs text-slate-500 mt-1">Nothing has happened to this lesson yet.</p> : (
+          <ol className="mt-2 space-y-1.5">
+            {timeline.map((e, i) => (
+              <li key={i} className="text-xs text-slate-700"><span className="text-slate-400 tabular-nums">{new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span> <Chip tone={e.kind === 'rejection' || e.kind === 'feedback' ? 'amber' : 'slate'}>{e.kind}</Chip> {e.who && <span className="font-medium">{e.who}</span>} {e.what}{e.why ? <span className="text-slate-500"> ({e.why})</span> : null}</li>
+            ))}
+          </ol>
+        )}
+      </details>
       {r.lessonId && <Link className="text-sm underline text-indigo-700" to={builder}>Open the course builder to edit this lesson</Link>}
     </section>
   );

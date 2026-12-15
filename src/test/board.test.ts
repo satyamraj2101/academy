@@ -95,3 +95,14 @@ describe('filterRows: a view is a filter, not a copy (V5)', () => {
     expect(filterRows(b.rows, { view: 'everything', filter: 'mine' }).length).toBeGreaterThan(0);
   });
 });
+
+describe('learner reports are rework items (M7)', () => {
+  it('a lesson with unhandled reports says so first, counts as rework, and shows under Failed', () => {
+    const b = buildBoard(doc(), facts(), [], {}, {}, { A: 2 });
+    const a = b.rows.find(r => r.itemId === 'a')!;
+    expect(a.feedback).toBe(2); expect(a.next.label).toMatch(/2 learner reports/); expect(a.done).toBe(true);   // the lesson itself is complete: the reports are a separate item
+    expect(b.counts.rework).toBe(1);
+    expect(filterRows(b.rows, { view: 'everything', filter: 'failed' }).map(r => r.itemId)).toContain('a');
+    expect(nextStep(true, true, 'reviewed', 'live', false, 1).label).toMatch(/1 learner report to look at/);
+  });
+});

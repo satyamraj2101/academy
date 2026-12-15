@@ -4,6 +4,7 @@
 // judge models favour text written by their own family (research on LLM-as-judge self-preference bias). It is advisory: if no reviewer is
 // available the script is still produced and the review pack says it was not reviewed.
 import { createHash } from 'node:crypto';
+import { rulesBlock } from './memory.mjs';
 import { complete, routeFor, thinkingFor } from '../ai.mjs';
 import { parseIssues } from './review-pass.mjs';
 
@@ -141,7 +142,7 @@ export function reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, t
 LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
 LESSON TEXT:
-${source.text}
+${source.text}${rulesBlock(source)}
 
 ${prev ? `The scene before the first one below ends with: "${prev}"\n` : ''}SCENES TO REVIEW (numbered as in the video):
 ${JSON.stringify(items)}
@@ -285,7 +286,7 @@ export async function reviewLesson({ lessonTitle, source, plan, scenes, kinds, e
 ${firstLesson ? `${CAST_NOTE}\n` : ''}LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
 LESSON TEXT:
-${source.text}
+${source.text}${rulesBlock(source)}
 SCENES: ${JSON.stringify(list)}
 Reply with ONLY JSON: {"coverage":[{"objective":1,"taught":true,"checked":true,"note":"empty if fine"}],"issues":[{"type":"order|repeat|empty|ahead","scenes":[5],"action":"rewrite|move|drop","after":4,"note":"what is wrong, in one sentence"}],"summary":"two sentences"}
 "scenes" lists the scene numbers that must CHANGE (for a repeat, the LATER scene). "action": "move" puts that scene after scene "after" (use it when the content is fine but comes too early); "drop" removes a scene that adds nothing; otherwise "rewrite". An empty "issues" list means the lesson is fine.`;

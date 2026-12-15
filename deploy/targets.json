@@ -57,6 +57,11 @@
       "why": "Plan tools"
     },
     {
+      "match": "functions/api/admin/academy/*memory*.ts",
+      "target": "studio",
+      "why": "Course memory: rules and rejections"
+    },
+    {
       "match": "functions/api/admin/academy/_board.ts",
       "target": "studio",
       "why": "Lesson board"

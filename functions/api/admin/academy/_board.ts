@@ -19,12 +19,13 @@ export interface BoardRow {
   text: { state: TextState; chars: number; snippet: string };
   video: { state: VideoState; draft: string | null; scriptId: string | null };   // scriptId: the approved script the text can be drafted from
   outOfDate: { text: boolean; script: boolean; video: boolean; reasons: string[] };
+  feedback: number;                                // learner reports (wrong, unclear, typo, audio/picture) nobody has handled: a rework item (M7)
   next: { label: string; owner: Owner };
   done: boolean;                                   // text reviewed (if any text is expected) and video live (if wanted)
 }
 export interface BoardCounts {
   lessons: number; textReviewed: number; scriptsApproved: number; videosLive: number; videosWanted: number;
-  waitingOnPerson: number; failed: number; outOfDate: number; notCreated: number;
+  waitingOnPerson: number; rework: number; failed: number; outOfDate: number; notCreated: number;
 }
 export interface Board { rows: BoardRow[]; counts: BoardCounts }
 
@@ -52,7 +53,8 @@ export function videoState(f: LessonFact | undefined): VideoState {
 }
 
 /** The next step for the lesson, who it waits on, in plain words. The video path is listed first because the course is video-first (ST-F): either path can go first. */
-export function nextStep(created: boolean, wantVideo: boolean, text: TextState, video: VideoState, stale: boolean): { label: string; owner: Owner } {
+export function nextStep(created: boolean, wantVideo: boolean, text: TextState, video: VideoState, stale: boolean, feedback = 0): { label: string; owner: Owner } {
+  if (created && feedback > 0) return { label: `${feedback} learner report${feedback === 1 ? '' : 's'} to look at: rework the lesson or dismiss`, owner: 'person' };
   if (!created) return { label: 'Create the lesson: bring the course in line with the plan', owner: 'person' };
   if (wantVideo) {
     if (video === 'failed') return { label: 'The video failed: open it and retry', owner: 'person' };
@@ -74,7 +76,7 @@ export function nextStep(created: boolean, wantVideo: boolean, text: TextState, 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 /** Builds the board from the plan, the real course and the open out-of-date marks. `snippets` maps a real lesson id to the start of its text; `scripts` maps it to its newest approved script (the one the text is drafted from). */
-export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: StaleMark[], snippets: Record<string, string> = {}, scripts: Record<string, string> = {}): Board {
+export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: StaleMark[], snippets: Record<string, string> = {}, scripts: Record<string, string> = {}, feedback: Record<string, number> = {}): Board {
   const fact = new Map<string, LessonFact>();
   for (const m of facts?.modules || []) for (const l of m.lessons) fact.set(l.id, l);
   const marks = new Map<string, StaleMark[]>();
@@ -97,7 +99,8 @@ export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: St
       text: { state: t, chars: f?.textChars || 0, snippet: clip((l.lessonId && snippets[l.lessonId]) || '', 600) },
       video: { state: v, draft: f?.draft || null, scriptId: (l.lessonId && scripts[l.lessonId]) || null },
       outOfDate: od,
-      next: nextStep(created, wantVideo, t, v, anyStale),
+      feedback: (l.lessonId && feedback[l.lessonId]) || 0,
+      next: nextStep(created, wantVideo, t, v, anyStale, (l.lessonId && feedback[l.lessonId]) || 0),
       done: created && t === 'reviewed' && (!wantVideo || v === 'live') && !anyStale,
     });
   }));
@@ -109,6 +112,7 @@ export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: St
     videosLive: rows.filter(r => r.video.state === 'live').length,
     videosWanted: rows.filter(r => r.wantVideo).length,
     waitingOnPerson: rows.filter(r => r.next.owner === 'person').length,
+    rework: rows.filter(r => r.feedback > 0).length,
     failed: rows.filter(r => r.video.state === 'failed').length,
     outOfDate: rows.filter(r => r.outOfDate.text || r.outOfDate.script || r.outOfDate.video).length,
     notCreated: rows.filter(r => !r.lessonId).length,
@@ -130,7 +134,7 @@ export function filterRows(rows: BoardRow[], opts: { view: ViewKey; filter: Filt
       case 'mine': return r.next.owner === 'person';
       case 'engine': return r.next.owner === 'engine';
       case 'stale': return r.outOfDate.text || r.outOfDate.script || r.outOfDate.video;
-      case 'failed': return r.video.state === 'failed' || r.video.state === 'rejected';
+      case 'failed': return r.video.state === 'failed' || r.video.state === 'rejected' || r.feedback > 0;
       case 'done': return r.done;
       default: return true;
     }

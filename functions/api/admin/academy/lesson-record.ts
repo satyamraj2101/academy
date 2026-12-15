@@ -1,5 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission } from '../middleware';
 import { parseDoc } from './_planChangeDb';
+import { memoryForLesson } from './_memoryDb';
 
 interface Env { DB?: D1Database }
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -17,15 +18,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const courseId = q.get('courseId') || '', lessonId = q.get('lessonId') || '';
   if (!ID.test(courseId) || !ID.test(lessonId)) return errorResponse('courseId and lessonId are required', 400);
   const row = await db.prepare('SELECT id, doc, version FROM academy_discovery WHERE course_id = ? ORDER BY updated_at DESC LIMIT 1').bind(courseId).first() as any;
-  if (!row) return corsResponse({ record: null });
+  // course memory is told to the writer even when the course has no plan: the rules and what was rejected before (M2, M3, N6)
+  if (!row) return corsResponse({ record: null, memory: await memoryForLesson(db, courseId, lessonId) });
   const doc = parseDoc(row.doc);
   const all = doc.modules.flatMap(m => m.lessons.map(l => ({ m, l })));
   const at = all.findIndex(x => x.l.lessonId === lessonId);
-  if (at < 0) return corsResponse({ record: null });
+  if (at < 0) return corsResponse({ record: null, memory: await memoryForLesson(db, courseId, lessonId) });
   const { m, l } = all[at];
   return corsResponse({
     discoveryId: row.id, version: row.version,
     record: { title: l.title, module: m.title, summary: l.summary, objectives: l.objectives, keyPoints: l.keyPoints, mistake: l.mistake, example: l.example, include: l.include, notes: l.notes },
     before: all[at - 1]?.l.title || '', after: all[at + 1]?.l.title || '',
+    memory: await memoryForLesson(db, courseId, lessonId, { module: m.title, before: all[at - 1]?.l.title || '', after: all[at + 1]?.l.title || '' }),
   });
 };

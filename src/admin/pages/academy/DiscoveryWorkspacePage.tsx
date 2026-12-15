@@ -9,6 +9,7 @@ import { ResourcesTab } from '../../components/discovery/ResourcesTab';
 import { AgentTab, useAgentStore } from '../../components/discovery/AgentTab';
 import { ExportTab } from '../../components/discovery/ExportTab';
 import { FinishTab } from '../../components/discovery/FinishTab';
+import { MemoryTab } from '../../components/discovery/MemoryTab';
 import { LessonBoard } from '../../components/discovery/LessonBoard';
 import { ChangesTab, usePendingChanges } from '../../components/discovery/ChangesTab';
 import { BriefUpload } from '../../components/discovery/BriefUpload';
@@ -21,7 +22,7 @@ import { hours } from '../../components/discovery/draftApply';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, INPUT, Meter } from '../../components/discovery/ui';
 
 const TABS = [
-  ['overview', 'Brief'], ['outline', 'Outline'], ['notes', 'Notes'], ['resources', 'Resources'], ['agent', 'Agent'], ['export', 'Export and import'], ['board', 'Lesson board'], ['changes', 'Changes'], ['finish', 'Create the course'],
+  ['overview', 'Brief'], ['outline', 'Outline'], ['notes', 'Notes'], ['resources', 'Resources'], ['agent', 'Agent'], ['export', 'Export and import'], ['board', 'Lesson board'], ['memory', 'Memory'], ['changes', 'Changes'], ['finish', 'Create the course'],
 ] as const;
 type Tab = TabKey;
 
@@ -107,6 +108,7 @@ export default function DiscoveryWorkspacePage() {
           {tab === 'agent' && <AgentTab id={id} doc={doc} update={s.update} flush={s.save} store={agent} />}
           {tab === 'export' && <ExportTab id={id} flush={s.save} version={s.version} replaceDoc={s.replaceDoc} refreshResources={s.refreshResources} />}
           {tab === 'board' && <LessonBoard id={id} courseId={s.session.course_id} />}
+          {tab === 'memory' && <MemoryTab courseId={s.session.course_id} />}
           {tab === 'changes' && <ChangesTab id={id} flush={s.save} reload={s.reload} onCount={pending.refresh} />}
           {tab === 'finish' && <FinishTab id={id} doc={doc} ready={ready} status={s.session.status} courseId={s.session.course_id} flush={s.save} version={s.version} reload={s.reload} onOpenOutline={() => setTab('outline')} plan={planStatus.plan} planLoading={planStatus.loading} planError={planStatus.error} refreshPlan={planStatus.refresh} />}
         </div>

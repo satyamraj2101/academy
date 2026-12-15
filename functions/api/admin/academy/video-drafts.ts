@@ -8,6 +8,7 @@ import { scriptGate, textFromScript } from './_videoFirst';
 import { realChars } from './_courseChecklist';
 import { replaceSections } from './_lessonVersions';
 import { parseDoc } from './_planChangeDb';
+import { cleanTags } from './_memory';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
@@ -284,11 +285,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
   if (body?.action === 'reject') {
     const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
-    const d = draftId ? await db.prepare('SELECT status, based_on FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    const d = draftId ? await db.prepare('SELECT status, based_on, course_id, lesson_id FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
     if (!d) return errorResponse('Draft not found', 404);
     if (!canMove(d.status, 'rejected')) return errorResponse(`A draft that is "${d.status}" cannot be rejected.`, 409);
     const now = new Date().toISOString();
-    await db.prepare("UPDATE academy_video_drafts SET status = 'rejected', note = COALESCE(?, note), updated_at = ? WHERE id = ?").bind(typeof body?.note === 'string' ? body.note.slice(0, 1500) : null, now, draftId).run();
+    const note = typeof body?.note === 'string' ? body.note.slice(0, 1500) : null;
+    const tags = cleanTags(body?.tags);
+    await db.prepare("UPDATE academy_video_drafts SET status = 'rejected', note = COALESCE(?, note), updated_at = ? WHERE id = ?").bind(note, now, draftId).run();
+    // M2: the reason is kept as course memory, and the next script or review for this lesson is told about it (N6)
+    if (tags.length || (note && note.trim())) await db.prepare('INSERT INTO academy_rejections (id, course_id, lesson_id, draft_id, tags, note, rejected_by, rejected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), d.course_id, d.lesson_id, draftId, JSON.stringify(tags), note, admin.email, now).run();
     // a rejected revision leaves the video that is live as it was: its script becomes the current one again
     if (d.based_on) await db.prepare("UPDATE academy_video_drafts SET status = 'published', updated_at = ? WHERE id = ? AND status = 'superseded' AND video_id IS NOT NULL").bind(now, d.based_on).run();
     await logAdminAction(db, admin.email, 'academy.video_draft.reject', 'draft', draftId, {}, request);

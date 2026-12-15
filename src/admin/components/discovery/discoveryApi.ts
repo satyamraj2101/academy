@@ -61,6 +61,23 @@ export interface StaleRow { id: string; lesson_id: string; kind: string; reason:
 export interface PlanChangeList { version: number; pending: PlanChangeRow[]; decided: PlanChangeRow[]; log: PlanLogRow[]; stale: StaleRow[] }
 export interface DecideResult { ok: true; version: number; applied: number; skipped: number; conflicts: { id: string; label: string; why: string }[]; staleMarked: number }
 
+export interface MemoryRule { id: string; text: string; tag: string; source: string; status: 'active' | 'retired'; created_by: string | null; created_at: string }
+export interface CourseMemory {
+  rules: MemoryRule[]; reasons: { key: string; label: string; rule: string }[];
+  suggestions: { tag: string; label: string; text: string; lessons: string[]; times: number }[];
+  learned: { tag: string; label: string; times: number; lessons: string[] }[];
+  rejections: { lessonId: string; lessonTitle?: string; tags: string[]; note: string; by?: string | null; at: string }[];
+}
+export interface TimelineEvent { at: string; kind: string; who: string; what: string; why?: string }
+export const memoryApi = {
+  get: (courseId: string) => call<CourseMemory>(`/academy/course-memory?courseId=${encodeURIComponent(courseId)}`),
+  add: (courseId: string, text: string, tag = '', fromSuggestion = false) => call<{ id: string }>('/academy/course-memory', json('POST', { action: 'add', courseId, text, tag, fromSuggestion })),
+  edit: (id: string, text: string) => call<{ ok: true }>('/academy/course-memory', json('POST', { action: 'edit', id, text })),
+  retire: (id: string) => call<{ ok: true }>('/academy/course-memory', json('POST', { action: 'retire', id })),
+  restore: (id: string) => call<{ ok: true }>('/academy/course-memory', json('POST', { action: 'restore', id })),
+  timeline: (courseId: string, lessonId: string) => call<{ events: TimelineEvent[] }>(`/academy/lesson-timeline?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}`).then(r => r.events),
+};
+
 export const videoFirstApi = {
   /** ST-I: drafts the lesson text from an approved script. `replace` is needed when the lesson already has text (it is kept in the history). */
   textFromScript: (draftId: string, replace = false) => call<{ ok: true; chars: number; versionKept: boolean; needsReview: true }>('/academy/video-drafts', json('POST', { action: 'text-from-script', draftId, replace })),

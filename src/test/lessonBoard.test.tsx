@@ -5,7 +5,7 @@ import { emptyDoc, newLesson, newModule } from '../../functions/api/admin/academ
 import { buildBoard } from '../../functions/api/admin/academy/_board';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), textFromScript: vi.fn() }));
-vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), boardApi: api, videoFirstApi: api }));
+vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), boardApi: api, videoFirstApi: api, memoryApi: { timeline: async () => [{ at: '2026-12-12T10:00:00Z', kind: 'rejection', who: 'aditya@x.com', what: 'Script rejected', why: 'Repeats itself' }] } }));
 vi.mock('../lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { LessonBoard } from '../admin/components/discovery/LessonBoard';
 
@@ -73,6 +73,14 @@ describe('Lesson board', () => {
     open();
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Plan', selected: true })).toBeInTheDocument());
     expect(screen.getByRole('region', { name: 'Lesson Liability' })).toBeInTheDocument();
+  });
+
+  it('shows the history of the open lesson, with the reason a script was rejected (M1, M2)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Indemnity' }));
+    fireEvent.click(await screen.findByText(/History of this lesson \(1\)/));
+    expect(screen.getByText('Script rejected')).toBeInTheDocument();
+    expect(screen.getByText(/Repeats itself/)).toBeInTheDocument();
   });
 
   it('says the board opens once the course exists', async () => {
