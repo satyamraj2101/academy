@@ -1,0 +1,25 @@
+name: Check Modal workers are current
+
+# Every day, asks each workspace's worker which commit it was deployed from and fails when one is behind main,
+# so GitHub sends a notification. Set the repository variable MODAL_WAKE_URLS to the workers' addresses,
+# comma separated, for example https://satyamraj620--academy-video-web.modal.run. Addresses are not secrets.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Compare each worker with main
+        env:
+          MODAL_WAKE_URLS: ${{ vars.MODAL_WAKE_URLS }}
+        run: node scripts/check-modal-versions.mjs

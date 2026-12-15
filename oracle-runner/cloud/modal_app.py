@@ -37,6 +37,18 @@ def _account_name() -> str:
             name = ""
     return "".join(ch for ch in name.lower() if ch.isalnum() or ch == "-")[:40]
 
+def _deploy_sha() -> str:
+    """The git commit this deployment was built from, so a check can tell whether a workspace is behind main. The deploy workflow sets
+    DEPLOY_SHA; on a machine it falls back to the checkout's HEAD. Not a secret."""
+    sha = os.environ.get("DEPLOY_SHA", "").strip()
+    if not sha:
+        try:
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(RUNNER), capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception:
+            sha = ""
+    return sha if all(c in "0123456789abcdef" for c in sha) and len(sha) in (7, 40) else ""
+
+
 # Rough price of what one scene costs on this container size, for the dry-run estimate (USD per container-second).
 # 2 cores at $0.0000131 per core-second + 4 GiB at $0.00000222 per GiB-second. Check modal.com/pricing; a dry run is only a guide.
 USD_PER_CONTAINER_SECOND = 2 * 0.0000131 + 4 * 0.00000222
@@ -61,7 +73,7 @@ image = (
     .add_local_file(RUNNER / "cloud" / "render_plan.py", "/root/render_plan.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
-    .env({"ACADEMY_MODAL_ACCOUNT": _account_name()})  # last, so the heavy layers above stay cached
+    .env({"ACADEMY_MODAL_ACCOUNT": _account_name(), "DEPLOY_SHA": _deploy_sha()})  # last, so the heavy layers above stay cached
 )
 
 work = modal.Volume.from_name("academy-work", create_if_missing=True)  # scripts persist here, so a paused run resumes later
@@ -489,6 +501,11 @@ def web():
         drain_video_jobs.spawn()
         run_jobs.spawn()
         return {"started": True}
+
+    @api.get("/version")
+    def version():
+        """Which commit and account this worker was deployed from. No secrets."""
+        return {"sha": os.environ.get("DEPLOY_SHA", ""), "account": os.environ.get("ACADEMY_MODAL_ACCOUNT", "")}
 
     return api
 

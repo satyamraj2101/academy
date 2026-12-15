@@ -1,0 +1,59 @@
+name: Deploy video worker to Modal
+
+# Deploys the worker (oracle-runner) to every connected Modal workspace when it changes on main.
+# Tests run first; nothing deploys if they fail. Workspaces deploy one after another, and the
+# rest are skipped if one fails, so a broken change never reaches all of them.
+on:
+  push:
+    branches: [main]
+    paths: ['oracle-runner/**', '.github/workflows/deploy-modal.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-modal
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: oracle-runner } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        # One line per Modal workspace. name: the first part of its wake address
+        # (https://<name>--academy-video-web.modal.run). key: the name in upper case with "-" as "_";
+        # its token secrets are MODAL_TOKEN_ID_<key> and MODAL_TOKEN_SECRET_<key>.
+        include:
+          - { name: satyamraj620, key: SATYAMRAJ620 }
+    defaults: { run: { working-directory: oracle-runner } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m pip install --quiet modal
+      - name: Deploy to ${{ matrix.name }}
+        env:
+          MODAL_TOKEN_ID: ${{ secrets[format('MODAL_TOKEN_ID_{0}', matrix.key)] }}
+          MODAL_TOKEN_SECRET: ${{ secrets[format('MODAL_TOKEN_SECRET_{0}', matrix.key)] }}
+          ACADEMY_MODAL_ACCOUNT: ${{ matrix.name }}
+          DEPLOY_SHA: ${{ github.sha }}
+          PYTHONUTF8: '1'
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::error::The repository secrets MODAL_TOKEN_ID_${{ matrix.key }} and MODAL_TOKEN_SECRET_${{ matrix.key }} are not set"; exit 1
+          fi
+          python -X utf8 -m modal deploy cloud/modal_app.py
