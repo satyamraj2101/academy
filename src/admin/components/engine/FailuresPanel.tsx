@@ -26,7 +26,7 @@ export function useUnseen(courseId?: string) {
 }
 
 /** What stopped and why, in plain words with one next step (F3), what waits for free quota (F1), the pause switch (X7), and what happened while you were away (S9, F9). */
-export function FailuresPanel({ courseId }: { courseId?: string }) {
+export function FailuresPanel({ courseId, show = 'all' }: { courseId?: string; show?: 'all' | 'failures' | 'spending' }) {
   const [d, setD] = useState<FailuresData | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,8 +48,10 @@ export function FailuresPanel({ courseId }: { courseId?: string }) {
   const s = d.summary;
   const again = (i: FailureItem) => act(() => adminFetch('/academy/video-drafts', { method: 'POST', body: JSON.stringify({ action: 'write', courseId: i.courseId, lessonId: i.lessonId }) }), 'Writing it again');
 
+  const showFailures = show !== 'spending', showSpending = show !== 'failures';
   return (
     <div className="space-y-5">
+      {showFailures && <>
       <section className={`${CARD} space-y-3`} aria-label="Engine switch">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[14rem]">
@@ -66,7 +68,9 @@ export function FailuresPanel({ courseId }: { courseId?: string }) {
         </p>
       </section>
 
-      {!courseId && d.spend && (
+      </>}
+
+      {showSpending && !courseId && d.spend && (
         <section className={`${CARD} space-y-2`} aria-label="Spending">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[14rem]">
@@ -80,6 +84,7 @@ export function FailuresPanel({ courseId }: { courseId?: string }) {
         </section>
       )}
 
+      {showFailures && <>
       {d.feed.length > 0 && (
         <section className={`${CARD} space-y-2`} aria-label="While you were away">
           <div className="flex items-center gap-2"><h2 className="text-base font-medium text-slate-900 flex-1">{d.unseen ? `While you were away (${d.unseen} new)` : 'Recent'}</h2>
@@ -112,6 +117,17 @@ export function FailuresPanel({ courseId }: { courseId?: string }) {
       {d.repeats.length > 0 && <section className={`${CARD} space-y-1`} aria-label="Rendered too often"><h2 className="text-base font-medium text-slate-900">Rendered too often</h2><ul className="text-sm text-slate-700 space-y-1">{d.repeats.map(r => <li key={r.lessonId}><span className="font-medium">{r.title || 'A lesson'}:</span> {r.next}</li>)}</ul></section>}
       {d.unrebuildable.length > 0 && <section className={`${CARD} space-y-1`} aria-label="Cannot be rebuilt"><h2 className="text-base font-medium text-slate-900">Videos that could not be rebuilt</h2><p className="text-xs text-slate-500">The script this video was made from was not kept.</p><ul className="text-sm text-slate-700">{d.unrebuildable.map(r => <li key={r.lessonId}>{r.title}</li>)}</ul></section>}
       <p className="text-xs text-slate-500">{d.backup.note}</p>
+      </>}
     </div>
   );
+}
+
+/** The failures data on its own, for the overview (pause state, what failed, what waits). A page that does not answer in the right shape gives null. */
+export function useFailures(courseId?: string) {
+  const [d, setD] = useState<FailuresData | null>(null);
+  const load = useCallback(async () => {
+    try { const r = await adminFetch(`/academy/failures${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ''}`) as FailuresData; setD(r?.paused && Array.isArray(r.items) ? r : null); } catch { setD(null); }
+  }, [courseId]);
+  useEffect(() => { void load(); const t = window.setInterval(() => void load(), 30_000); return () => window.clearInterval(t); }, [load]);
+  return { data: d, reload: load };
 }
