@@ -20,11 +20,12 @@ function d1(sqlite: DatabaseSync) {
 describe('GET /lesson-board', () => {
   it('returns the board with text start and out-of-date marks, and refuses a bad id', async () => {
     const sqlite = new DatabaseSync(':memory:');
-    sqlite.exec(readFileSync('migrations/0038_course_discovery.sql', 'utf8') + readFileSync('migrations/0044_plan_changes.sql', 'utf8'));
+    sqlite.exec(readFileSync('migrations/0038_course_discovery.sql', 'utf8') + readFileSync('migrations/0044_plan_changes.sql', 'utf8') + readFileSync('migrations/0037_video_workflow.sql', 'utf8'));
     sqlite.exec(`CREATE TABLE academy_modules (id TEXT, course_id TEXT); CREATE TABLE academy_lessons (id TEXT, module_id TEXT, title TEXT);
       CREATE TABLE academy_lesson_sections (id TEXT, lesson_id TEXT, section_type TEXT, sort_order INT, content TEXT);
       INSERT INTO academy_modules VALUES ('M1', 'C1'); INSERT INTO academy_lessons VALUES ('L1', 'M1', 'Indemnity');
       INSERT INTO academy_lesson_sections VALUES ('s1', 'L1', 'markdown', 1, 'Indemnity   means\n paying for loss.');
+      INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, created_at, updated_at) VALUES ('dr1', 'C1', 'L1', 1, 'approved', 'now', 'now');
       INSERT INTO academy_stale VALUES ('x1', 'C1', 'L1', 'script', 'ch', 'The course builder: title changed', 'now', NULL, NULL);
       INSERT INTO academy_stale VALUES ('x2', 'C1', 'L1', 'text', 'ch', 'old', 'now', 'later', 'a@x.com');`);
     const doc = emptyDoc(); doc.modules = [{ ...newModule('Risk'), id: 'm1', moduleId: 'M1', lessons: [{ ...newLesson('Indemnity'), id: 'a', lessonId: 'L1' }, { ...newLesson('Caps'), id: 'b' }] }];
@@ -36,6 +37,7 @@ describe('GET /lesson-board', () => {
     expect(res.status).toBe(200);
     expect(j.board.rows.map((r: any) => r.title)).toEqual(['Indemnity', 'Caps']);
     expect(j.board.rows[0]).toMatchObject({ video: { state: 'review' }, outOfDate: { script: true, text: false }, text: { snippet: 'Indemnity means paying for loss.' } });
+    expect(j.board.rows[0].video.scriptId).toBe('dr1');
     expect(j.board.rows[1].lessonId).toBeNull();
     expect(j.board.counts).toMatchObject({ lessons: 2, outOfDate: 1, notCreated: 1 });
     expect((await onRequestGet({ request: new Request('https://x.test/api?discoveryId=bad id'), env: {} } as any)).status).toBe(400);

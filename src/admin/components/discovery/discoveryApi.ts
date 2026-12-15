@@ -61,6 +61,11 @@ export interface StaleRow { id: string; lesson_id: string; kind: string; reason:
 export interface PlanChangeList { version: number; pending: PlanChangeRow[]; decided: PlanChangeRow[]; log: PlanLogRow[]; stale: StaleRow[] }
 export interface DecideResult { ok: true; version: number; applied: number; skipped: number; conflicts: { id: string; label: string; why: string }[]; staleMarked: number }
 
+export const videoFirstApi = {
+  /** ST-I: drafts the lesson text from an approved script. `replace` is needed when the lesson already has text (it is kept in the history). */
+  textFromScript: (draftId: string, replace = false) => call<{ ok: true; chars: number; versionKept: boolean; needsReview: true }>('/academy/video-drafts', json('POST', { action: 'text-from-script', draftId, replace })),
+};
+
 export const boardApi = {
   get: (discoveryId: string) => call<{ courseId: string | null; version: number; board: Board; error?: string }>(`/academy/lesson-board?discoveryId=${encodeURIComponent(discoveryId)}`),
 };

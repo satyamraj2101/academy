@@ -4,8 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { emptyDoc, newLesson, newModule } from '../../functions/api/admin/academy/_discovery';
 import { buildBoard } from '../../functions/api/admin/academy/_board';
 
-const api = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), boardApi: api }));
+const api = vi.hoisted(() => ({ get: vi.fn(), textFromScript: vi.fn() }));
+vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), boardApi: api, videoFirstApi: api }));
+vi.mock('../lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { LessonBoard } from '../admin/components/discovery/LessonBoard';
 
 const d = emptyDoc();
@@ -17,7 +18,7 @@ const facts = { course: { id: 'C', title: '', description: '', level: '', durati
   { id: 'A', title: 'Indemnity', sort: 1, textChars: 500, review: 'reviewed' as const, hasVideo: false, draft: 'review', assignments: 0 },
   { id: 'B', title: 'Liability', sort: 2, textChars: 0, review: 'none' as const, hasVideo: false, draft: null, assignments: 0 },
 ] }] };
-const board = () => buildBoard(d, facts, [{ lessonId: 'B', kind: 'text', reason: 'The course builder: summary changed' }], { A: 'Indemnity means paying for loss.' });
+const board = () => buildBoard(d, facts, [{ lessonId: 'B', kind: 'text', reason: 'The course builder: summary changed' }], { A: 'Indemnity means paying for loss.' }, { A: 'draft-a' });
 const open = () => render(<MemoryRouter><LessonBoard id="d1" courseId="C" /></MemoryRouter>);
 
 beforeEach(() => { localStorage.clear(); api.get.mockReset(); api.get.mockResolvedValue({ courseId: 'C', version: 1, board: board() }); });
@@ -52,6 +53,16 @@ describe('Lesson board', () => {
     expect(within(panel).getByText('Script in review')).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: 'Next lesson' }));
     expect(await screen.findByRole('region', { name: 'Lesson Liability' })).toBeInTheDocument();
+  });
+
+  it('drafts the text from the approved script when asked, and refreshes', async () => {
+    api.textFromScript.mockResolvedValue({ ok: true, chars: 900, versionKept: false, needsReview: true });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Indemnity' }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: /write the text again from the script/i }));
+    await waitFor(() => expect(api.textFromScript).toHaveBeenCalledWith('draft-a', true));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
   });
 
   it('remembers the view, the filter and the open lesson for the course (V6)', async () => {

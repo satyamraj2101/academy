@@ -47,7 +47,9 @@ describe('nextStep', () => {
     expect(nextStep(false, true, 'none', 'none', false)).toMatchObject({ owner: 'person' });
     expect(nextStep(true, true, 'none', 'none', false).label).toBe('Write the script');
     expect(nextStep(true, true, 'reviewed', 'rendering', false)).toMatchObject({ label: 'The video is rendering', owner: 'engine' });
-    expect(nextStep(true, true, 'none', 'live', false).label).toBe('Write the lesson text');
+    expect(nextStep(true, true, 'none', 'live', false).label).toBe('Draft the lesson text from the script');
+    expect(nextStep(true, true, 'none', 'review', false).label).toBe('Review the script');
+    expect(nextStep(true, false, 'none', 'none', false).label).toBe('Write the lesson text');
     expect(nextStep(true, false, 'written', 'none', false).label).toBe('Review the lesson text');
     expect(nextStep(true, true, 'reviewed', 'live', false)).toMatchObject({ label: 'Done', owner: 'none' });
     expect(nextStep(true, true, 'reviewed', 'live', true).label).toBe('Check what is out of date');

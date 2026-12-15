@@ -5,7 +5,7 @@
 // out, it waits when the next slot is close (AI_SLEEP_MAX_MS, default 20 minutes) and otherwise stops and reports what is left.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchLesson, lessonToScript, lessonSource } from '../video/lesson-to-script.mjs';
+import { fetchLesson, lessonToScript, sourceMatches } from '../video/lesson-to-script.mjs';
 import { quotaSnapshot } from '../ai.mjs';
 
 const args = process.argv.slice(2);
@@ -26,7 +26,7 @@ for (const lessonId of ids.split(',').filter(Boolean)) {
   if (existsSync(file)) {
     try {
       const prev = JSON.parse(readFileSync(file, 'utf8'));
-      if (prev.source?.hash === lessonSource(found.lesson).hash) { results.push({ lessonId, ok: true, reused: true, title: prev.title, scenes: prev.scenes.length, warnings: 0, ai: 'saved', attempts: 0 }); log(`reusing saved script for ${found.lesson.title}`); continue; }
+      if (sourceMatches(prev, found.lesson)) { results.push({ lessonId, ok: true, reused: true, title: prev.title, scenes: prev.scenes.length, warnings: 0, ai: 'saved', attempts: 0 }); log(`reusing saved script for ${found.lesson.title}`); continue; }
     } catch { /* unreadable: write it again */ }
   }
   for (let round = 0; ; round++) {

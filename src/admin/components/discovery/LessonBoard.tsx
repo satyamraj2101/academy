@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { boardApi, filterRows, parseError, type Board, type BoardRow, type FilterKey, type ViewKey } from './discoveryApi';
+import { toast } from '../../../lib/toast';
+import { boardApi, videoFirstApi, filterRows, parseError, type Board, type BoardRow, type FilterKey, type ViewKey } from './discoveryApi';
 import { BTN_QUIET, CARD, Chip, INPUT } from './ui';
 
 const VIEWS: [ViewKey, string, string][] = [
@@ -68,7 +69,7 @@ export function LessonBoard({ id, courseId }: { id: string; courseId: string | n
       </section>
 
       {open && (
-        <LessonDetail row={open} pos={idx} total={rows.length} builder={builder}
+        <LessonDetail row={open} pos={idx} total={rows.length} builder={builder} refresh={refresh}
           onPrev={() => idx > 0 && set({ lesson: rows[idx - 1].itemId })} onNext={() => idx >= 0 && idx < rows.length - 1 && set({ lesson: rows[idx + 1].itemId })} onClose={() => set({ lesson: '' })} />
       )}
 
@@ -118,7 +119,16 @@ function FragmentRow({ showModule, row, cols, children }: { showModule: boolean;
 }
 
 /** One lesson with its plan record, text and video side by side (the Everything view, V4). */
-function LessonDetail({ row: r, pos, total, builder, onPrev, onNext, onClose }: { row: BoardRow; pos: number; total: number; builder: string; onPrev: () => void; onNext: () => void; onClose: () => void }) {
+function LessonDetail({ row: r, pos, total, builder, refresh, onPrev, onNext, onClose }: { row: BoardRow; pos: number; total: number; builder: string; refresh: () => Promise<void>; onPrev: () => void; onNext: () => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const draftText = async () => {
+    if (!r.video.scriptId) return;
+    let replace = false;
+    if (r.text.chars >= 120) { if (!window.confirm('This lesson already has text. Write it again from the script? The current text is kept in the lesson history.')) return; replace = true; }
+    setBusy(true);
+    try { await videoFirstApi.textFromScript(r.video.scriptId, replace); toast.success('Text drafted from the script', 'It still needs your review before the lesson can go live.'); await refresh(); }
+    catch (e) { toast.error(parseError(e).message); } finally { setBusy(false); }
+  };
   return (
     <section className={`${CARD} space-y-3`} aria-label={`Lesson ${r.title}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -138,6 +148,7 @@ function LessonDetail({ row: r, pos, total, builder, onPrev, onNext, onClose }: 
         <div className="space-y-1"><h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Lesson text</h4>
           <Chip tone={tone(r.text.state === 'reviewed', r.text.state === 'stale')}>{TEXT_LABEL[r.text.state]}</Chip>
           <p className="text-slate-600 whitespace-pre-wrap">{r.text.snippet || 'No text yet.'}</p>
+          {r.video.scriptId && <button type="button" className={BTN_QUIET} disabled={busy} onClick={() => void draftText()}>{r.text.chars ? 'Write the text again from the script' : 'Draft the text from the script'}</button>}
         </div>
         <div className="space-y-1"><h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Video</h4>
           {r.wantVideo ? <Chip tone={tone(r.video.state === 'live', r.video.state === 'failed' || r.video.state === 'rejected')}>{VIDEO_LABEL[r.video.state]}</Chip> : <span className="text-slate-500">No video planned for this lesson.</span>}

@@ -4,13 +4,16 @@ import { budgetFrom, overBudgetMessage, wouldExceed } from './_aiBudget';
 import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, briefProgress, blockingOf, canMove, reviewPending, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
+import { scriptGate, textFromScript } from './_videoFirst';
+import { replaceSections } from './_lessonVersions';
+import { parseDoc } from './_planChangeDb';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 const ID = /^[\w-]{1,80}$/;
-const MIN_TEXT = 120;                 // the script needs this much lesson text to work from
+const MIN_TEXT = 120;                 // the script needs this much lesson text to work from, or a complete lesson record in the plan (ST-G)
 const MAX_BATCH = 60;
 const MAX_JSON = 450_000;             // one JSON column; D1 rows are limited to 1 MB
 const J = (s: string | null | undefined) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
@@ -29,6 +32,14 @@ async function lessonInfo(db: D1Database, courseId: string, lessonId: string) {
     else { try { videoId = JSON.parse(s.content)?.videoId || videoId; } catch { /* not a video block we can read */ } }
   }
   return { id: l.id as string, title: l.title as string, chars, videoId };
+}
+
+/** The lesson's record in the course plan (summary, goals, key points), or null when the course has no plan or the plan does not know the lesson. */
+async function planRecord(db: D1Database, courseId: string, lessonId: string) {
+  const row = await db.prepare('SELECT doc FROM academy_discovery WHERE course_id = ? ORDER BY updated_at DESC LIMIT 1').bind(courseId).first() as any;
+  if (!row) return null;
+  for (const m of parseDoc(row.doc).modules) for (const l of m.lessons) if (l.lessonId === lessonId) return l;
+  return null;
 }
 
 /** The video students watch now (the lesson's own video block, not the newest draft marked published). */
@@ -127,7 +138,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!info) return errorResponse('Lesson not found in this course', 404);
     const gate = await briefGate(db, req.courseId);
     if (!gate.ok) return corsResponse({ error: 'Answer the required course questions first.', missing: gate.missing }, 409);
-    if (info.chars < MIN_TEXT && !req.basedOn) return errorResponse(`This lesson has too little text (${info.chars} characters; it needs ${MIN_TEXT}). Write the lesson first.`, 409);
+    if (!req.basedOn) {
+      const g = scriptGate(info.chars, await planRecord(db, req.courseId, req.lessonId));
+      if ('error' in g) return errorResponse(g.error, 409);
+    }
     if (await busyLesson(db, req.lessonId)) return errorResponse('A script or video for this lesson is already being made. Wait for it to finish.', 409);
     if (req.basedOn) {
       const base = await db.prepare('SELECT id, lesson_id, status, parts FROM academy_video_drafts WHERE id = ?').bind(req.basedOn).first() as any;
@@ -151,7 +165,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     for (const lessonId of ids) {
       const info = await lessonInfo(db, courseId, lessonId);
       if (!info) continue;
-      if (info.chars < MIN_TEXT) { skipped.push({ lessonId, why: 'too little lesson text' }); continue; }
+      const g = scriptGate(info.chars, await planRecord(db, courseId, lessonId));
+      if ('error' in g) { skipped.push({ lessonId, why: g.error }); continue; }
       if (await busyLesson(db, lessonId)) { skipped.push({ lessonId, why: 'already being made' }); continue; }
       const open = await db.prepare("SELECT status FROM academy_video_drafts WHERE lesson_id = ? AND status IN ('review', 'approved', 'published') LIMIT 1").bind(lessonId).first() as any;
       if (open && !body?.again) { skipped.push({ lessonId, why: open.status === 'published' ? 'already has a video made this way' : 'already has a script to review' }); continue; }
@@ -295,7 +310,25 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return corsResponse({ ok: true, dismissed: review.dismissed });
   }
 
-  return errorResponse('action must be write, write-all, approve, reject, edit, import or dismiss', 400);
+  // ST-I: the lesson text of a video-first lesson is drafted from its approved script. A person's text is never overwritten without asking (N5).
+  if (body?.action === 'text-from-script') {
+    const draftId = typeof body?.draftId === 'string' && ID.test(body.draftId) ? body.draftId : '';
+    const d = draftId ? await db.prepare('SELECT id, course_id, lesson_id, status, script FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any : null;
+    if (!d) return errorResponse('Draft not found', 404);
+    if (!['approved', 'rendering', 'published'].includes(d.status)) return errorResponse(`The text is written from an approved script. This script is "${d.status}".`, 409);
+    const info = await lessonInfo(db, d.course_id, d.lesson_id);
+    if (!info) return errorResponse('Lesson not found in this course', 404);
+    if (info.chars >= MIN_TEXT && body?.replace !== true) return corsResponse({ error: 'This lesson already has text. Ask to replace it to write it again from the script; the current text is kept in the lesson history.', chars: info.chars, needsReplace: true }, 409);
+    const text = textFromScript(J(d.script));
+    if (!text) return errorResponse('This script has nothing to write text from.', 422);
+    const { results } = await db.prepare('SELECT section_type, content, is_mandatory FROM academy_lesson_sections WHERE lesson_id = ? ORDER BY sort_order').bind(d.lesson_id).all();
+    const rest = ((results || []) as any[]).filter(r => r.section_type !== 'markdown');
+    const r = await replaceSections(db, d.lesson_id, [{ section_type: 'markdown', content: text, is_mandatory: 1 }, ...rest], admin.email, 'save');
+    await logAdminAction(db, admin.email, 'academy.lesson.text_from_script', 'lesson', d.lesson_id, { draftId, chars: text.length, replaced: info.chars > 0, versionKept: r.kept }, request);
+    return corsResponse({ ok: true, chars: text.length, versionKept: r.kept, needsReview: true });
+  }
+
+  return errorResponse('action must be write, write-all, approve, reject, edit, import, text-from-script or dismiss', 400);
 };
 
 // PATCH /video-drafts { id, status?, script?, parts?, plan?, review?, error?, videoId?, briefChars? }  — the cloud worker only

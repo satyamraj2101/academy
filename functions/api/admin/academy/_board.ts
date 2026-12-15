@@ -17,7 +17,7 @@ export interface BoardRow {
   plan: { summary: string; objectives: string[]; keyPoints: string[] };
   wantVideo: boolean;
   text: { state: TextState; chars: number; snippet: string };
-  video: { state: VideoState; draft: string | null };
+  video: { state: VideoState; draft: string | null; scriptId: string | null };   // scriptId: the approved script the text can be drafted from
   outOfDate: { text: boolean; script: boolean; video: boolean; reasons: string[] };
   next: { label: string; owner: Owner };
   done: boolean;                                   // text reviewed (if any text is expected) and video live (if wanted)
@@ -63,7 +63,7 @@ export function nextStep(created: boolean, wantVideo: boolean, text: TextState, 
     if (video === 'approved') return { label: 'The video is waiting to render', owner: 'engine' };
     if (video === 'rendering') return { label: 'The video is rendering', owner: 'engine' };
   }
-  if (text === 'none') return { label: 'Write the lesson text', owner: 'person' };
+  if (text === 'none') return { label: ['approved', 'rendering', 'live'].includes(video) ? 'Draft the lesson text from the script' : 'Write the lesson text', owner: 'person' };
   if (text === 'short') return { label: 'The lesson text is too short: write more', owner: 'person' };
   if (text === 'written') return { label: 'Review the lesson text', owner: 'person' };
   if (text === 'stale') return { label: 'The text changed since it was reviewed: review again', owner: 'person' };
@@ -73,8 +73,8 @@ export function nextStep(created: boolean, wantVideo: boolean, text: TextState, 
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
-/** Builds the board from the plan, the real course and the open out-of-date marks. `snippets` maps a real lesson id to the start of its text. */
-export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: StaleMark[], snippets: Record<string, string> = {}): Board {
+/** Builds the board from the plan, the real course and the open out-of-date marks. `snippets` maps a real lesson id to the start of its text; `scripts` maps it to its newest approved script (the one the text is drafted from). */
+export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: StaleMark[], snippets: Record<string, string> = {}, scripts: Record<string, string> = {}): Board {
   const fact = new Map<string, LessonFact>();
   for (const m of facts?.modules || []) for (const l of m.lessons) fact.set(l.id, l);
   const marks = new Map<string, StaleMark[]>();
@@ -95,7 +95,7 @@ export function buildBoard(doc: DiscoveryDoc, facts: PlanFacts | null, stale: St
       plan: { summary: l.summary, objectives: l.objectives, keyPoints: l.keyPoints },
       wantVideo,
       text: { state: t, chars: f?.textChars || 0, snippet: clip((l.lessonId && snippets[l.lessonId]) || '', 600) },
-      video: { state: v, draft: f?.draft || null },
+      video: { state: v, draft: f?.draft || null, scriptId: (l.lessonId && scripts[l.lessonId]) || null },
       outOfDate: od,
       next: nextStep(created, wantVideo, t, v, anyStale),
       done: created && t === 'reviewed' && (!wantVideo || v === 'live') && !anyStale,

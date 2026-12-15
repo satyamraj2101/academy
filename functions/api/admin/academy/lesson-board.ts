@@ -33,5 +33,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const snippets: Record<string, string> = {};
   for (const r of snip) if (!snippets[r.lesson_id]) snippets[r.lesson_id] = String(r.head || '').replace(/\s+/g, ' ').trim();
 
-  return corsResponse({ courseId: d.course_id, version: d.version, board: buildBoard(doc, facts, stale.map(s => ({ lessonId: s.lesson_id, kind: s.kind, reason: s.reason })), snippets) });
+  // the newest script a person approved for each lesson: the text can be drafted from it (ST-I)
+  const drafts = ((await db.prepare("SELECT lesson_id, id FROM academy_video_drafts WHERE course_id = ? AND status IN ('approved', 'rendering', 'published') ORDER BY version").bind(d.course_id).all()).results || []) as any[];
+  const scripts: Record<string, string> = {};
+  for (const r of drafts) scripts[r.lesson_id] = r.id;
+  return corsResponse({ courseId: d.course_id, version: d.version, board: buildBoard(doc, facts, stale.map(s => ({ lessonId: s.lesson_id, kind: s.kind, reason: s.reason })), snippets, scripts) });
 };
