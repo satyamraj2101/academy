@@ -9,6 +9,7 @@ import { ResourcesTab } from '../../components/discovery/ResourcesTab';
 import { AgentTab, useAgentStore } from '../../components/discovery/AgentTab';
 import { ExportTab } from '../../components/discovery/ExportTab';
 import { FinishTab } from '../../components/discovery/FinishTab';
+import { ChangesTab, usePendingChanges } from '../../components/discovery/ChangesTab';
 import { BriefUpload } from '../../components/discovery/BriefUpload';
 import { DraftStudio } from '../../components/discovery/DraftStudio';
 import { useDraftJob } from '../../components/discovery/useDraftJob';
@@ -19,7 +20,7 @@ import { hours } from '../../components/discovery/draftApply';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, INPUT, Meter } from '../../components/discovery/ui';
 
 const TABS = [
-  ['overview', 'Brief'], ['outline', 'Outline'], ['notes', 'Notes'], ['resources', 'Resources'], ['agent', 'Agent'], ['export', 'Export and import'], ['finish', 'Create the course'],
+  ['overview', 'Brief'], ['outline', 'Outline'], ['notes', 'Notes'], ['resources', 'Resources'], ['agent', 'Agent'], ['export', 'Export and import'], ['changes', 'Changes'], ['finish', 'Create the course'],
 ] as const;
 type Tab = TabKey;
 
@@ -32,6 +33,7 @@ export default function DiscoveryWorkspacePage() {
   const s = useDiscoverySession(id);
   const [tab, setTab] = useState<Tab>('overview');
   const agent = useAgentStore();
+  const pending = usePendingChanges(id);
   const job = useDraftJob(id);
   const planStatus = usePlanStatus(id, s.session?.course_id ?? null);
   const wasActive = useRef(false);
@@ -83,7 +85,7 @@ export default function DiscoveryWorkspacePage() {
         {TABS.map(([k, name]) => { const label = k === 'finish' && s.session?.course_id ? 'Course status' : name; return (
           <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="d-panel" onClick={() => setTab(k)}
             className={`shrink-0 min-h-[44px] px-3 text-sm border-b-2 -mb-px ${tab === k ? 'border-indigo-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-            {label}{k === 'outline' && doc.modules.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{doc.modules.length}</span> : null}{k === 'resources' && s.resources.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{s.resources.length}</span> : null}
+            {label}{k === 'outline' && doc.modules.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{doc.modules.length}</span> : null}{k === 'changes' && pending.count ? <span className="ml-1.5 text-xs rounded-full bg-amber-100 text-amber-900 px-1.5 tabular-nums">{pending.count}</span> : null}{k === 'resources' && s.resources.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{s.resources.length}</span> : null}
           </button>
         ); })}
       </div>
@@ -102,6 +104,7 @@ export default function DiscoveryWorkspacePage() {
           {tab === 'resources' && <ResourcesTab id={id} resources={s.resources} refresh={s.refreshResources} update={s.update} job={job} flush={s.save} />}
           {tab === 'agent' && <AgentTab id={id} doc={doc} update={s.update} flush={s.save} store={agent} />}
           {tab === 'export' && <ExportTab id={id} flush={s.save} version={s.version} replaceDoc={s.replaceDoc} refreshResources={s.refreshResources} />}
+          {tab === 'changes' && <ChangesTab id={id} flush={s.save} reload={s.reload} onCount={pending.refresh} />}
           {tab === 'finish' && <FinishTab id={id} doc={doc} ready={ready} status={s.session.status} courseId={s.session.course_id} flush={s.save} version={s.version} reload={s.reload} onOpenOutline={() => setTab('outline')} plan={planStatus.plan} planLoading={planStatus.loading} planError={planStatus.error} refreshPlan={planStatus.refresh} />}
         </div>
 

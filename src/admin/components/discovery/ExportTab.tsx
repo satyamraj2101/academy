@@ -43,7 +43,8 @@ export function ExportTab({ id, flush, version, replaceDoc, refreshResources }: 
     setBusy(true);
     try {
       const r = await discoveryApi.applyImport(id, file, preview.baseVersion, removals);
-      if (r.applied && r.doc && r.version) { replaceDoc(r.doc, r.version); await refreshResources(); toast.success(`${r.changes.length} change${r.changes.length === 1 ? '' : 's'} applied`); }
+      await refreshResources();
+      if (r.proposed) { toast.success(`${r.changes.length} change${r.changes.length === 1 ? '' : 's'} sent for approval`, 'The plan is not changed until an admin approves it in the Changes tab.'); window.dispatchEvent(new CustomEvent('plan-changes-updated')); }
       else toast.success('Nothing needed changing');
       setFile(null); setPreview(null); if (input.current) input.current.value = '';
     } catch (e) { const err = parseError(e); toast.error(err.message); if (err.conflict) await check(file); } finally { setBusy(false); }
@@ -71,7 +72,7 @@ export function ExportTab({ id, flush, version, replaceDoc, refreshResources }: 
       <section className={`${CARD} space-y-3`}>
         <div>
           <h2 className="text-base font-medium text-slate-900">Import a zip</h2>
-          <p className="text-xs text-slate-500">Read a zip made by the export, after you or your AI changed it. Nothing is saved until you apply.</p>
+          <p className="text-xs text-slate-500">Read a zip made by the export, after you or your AI changed it. The plan is not changed by the import: the changes wait in the Changes tab for an admin to approve.</p>
         </div>
         <input ref={input} type="file" accept=".zip,application/zip" className="sr-only" aria-label="Choose the zip" onChange={e => { const f = e.target.files?.[0] || null; setFile(f); setPreview(null); if (f) void check(f); }} />
         <button type="button" className={BTN_QUIET} disabled={busy} onClick={() => input.current?.click()}>
@@ -101,7 +102,7 @@ export function ExportTab({ id, flush, version, replaceDoc, refreshResources }: 
                   <span>Also remove what is missing from the zip <span className="text-slate-500">(lessons, notes or glossary terms whose files were deleted)</span></span>
                 </label>
                 <div className="flex gap-2">
-                  <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => void apply()}>Apply {preview.changes.length} change{preview.changes.length === 1 ? '' : 's'}</button>
+                  <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => void apply()}>Send {preview.changes.length} change{preview.changes.length === 1 ? '' : 's'} for approval</button>
                   <button type="button" className={BTN_QUIET} onClick={() => { setFile(null); setPreview(null); if (input.current) input.current.value = ''; }}>Cancel</button>
                 </div>
               </>

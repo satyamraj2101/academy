@@ -1,6 +1,6 @@
 import { lessonsOf, type DiscoveryDoc, type Readiness, type ResourceMeta } from './discoveryApi';
 
-export type TabKey = 'overview' | 'outline' | 'notes' | 'resources' | 'agent' | 'export' | 'finish';
+export type TabKey = 'overview' | 'outline' | 'notes' | 'resources' | 'agent' | 'export' | 'changes' | 'finish';
 export interface NextStep { tab: TabKey; title: string; why: string }
 
 /** The one thing to do next, from where the discovery stands. Plain rules, so the creator is never left wondering. */

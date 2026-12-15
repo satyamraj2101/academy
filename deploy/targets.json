@@ -57,6 +57,11 @@
       "why": "Plan tools"
     },
     {
+      "match": "functions/api/admin/academy/plan-*.ts",
+      "target": "studio",
+      "why": "Plan change approval and log"
+    },
+    {
       "match": "functions/api/admin/academy/_restructure.ts",
       "target": "studio",
       "why": "Merging and splitting lessons"
