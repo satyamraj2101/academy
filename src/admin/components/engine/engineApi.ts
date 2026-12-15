@@ -2,7 +2,7 @@ import { modalAccountBody } from '../../modalAccount';
 import { adminFetch } from '../../hooks/useD1Query';
 import type { Capacity, RenderCapacity, SetupStep, Snapshot, Provider } from '../../../../functions/api/admin/academy/_aiEngine';
 
-export { PROVIDER_INFO, PROVIDERS, LESSON, RENDER, planBatch, setupSteps, accountCapacity, quotaKey } from '../../../../functions/api/admin/academy/_aiEngine';
+export { PROVIDER_INFO, PROVIDERS, LESSON, RENDER, MODAL_GPU_LIMIT, GPUS_PER_VIDEO, planBatch, setupSteps, accountCapacity, quotaKey } from '../../../../functions/api/admin/academy/_aiEngine';
 export type { Provider, SetupStep, Snapshot } from '../../../../functions/api/admin/academy/_aiEngine';
 export { fieldsFor, type KeyField } from '../../../../functions/api/admin/academy/_keyVault';
 export type { KeyMeta } from '../../../../functions/api/admin/academy/_keyVaultStore';

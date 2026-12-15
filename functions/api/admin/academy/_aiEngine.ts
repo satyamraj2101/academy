@@ -74,8 +74,12 @@ export const PROVIDER_INFO: Record<Provider, ProviderInfo> = {
 // ---------------------------------------------------------------- capacity
 /** What one lesson script costs the free providers. Estimated from the scene count (about 11) and the measured 1.56 calls a scene, plus the plan, the review and the repairs. */
 export const LESSON = { calls: 25, tokens: 100_000 } as const;
-/** What one rendered video costs and takes on Modal, measured on 2026-12-06 (lesson 6: 16 minutes, $0.55 to $0.70). */
-export const RENDER = { usd: 0.62, minutes: 16, parallelPerWorkspace: 2 } as const;
+/** Modal's plan lets a workspace run 10 GPUs at once (its "You have reached your GPU limit" email of 2026-12-15). A render uses up to 10 of them for the voice, so one render
+ *  runs at a time per workspace and a second waits in line; raising the plan raises gpuLimit and the number that can build at once follows. */
+export const MODAL_GPU_LIMIT = 10, GPUS_PER_VIDEO = 10;
+/** What one rendered video costs and takes on Modal: $0.55 to $0.70 (measured 2026-12-06); about 4.3 to 5 minutes from approval to published since the render speed-ups (ten voice
+ *  GPUs, 128 frame pieces; measured 2026-12-15 on three lessons: 284 s, 258 s). A workspace still on the old render code takes about 16 minutes. */
+export const RENDER = { usd: 0.62, minutes: 4.5, parallelPerWorkspace: Math.max(1, Math.floor(MODAL_GPU_LIMIT / GPUS_PER_VIDEO)) } as const;
 
 export interface AccountRow { provider: Provider; slot: number; enabled: boolean; cap?: number | null; healthy?: boolean | null }
 

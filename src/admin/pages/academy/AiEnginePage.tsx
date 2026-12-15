@@ -2,7 +2,7 @@ import { ModalAccountSelect } from '../../components/builder/ModalAccountSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, KeyRound, Loader2, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { toast } from '../../../lib/toast';
-import { engineApi, errorText, fieldsFor, PROVIDER_INFO, PROVIDERS, LESSON, RENDER, planBatch, setupSteps, type Engine, type EngineAccount, type KeyTestResult, type Provider, type SetupStep } from '../../components/engine/engineApi';
+import { engineApi, errorText, fieldsFor, PROVIDER_INFO, PROVIDERS, LESSON, RENDER, MODAL_GPU_LIMIT, GPUS_PER_VIDEO, planBatch, setupSteps, type Engine, type EngineAccount, type KeyTestResult, type Provider, type SetupStep } from '../../components/engine/engineApi';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT, Meter } from '../../components/discovery/ui';
 
 const TYPE_LABEL: Record<string, string> = {
@@ -148,7 +148,7 @@ export default function AiEnginePage() {
         <aside className="space-y-6 xl:sticky xl:top-4" aria-label="Capacity and setup">
           <section className={`${CARD} space-y-3`} aria-labelledby="eng-cap">
             <h2 id="eng-cap" className="text-base font-medium text-slate-900">What we can make</h2>
-            <p className="text-xs text-slate-500">A lesson script takes about {LESSON.calls} requests. A video takes about {RENDER.minutes} minutes and ${RENDER.usd} of Modal credit, and {RENDER.parallelPerWorkspace} can build at once in each workspace.</p>
+            <p className="text-xs text-slate-500">A lesson script takes about {LESSON.calls} requests. A video takes about {RENDER.minutes} minutes and ${RENDER.usd} of Modal credit, and {RENDER.parallelPerWorkspace} can build at once in each workspace (a video uses {GPUS_PER_VIDEO} of the {MODAL_GPU_LIMIT} GPUs Modal allows a workspace; a second video waits its turn).</p>
             {cap.waitingScripts > 0 && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
                 {cap.waitingScripts} lesson script{cap.waitingScripts === 1 ? ' is' : 's are'} waiting. {cap.leftToday} can still be written today.{' '}
@@ -167,7 +167,7 @@ export default function AiEnginePage() {
               <p className="text-sm text-slate-700 tabular-nums" aria-live="polite">
                 {plan.scriptDays === null ? 'No free account can write scripts.' : `Scripts: ${plan.scriptDays} day${plan.scriptDays === 1 ? '' : 's'}.`} {plan.renderHours === null ? 'No worker is set up for video.' : `Videos: about ${plan.renderHours} hours.`} Modal credit: about ${plan.renderUsd.toFixed(2)}.
               </p>
-              <p className="text-xs text-slate-500">Every extra Gemini project adds about {Math.floor(PROVIDER_INFO.gemini.callsPerDay / LESSON.calls)} scripts a day. Every extra Modal workspace adds {RENDER.parallelPerWorkspace} videos at once and its own credit.</p>
+              <p className="text-xs text-slate-500">Every extra Gemini project adds about {Math.floor(PROVIDER_INFO.gemini.callsPerDay / LESSON.calls)} scripts a day. Every extra Modal workspace adds {RENDER.parallelPerWorkspace} video at once, its own {MODAL_GPU_LIMIT} GPUs and its own credit.</p>
             </div>
           </section>
 

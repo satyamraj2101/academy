@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PROVIDER_INFO, accountCapacity, scriptCapacity, renderCapacity, planBatch, validateAccount, quotaKey, parseQuotaKey, setupSteps, cleanSnapshot, LESSON, RENDER,
+  PROVIDER_INFO, accountCapacity, scriptCapacity, renderCapacity, planBatch, validateAccount, quotaKey, parseQuotaKey, setupSteps, cleanSnapshot, LESSON, RENDER, MODAL_GPU_LIMIT, GPUS_PER_VIDEO,
   lessonsLeft, daysToClear, type AccountRow,
 } from '../../functions/api/admin/academy/_aiEngine';
 
@@ -36,12 +36,12 @@ describe('what all the accounts can do together', () => {
     expect(scriptCapacity([acct('gemini', 1, { enabled: false })]).freeLessonsPerDay).toBe(0);
   });
   it('works out the rendering side from the workspaces and the credit', () => {
-    expect(renderCapacity(1, 10)).toEqual({ workspaces: 1, parallel: 2, perHour: 7.5, perDay: 180, byCredit: 16 });
-    expect(renderCapacity(2, null)).toMatchObject({ parallel: 4, perHour: 15, byCredit: null });
+    expect(renderCapacity(1, 10)).toEqual({ workspaces: 1, parallel: 1, perHour: 13.3, perDay: 319, byCredit: 16 });
+    expect(renderCapacity(2, null)).toMatchObject({ parallel: 2, perHour: 26.7, byCredit: null });
     expect(renderCapacity(0, 5).perHour).toBe(0);
   });
   it('plans a batch of lessons: days of writing, hours of rendering, money', () => {
-    expect(planBatch(16, 38, renderCapacity(1, null))).toEqual({ scriptDays: 1, renderHours: 2.1, renderUsd: 9.92 });
+    expect(planBatch(16, 38, renderCapacity(1, null))).toEqual({ scriptDays: 1, renderHours: 1.2, renderUsd: 9.92 });
     expect(planBatch(16, 0, renderCapacity(0, null))).toEqual({ scriptDays: null, renderHours: null, renderUsd: 9.92 });
     expect(planBatch(100, 38, renderCapacity(1, null)).scriptDays).toBe(3);
   });
@@ -100,7 +100,8 @@ describe('quota keys and worker reports', () => {
 });
 
 describe('the numbers behind the plan', () => {
-  it('uses the measured cost of one render', () => { expect(RENDER).toMatchObject({ usd: 0.62, minutes: 16, parallelPerWorkspace: 2 }); });
+  it('uses the measured cost of one render', () => { expect(RENDER).toMatchObject({ usd: 0.62, minutes: 4.5, parallelPerWorkspace: 1 }); });
+  it('one video at a time per workspace follows from the GPU limit', () => { expect(MODAL_GPU_LIMIT).toBe(10); expect(GPUS_PER_VIDEO).toBe(10); expect(RENDER.parallelPerWorkspace).toBe(Math.floor(MODAL_GPU_LIMIT / GPUS_PER_VIDEO)); });
 });
 
 describe('the queue of lesson scripts', () => {
