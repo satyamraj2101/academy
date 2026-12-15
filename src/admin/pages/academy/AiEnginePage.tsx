@@ -62,14 +62,14 @@ export default function AiEnginePage() {
   const needs = attention(e, failures).filter(i => i.level !== 'info').length;
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto space-y-5 pb-16">
+    <div className="w-full max-w-[1600px] mx-auto space-y-6 pb-16">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">AI engine</h1>
           <p className="text-sm text-slate-500 mt-0.5">The accounts that write and build the lessons: which are connected, whether they work, and how much they can make today.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-slate-500" role="status">{reported ? `Checked ${ago(reported)}${stale ? ', a long time ago' : ''}` : 'No worker has reported yet'}</span>
+          <span className="inline-flex items-center gap-2 text-xs text-slate-500" role="status"><span className={`w-2 h-2 rounded-full ${!reported || stale ? 'bg-amber-500' : 'bg-emerald-500'}`} aria-hidden />{reported ? `Checked ${ago(reported)}${stale ? ', a long time ago' : ''}` : 'No worker has reported yet'}</span>
           <ModalAccountSelect />
           <button type="button" className={BTN_PRIMARY} disabled={checking} onClick={() => void check()}>
             {checking ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <ShieldCheck className="w-4 h-4" aria-hidden />} {checking ? 'Checking' : 'Check everything'}
@@ -81,14 +81,14 @@ export default function AiEnginePage() {
       {!e.vault.ready && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Keys cannot be stored on this page yet. {e.vault.problem} Until then, keys go into the worker's secret from a terminal (the steps are shown when you add an account).</p>}
       {e.vault.ready && !e.vault.canEdit && <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">You can see which keys are stored and whether they work. Only a superadmin can add, replace or remove a key.</p>}
 
-      <div role="tablist" aria-label="AI engine sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+      <div className="sticky top-0 z-20 -mx-1 px-1 bg-slate-50/95 backdrop-blur-sm"><div role="tablist" aria-label="AI engine sections" className="flex gap-2 overflow-x-auto border-b border-slate-200">
         {TABS.map(([k, name]) => (
           <button key={k} role="tab" id={`eng-tab-${k}`} aria-selected={tab === k} aria-controls="eng-panel" onClick={() => setTab(k)}
-            className={`shrink-0 min-h-[44px] px-3 text-sm border-b-2 -mb-px ${tab === k ? 'border-indigo-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+            className={`shrink-0 min-h-[44px] px-4 text-sm border-b-2 -mb-px transition-colors ${tab === k ? 'border-indigo-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
             {name}{k === 'overview' && needs > 0 ? <span className="ml-1.5 text-xs rounded-full bg-amber-100 text-amber-900 px-1.5 tabular-nums">{needs}</span> : null}
           </button>
         ))}
-      </div>
+      </div></div>
 
       <div id="eng-panel" role="tabpanel" aria-labelledby={`eng-tab-${tab}`}>
         {tab === 'overview' && <OverviewTab e={e} failures={failures} reloadFailures={reloadFailures} go={setTab} />}

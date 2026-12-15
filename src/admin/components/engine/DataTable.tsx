@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from 'lucide-react';
 import { INPUT } from '../discovery/ui';
 
 export interface Column<T> {
@@ -54,14 +54,14 @@ export function DataTable<T>({ caption, columns, rows, rowKey, filterText, empty
   const toggle = (c: Column<T>) => { if (!c.sort) return; setSort(s => (s?.id === c.id ? (s.dir === 'asc' ? { id: c.id, dir: 'desc' } : null) : { id: c.id, dir: 'asc' })); };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {filterText && (
         <div className="flex flex-wrap items-center gap-3">
-          <input type="search" aria-label={`Filter ${caption.toLowerCase()}`} placeholder="Filter" className={`${INPUT} !w-56`} value={q} onChange={e => setQ(e.target.value)} />
+          <div className="relative"><Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden /><input type="search" aria-label={`Filter ${caption.toLowerCase()}`} placeholder="Filter" className={`${INPUT} !w-56 !pl-9`} value={q} onChange={e => setQ(e.target.value)} /></div>
           <span className="text-xs text-slate-500 tabular-nums" role="status">{shown.length === rows.length ? `${rows.length} row${rows.length === 1 ? '' : 's'}` : `${shown.length} of ${rows.length}`}</span>
         </div>
       )}
-      <div className={`overflow-auto rounded-lg border border-slate-200 ${maxHeight}`}>
+      <div className={`overflow-auto rounded-xl border border-slate-200 bg-white ${maxHeight}`}>
         <table className="w-full text-sm border-separate border-spacing-0">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -70,7 +70,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, filterText, empty
                 const dir = sort?.id === c.id ? sort.dir : null;
                 return (
                   <th key={c.id} scope="col" aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : c.sort ? 'none' : undefined}
-                    className={`sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'} ${c.className || ''}`}>
+                    className={`sticky top-0 z-10 bg-slate-50 border-b border-slate-200 px-4 h-10 text-xs font-medium text-slate-500 whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'} ${c.className || ''}`}>
                     {c.sort ? (
                       <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900" onClick={() => toggle(c)}>
                         {c.header}
@@ -88,10 +88,10 @@ export function DataTable<T>({ caption, columns, rows, rowKey, filterText, empty
               const extra = below?.(r);
               return (
                 <RowGroup key={rowKey(r)}>
-                  <tr className={`align-top ${rowClass?.(r) || ''}`}>
-                    {columns.map(c => <td key={c.id} className={`px-3 py-2.5 border-b border-slate-100 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}>{c.render(r)}</td>)}
+                  <tr className={`align-top transition-colors hover:bg-slate-50/70 ${rowClass?.(r) || ''}`}>
+                    {columns.map(c => <td key={c.id} className={`px-4 py-3 border-b border-slate-100 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}>{c.render(r)}</td>)}
                   </tr>
-                  {extra && <tr><td colSpan={columns.length} className="px-3 py-3 border-b border-slate-100 bg-slate-50/60">{extra}</td></tr>}
+                  {extra && <tr><td colSpan={columns.length} className="px-4 py-4 border-b border-slate-100 bg-slate-50/60">{extra}</td></tr>}
                 </RowGroup>
               );
             })}
