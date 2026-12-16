@@ -348,4 +348,26 @@ describe('a big plan: 14 modules, 78 lessons, 352 glossary terms', () => {
     expect(r.doc.brief.duration).toBe(duration);
     expect(r.doc.brief.tone).toBe(tone);
   });
+  it('carries the example world in the zip (world.md) and reads it back, with no change when nothing was edited', () => {
+    const d = big();
+    d.world = { companies: [{ name: 'Northfield Foods', about: 'food maker' }], people: [{ name: 'Meera Nair', role: 'contract manager', appears: 'in module 5' }], asker: { name: 'Priya', role: 'new buyer', how: 'asks one short question', look: 'priya' }, running: [{ fromModule: 5, toModule: 7, text: 'Brightline sells to Northfield.' }], blocklist: ['Zentora', 'Globex'] };
+    const f = exportFiles(d, [], { discoveryId: 'x', title: 'Big', exportedAt: '2026-12-16T00:00:00Z', version: 2 });
+    expect(f['world.md']).toContain('## Asking character');
+    expect(f['world.md']).toMatch(/- Name: Priya\n- Role: new buyer\n- How they ask: asks one short question\n- Look: priya/);
+    expect(f['README.md']).toContain('world.md');
+    const parsed = parseFiles(f);
+    expect(parsed.world).toEqual(d.world);
+    const same = mergeImport(d, parsed, { applyRemovals: false, resourceIds: [] }, []);
+    expect(same.changes.filter(c => c.area === 'world')).toEqual([]);
+    // an outside editor changes a name: it is one visible change to the world
+    const edited = { ...f, 'world.md': f['world.md'].replace('Zentora', 'Contoso') };
+    const out = mergeImport(d, parseFiles(edited), { applyRemovals: false, resourceIds: [] }, []);
+    expect(out.changes.filter(c => c.area === 'world')).toEqual([{ kind: 'changed', area: 'world', label: 'example world' }]);
+    expect(out.doc.world!.blocklist).toEqual(['Contoso', 'Globex']);
+    // a zip from before world.md existed leaves the world as it is
+    const old = { ...f }; delete old['world.md'];
+    expect(mergeImport(d, parseFiles(old), { applyRemovals: false, resourceIds: [] }, []).doc.world).toEqual(d.world);
+    // and a plan with no world has no world.md
+    expect(exportFiles(big(), [], { discoveryId: 'x', title: 'Big', exportedAt: '', version: 1 })['world.md']).toBeUndefined();
+  });
 });

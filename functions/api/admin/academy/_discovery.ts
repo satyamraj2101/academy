@@ -199,6 +199,24 @@ export const resourceFilePath = (r: Pick<DResource, 'id' | 'name'>) => {
   return `resources/files/${r.id}-${slug(r.name.replace(/\.[^.]+$/, ''), 'file')}.${ext}`;
 };
 
+/** world.md: the example world as readable sections (the same field names as DWorld). One item per line, parts separated by " | ". */
+export function worldMarkdown(w: DWorld): string {
+  const a = w.asker;
+  return `# Example world\n\n${section('Companies', bullets(w.companies.map(c => `${c.name} | ${c.about}`)))}\n${section('People', bullets(w.people.map(p => [p.name, p.role, p.appears].filter((x, i) => i < 2 || x).join(' | '))))}\n`
+    + `${section('Asking character', a ? bullets([`Name: ${a.name}`, `Role: ${a.role}`, `How they ask: ${a.how}`, `Look: ${a.look}`]) : '')}\n${section('Running examples', bullets(w.running.map(r => `${r.fromModule}-${r.toModule} | ${r.text}`)))}\n${section('Never use', bullets(w.blocklist))}`;
+}
+export function parseWorld(text: string): DWorld {
+  const { secs } = sections(text), by = (n: string) => parseList(secs.find(s => s.title.toLowerCase() === n)?.text || '');
+  const bar = (s: string) => s.split('|').map(x => x.trim());
+  const ask = Object.fromEntries(by('asking character').map(l => { const m = /^([^:]+):\s*(.*)$/.exec(l); return m ? [m[1].trim().toLowerCase(), m[2].trim()] : ['', '']; }));
+  return {
+    companies: by('companies').map(bar).filter(p => p[0]).map(p => ({ name: p[0], about: p[1] || '' })),
+    people: by('people').map(bar).filter(p => p[0]).map(p => ({ name: p[0], role: p[1] || '', appears: p[2] || '' })),
+    asker: ask.name ? { name: ask.name, role: ask.role || '', how: ask['how they ask'] || '', look: ask.look || 'lily' } : null,
+    running: by('running examples').map(bar).map(p => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(p[0] || ''); return m && p[1] ? { fromModule: Number(m[1]), toModule: Number(m[2]), text: p[1] } : null; }).filter((x): x is DWorld['running'][number] => !!x),
+    blocklist: by('never use'),
+  };
+}
 const bullets = (items: string[]) => items.length ? items.map(i => `- ${i}`).join('\n') : '';
 const section = (title: string, body: string) => `## ${title}\n\n${body.trim()}\n`;
 
@@ -220,6 +238,7 @@ export function exportFiles(doc: DiscoveryDoc, resources: DResource[], meta: { d
   f['brief.md'] = `# Course brief\n\n${section('Topic', b.topic)}\n${section('Audience', b.audience)}\n${section('Level', b.level)}\n${section('Goal', b.goal)}\n${section('Duration', b.duration)}\n${section('Tone', b.tone)}`;
   const q = doc.requirements;
   f['requirements.md'] = `# Requirements\n\n${section('Must cover', bullets(q.must))}\n${section('Must avoid', bullets(q.avoid))}\n${section('Real examples', bullets(q.examples))}\n${section('Facts to rely on', bullets(q.facts))}`;
+  if (doc.world) f['world.md'] = worldMarkdown(doc.world);
   f['glossary.md'] = `# Glossary\n\n${doc.glossary.map(g => `- **${g.term}**: ${g.definition}`).join('\n')}\n`;
   doc.notes.forEach((n, i) => { f[`notes/${pad(i + 1)}-${slug(n.title, 'note')}.md`] = `---\nid: ${n.id}\n---\n\n# ${n.title}\n\n${n.text}\n`; });
   doc.modules.forEach((m, mi) => {
@@ -261,6 +280,7 @@ Exported ${m.exportedAt} (version ${m.version}) from the SpotCLM Academy course 
 | modules/NN-name/module.md | A module: title, description, objectives | yes |
 | modules/NN-name/NN-lesson.md | A lesson: summary, objectives, key points, mistake, example, notes | yes |
 | notes/ | Free notes about the requirements | yes |
+| world.md | The example world: companies, recurring people, the asking character and its look, running examples, names never to use | yes |
 | glossary.md | Terms and their definitions | yes |
 | resources/ | The material you attached, with its text, and index.md | text files yes |
 | outline.md | A generated overview | no, it is ignored |
@@ -352,7 +372,7 @@ const KNOWN_LESSON = new Map<string, keyof DLesson | 'resources'>([
 export interface ParsedLesson { id: string; moduleKey: string; order: number; lesson: DLesson; resourceRefs: string[]; fileId: boolean }
 export interface ParsedModule { key: string; id: string; order: number; module: DModule; fileId: boolean }
 export interface ParsedImport {
-  brief: Partial<DBrief> | null; requirements: Partial<DRequirements> | null; glossary: DTerm[] | null;
+  brief: Partial<DBrief> | null; requirements: Partial<DRequirements> | null; glossary: DTerm[] | null; world: DWorld | null;
   modules: ParsedModule[]; lessons: ParsedLesson[]; notes: (DNote & { fileId: boolean })[];
   resourceTexts: { id: string; name: string; text: string }[]; newResources: { name: string; text: string }[]; resourceNotes: { id: string; note: string }[];
   manifest: { discoveryId?: string; version?: number } | null; issues: string[];
@@ -382,7 +402,7 @@ export function parseLesson(text: string, fallbackTitle: string): { id: string; 
 
 /** Reads an unzipped export (path -> text) back into a document, tolerating what a person or an AI is likely to change. */
 export function parseFiles(files: Record<string, string>): ParsedImport {
-  const out: ParsedImport = { brief: null, requirements: null, glossary: null, modules: [], lessons: [], notes: [], resourceTexts: [], newResources: [], resourceNotes: [], manifest: null, issues: [] };
+  const out: ParsedImport = { brief: null, requirements: null, glossary: null, world: null, modules: [], lessons: [], notes: [], resourceTexts: [], newResources: [], resourceNotes: [], manifest: null, issues: [] };
   const norm: Record<string, string> = {};
   for (const [p, t] of Object.entries(files)) norm[stripRoot(p)] = t;
 
@@ -405,6 +425,8 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
     const m = by(['must cover', 'must']), a = by(['must avoid', 'avoid']), e = by(['real examples', 'examples']), f = by(['facts to rely on', 'facts']);
     if (m) out.requirements.must = m; if (a) out.requirements.avoid = a; if (e) out.requirements.examples = e; if (f) out.requirements.facts = f;
   }
+  const wd = get('world.md');
+  if (wd !== undefined) out.world = parseWorld(wd);
   const gl = get('glossary.md');
   if (gl !== undefined) {
     out.glossary = [];
@@ -468,7 +490,7 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
 }
 
 // ---------------------------------------------------------------- differences and merging an import
-export interface Change { kind: 'added' | 'changed' | 'removed'; area: 'brief' | 'requirements' | 'module' | 'lesson' | 'note' | 'glossary' | 'resource'; label: string; detail?: string }
+export interface Change { kind: 'added' | 'changed' | 'removed'; area: 'brief' | 'requirements' | 'world' | 'module' | 'lesson' | 'note' | 'glossary' | 'resource'; label: string; detail?: string }
 
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const LESSON_FIELDS: { k: keyof DLesson; label: string }[] = [
@@ -491,6 +513,10 @@ export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOp
   if (p.requirements) for (const k of ['must', 'avoid', 'examples', 'facts'] as const) {
     const v = p.requirements[k];
     if (v && !eq(doc.requirements[k], v)) { changes.push({ kind: 'changed', area: 'requirements', label: k }); doc.requirements[k] = v; }
+  }
+  if (p.world) {
+    const nw = cleanDoc({ world: p.world }).doc.world!;
+    if (JSON.stringify(nw) !== JSON.stringify(doc.world || null)) { changes.push({ kind: doc.world ? 'changed' : 'added', area: 'world', label: 'example world' }); doc.world = nw; }
   }
   if (p.glossary) {
     const before = new Map(doc.glossary.map(g => [g.term.toLowerCase(), g]));

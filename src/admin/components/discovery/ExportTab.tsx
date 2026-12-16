@@ -10,7 +10,7 @@ interface Props {
 }
 
 const KIND_TONE = { added: 'green', changed: 'amber', removed: 'red' } as const;
-const AREA: Record<string, string> = { brief: 'Brief', requirements: 'Requirements', module: 'Module', lesson: 'Lesson', note: 'Note', glossary: 'Glossary', resource: 'Resource' };
+const AREA: Record<string, string> = { brief: 'Brief', requirements: 'Requirements', world: 'Example world', module: 'Module', lesson: 'Lesson', note: 'Note', glossary: 'Glossary', resource: 'Resource' };
 
 /** Everything in one zip that a person, or their own AI, can read and improve; and the way back in, with every change shown first. */
 export function ExportTab({ id, flush, version, replaceDoc, refreshResources }: Props) {
