@@ -36,6 +36,12 @@ export function checkPackage(pkg: CoursePackage): Finding[] {
   if (!lessons.length) add({ id: 'lessons', level: 'block', area: 'course', text: 'The course has no lessons.', lessons: [] });
   const paid = Number(c.price_usd) > 0 || Number(c.price_inr) > 0;
   if (!paid) add({ id: 'price-zero', level: 'warn', area: 'course', text: 'The price is zero: learners get this course free.', lessons: [] });
+  // A7, A11: a paid course shows one free lesson with a video to anyone who has not paid, so the visitor can see what is being sold. Free courses need none.
+  if (paid && lessons.length) {
+    const hasVideo = (l: any) => !!String(l.video_url || '').trim() || (byLesson.get(l.id) || []).some(b => b.section_type === 'interactive_video' || b.section_type === 'video');
+    const previews = lessons.filter(l => !!l.is_preview && hasVideo(l));
+    if (!previews.length) add({ id: 'no-preview', level: 'block', area: 'course', text: lessons.some(l => !!l.is_preview) ? 'The lesson marked as a free preview has no video. A paid course needs one free preview lesson with a video.' : 'A paid course needs one free preview lesson with a video. Open the first lesson in the builder and switch on "Free preview" (it is on by default for the first lesson with a video).', lessons: names(lessons.filter(l => !!l.is_preview)) });
+  }
   if (!c.has_certification) add({ id: 'certificate', level: 'warn', area: 'course', text: 'Learners will not get a certificate.', lessons: [] });
 
   // lesson text: real, long enough, no starter text (N7)
