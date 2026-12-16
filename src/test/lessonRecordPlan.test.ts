@@ -39,4 +39,10 @@ describe('the plan the engine reads its rules from', () => {
     const b = await get('some-other-lesson');
     expect(b.record).toBeNull(); expect(b.plan.lessons).toHaveLength(4);
   });
+  it('keeps the course world an admin edits as fields, cleaned, and sends it to the engine', () => {
+    const d = cleanDoc({ world: { companies: [{ name: ' Orchard Mills ', about: 'flour maker' }, { name: '' }], people: [{ name: 'Tess Hall', role: 'planner' }], asker: { name: 'Priya', role: 'buyer', how: 'asks' }, running: [{ fromModule: 5, toModule: 7, text: 'Orchard sells to a bakery.' }, { fromModule: 7, toModule: 5, text: 'bad range' }], blocklist: ['Contoso', ''] } }).doc;
+    expect(d.world).toEqual({ companies: [{ name: 'Orchard Mills', about: 'flour maker' }], people: [{ name: 'Tess Hall', role: 'planner', appears: '' }], asker: { name: 'Priya', role: 'buyer', how: 'asks' }, running: [{ fromModule: 5, toModule: 7, text: 'Orchard sells to a bakery.' }], blocklist: ['Contoso'] });
+    expect(planForRules(d).world).toEqual(d.world);
+    expect(planForRules(doc()).world).toBeUndefined();
+  });
 });

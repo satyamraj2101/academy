@@ -25,7 +25,12 @@ export interface DNote { id: string; title: string; text: string }
 export interface DTerm { term: string; definition: string }
 export interface DBrief { topic: string; audience: string; level: string; goal: string; duration: string; tone: string }
 export interface DRequirements { must: string[]; avoid: string[]; examples: string[]; facts: string[] }
-export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[] }
+/** The course's example world, edited as fields (read from "Real examples" when empty): companies, recurring people, the asking character (Lily by default), running examples, a blocklist. */
+export interface DWorld {
+  companies: { name: string; about: string }[]; people: { name: string; role: string; appears: string }[];
+  asker: { name: string; role: string; how: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
+}
+export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[]; world?: DWorld }
 
 export interface DResource {
   id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number;
@@ -115,6 +120,17 @@ export function cleanDoc(raw: unknown): CleanResult {
     const term = oneLine(g?.term, 80), definition = str(g?.definition, 600);
     if (!term || !definition || termSeen.has(term.toLowerCase())) continue;
     termSeen.add(term.toLowerCase()); doc.glossary.push({ term, definition });
+  }
+  if (r.world && typeof r.world === 'object') {
+    const w = r.world, arr = (v: unknown, n: number) => (Array.isArray(v) ? v : []).slice(0, n);
+    const world: DWorld = {
+      companies: arr(w.companies, 30).map((c: any) => ({ name: oneLine(c?.name, 80), about: oneLine(c?.about, 160) })).filter(c => c.name),
+      people: arr(w.people, 30).map((p: any) => ({ name: oneLine(p?.name, 80), role: oneLine(p?.role, 80), appears: oneLine(p?.appears, 200) })).filter(p => p.name),
+      asker: w.asker && oneLine(w.asker.name, 40) ? { name: oneLine(w.asker.name, 40), role: oneLine(w.asker.role, 80), how: oneLine(w.asker.how, 200) } : null,
+      running: arr(w.running, 12).map((x: any) => ({ fromModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.fromModule)) || 1)), toModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.toModule)) || 1)), text: oneLine(x?.text, 200) })).filter(x => x.text && x.toModule >= x.fromModule),
+      blocklist: arr(w.blocklist, 60).map((x: unknown) => oneLine(x, 60)).filter(Boolean),
+    };
+    doc.world = world;
   }
   return { doc, problems };
 }

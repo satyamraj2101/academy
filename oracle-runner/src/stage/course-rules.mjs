@@ -37,6 +37,42 @@ export function approvedNamesFrom(examples) {
   return out;
 }
 
+const nameAliases = (name) => {
+  const base = String(name).replace(/\.$/, '').trim(), a = new Set([name, base, base.replace(/&/g, 'and')]);
+  const first = base.split(/\s+/)[0];
+  if (first.length >= 4) a.add(first);
+  a.add(base.replace(SUFFIX, '').trim());
+  return [...a].map(x => x.trim()).filter(x => x.length >= 3 && !/[&]$/.test(x));
+};
+export const DEFAULT_ASKER = { name: 'Lily', role: 'CLM analyst', how: 'a beginner who asks one short question' };
+
+/** People named in the examples: "Meera Nair (contract manager)". Only lines that talk about people or characters. */
+export function peopleFrom(examples) {
+  const out = [];
+  for (const line of lines(examples).filter(l => /\b(people|persons?|characters?|recurring)\b/i.test(l))) {
+    const seg = line.includes(':') ? line.slice(line.lastIndexOf(':') + 1) : line;
+    for (const m of seg.matchAll(/(?:^|,|\band\b)\s*([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s*\(([^)]{1,60})\)/g)) if (!out.some(o => o.name === m[1].trim())) out.push({ name: m[1].trim(), role: m[2].trim(), appears: '' });
+  }
+  return out;
+}
+
+/**
+ * The course's world: example companies, recurring people, the asking character, running examples and a blocklist. A structured `plan.world` (what an admin edits)
+ * wins; what is missing is read from the requirements text.
+ */
+export function worldFrom(plan) {
+  const ex = lines(plan?.requirements?.examples), w = plan?.world && typeof plan.world === 'object' ? plan.world : {};
+  const companies = (Array.isArray(w.companies) && w.companies.length ? w.companies.map(c => ({ name: String(c.name || '').trim(), about: String(c.about || c.sector || '').trim() })).filter(c => c.name) : approvedNamesFrom(ex).map(c => ({ name: c.name, about: c.about })))
+    .map(c => ({ ...c, aliases: nameAliases(c.name) }));
+  const people = (Array.isArray(w.people) && w.people.length ? w.people : peopleFrom(ex)).map(p => ({ name: String(p.name || '').trim(), role: String(p.role || '').trim(), appears: String(p.appears || p.how || '').trim() })).filter(p => p.name).map(p => ({ ...p, aliases: nameAliases(p.name) }));
+  const running = (Array.isArray(w.running) ? w.running : []).map(r => ({ fromModule: Number(r.fromModule), toModule: Number(r.toModule), text: clip(r.text, 200) })).filter(r => r.fromModule >= 1 && r.toModule >= r.fromModule && r.text);
+  for (const l of ex) { const m = /running example for modules?\s+(\d+)\s*(?:to|-|–)\s*(\d+)\s*:\s*(.+)$/i.exec(l); if (m && !running.some(r => r.fromModule === Number(m[1]) && r.toModule === Number(m[2]))) running.push({ fromModule: Number(m[1]), toModule: Number(m[2]), text: clip(m[3], 200) }); }
+  const a = w.asker && w.asker.name ? w.asker : DEFAULT_ASKER;
+  const asker = { name: String(a.name).trim(), role: String(a.role || DEFAULT_ASKER.role).trim(), how: String(a.how || DEFAULT_ASKER.how).trim(), aliases: nameAliases(String(a.name).trim()) };
+  const blocklist = [...new Set([...(Array.isArray(w.blocklist) ? w.blocklist : []).map(x => String(x).trim()), ...ex.flatMap(l => (/^(?:never use|do not use|blocklist)\s*:/i.exec(l) ? l.slice(l.indexOf(':') + 1).split(/[;,]/).map(x => x.trim().replace(/\.$/, '')) : []))].filter(x => x.length >= 2))].slice(0, 60);
+  return { companies, people, asker, running, blocklist };
+}
+
 /** "free previews, timed video buttons or e-mail notifications" from a "Must avoid" line about features that are not built. */
 function unbuiltFrom(avoid) {
   const out = [];
@@ -66,8 +102,8 @@ export function rulesFromPlan(plan, at = {}) {
   const lessons = (Array.isArray(plan.lessons) ? plan.lessons : []).map((l, i) => ({ id: l.id, title: String(l.title || ''), moduleNo: l.moduleNo || 0, no: l.no || 0, n: l.n || i + 1, notes: String(l.notes || '') }));
   const here = lessons.find(l => l.id === at.lessonId) || lessons.find(l => l.n === at.n) || null;
 
-  const approved = approvedNamesFrom(examples);
-  const running = examples.map(l => /running example for modules?\s+(\d+)\s*(?:to|-|–)\s*(\d+)\s*:\s*(.+)$/i.exec(l)).find(Boolean);
+  const world = worldFrom(plan), approved = world.companies;
+  const running = world.running[0] ? [null, world.running[0].fromModule, world.running[0].toModule, world.running[0].text] : null;
   const dur = /(\d+)\s*(?:to|-|–)\s*(\d+)\s*minutes?/i.exec(String(brief.duration || ''));
 
   // what each lesson teaches: "New terms: a, b" in its notes; the glossary gives the meaning
@@ -88,7 +124,7 @@ export function rulesFromPlan(plan, at = {}) {
     noRealWording: has(/real contract wording|copy(?:ing)? text/i),
     termOrder: has(/before the lesson that teaches|using a term before/i) || /teach each term before/i.test(toneText),
     unbuiltFeatures: has(/platform features? that are not built/i) ? unbuiltFrom(avoid) : [],
-    approvedNames: approved,
+    approvedNames: approved, people: world.people, asker: world.asker, blocklist: world.blocklist, running: world.running,
     runningExample: running ? { fromModule: Number(running[1]), toModule: Number(running[2]), text: clip(running[3], 200) } : null,
     minutes: dur ? { min: Number(dur[1]), max: Number(dur[2]) } : null,
     tone: clip(brief.tone, 300),
@@ -100,7 +136,7 @@ export function rulesFromPlan(plan, at = {}) {
     total: lessons.length,
   };
   rules.active = activeChecks(rules);
-  return rules.active.length || rules.minutes || approved.length || facts.length ? rules : null;
+  return rules.active.length || rules.minutes || approved.length || facts.length || world.people.length ? rules : null;
 }
 
 export function activeChecks(r) {
@@ -130,8 +166,12 @@ export function courseRulesBlock(rules, { moduleNo } = {}) {
   if (rules.noRealDates) L.push('No real dates: no year, no calendar date. Say "day 1", "the start date", "30 days before the end".');
   if (rules.approvedNames?.length) {
     L.push(`Examples use ONLY these made-up companies: ${rules.approvedNames.map(n => `${n.name} (${n.about})`).join('; ')}. Never use any other company name, real or invented, and never a person's name unless the lesson text gives it.`);
-    if (rules.runningExample) L.push(`Running example for modules ${rules.runningExample.fromModule} to ${rules.runningExample.toModule}: ${rules.runningExample.text}${moduleNo && moduleNo >= rules.runningExample.fromModule && moduleNo <= rules.runningExample.toModule ? ' THIS LESSON IS IN THOSE MODULES: use this example.' : ''}`);
+    L.push('These approved names are the ONLY exception to the rule against inventing names: use them freely, keep each company the same kind of business in every lesson, and never give one a new role.');
+    for (const r of rules.running?.length ? rules.running : (rules.runningExample ? [rules.runningExample] : [])) L.push(`Running example for modules ${r.fromModule} to ${r.toModule}: ${r.text}${moduleNo && moduleNo >= r.fromModule && moduleNo <= r.toModule ? ' THIS LESSON IS IN THOSE MODULES: use this example.' : ''}`);
   }
+  if (rules.people?.length) L.push(`Recurring example people (use only when an example needs a person; same role every time): ${rules.people.map(p => `${p.name} (${p.role}${p.appears ? `; ${p.appears}` : ''})`).join('; ')}. No other person's name.`);
+  if (rules.asker && rules.asker.name !== DEFAULT_ASKER.name) L.push(`The asking character in this course is ${rules.asker.name} (${rules.asker.role}), ${rules.asker.how}. Wherever these instructions say Lily, mean ${rules.asker.name}. Soomy explains everything; ${rules.asker.name} only asks.`);
+  if (rules.blocklist?.length) L.push(`Never write any of these: ${rules.blocklist.join(', ')}.`);
   if (rules.noRealWording) L.push('No real contract wording and no text copied from a third-party document, template or website: describe a clause in your own plain words.');
   if (rules.unbuiltFeatures?.length) L.push(`Never describe course platform features that are not built (${rules.unbuiltFeatures.join(', ')}). Do not promise them or tell the student to use them.`);
   if (rules.termOrder) {
@@ -217,8 +257,11 @@ const PRICES = [
   /\b(?:hundred|thousand|million)s?\s+(?:dollars|euros|pounds|rupees)\b/i,
 ];
 const COMPANY_SUFFIX = /\b[A-Z][A-Za-z&.'-]+(?:\s[A-Z][A-Za-z&.'-]+){0,2}\s(?:Corp|Corporation|Inc|Ltd|LLC|GmbH|Industries|Group|Holdings|Bank|Labs?|Solutions|Systems|Partners|Technologies|Motors|Airlines|Energy|Pharma|Logistics|Telecom|Bakery|Stores|Retail|Co|Company|Foods|Software|Health|Print|Components)\b\.?/g;
+// Real companies a model reaches for when it wants an example (the plan's rule: no real company names). Vendors are in VENDOR_NAMES.
+export const REAL_COMPANIES = ['Walmart', 'Toyota', 'Nestle', 'Coca-Cola', 'Pepsi', 'Apple', 'Tesla', 'Boeing', 'Ford', 'Siemens', 'Tata', 'Infosys', 'Wipro', 'Unilever', 'Samsung', 'Sony', 'IBM', 'Intel', 'Nike', 'Starbucks', 'McDonald', 'Disney', 'Netflix', 'Uber', 'Airbnb', 'Meta', 'Facebook', 'Pfizer', 'Novartis', 'Shell', 'BP', 'Volkswagen', 'Honda', 'Reliance', 'Accenture', 'Deloitte', 'PwC', 'KPMG'];
 const STOCK = new Set('acme globex initech contoso umbrella hooli wayne stark john jane mary alice bob charlie sarah mike tom anna lee smith jones priya maria david emma sam peter linda carol james robert michael'.split(' '));
 
+const isApprovedName = (name, approvedNorm) => { const nn = norm(name); return approvedNorm.some(a => nn === a || nn.includes(a) || a.includes(nn)); };
 const nameRe = (n) => new RegExp(`(^|[^A-Za-z])${esc(n)}(?![A-Za-z])`);
 const norm = (s) => String(s).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -226,7 +269,7 @@ const norm = (s) => String(s).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0
 function knownWords(rules, sourceText) {
   const set = new Set(['soomy', 'indoo', 'lily', 'spotclm', 'academy', 'clm']);
   const add = (t) => { for (const w of String(t).toLowerCase().match(/[a-z][a-z'-]*[a-z]/g) || []) set.add(w); };
-  add(sourceText); (rules.approvedNames || []).forEach(n => n.aliases.forEach(add));
+  add(sourceText); [...(rules.approvedNames || []), ...(rules.people || []), ...(rules.asker ? [rules.asker] : [])].forEach(n => (n.aliases || []).forEach(add));
   (rules.glossary || []).forEach(g => { add(g.term); add(g.meaning); }); (rules.facts || []).forEach(add); (rules.taught || []).forEach(t => add(t.term));
   return set;
 }
@@ -239,7 +282,9 @@ export function checkScene(sc, rules, { sourceText = '' } = {}) {
   const facts = (rules.facts || []).join(' ');
   const inSrc = (s) => srcLow.includes(String(s).toLowerCase());
   const known = knownWords(rules, src);
+  const worldNames = [...(rules.approvedNames || []), ...(rules.people || []), ...(rules.asker ? [rules.asker] : [])].flatMap(n => n.aliases || []);
   for (const { label, text } of texts) {
+    for (const b of rules.blocklist || []) { const m = new RegExp(`(^|[^A-Za-z])${esc(b)}(?![A-Za-z])`, 'i').exec(text); if (m && !inSrc(b)) add('blocklist', b, `"${b}" in ${label} is on this course's blocklist`); }
     if (rules.noExclamation && /!/.test(text)) add('exclamation', text.slice(Math.max(0, text.indexOf('!') - 25), text.indexOf('!') + 1), `an exclamation mark in ${label}: this course allows none, so end the sentence with a full stop`);
     if (rules.noMarketing) for (const w of MARKETING) { const m = new RegExp(`\\b${w}\\b`, 'i').exec(text); if (m && !inSrc(m[0])) add('marketing', m[0], `marketing language in ${label} ("${m[0]}"): the course allows plain factual teaching only`); }
     if (rules.noProductClaims) {
@@ -265,15 +310,16 @@ export function checkScene(sc, rules, { sourceText = '' } = {}) {
     if (rules.noRealDates) for (const re of DATES) { const m = re.exec(text); if (m && !inSrc(m[0])) add('date', m[0], `a date in ${label} ("${m[0]}"): the course uses no real dates; say "the start date" or "30 days before the end"`); }
     if (rules.noRealWording) { const m = LEGALESE.exec(text); if (m && !inSrc(m[0])) add('wording', m[0], `contract wording in ${label} ("${m[0]}"): explain the clause in plain words of your own`); }
     if (rules.noRealCompanies) {
-      const approved = (rules.approvedNames || []).flatMap(n => n.aliases), approvedNorm = approved.map(norm);
-      const isApproved = (name) => { const nn = norm(name); return approvedNorm.some(a => nn === a || nn.includes(a) || a.includes(nn)); };
+      const approved = worldNames, approvedNorm = approved.map(norm);
+      for (const c of REAL_COMPANIES) if (nameRe(c).test(text) && !inSrc(c) && !isApprovedName(c, approvedNorm)) add('company', c, `"${c}" in ${label} is a real company: the course uses only its approved example companies`);
+      const isApproved = (name) => isApprovedName(name, approvedNorm);
       for (const m of text.matchAll(COMPANY_SUFFIX)) { const name = m[0].replace(/\.$/, ''); if (!isApproved(name) && !inSrc(name) && !/^(?:The|Soomy|Indoo|Lily)\b/.test(name)) add('company', name, `the company name "${name}" in ${label} is not one of the approved example companies${rules.approvedNames?.length ? ` (${rules.approvedNames.map(n => n.name).join(', ')})` : ''}`); }
       for (const m of text.matchAll(/(?<=[a-z,;]\s)([A-Z][a-z]{3,})\b/g)) {      // a capitalised word in the middle of a sentence that is neither a word, nor known: a made-up name
         const w = m[1], low = w.toLowerCase();
         if (known.has(low) || isWord(w) || isWord(low) || isApproved(w) || (rules.noProductClaims && VENDOR_NAMES.some(v => v.split(' ')[0] === w))) continue;      // (a vendor name is reported as a vendor, once)
         add('company', w, `the name "${w}" in ${label} is not an approved example name`);
       }
-      for (const m of text.matchAll(/\b[A-Z][a-z]{2,}\b/g)) if (STOCK.has(m[0].toLowerCase()) && !known.has(m[0].toLowerCase())) add('company', m[0], `the person or company name "${m[0]}" in ${label} is not in the lesson text; use one of the approved companies or no name`);
+      for (const m of text.matchAll(/\b[A-Z][a-z]{2,}\b/g)) if (STOCK.has(m[0].toLowerCase()) && !known.has(m[0].toLowerCase()) && !isApproved(m[0])) add('company', m[0], `the person or company name "${m[0]}" in ${label} is not in the lesson text; use one of the approved companies or no name`);
     }
   }
   return found;

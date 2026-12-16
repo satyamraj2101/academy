@@ -215,7 +215,7 @@ export async function sceneProblems(sc, spec, { env, sourceText, shortenCuts = t
   // the course's own hard rules (exclamation marks, names, vendors, prices, dates, unbuilt features, terms used before they are taught), fixed by rewriting this scene only
   if (rules) problems.push(...checkScene(sc, rules, { sourceText }).map(f => f.say), ...termOrderProblems(sc, rules, { sourceText }).problems);
   if (spec.kind === 'quiz' && !problems.length && sourceText !== undefined) {
-    const q = sc.quiz, bad = inventedNames([q.question, ...q.options, q.explanation].join(' . '), `${sourceText} ${(rules?.approvedNames || []).flatMap(n => n.aliases).join(' ')}`);
+    const q = sc.quiz, bad = inventedNames([q.question, ...q.options, q.explanation].join(' . '), `${sourceText} ${[...(rules?.approvedNames || []), ...(rules?.people || [])].flatMap(n => n.aliases).join(' ')}`);
     if (bad.length) problems.push(`the quiz uses ${bad.slice(0, 3).map(b => `"${b}"`).join(', ')}, which is not in the lesson text; do not invent names: say "a supplier", "Company A" or "a client"`);
   }
   if (problems.length || spec.kind === 'quiz') return problems;      // (rule problems above stop the card checks: the scene is rewritten first)

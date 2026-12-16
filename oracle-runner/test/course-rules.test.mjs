@@ -279,3 +279,57 @@ test('end to end: a rule that cannot be put right blocks the script with a plain
   const flags = flagsOf({ script: r.script, review: r.review, warnings: r.warnings, minutes: 9, minutesRange: r.rules.minutes, plan: r.plan, blocking: r.blocking, readiness: r.readiness });
   assert.ok(flags.some(f => f.level === 'block' && /Ironclad/.test(f.text)), 'a person must fix it or dismiss it before approving');
 });
+
+// ---------------------------------------------------------------- the course's world: companies, people, the asking character, running examples, blocklist
+const WORLD_PLAN = (over = {}) => ({
+  ...PLAN,
+  requirements: { ...PLAN.requirements, examples: [...PLAN.requirements.examples, 'Recurring people: Meera Nair (contract manager at Northfield Foods) and Dev Rao (buyer at Crumb & Co.).', 'Never use: Zentora, Globex.'] },
+  lessons: [{ id: 'a5', title: 'Asking', moduleNo: 5, no: 1, n: 1, notes: '' }, { id: 'a6', title: 'Redlines', moduleNo: 6, no: 1, n: 2, notes: '' }, { id: 'a7', title: 'Renewals', moduleNo: 7, no: 1, n: 3, notes: '' }],
+  ...over,
+});
+const WR = (id = 'a5', over) => rulesFromPlan(WORLD_PLAN(over), { lessonId: id });
+
+test('the world is read from the plan: companies, two recurring people, the default asker, the running example and a blocklist', () => {
+  const r = WR();
+  assert.deepEqual(r.people.map(p => [p.name, p.role]), [['Meera Nair', 'contract manager at Northfield Foods'], ['Dev Rao', 'buyer at Crumb & Co.']]);
+  assert.equal(r.asker.name, 'Lily'); assert.deepEqual(r.blocklist, ['Zentora', 'Globex']);
+  assert.equal(r.approvedNames.length, 6);
+  const block = courseRulesBlock(r, { moduleNo: 5 });
+  assert.match(block, /Recurring example people.*Meera Nair \(contract manager at Northfield Foods\)/); assert.match(block, /ONLY exception to the rule against inventing names/); assert.match(block, /Never write any of these: Zentora, Globex/);
+});
+
+test('a course with its own six companies and two recurring people passes; an unapproved company, a stock name, a real company and a blocklisted name fail with a plain reason', () => {
+  const r = WR();
+  for (const ok of ['Meera Nair at Northfield Foods reviews the draft from Brightline Software.', 'Dev Rao asks Crumb & Co. to renew the order with Harbor Print.', 'Meera checks it, then Dev signs.'])
+    assert.deepEqual(rulesOf(scene({ narration: ok }), r), [], ok);
+  const why = (t) => checkScene(scene({ narration: t }), r).map(f => `${f.rule}: ${f.say}`).join(' | ');
+  assert.match(why('Acme Corp signs the order.'), /company: the company name "Acme Corp" in the narration is not one of the approved example companies/);
+  assert.match(why('Then John signs for the company.'), /company: .*"John"/);
+  assert.match(why('Walmart renews every year.'), /company: "Walmart" in the narration is a real company/);
+  assert.match(why('Zentora renews every year.'), /blocklist: "Zentora" in the narration is on this course's blocklist/);
+  assert.match(why('Priya Shah signs for Northfield Foods.'), /company/, 'a person who is not in the world is refused');
+});
+
+test('the asking character is configurable: Lily by default, any name from the world, and a name that is not the course\'s asker is refused', () => {
+  const custom = WR('a5', { world: { asker: { name: 'Priya', role: 'new buyer', how: 'asks one short question about the step just taught' } } });
+  assert.equal(custom.asker.name, 'Priya');
+  assert.match(courseRulesBlock(custom), /asking character in this course is Priya \(new buyer\).*Wherever these instructions say Lily, mean Priya/);
+  assert.deepEqual(rulesOf(scene({ narration: 'Priya asks what a redline is.' }), custom), []);
+  assert.doesNotMatch(courseRulesBlock(WR()), /asking character in this course/);
+  assert.ok(rulesOf(scene({ narration: 'Then Ananya asks a question.' }), custom).includes('company'), 'a second, unlisted asker is a new name');
+  const own = rulesFromPlan({ ...WORLD_PLAN(), world: { companies: [{ name: 'Orchard Mills', about: 'flour maker' }], people: [{ name: 'Tess Hall', role: 'planner' }], running: [{ fromModule: 2, toModule: 3, text: 'Orchard Mills sells flour to a bakery.' }], blocklist: ['Contoso'] } }, { lessonId: 'a5' });
+  assert.deepEqual(own.approvedNames.map(n => n.name), ['Orchard Mills'], 'a structured world wins over the requirements text');
+  assert.deepEqual(rulesOf(scene({ narration: 'Tess Hall at Orchard Mills signs.' }), own), []);
+  assert.ok(rulesOf(scene({ narration: 'Brightline Software signs.' }), own).includes('company'));
+});
+
+test('three lessons in modules 5 to 7: the same companies and people are told to the writer each time and a consistent script passes all three', () => {
+  const texts = ['Brightline Software sells a subscription to Northfield Foods, and Meera Nair reads the draft.', 'Meera Nair at Northfield Foods marks a redline in the Brightline Software order.', 'Brightline Software renews with Northfield Foods; Meera Nair gives notice in time.'];
+  ['a5', 'a6', 'a7'].forEach((id, i) => {
+    const r = WR(id), b = courseRulesBlock(r, { moduleNo: 5 + i });
+    assert.match(b, /Northfield Foods \(food maker\)/); assert.match(b, /Meera Nair \(contract manager at Northfield Foods\)/); assert.match(b, /THIS LESSON IS IN THOSE MODULES/);
+    const out = checkScript({ scenes: [scene({ narration: texts[i] })] }, r);
+    assert.deepEqual(out.problems, [], texts[i]); assert.deepEqual(out.warnings, []);
+  });
+  assert.match(checkScript({ scenes: [scene({ narration: 'Crumb & Co. buys from Harbor Print.' })] }, WR('a6')).warnings.join(' '), /running example is: Brightline Software sells/);
+});
