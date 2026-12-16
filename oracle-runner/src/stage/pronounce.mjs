@@ -14,9 +14,35 @@ const WORDS = [
   [/\bT&Cs\b/g, 'terms and conditions'], [/\bNo\.\s*(?=\d)/g, 'number '], [/(\d)\s*%/g, '$1 percent'], [/\s&\s/g, ' and '], [/\band\/or\b/gi, 'and or'],
 ];
 
-/** The text as it should be spoken. The same text if nothing needs changing. */
-export function forVoice(text) {
-  let t = String(text ?? '');
+// X1: a course's own pronunciation list (vendor names, CLM terms), kept on the site and sent with the approved script as script.pronounce.
+// Each written form, as a whole word and in the same case, is said the course's way; longest first, so "SAP Ariba" wins over "SAP".
+// The site does the same for its preview (functions/api/admin/academy/_videoVoice.ts).
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Only well-formed entries, at most 150, each written form once. */
+export function cleanCourseWords(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [], seen = new Set();
+  for (const e of list.slice(0, 150)) {
+    const written = typeof e?.written === 'string' ? e.written.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+    const say = typeof e?.say === 'string' ? e.say.replace(/[<>{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+    if (!written || !say || seen.has(written)) continue;
+    seen.add(written); out.push({ written, say });
+  }
+  return out;
+}
+export function withCourseWords(text, list) {
+  const words = cleanCourseWords(list);
+  const t = String(text ?? '');
+  if (!words.length) return t;
+  words.sort((a, b) => b.written.length - a.written.length);
+  const say = new Map(words.map(e => [e.written, e.say]));
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(e => escRe(e.written)).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+  return t.replace(re, m => say.get(m) ?? m);
+}
+
+/** The text as it should be spoken. The same text if nothing needs changing. `courseWords` is the course's own list (X1), used first. */
+export function forVoice(text, courseWords) {
+  let t = withCourseWords(text, courseWords);
   for (const [re, to] of WORDS) t = t.replace(re, to);
   return t.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1');
 }
