@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 const api = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), create: vi.fn(), save: vi.fn(), remove: vi.fn(), createCourse: vi.fn(), outline: vi.fn(), align: vi.fn(), interview: vi.fn(),
   previewImport: vi.fn(), applyImport: vi.fn(), templateSections: vi.fn(async () => ({ version: 1, sections: [] })), templateExtras: vi.fn(async () => ({ extras: [], fields: [] })), templateMarkdown: vi.fn(), templateSchema: vi.fn(), previewTemplate: vi.fn(), submitTemplate: vi.fn(), decideExtra: vi.fn(), addTemplateSection: vi.fn(), startDraft: vi.fn(), latestDraft: vi.fn(), fillBrief: vi.fn(), analysis: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
+  planTemplates: vi.fn(async () => []), startFromTemplate: vi.fn(), saveAsTemplate: vi.fn(), deleteTemplate: vi.fn(),
   downloadUrl: (id: string) => `/dl/${id}`,
 }));
 vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), discoveryApi: api, planChangesApi: { list: async () => ({ version: 1, pending: [], decided: [], log: [], stale: [] }) } }));
@@ -54,6 +55,19 @@ describe('discovery list', () => {
     expect(await screen.findByText('No discoveries yet.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /generate a course with ai/i })).toHaveAttribute('href', '/admin/academy/courses/wizard');
     expect(screen.getByRole('link', { name: /create an empty course/i })).toHaveAttribute('href', '/admin/academy/courses/new');
+  });
+
+  it('starts a plan from a template, with the topic typed above (ST10)', async () => {
+    api.list.mockResolvedValue([]);
+    api.planTemplates.mockResolvedValueOnce([{ id: 'builtin-refresher', name: 'Short refresher', description: 'Four lessons on one change.', builtIn: true, createdBy: null, createdAt: null, modules: 1, lessons: 4, outline: ['What changed'] }] as any);
+    api.startFromTemplate.mockResolvedValue({ id: 'fromtpl' });
+    render(<MemoryRouter initialEntries={['/admin/academy/courses/discovery']}><Routes><Route path="/admin/academy/courses/discovery" element={<DiscoveryPage />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText(/start from a template/i), { target: { value: 'builtin-refresher' } });
+    expect(screen.getByText('Modules: What changed.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/topic or name/i), { target: { value: 'New renewal rules' } });
+    fireEvent.click(screen.getByRole('button', { name: /start from it/i }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin/academy/courses/discovery/fromtpl'));
+    expect(api.startFromTemplate).toHaveBeenCalledWith('builtin-refresher', 'New renewal rules');
   });
 });
 
