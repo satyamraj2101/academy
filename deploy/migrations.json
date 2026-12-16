@@ -72,6 +72,14 @@
     {
       "file": "0054_discovery_template.sql",
       "why": "Discovery template sections and the pending tray of extra sections (authoring)"
+    },
+    {
+      "file": "0055_approved_lesson_versions.sql",
+      "why": "Approved lesson versions are kept in the history (authoring)"
+    },
+    {
+      "file": "0056_edit_presence.sql",
+      "why": "Who has a lesson open in the editor (authoring)"
     }
   ],
   "mixed": [

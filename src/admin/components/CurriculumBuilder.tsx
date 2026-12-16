@@ -10,6 +10,7 @@ import { VideoStudioHost } from './builder/VideoStudio';
 import { CourseRestructure, type Restructure } from './builder/CourseRestructure';
 import { ReviewBadge, LessonReviewControl, type Review } from './builder/LessonReview';
 import { LessonHistory } from './builder/LessonHistory';
+import { EditingPresence } from './builder/EditingPresence';
 import { validateExercise } from '../../../functions/api/academy/_exercises';
 
 interface Section {
@@ -237,6 +238,8 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [lessonBlocks, setLessonBlocks] = useState<LessonBlock[]>([]);
   const [savingLesson, setSavingLesson] = useState(false);
+  // R6: when the open lesson was last saved, so a save over someone else's newer save is stopped and asks first
+  const [lessonBaseAt, setLessonBaseAt] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Record<string, Review>>({});
   const [restructure, setRestructure] = useState<Restructure | null>(null);
 
@@ -478,6 +481,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
 
   const openLessonEditor = (lesson: Lesson) => {
     setEditingLesson(lesson);
+    setLessonBaseAt((lesson.sections || []).reduce((m, x: any) => (x.created_at && x.created_at > m ? x.created_at : m), ''));
     if (lesson.sections && lesson.sections.length > 0) {
       const blocks: LessonBlock[] = [...lesson.sections]
         .sort((a, b) => a.sort_order - b.sort_order)
@@ -502,12 +506,22 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
     try {
       // Single atomic call: replaces every section for this lesson in one
       // batch, so re-saving never duplicates content.
-      await adminFetch(`/academy/lessons/${editingLesson.id}/sections`, {
+      const send = (force: boolean) => adminFetch(`/academy/lessons/${editingLesson.id}/sections`, {
         method: 'PUT',
         body: JSON.stringify({
-          sections: lessonBlocks.map(b => ({ section_type: b.type, content: b.content, is_mandatory: true }))
+          sections: lessonBlocks.map(b => ({ section_type: b.type, content: b.content, is_mandatory: true })),
+          ...(lessonBaseAt !== null ? { baseAt: lessonBaseAt } : {}), ...(force ? { force: true } : {}),
         })
       });
+      try { await send(false); }
+      catch (e: any) {
+        let c: any = null; try { c = JSON.parse(e?.message || ''); } catch { /* not a conflict */ }
+        if (!c?.conflict) throw e;
+        const who = c.savedBy ? String(c.savedBy).split('@')[0] : 'Someone else';
+        const when = c.savedAt ? new Date(c.savedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'recently';
+        if (!window.confirm(`${who} saved this lesson at ${when}, after you opened it. Replace their version with yours? Theirs stays in the lesson history.`)) { toast.error('Not saved. Your changes are still on screen.'); return; }
+        await send(true);
+      }
       toast.success('Lesson content saved');
       setEditingLesson(null);
       fetchModules();
@@ -532,7 +546,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <LessonReviewControl lessonId={editingLesson.id} review={reviews[editingLesson.id]} onChange={r => setReviews(prev => ({ ...prev, [r.lesson_id]: r }))} />
-            <LessonHistory lessonId={editingLesson.id} onRestored={(sections) => { setLessonBlocks(sections.map(s => ({ id: s.id || crypto.randomUUID(), type: s.section_type as any, content: s.content }))); fetchModules(); }} />
+            <LessonHistory lessonId={editingLesson.id} onRestored={(sections) => { setLessonBaseAt(null); setLessonBlocks(sections.map(s => ({ id: s.id || crypto.randomUUID(), type: s.section_type as any, content: s.content }))); fetchModules(); }} />
             <button onClick={() => setEditingLesson(null)} disabled={savingLesson} className="px-4 py-2.5 sm:py-2 text-slate-500 hover:text-slate-800 font-medium text-sm transition-colors disabled:opacity-50">
               Cancel
             </button>
@@ -543,6 +557,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
           </div>
         </div>
 
+        <EditingPresence lessonId={editingLesson.id} />
         <LessonBlockEditor blocks={lessonBlocks} onChange={setLessonBlocks} courseId={courseId} lessonId={editingLesson.id} />
       </div>
     );

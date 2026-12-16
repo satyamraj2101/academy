@@ -24,7 +24,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
   const lessonId = params.get('lessonId');
   if (!lessonId) return errorResponse('lessonId or id is required', 400);
-  const { results } = await db.prepare('SELECT id, created_at, created_by, reason, summary FROM academy_lesson_versions WHERE lesson_id = ? ORDER BY created_at DESC LIMIT 20').bind(lessonId).all();
+  const { results } = await db.prepare('SELECT id, created_at, created_by, reason, summary, approved_by, approved_at FROM academy_lesson_versions WHERE lesson_id = ? ORDER BY created_at DESC LIMIT 200').bind(lessonId).all();
   return corsResponse(results || []);
 };
 
