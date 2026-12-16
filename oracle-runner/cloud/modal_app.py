@@ -37,6 +37,7 @@ def _account_name() -> str:
             name = ""
     return "".join(ch for ch in name.lower() if ch.isalnum() or ch == "-")[:40]
 
+# Redeploy check 2026-12-16: a harmless edit so a change under oracle-runner/cloud/ starts the automatic deploy to every workspace.
 def _deploy_sha() -> str:
     """The git commit this deployment was built from, so a check can tell whether a workspace is behind main. The deploy workflow sets
     DEPLOY_SHA; on a machine it falls back to the checkout's HEAD. Not a secret."""
