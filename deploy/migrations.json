@@ -64,6 +64,10 @@
     {
       "file": "0053_video_button_suggestions.sql",
       "why": "Suggested video buttons waiting for approval (authoring)"
+    },
+    {
+      "file": "0054_template_sections_and_extras.sql",
+      "why": "Plan template sections and the pending tray (authoring)"
     }
   ],
   "mixed": [

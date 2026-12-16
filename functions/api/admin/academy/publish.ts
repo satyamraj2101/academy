@@ -32,6 +32,7 @@ async function readyFacts(db: D1Database, courseId: string): Promise<{ facts: Re
   const staleBy = (id: string) => ({ text: stale.some(s => s.lesson_id === id && s.kind === 'text'), script: stale.some(s => s.lesson_id === id && s.kind === 'script'), video: stale.some(s => s.lesson_id === id && s.kind === 'video') });
   const starters = new Set((((await db.prepare("SELECT s.lesson_id FROM academy_lesson_sections s JOIN academy_lessons l ON l.id = s.lesson_id JOIN academy_modules m ON m.id = l.module_id WHERE m.course_id = ? AND s.section_type = 'markdown' AND s.content LIKE '%Expand this lesson with the AI studio tab%'").bind(courseId).all()).results) || []).map((r: any) => r.lesson_id));
   const pending = d ? ((await db.prepare("SELECT COUNT(*) AS n FROM academy_plan_changes WHERE discovery_id = ? AND status = 'pending'").bind(d.id).first()) as any)?.n || 0 : 0;
+  const extras = d ? ((await db.prepare("SELECT COUNT(*) AS n FROM academy_plan_extras WHERE discovery_id = ? AND status = 'pending'").bind(d.id).first().catch(() => null)) as any)?.n || 0 : 0;
   const pf2 = await packFacts(db, courseId);
   const rows = (((await db.prepare('SELECT kind, ref, status, source_hash FROM academy_course_assets WHERE course_id = ?').bind(courseId).all()).results) || []) as any[];
   return {
@@ -39,7 +40,7 @@ async function readyFacts(db: D1Database, courseId: string): Promise<{ facts: Re
     facts: {
       lessons: pf.modules.flatMap(m => m.lessons).map(l => ({ id: l.id, title: l.title, wantVideo: wantVideo.get(l.id) ?? true, textChars: l.textChars, review: l.review, hasVideo: l.hasVideo, draft: l.draft, starter: starters.has(l.id), stale: staleBy(l.id) })),
       modules: pf.modules.map(m => ({ id: m.id, title: m.title, wantQuiz: wantQuiz.get(m.id) ?? true, quizzes: m.quizzes })),
-      assetsMissing: pf2 ? missingRequired(rows, pf2) : [], assetsStale: pf2 ? rows.filter(r => isStale(r, pf2)).map(r => r.kind) : [], pendingChanges: pending,
+      assetsMissing: pf2 ? missingRequired(rows, pf2) : [], assetsStale: pf2 ? rows.filter(r => isStale(r, pf2)).map(r => r.kind) : [], pendingChanges: pending, pendingExtras: extras,
     },
   };
 }
