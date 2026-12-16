@@ -182,6 +182,11 @@
       "why": "Quiz authoring"
     },
     {
+      "match": "functions/api/admin/academy/*goal*.ts",
+      "target": "studio",
+      "why": "Learning goals and the quizzes that test them (authoring)"
+    },
+    {
       "match": "functions/api/admin/academy/_scriptEdit.ts",
       "target": "studio",
       "why": "Video scripts"
