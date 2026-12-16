@@ -6,7 +6,7 @@
 param([Parameter(Mandatory = $true)][string[]]$Profiles, [switch]$ContinueOnError)
 $ErrorActionPreference = 'Continue'
 $runner = Join-Path (Split-Path -Parent $PSScriptRoot) 'oracle-runner'
-$sha = (git -C $runner log -1 --format=%H -- .).Trim()   # the last commit that changed the worker, as the workflow records it
+$sha = (git -C $runner log -1 --format=%H -- src assets cloud package.json).Trim()   # the last commit that changed what goes into the worker image, as the workflow records it
 $results = @()
 Push-Location $runner
 try {

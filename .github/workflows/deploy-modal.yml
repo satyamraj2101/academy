@@ -88,8 +88,8 @@ jobs:
           ACADEMY_MODAL_ACCOUNT: ${{ matrix.name }}
           PYTHONUTF8: '1'
         run: |
-          # the version a worker reports is the last commit that changed the worker code, so a later site-only commit does not make it look behind
-          export DEPLOY_SHA=$(git log -1 --format=%H -- .)
+          # the version a worker reports is the last commit that changed what goes into the worker image, so a later docs, test or site-only commit does not make it look behind
+          export DEPLOY_SHA=$(git log -1 --format=%H -- src assets cloud package.json)
           # voice apps first (the video app looks them up); an unchanged app is skipped quickly
           python -X utf8 -m modal deploy cloud/studio_tts.py
           python -X utf8 -m modal deploy cloud/studio_tts_lang.py
