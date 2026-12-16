@@ -80,6 +80,10 @@
     {
       "file": "0056_edit_presence.sql",
       "why": "Who has a lesson open in the editor (authoring)"
+    },
+    {
+      "file": "0057_goal_links.sql",
+      "why": "Which learning goals each quiz question tests (authoring)"
     }
   ],
   "mixed": [

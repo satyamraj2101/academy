@@ -171,6 +171,9 @@ export function readiness(doc: DiscoveryDoc): Readiness {
   if (noSummary.length) blocking.push(`${noSummary.length} lesson${noSummary.length === 1 ? ' has' : 's have'} no real summary: ${noSummary.slice(0, 3).map(l => l.title).join(', ')}${noSummary.length > 3 ? ', ...' : ''}.`);
   const thin = lessons.filter(l => l.score < 75 && !noSummary.includes(l));
   if (thin.length) warnings.push(`${thin.length} lesson${thin.length === 1 ? ' is' : 's are'} thin, so the video engine will have to guess: ${thin.slice(0, 3).map(l => l.title).join(', ')}${thin.length > 3 ? ', ...' : ''}.`);
+  // Q13: each lesson has 2 or 3 learning goals, which its quizzes then test
+  const goalCount = all.filter(({ lesson: l }) => l.objectives.length > 0 && (l.objectives.length < 2 || l.objectives.length > 3)).map(({ lesson: l }) => l.title);
+  if (goalCount.length) warnings.push(`Each lesson should have 2 or 3 learning goals; ${goalCount.length === 1 ? 'this one does not' : `these ${goalCount.length} do not`}: ${goalCount.slice(0, 3).join(', ')}${goalCount.length > 3 ? ', ...' : ''}.`);
   if (!doc.requirements.must.length) warnings.push('Nothing is listed under "must cover".');
   if (!b.tone) warnings.push('No tone is set for the teacher.');
   const avg = lessons.length ? Math.round(lessons.reduce((n, l) => n + l.score, 0) / lessons.length) : 0;

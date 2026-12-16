@@ -2,6 +2,8 @@ import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, h
 import { buildPackage, checksumOf, sha256Hex, type CoursePackage } from './_publishPackage';
 import { checkPackage, blocking, warnings, type Finding } from './_publishCheck';
 import { devFindings, type ReadyFacts } from './_publishReady';
+import { goalCoverage } from './_goals';
+import { collectGoalFacts } from './_goalsDb';
 import { collectPlanFacts } from './_planDb';
 import { parseDoc } from './_planChangeDb';
 import { missingRequired, isStale } from './_assetPack';
@@ -64,7 +66,10 @@ async function currentCheck(db: D1Database, env: Env, courseId: string, by: stri
   if (!rf) return null;
   const pkg = await buildPackage(db, courseId, { version, by, devCommit: env.CF_PAGES_COMMIT_SHA || '', mediaInfo: await mediaInfoFrom(env), assets: await approvedAssets(db, courseId), attest: { planVersion: rf.planVersion, builtFromDevCommit: env.CF_PAGES_COMMIT_SHA || '' } });
   if (!pkg) return null;
-  const findings: Finding[] = [...devFindings(rf.facts), ...checkPackage(pkg)];
+  // Q13, X5: learning goals, the quizzes that test them and the prerequisites (warnings only)
+  let goals: Finding[] = [];
+  try { const gf = await collectGoalFacts(db, courseId); if (gf) goals = goalCoverage(gf).findings; } catch { /* the goal check never stops the ready check */ }
+  const findings: Finding[] = [...devFindings(rf.facts), ...goals, ...checkPackage(pkg)];
   return { pkg, findings };
 }
 
