@@ -5,6 +5,7 @@
 // asset-pack item). Warnings can be approved past by an admin with a one-line reason that goes into the approval log.
 
 import type { CoursePackage } from './_publishPackage';
+import { checkButtons, parseVideoContent } from '../../academy/_interactiveVideo';
 import { legalFlags } from './_legalSafety';
 
 export type Level = 'block' | 'warn';
@@ -61,6 +62,20 @@ export function checkPackage(pkg: CoursePackage): Finding[] {
   const seen = new Map<string, number>(); for (const l of lessons) seen.set(String(l.title).trim().toLowerCase(), (seen.get(String(l.title).trim().toLowerCase()) || 0) + 1);
   const dup = lessons.filter(l => (seen.get(String(l.title).trim().toLowerCase()) || 0) > 1);
   if (dup.length) add({ id: 'dup-titles', level: 'warn', area: 'text', text: 'Some lessons share a title.', lessons: [...new Set(names(dup))] });
+
+  // B5, B7, B8: every timed button on every video points at something that exists, comes before the video ends, and the enroll button sits only where a visitor can see it
+  const mediaSet = new Set((pkg.media || []).map(m => m.key)), quizSet = new Set(quizzes.map(q => String(q.id)));
+  const buttonProblems: { text: string; level: 'block' | 'warn'; lesson: string }[] = [];
+  for (const l of lessons) {
+    const blocksOf = byLesson.get(l.id) || [];
+    const anchors = new Set<string>();
+    for (const b of blocksOf) { try { const j = JSON.parse(String(b.content)); if (j?.exerciseId) anchors.add(`ex-${j.exerciseId}`); if (j?.assignmentId) anchors.add(`asn-${j.assignmentId}`); if (j?.quizId) anchors.add(`quiz-${j.quizId}`); } catch { /* text */ } }
+    for (const b of blocksOf.filter(x => x.section_type === 'interactive_video')) {
+      const v = parseVideoContent(String(b.content)); if (!v?.buttons?.length) continue;
+      for (const pr of checkButtons(v, { mediaKeys: mediaSet, quizIds: quizSet, anchors, isPreview: !!l.is_preview })) buttonProblems.push({ ...pr, lesson: l.title });
+    }
+  }
+  for (const level of ['block', 'warn'] as const) { const list = buttonProblems.filter(p => p.level === level); if (list.length) add({ id: `buttons-${level}`, level, area: 'video', text: `${list.length} video button problem${list.length === 1 ? '' : 's'}: ${list[0].text}${list.length > 1 ? ` (and ${list.length - 1} more)` : ''}`, lessons: [...new Set(list.map(p => p.lesson))].slice(0, 6) }); }
 
   // videos: a file, a duration, and the file travels with the package
   const mediaKeys = new Set((pkg.media || []).map(m => m.key));

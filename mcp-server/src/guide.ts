@@ -25,6 +25,7 @@ CHANGING A COURSE THAT EXISTS
 
 RUNNING A COURSE
 - list_learner_feedback / triage_learner_feedback (what learners said about the videos), list_submissions / grade_submission, list_students and list_certificates (read only), list_coupons / create_coupon / set_coupon_active, send_notification (cannot be recalled), get_dashboard.
+- Timed buttons over a lesson video (a link, a download, a part of the lesson, a quiz, or enroll on a free preview): list_video_buttons, suggest_video_buttons, set_video_buttons. They only OFFER buttons: a person approves each one in the lesson's video panel before any learner sees it.
 - Moving work in and out: export_plan_zip / import_plan_zip (dry run unless apply), import_course_zip (adds modules and lessons from folders).
 - Out of reach on purpose: API keys and the key vault, payments and refunds, referral payouts, student credit, deleting a course, publishing to production, and the school (prod) site. This server works on the studio (dev) site only.
 
