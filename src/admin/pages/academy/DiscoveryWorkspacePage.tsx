@@ -9,6 +9,10 @@ import { ResourcesTab } from '../../components/discovery/ResourcesTab';
 import { AgentTab, useAgentStore } from '../../components/discovery/AgentTab';
 import { ExportTab } from '../../components/discovery/ExportTab';
 import { FinishTab } from '../../components/discovery/FinishTab';
+import { FailuresPanel, useUnseen } from '../../components/engine/FailuresPanel';
+import { MemoryTab } from '../../components/discovery/MemoryTab';
+import { LessonBoard } from '../../components/discovery/LessonBoard';
+import { ChangesTab, usePendingChanges } from '../../components/discovery/ChangesTab';
 import { BriefUpload } from '../../components/discovery/BriefUpload';
 import { DraftStudio } from '../../components/discovery/DraftStudio';
 import { useDraftJob } from '../../components/discovery/useDraftJob';
@@ -19,7 +23,7 @@ import { hours } from '../../components/discovery/draftApply';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, INPUT, Meter } from '../../components/discovery/ui';
 
 const TABS = [
-  ['overview', 'Brief'], ['outline', 'Outline'], ['notes', 'Notes'], ['resources', 'Resources'], ['agent', 'Agent'], ['export', 'Export and import'], ['finish', 'Create the course'],
+  ['overview', 'Brief'], ['outline', 'Outline'], ['notes', 'Notes'], ['resources', 'Resources'], ['agent', 'Agent'], ['export', 'Export and import'], ['board', 'Lesson board'], ['memory', 'Memory'], ['failures', 'Failures'], ['changes', 'Changes'], ['finish', 'Create the course'],
 ] as const;
 type Tab = TabKey;
 
@@ -30,8 +34,11 @@ export default function DiscoveryWorkspacePage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const s = useDiscoverySession(id);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTabState] = useState<Tab>(() => { try { const t = localStorage.getItem(`academy:tab:${id}`); return TABS.some(x => x[0] === t) ? t as Tab : 'overview'; } catch { return 'overview'; } });
+  const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(`academy:tab:${id}`, t); } catch { /* private mode */ } };
   const agent = useAgentStore();
+  const pending = usePendingChanges(id);
+  const unseenErrors = useUnseen(s.session?.course_id || undefined);
   const job = useDraftJob(id);
   const planStatus = usePlanStatus(id, s.session?.course_id ?? null);
   const wasActive = useRef(false);
@@ -61,8 +68,8 @@ export default function DiscoveryWorkspacePage() {
           <input aria-label="Name of the discovery" className={`${INPUT} text-lg font-semibold`} value={s.title} onChange={e => s.setTitle(e.target.value)} />
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
             <span role="status" className={s.state === 'error' || s.state === 'conflict' ? 'text-rose-700' : ''}>{SAVE_TEXT[s.state]}</span>
-            <span className="inline-flex items-center gap-2">Ready for the video engine <span className="w-24"><Meter value={ready.score} label="Ready for the video engine" /></span> <span className="tabular-nums">{ready.score}</span></span>
-            {s.session.status === 'converted' && <Chip tone="green">Course created{sum ? `, ${sum.percent}% complete` : ''}</Chip>}
+            <span className="inline-flex items-center gap-2">Plan filled in <span className="w-24"><Meter value={ready.score} label="Plan filled in: how much of the plan the video engine can work from" /></span> <span className="tabular-nums">{ready.score}</span></span>
+            {s.session.status === 'converted' && <Chip tone="green">Course created{sum ? `, ${sum.complete} of ${sum.lessons} lessons complete` : ''}</Chip>}
             {sum && sum.drift + sum.extra > 0 && <button type="button" className="underline underline-offset-2 text-amber-800" onClick={() => setTab('finish')}>The course differs from this plan</button>}
           </div>
         </div>
@@ -83,7 +90,7 @@ export default function DiscoveryWorkspacePage() {
         {TABS.map(([k, name]) => { const label = k === 'finish' && s.session?.course_id ? 'Course status' : name; return (
           <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="d-panel" onClick={() => setTab(k)}
             className={`shrink-0 min-h-[44px] px-3 text-sm border-b-2 -mb-px ${tab === k ? 'border-indigo-600 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-            {label}{k === 'outline' && doc.modules.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{doc.modules.length}</span> : null}{k === 'resources' && s.resources.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{s.resources.length}</span> : null}
+            {label}{k === 'outline' && doc.modules.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{doc.modules.length}</span> : null}{k === 'failures' && unseenErrors ? <span className="ml-1.5 text-xs rounded-full bg-rose-100 text-rose-900 px-1.5 tabular-nums">{unseenErrors}</span> : null}{k === 'changes' && pending.count ? <span className="ml-1.5 text-xs rounded-full bg-amber-100 text-amber-900 px-1.5 tabular-nums">{pending.count}</span> : null}{k === 'resources' && s.resources.length ? <span className="ml-1.5 text-xs text-slate-400 tabular-nums">{s.resources.length}</span> : null}
           </button>
         ); })}
       </div>
@@ -102,14 +109,19 @@ export default function DiscoveryWorkspacePage() {
           {tab === 'resources' && <ResourcesTab id={id} resources={s.resources} refresh={s.refreshResources} update={s.update} job={job} flush={s.save} />}
           {tab === 'agent' && <AgentTab id={id} doc={doc} update={s.update} flush={s.save} store={agent} />}
           {tab === 'export' && <ExportTab id={id} flush={s.save} version={s.version} replaceDoc={s.replaceDoc} refreshResources={s.refreshResources} />}
+          {tab === 'board' && <LessonBoard id={id} courseId={s.session.course_id} />}
+          {tab === 'failures' && (s.session.course_id ? <FailuresPanel courseId={s.session.course_id} /> : <p className="text-sm text-slate-500">Failures appear once the course exists.</p>)}
+          {tab === 'memory' && <MemoryTab courseId={s.session.course_id} />}
+          {tab === 'changes' && <ChangesTab id={id} flush={s.save} reload={s.reload} onCount={pending.refresh} />}
           {tab === 'finish' && <FinishTab id={id} doc={doc} ready={ready} status={s.session.status} courseId={s.session.course_id} flush={s.save} version={s.version} reload={s.reload} onOpenOutline={() => setTab('outline')} plan={planStatus.plan} planLoading={planStatus.loading} planError={planStatus.error} refreshPlan={planStatus.refresh} />}
         </div>
 
         <aside aria-label="Where you are" className="hidden xl:block xl:sticky xl:top-4 space-y-4">
           <NextCard step={step} onGo={setTab} />
           <section className={`${CARD} space-y-3`} aria-labelledby="rail-ready">
-            <div className="flex items-center justify-between"><h2 id="rail-ready" className="text-sm font-medium text-slate-900">Ready for the video engine</h2><span className="text-sm tabular-nums text-slate-700">{ready.score}</span></div>
-            <Meter value={ready.score} label="Ready for the video engine" />
+            <div className="flex items-center justify-between"><h2 id="rail-ready" className="text-sm font-medium text-slate-900">Plan filled in</h2><span className="text-sm tabular-nums text-slate-700">{ready.score}</span></div>
+            <Meter value={ready.score} label="Plan filled in" />
+            <p className="text-xs text-slate-500">How much of the plan the video engine can work from. It says nothing about the lessons themselves{sum ? `: ${sum.complete} of ${sum.lessons} are complete in the course.` : ', which exist once the course is created.'}</p>
             <dl className="grid grid-cols-3 gap-2 text-center">
               {([['Modules', doc.modules.length], ['Lessons', lessons], ['Documents', s.resources.length]] as const).map(([k, v]) => <div key={k}><dd className="text-lg font-medium text-slate-900 tabular-nums">{v}</dd><dt className="text-xs text-slate-500">{k}</dt></div>)}
             </dl>

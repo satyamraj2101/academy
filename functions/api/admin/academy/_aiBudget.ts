@@ -28,3 +28,19 @@ export function wouldExceed(videosSoFar: number, more: number, b: Budget): boole
 
 export const overBudgetMessage = (videosSoFar: number, b: Budget) =>
   `The monthly Modal budget of $${b.monthlyUsd} would be exceeded (about $${estimateUsd(videosSoFar).toFixed(2)} spent on ${videosSoFar} video${videosSoFar === 1 ? '' : 's'} this month; one video is about $${RENDER.usd}). Raise MODAL_BUDGET_USD to make more.`;
+
+// ---------------------------------------------------------------- true zero spend (C1, C2, C6)
+// Spending is zero unless a person has switched paid use on. A budget of 0 in MODAL_BUDGET_USD means "no limit" above, so the zero limit is its own thing: while paid use is
+// off, renders are limited to what the free Modal credit covers (MODAL_FREE_CREDIT_USD a month, 150 by default: five accounts at about $30), and a smaller MODAL_BUDGET_USD still wins.
+export const DEFAULT_FREE_CREDIT_USD = 150;
+export const freeCreditUsd = (env: Record<string, unknown>) => { const v = Number(env?.MODAL_FREE_CREDIT_USD); return Number.isFinite(v) && v > 0 ? v : DEFAULT_FREE_CREDIT_USD; };
+
+export interface EffectiveBudget extends Budget { freeOnly: boolean; freeCreditUsd: number }
+export function effectiveBudget(env: Record<string, unknown>, allowPaid: boolean): EffectiveBudget {
+  const own = budgetFrom(env), credit = freeCreditUsd(env);
+  if (allowPaid) return { ...own, freeOnly: false, freeCreditUsd: credit };
+  const cap = own.monthlyUsd ? Math.min(own.monthlyUsd, credit) : credit;
+  return { monthlyUsd: cap, warnPct: own.warnPct, freeOnly: true, freeCreditUsd: credit };
+}
+export const freeCreditMessage = (videosSoFar: number, b: EffectiveBudget) =>
+  `Spending is set to zero, so rendering stops when the free Modal credit is used: about $${estimateUsd(videosSoFar).toFixed(2)} of $${b.monthlyUsd} this month on ${videosSoFar} video${videosSoFar === 1 ? '' : 's'}. It resumes when the credit renews, or when a person switches paid use on.`;

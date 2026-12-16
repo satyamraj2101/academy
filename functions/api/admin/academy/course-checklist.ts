@@ -1,3 +1,4 @@
+import { cleanReason, recordOverride, REASON_NEEDED } from './_overrides';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { buildChecklist, reviewState, type ModuleFacts } from './_courseChecklist';
 
@@ -20,7 +21,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { results: lessonRows } = await db.prepare(`
     SELECT m.id AS module_id, m.title AS module_title, m.sort_order AS m_order, l.id AS lesson_id, l.title AS lesson_title, l.sort_order AS l_order,
       COALESCE(LENGTH(l.content_body), 0) AS body_chars,
-      (SELECT COALESCE(SUM(LENGTH(s.content)), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS text_chars,
+      (SELECT COALESCE(SUM(CASE WHEN s.content LIKE '%Expand this lesson with the AI studio tab%' THEN 0 ELSE LENGTH(s.content) END), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS text_chars,
       (SELECT COUNT(*) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'interactive_video') AS videos,
       (SELECT COUNT(*) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'quiz') AS quizzes,
       (SELECT MAX(s.created_at) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type != 'interactive_video') AS content_at,
@@ -60,6 +61,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const courseId = typeof body?.courseId === 'string' ? body.courseId : '';
   if (!courseId) return errorResponse('courseId is required', 400);
   const unmet = (Array.isArray(body?.unmet) ? body.unmet : []).filter((x: unknown) => typeof x === 'string').slice(0, 12);
+  // Q10: publishing with items open needs a reason, which is kept with the course
+  if (unmet.length) {
+    const why = cleanReason(body?.reason);
+    if (!why) return errorResponse(REASON_NEEDED, 400);
+    await recordOverride(db, { courseId, gate: 'publish_checklist', reason: why, by: admin.email, detail: unmet.join('; ') });
+  }
   await logAdminAction(db, admin.email, 'academy.course.publish_override', 'course', courseId, { unmet }, request);
   return corsResponse({ success: true });
 };

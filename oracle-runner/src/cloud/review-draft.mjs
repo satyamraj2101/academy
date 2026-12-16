@@ -33,7 +33,7 @@ export async function reviewDraftJob(job, { env = process.env, deps = {}, onProg
 
   const found = await FL(courseId, lessonId);
   const brief = await A(`/academy/course-brief?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}&text=1`).catch(() => ({ text: '' }));
-  const source = sourceWithNotes(lessonSource(found.lesson || found), brief?.text || '');
+  const source = { ...sourceWithNotes(lessonSource(found.lesson || found), brief?.text || ''), rules: String((found.lesson || found).memory?.text || '') };   // the reviewer is told the course rules and earlier rejections too
   const firstLesson = !!found.position?.first, kinds = plan.scenes.map(s => s.kind);
   const writers = new Map(Object.entries(old.writers || {}));
   const state = {};

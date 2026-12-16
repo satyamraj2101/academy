@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { cleanTerms, validateScene } from '../src/video/edits.mjs';
 

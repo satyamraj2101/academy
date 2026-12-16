@@ -33,9 +33,10 @@ function engine(over: any = {}) {
     ...over,
   };
 }
+const goTab = async (name: string | RegExp) => { fireEvent.click(await screen.findByRole('tab', { name })); };
 const row = (name: string) => screen.getByLabelText(`Daily cap for ${name}`).closest('tr')!;
 
-beforeEach(() => { vi.clearAllMocks(); admin.fetch.mockImplementation(async (path: string, o?: any) => (o?.method === 'POST' ? { id: 'new', steps: [{ title: 'Create the key', text: 'Go to the site.' }, { title: 'Put it on the worker', text: 'Add GEMINI_API_KEY_3.', command: 'python -X utf8 -m modal secret create academy-cloud --from-dotenv .env --force' }] } : engine())); });
+beforeEach(() => { window.history.replaceState(null, '', '/'); vi.clearAllMocks(); admin.fetch.mockImplementation(async (path: string, o?: any) => (o?.method === 'POST' ? { id: 'new', steps: [{ title: 'Create the key', text: 'Go to the site.' }, { title: 'Put it on the worker', text: 'Add GEMINI_API_KEY_3.', command: 'python -X utf8 -m modal secret create academy-cloud --from-dotenv .env --force' }] } : engine())); });
 
 describe('AI engine console', () => {
   it('shows what the team can make today and what is running', async () => {
@@ -52,6 +53,7 @@ describe('AI engine console', () => {
 
   it('shows for each account whether its key is on the worker, whether it works, and how much it used today', async () => {
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     const a = within(row('Satyam Google project'));
     expect(a.getByText('On the worker')).toBeInTheDocument();
@@ -66,6 +68,7 @@ describe('AI engine console', () => {
 
   it('switches an account on or off, and saves a daily cap when the box is left', async () => {
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Use Groq' }));
     await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.method === 'POST' && JSON.parse(c[1].body).enabled === true && JSON.parse(c[1].body).id === 'a3')).toBe(true));
@@ -76,14 +79,15 @@ describe('AI engine console', () => {
     await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.body && JSON.parse(c[1].body).cap === 120)).toBe(true));
   });
 
-  it('refuses a second Groq account on the screen, and walks through connecting another Gemini project', async () => {
+  it('lets a second Groq account be added on the screen, and walks through connecting another Gemini project', async () => {
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'groq' } });
-    expect(screen.getByText(/already has an account, and its terms allow only one/)).toBeInTheDocument();
+    expect(screen.queryByText(/allow only one/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Another' } });
-    expect(screen.getByRole('button', { name: /add and show the steps/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /only list it/i })).toBeEnabled();
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'gemini' } });
     expect(screen.getByLabelText('Slot')).toHaveValue('3');                                           // the next free slot
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Third project' } });
@@ -97,6 +101,7 @@ describe('AI engine console', () => {
 
   it('offers to list a key the worker holds that nobody has named', async () => {
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     expect(await screen.findByText(/The worker holds this key \(CF_ACCOUNT_ID, CF_API_TOKEN\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /add to the list/i }));
     await waitFor(() => expect(JSON.parse(admin.fetch.mock.calls.find(c => c[1]?.method === 'POST')![1].body)).toMatchObject({ provider: 'cloudflare', slot: 1 }));
@@ -104,30 +109,34 @@ describe('AI engine console', () => {
 
   it('plans a batch from the capacity: days of scripts, hours of video, money', async () => {
     render(<AiEnginePage />);
-    await screen.findByLabelText('Daily cap for Satyam Google project');
-    fireEvent.change(screen.getByLabelText('Plan a batch'), { target: { value: '40' } });
+    await goTab('Capacity');
+    fireEvent.change(await screen.findByLabelText('Plan a batch'), { target: { value: '40' } });
     expect(screen.getByText(/Scripts: 2 days\./)).toBeInTheDocument();                                // 40 lessons at 38 a day
     expect(screen.getByText(/Videos: about 3 hours\./)).toBeInTheDocument();
     expect(screen.getByText(/Modal credit: about \$24\.80\./)).toBeInTheDocument();
   });
 
-  it('shows the order each task tries the accounts in, with the broken and switched-off ones marked', async () => {
+  it('shows the order each task tries the accounts in, one row per step, with the broken and switched-off ones marked', async () => {
     render(<AiEnginePage />);
-    await screen.findByText('Writing lesson scripts');
-    const li = screen.getByText('Writing lesson scripts').closest('li')!;
-    expect(within(li).getAllByRole('listitem')).toHaveLength(3);
-    expect(li).toHaveTextContent('gemini: gemini-3.1-flash-lite');
-    expect(li).toHaveTextContent('gemini 2: gemini-3.1-flash-lite');
+    await goTab('Capacity');
+    const table = (await screen.findByRole('table', { name: 'Task order' }));
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Writing lesson scripts'); expect(rows[0]).toHaveTextContent('gemini-3.1-flash-lite'); expect(rows[0]).toHaveTextContent('Google Gemini');
+    expect(rows[1]).toHaveTextContent('Google Gemini 2'); expect(rows[1]).toHaveTextContent('Failed');
+    expect(rows[2]).toHaveTextContent('Groq'); expect(rows[2]).toHaveTextContent('Switched off');
   });
 
   it('warns when scripts are waiting, with what is left today and how long the queue takes', async () => {
     render(<AiEnginePage />);
+    await goTab('Capacity');
     expect(await screen.findByText(/41 lesson scripts are waiting\. 8 can still be written today\./)).toBeInTheDocument();
     expect(screen.getByText(/the queue clears in about 3 days/)).toBeInTheDocument();
   });
 
   it('shows recent jobs with what went wrong', async () => {
     render(<AiEnginePage />);
+    await goTab('Queue and jobs');
     expect(await screen.findByText('Outline draft')).toBeInTheDocument();
     expect(screen.getByText(/took 55 s/)).toBeInTheDocument();
     expect(screen.getByText('No frames were produced')).toBeInTheDocument();
@@ -142,7 +151,7 @@ describe('AI engine console', () => {
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<AiEnginePage />);
-    await screen.findByLabelText('Daily cap for Satyam Google project');
+    await screen.findByText('Lesson scripts a day');
     fireEvent.click(screen.getByRole('button', { name: /check everything/i }));
     expect(await screen.findByRole('button', { name: /checking/i })).toBeDisabled();
     await vi.advanceTimersByTimeAsync(9000);
@@ -167,6 +176,7 @@ describe('keys stored on the page', () => {
   it('shows a stored key by its last four characters, who added it, and how the last test went', async () => {
     admin.fetch.mockResolvedValue(withKey());
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     const a = within(row('Satyam Google project'));
     expect(a.getByText('…x9Kf')).toBeInTheDocument();
@@ -181,6 +191,7 @@ describe('keys stored on the page', () => {
     let state: any = engine();
     admin.fetch.mockImplementation(async (_p: string, o?: any) => (o?.method === 'POST' ? { ok: true, replaced: false, last4: 'kkkk', test: { ok: true, ms: 150, message: 'The provider accepted the key.' } } : state));
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Third project' } });
@@ -199,6 +210,7 @@ describe('keys stored on the page', () => {
   it('shows why a key was refused, and keeps the form open without the key being shown', async () => {
     admin.fetch.mockImplementation(async (_p: string, o?: any) => { if (o?.method === 'POST') throw new Error(JSON.stringify({ error: 'The provider refused the key (400): API key not valid.' })); return engine(); });
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bad' } });
@@ -218,13 +230,14 @@ describe('keys stored on the page', () => {
     });
     window.confirm = vi.fn(() => true);
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     const a = within(row('Satyam Google project'));
     fireEvent.click(a.getByRole('button', { name: 'Test now' }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Tested', 'The provider accepted the key.'));
     fireEvent.click(a.getByRole('button', { name: 'Replace the key' }));
-    fireEvent.change(a.getByLabelText('API key'), { target: { value: GEM } });
-    fireEvent.click(a.getByRole('button', { name: /test and replace the key/i }));
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: GEM } });
+    fireEvent.click(screen.getByRole('button', { name: /test and replace the key/i }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The key was replaced', expect.stringContaining('ABCD')));
     expect(calls().find(c => c.action === 'save-key')).toMatchObject({ provider: 'gemini', slot: 1, values: { GEMINI_API_KEY: GEM } });
     fireEvent.click(a.getByRole('button', { name: 'Remove the key' }));
@@ -235,6 +248,7 @@ describe('keys stored on the page', () => {
     const e = withKey(); e.snapshot.accounts[0].source = 'vault';
     admin.fetch.mockResolvedValue(e);
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     expect(within(row('Satyam Google project')).getByText('Worker uses it')).toBeInTheDocument();
     expect(within(row('Groq')).getByText('On the worker')).toBeInTheDocument();
@@ -246,6 +260,7 @@ describe('keys stored on the page', () => {
   it('does not offer keys to someone who is not a superadmin, and says so', async () => {
     admin.fetch.mockResolvedValue(withKey({ vault: { ready: true, problem: '', canEdit: false } }));
     render(<AiEnginePage />);
+    await goTab('Accounts and keys');
     await screen.findByLabelText('Daily cap for Satyam Google project');
     expect(screen.getByText(/Only a superadmin can add, replace or remove a key/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Replace the key' })).toBeNull();
@@ -258,6 +273,7 @@ describe('keys stored on the page', () => {
     admin.fetch.mockResolvedValue(engine({ vault: { ready: false, problem: 'The key vault is not set up: the website has no KEYVAULT_MASTER_KEY secret.', canEdit: true } }));
     render(<AiEnginePage />);
     expect(await screen.findByText(/Keys cannot be stored on this page yet\. The key vault is not set up/)).toBeInTheDocument();
+    await goTab('Accounts and keys');
     fireEvent.click(screen.getByRole('button', { name: /add an account/i }));
     expect(screen.queryByLabelText('API key')).toBeNull();
   });

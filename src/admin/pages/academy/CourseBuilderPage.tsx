@@ -1,3 +1,4 @@
+import { PublishTab } from '../../components/builder/PublishTab';
 import { PublishChecklist } from '../../components/builder/PublishChecklist';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -70,7 +71,11 @@ export default function CourseBuilderPage() {
   
   const [saving, setSaving] = useState(false);
   const [showPublishCheck, setShowPublishCheck] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings'>('details');
+  // ?tab=curriculum opens that tab (the lesson board links here)
+  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings' | 'publish'>(() => {
+    const t = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
+    return (['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings', 'publish'] as const).find(x => x === t) || 'details';
+  });
 
   const gradingPolicy = parseGradingPolicy(course.grading_policy_json);
   const updateGradingPolicy = (patch: Partial<GradingPolicy>) => {
@@ -229,7 +234,7 @@ export default function CourseBuilderPage() {
       </div>
 
       <div className="hidden sm:flex gap-3 sm:gap-4 border-b border-slate-200 pb-px overflow-x-auto px-4 sm:px-0">
-        {(['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings'] as const).map(tab => (
+        {(['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings', 'publish'] as const).map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab as any)}
@@ -316,6 +321,12 @@ export default function CourseBuilderPage() {
             ) : (
               <AiStudioTab courseId={course.id || ''} />
             )}
+          </div>
+        )}
+
+        {activeTab === 'publish' && (
+          <div>
+            {isNew ? <div className="text-center py-20 text-slate-400"><p>Save the course details first, then publish it from here.</p></div> : <PublishTab courseId={course.id || ''} />}
           </div>
         )}
 
@@ -615,7 +626,12 @@ export default function CourseBuilderPage() {
           onClose={() => setShowPublishCheck(false)}
           onPublish={async (unmet) => {
             setShowPublishCheck(false);
-            if (unmet.length) await adminFetch('/academy/course-checklist', { method: 'POST', body: JSON.stringify({ courseId: course.id, unmet }) }).catch(() => { /* the log is best effort */ });
+            if (unmet.length) {
+              // Q10: publishing with items open needs a reason, which is kept with the course
+              const reason = (window.prompt(`Some checks are still open (${unmet.slice(0, 3).join(', ')}). Why publish anyway? (kept with the course)`) || '').trim();
+              if (reason.length < 5) { toast.error('A reason is needed', 'Write a few words on why it is fine to publish now.'); return; }
+              try { await adminFetch('/academy/course-checklist', { method: 'POST', body: JSON.stringify({ courseId: course.id, unmet, reason }) }); } catch { toast.error('The reason could not be saved, so the course was not published.'); return; }
+            }
             handleSave(true);
           }}
         />

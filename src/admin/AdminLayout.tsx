@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard, MessageCircle, Users, Activity, FileText, Mail,
   BarChart3, Settings, Shield, Combine, Menu, X, Bell, ExternalLink,
-  LogOut, ChevronRight, Zap, BookOpen, CheckCircle, Award, GraduationCap, Handshake, Ticket, Library, Sparkles, KeyRound, Coins, Cpu
+  LogOut, ChevronRight, Zap, BookOpen, CheckCircle, Award, GraduationCap, Handshake, Ticket, Library, Sparkles, KeyRound, Coins, Cpu, Inbox
 } from 'lucide-react';
 import { useAdminAuth } from './hooks/useAdminAuth';
 import { useNotifications } from './hooks/useNotifications';
@@ -26,6 +26,7 @@ const navItems = [
 const academyNavItems = [
   ...(__TARGET__ === 'studio' ? [{ path: '/admin/academy/library', label: 'Library', icon: Library }] : []),
   { path: '/admin/academy/courses', label: 'Courses', icon: BookOpen },
+  ...(__TARGET__ === 'school' ? [{ path: '/admin/academy/incoming', label: 'Incoming courses', icon: Inbox }] : []),
   { path: '/admin/academy/grading', label: 'Grading Desk', icon: CheckCircle },
   ...(__TARGET__ === 'studio' ? [{ path: '/admin/academy/ai-engine', label: 'AI Engine', icon: Cpu }] : []),
   { path: '/admin/academy/certificates', label: 'Certificates', icon: Award },

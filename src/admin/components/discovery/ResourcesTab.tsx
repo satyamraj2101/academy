@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Download, FileText, Link2, Loader2, ScanText, Trash2, Upload } from 'lucide-react';
 import { toast } from '../../../lib/toast';
+import { SourceProblems } from './SourceProblems';
 import { discoveryApi, parseError, LIMITS, type Analysis, type DiscoveryDoc, type ResourceMeta } from './discoveryApi';
 import type { DraftJobState } from './useDraftJob';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT } from './ui';
@@ -46,6 +47,7 @@ export function ResourcesTab({ id, resources, refresh, update, job, flush }: Pro
 
   return (
     <div className="space-y-4">
+      <SourceProblems resources={resources} />
       <section className={`${CARD} space-y-3`}>
         <div>
           <h2 className="text-base font-medium text-slate-900">Resources</h2>

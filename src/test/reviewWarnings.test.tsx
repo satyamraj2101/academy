@@ -125,10 +125,11 @@ describe('warnings on the review screen', () => {
   });
   it('dismisses a warning that is expected', async () => {
     serve(draft(), { ok: true, dismissed: [REPEAT] });
+    vi.spyOn(window, 'prompt').mockReturnValue('The recap repeats on purpose');
     open();
     fireEvent.click(await screen.findByLabelText(`Details: ${REPEAT}`));
     fireEvent.click(screen.getByRole('button', { name: /this is expected/i }));
     expect(await screen.findByRole('button', { name: /show 1 dismissed/i })).toBeInTheDocument();
-    expect(posted()).toEqual({ action: 'dismiss', draftId: 'd1', text: REPEAT, dismissed: true });
+    expect(posted()).toEqual({ action: 'dismiss', draftId: 'd1', text: REPEAT, dismissed: true, reason: 'The recap repeats on purpose' });
   });
 });

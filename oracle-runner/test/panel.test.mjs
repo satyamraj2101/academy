@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { aggregatePanel, panelDisagrees, panelMembers, panelEnabled, reviewScenes, rubricFor, reviewPrompt, familyOf, DIMENSIONS } from '../src/stage/review.mjs';
 import { resetAiState } from '../src/ai.mjs';

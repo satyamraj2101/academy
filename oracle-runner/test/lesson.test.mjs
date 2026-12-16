@@ -1,6 +1,7 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
-import { htmlToText, lessonSource, finalize, ungroundedNumbers, lessonToScript, INTRO_SCENE, isWelcomeScene } from '../src/video/lesson-to-script.mjs';
+import { htmlToText, lessonSource, planSource, sourceMatches, finalize, ungroundedNumbers, lessonToScript, INTRO_SCENE, isWelcomeScene } from '../src/video/lesson-to-script.mjs';
 
 const HTML = '<h3>Analyzing a Template</h3><p>Before launching a template, analyze its specifications using the slide-out panel.</p><ul><li><b>Status &amp; Actions:</b> A status bar showing configured actions.</li><li><b>Approvals:</b> Overview of manual vs. final approvals.</li></ul><script>evil()</script>';
 const lesson = { id: 'les-x', title: 'Panels', content_type: 'text', content_body: HTML, sections: [] };
@@ -166,4 +167,44 @@ test('the welcome scene is recognised by what it shows, not by its id', () => {
   assert.equal(isWelcomeScene(INTRO_SCENE), true);
   assert.equal(isWelcomeScene({ id: 'intro', spoken: 'A normal opening.', slide: { layout: 'hook', title: 'Why CLM' } }), false);
   assert.equal(isWelcomeScene(undefined), false);
+});
+
+// ---- video-first: a lesson with no text is written from its plan record (ST-G)
+const record = { title: 'Indemnity', summary: 'Who pays when something goes wrong.', objectives: ['Explain an indemnity clause'], keyPoints: ['It shifts loss to one party', 'It is often capped'], example: 'A vendor leaks data and pays the customer', mistake: '', include: '', notes: '' };
+const bare = { id: 'l2', title: 'Indemnity', content_type: 'blocks', sections: [], planRecord: record };
+
+test('with no lesson text, the plan record is the source, read as a plan', () => {
+  const src = lessonSource(bare);
+  assert.equal(src.kind, 'plan');
+  assert.match(src.text, /LESSON PLAN: Indemnity/); assert.match(src.text, /- Explain an indemnity clause/); assert.match(src.text, /- It is often capped/);
+  assert.ok(src.text.length >= 120);
+});
+
+test('lesson text of the usual size wins over the plan record, so existing scripts keep their hash', () => {
+  const withText = { ...lesson, planRecord: record };
+  assert.equal(lessonSource(withText).kind, 'text');
+  assert.equal(lessonSource(withText).hash, lessonSource(lesson).hash);
+});
+
+test('a script written from the plan still matches after the text is written from the script', () => {
+  const script = { source: { hash: lessonSource(bare).hash } };
+  assert.equal(sourceMatches(script, bare), true);
+  const later = { ...bare, sections: [{ section_type: 'markdown', content: 'Indemnity means one party pays for the loss of the other. It is usually capped at a fixed amount, which is why the cap matters most.' }] };
+  assert.equal(lessonSource(later).kind, 'text');
+  assert.equal(sourceMatches(script, later), true);                     // still tied to the plan it came from
+  assert.equal(sourceMatches({ source: { hash: 'old' } }, later), false);
+  assert.equal(planSource({ title: 'x' }), null);
+});
+
+test('with neither text nor a complete record, no script is written and the message says what to do', async () => {
+  const thin = { ...bare, planRecord: { title: 'Indemnity', summary: '', objectives: [], keyPoints: [] } };
+  await assert.rejects(() => lessonToScript({ course: ctx.course, module: ctx.module, lesson: thin }, {}), /plan is not complete|plan record/);
+});
+
+test('the starter text a course gets from its plan is not a written lesson: the plan record is used instead', () => {
+  const starter = '> Who pays when something goes wrong.\n\n## What you will learn\n\n- Explain an indemnity clause\n\n*Part of the module \"Risk\". Expand this lesson with the AI studio tab.*';
+  const l = { id: 'l3', title: 'Indemnity', content_type: 'blocks', sections: [{ section_type: 'markdown', content: starter }], planRecord: record };
+  assert.equal(lessonSource(l).kind, 'plan');
+  assert.equal(sourceMatches({ source: { hash: lessonSource({ ...l, planRecord: null }).hash } }, l), true);   // an old script made from the starter text still matches
+  assert.equal(lessonSource({ ...l, planRecord: null }).kind, 'text');                                          // no plan record: unchanged behaviour
 });

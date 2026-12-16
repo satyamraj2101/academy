@@ -18,8 +18,8 @@
 // (Modal: MODAL_LLM_URL / MODAL_LLM_KEY and the same with _2; Cloudflare: CF_ACCOUNT_ID / CF_API_TOKEN and _2). One route entry
 // ("meta:muse-ember-1.0") expands to one entry per account, in order. Each account has its own pacing, cooldown and usage, so when the
 // first is limited the call moves to the second. Use this for accounts that really are separate (your own teams, billing owners,
-// a paid account next to a startup-credit one). Groq is the exception: its acceptable-use policy forbids registering several accounts
-// or using several organisations to get past its rate limits, so only the first Groq key is ever used (see ONE_ACCOUNT_ONLY).
+// a paid account next to a startup-credit one). Groq used to be the exception (one account only); the team has confirmed with Groq that several accounts are
+// allowed, so ONE_ACCOUNT_ONLY is empty now. Keep Groq's written reply. Each Groq account still has its own pacing, cooldown and counts.
 import { sharedQuota } from './shared-quota.mjs';
 import { record } from './telemetry.mjs';
 import { autoRoute } from './catalog.mjs';
@@ -104,7 +104,7 @@ export const neuronsFor = (model, tokensIn, tokensOut) => { const r = NEURON_RAT
 export const neuronBudget = (env = process.env) => { const v = env.AI_CF_NEURONS_PER_DAY; const n = v === undefined || v === '' ? Math.floor(CF_FREE_NEURONS * 0.9) : Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 
 const KEY_VAR = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', groq: 'GROQ_API_KEY', mistral: 'MISTRAL_API_KEY', meta: 'META_API_KEY', deepinfra: 'DEEPINFRA_API_KEY', nvidia: 'NVIDIA_API_KEY' };
-export const ONE_ACCOUNT_ONLY = new Set(['groq']);
+export const ONE_ACCOUNT_ONLY = new Set();   // providers whose policy limits a team to one account. None now: Groq confirmed that several are allowed.
 const SUFFIXES = ['', ...Array.from({ length: 8 }, (_, i) => `_${i + 2}`)];
 let warnedMulti = false;
 
@@ -126,12 +126,18 @@ export function accountsFor(provider, env = process.env) {
 
 // AI_<ROLE>="provider:model,provider:model" is tried in that order. AI_<ROLE>=auto lets the orchestrator (catalog.mjs) pick: only resources
 // with a passing benchmark verdict, ordered by AI_POLICY, and re-ordered on every call by what has room right now (see complete()).
+// True zero spend (C1, C2): the providers that charge money are left out of every route unless a person sets AI_ALLOW_PAID=1 on the worker. The free ones
+// (Gemini, Groq, Cloudflare's free neurons, Mistral, NVIDIA) always stay. A paid provider with no key was skipped anyway; this makes sure that adding a key cannot
+// start spending by accident.
+export const PAID_PROVIDERS = new Set(['meta', 'deepinfra', 'modal', 'anthropic', 'openai']);
+export const paidAllowed = (env = process.env) => ['1', 'true', 'yes', 'on'].includes(String(env.AI_ALLOW_PAID ?? process.env.AI_ALLOW_PAID ?? '').trim().toLowerCase());
+
 export function routeFor(role, env = process.env) {
   const raw = (env[`AI_${role.toUpperCase()}`] ?? ROLE_DEFAULTS[role] ?? '').trim();
   const auto = raw === 'auto';
   const pairs = auto ? autoRoute(role, env, { configured: (p) => isConfigured(p, env) })
     : raw.split(',').map(s => s.trim()).filter(Boolean).map(entry => { const i = entry.indexOf(':'); return { provider: entry.slice(0, i), model: entry.slice(i + 1) }; });
-  const route = pairs.filter(r => r.provider && r.model).flatMap(r => entriesFor(r.provider, r.model, env));
+  const route = pairs.filter(r => r.provider && r.model && (paidAllowed(env) || !PAID_PROVIDERS.has(r.provider))).flatMap(r => entriesFor(r.provider, r.model, env));
   route.auto = auto;
   return route;
 }

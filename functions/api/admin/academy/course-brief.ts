@@ -12,7 +12,7 @@ const ID = /^[\w-]{1,80}$/;
 async function lessonsOf(db: D1Database, courseId: string) {
   const { results } = await db.prepare(`
     SELECT l.id, l.title, m.title AS module_title,
-      (SELECT COALESCE(SUM(LENGTH(s.content)), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS chars,
+      (SELECT COALESCE(SUM(CASE WHEN s.content LIKE '%Expand this lesson with the AI studio tab%' THEN 0 ELSE LENGTH(s.content) END), 0) FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'markdown') AS chars,
       EXISTS(SELECT 1 FROM academy_lesson_sections s WHERE s.lesson_id = l.id AND s.section_type = 'interactive_video') AS has_video
     FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id
     WHERE m.course_id = ? ORDER BY m.sort_order, l.sort_order

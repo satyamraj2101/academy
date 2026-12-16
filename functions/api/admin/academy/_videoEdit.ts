@@ -1,6 +1,7 @@
 // Rules for "rebuild this lesson video with AI" jobs. Pure functions (no network, no database) so they are unit-tested;
 // ai-jobs.ts applies them when a job is queued.
 
+import { MAX_WORKSPACES } from './_aiWorkspaces';
 import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB } from './_videoWorkflow';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
@@ -52,12 +53,12 @@ export function kickConfig(env: { MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: st
 }
 
 /**
- * Every worker that should be woken: the first Modal workspace (MODAL_JOBS_URL / MODAL_JOBS_TOKEN) and any more (the same names with _2 to _5).
+ * Every worker that should be woken: the first Modal workspace (MODAL_JOBS_URL / MODAL_JOBS_TOKEN) and any more (the same names with _2 to _9).
  * They all take jobs from the same queue, and a job is claimed by one statement, so several workspaces never take the same job.
  */
 export function kickConfigs(env: Record<string, unknown>): { url: string; token: string; slot: number }[] {
   const out: { url: string; token: string; slot: number }[] = [];
-  for (let n = 1; n <= 5; n++) {
+  for (let n = 1; n <= MAX_WORKSPACES; n++) {
     const sfx = n === 1 ? '' : `_${n}`;
     const c = kickConfig({ MODAL_JOBS_URL: String(env[`MODAL_JOBS_URL${sfx}`] || ''), MODAL_JOBS_TOKEN: String(env[`MODAL_JOBS_TOKEN${sfx}`] || '') });
     if (c) out.push({ ...c, slot: n });

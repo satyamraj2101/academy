@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { headingsOf, outlineFrom, documentOutline, shapeFromDocument } from '../src/discovery/structure.mjs';
 import { cleanOptions, targetShape } from '../src/discovery/shape.mjs';

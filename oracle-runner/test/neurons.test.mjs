@@ -1,6 +1,7 @@
 // Cloudflare Workers AI is paid in neurons, 10,000 free a day per account, shared by all of an account's models. The engine counts them and stops
 // choosing an account before it runs dry, instead of finding out from a 429.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { complete, readiness, neuronsFor, neuronBudget, neuronsUsedOf, resetAiState, routeFor, usageOf, CF_FREE_NEURONS } from '../src/ai.mjs';
 import { resetSharedQuota } from '../src/shared-quota.mjs';

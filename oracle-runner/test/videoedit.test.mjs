@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { checkEditedScript, findVideo, explain, firstLessonId } from '../src/cloud/video-edit.mjs';
 import { INTRO_SCENE } from '../src/video/lesson-to-script.mjs';

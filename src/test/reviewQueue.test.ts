@@ -58,9 +58,9 @@ describe('approving it', () => {
 
   it('can be forced by a superadmin who says so, never by anyone else', async () => {
     state.db = approveDb({ pending: true }); state.role = 'superadmin';
-    expect((await approve({ acceptUnreviewed: true })).body.error ?? '').not.toMatch(/waiting for its review/);
+    expect((await approve({ acceptUnreviewed: true, reason: 'The free reviewers are used up and a person read it' })).body.error ?? '').not.toMatch(/waiting for its review/);
     state.role = 'editor';
-    const r = await approve({ acceptUnreviewed: true });
+    const r = await approve({ acceptUnreviewed: true, reason: 'The free reviewers are used up and a person read it' });
     expect(r.status).toBe(409); expect(r.body.error).toMatch(/waiting for its review/);
   });
 });

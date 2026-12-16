@@ -1,6 +1,7 @@
 // Course discovery engine: sizing, reading documents, finding passages, and designing a detailed outline. A fake model stands in for the AI,
 // so the decisions of the pipeline (retry a bad plan, add what is missing, repair what is thin, never invent) are checked exactly.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { cleanOptions, targetShape, LIMITS } from '../src/discovery/shape.mjs';
 import { chunkText, retrieve, overlap, words, outlineOf } from '../src/discovery/chunk.mjs';

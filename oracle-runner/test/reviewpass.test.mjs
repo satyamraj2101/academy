@@ -1,5 +1,6 @@
 // The review runs ONCE over the whole script, fixes everything together, checks once, and stops. Mock replies only: no model is called.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { mergeIssues, planFixes, reviewAndFix, assessedBeforeTaught, parseIssues, rewriteInstruction, countOf, MAX_ROUNDS } from '../src/stage/review-pass.mjs';
 import { planProblems } from '../src/stage/write-chunked.mjs';

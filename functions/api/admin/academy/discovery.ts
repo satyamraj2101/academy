@@ -4,6 +4,7 @@ import { RES_META } from './_discoveryDb';
 import { cleanDoc, emptyDoc, linkResources, readiness, lessonsOf, briefAnswersFrom, lessonBody, type DiscoveryDoc } from './_discovery';
 import { comparePlan, planToCourse, courseToPlan, type SyncOp } from './_plan';
 import { collectPlanFacts } from './_planDb';
+import { propose, logEdit } from './_planChangeDb';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket }
 
@@ -151,11 +152,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     if (body?.direction === 'pull') {
       const res = courseToPlan(doc, facts);
       if (dryRun) return corsResponse({ dryRun: true, direction: 'pull', added: res.added, updated: res.updated, notes: res.notes });
-      const done = await db.prepare('UPDATE academy_discovery SET doc = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?')
-        .bind(JSON.stringify(res.doc), admin.email, now, id, row.version).run();
-      if (!done.meta?.changes) return corsResponse({ error: 'Someone saved a newer version. Reload to see it.' }, 409);
-      await logAdminAction(db, admin.email, 'academy.discovery.sync_pull', 'discovery', id, { added: res.added, updated: res.updated }, request);
-      return corsResponse({ direction: 'pull', added: res.added, updated: res.updated, notes: res.notes, version: row.version + 1 });
+      // T8: the course never writes to the plan by itself. The difference waits for an admin's approval (Changes tab).
+      const p = await propose(db, { discoveryId: id, source: 'sync-pull', after: res.doc, actor: admin.email, why: 'Bring the plan in line with the course builder' });
+      if ('error' in p) return errorResponse(p.error, p.status);
+      if ('nothing' in p) return corsResponse({ direction: 'pull', proposed: null, notes: res.notes, version: row.version });
+      await logAdminAction(db, admin.email, 'academy.discovery.sync_pull', 'discovery', id, { proposal: p.id, summary: p.summary }, request);
+      return corsResponse({ direction: 'pull', proposed: p.id, summary: p.summary, affects: p.affects.totals, notes: res.notes, version: row.version });
     }
 
     const res = planToCourse(doc, facts);
@@ -245,6 +247,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const done = await db.prepare('UPDATE academy_discovery SET doc = ?, title = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?')
     .bind(JSON.stringify(doc), title, admin.email, now, id, body.version).run();
   if (!done.meta?.changes) return corsResponse({ error: 'Someone saved a newer version. Reload to see it.' }, 409);
+  await logEdit(db, id, admin.email, parseDoc(row.doc), doc, body.version + 1);
   return corsResponse({ version: body.version + 1, doc, readiness: readiness(doc), problems: clean.problems, updated_at: now });
 };
 

@@ -3,6 +3,15 @@
 
 export const MIN_LESSON_TEXT = 120;
 
+/**
+ * The starter text a lesson gets when a course is made from its plan (summary, goals, key points) ends with this line. Text that still carries it is the
+ * plan copied into the lesson, not a written lesson, so it counts as no text (N7): the lesson board, the script gate and the checklist all agree on that.
+ */
+export const STARTER_MARK = 'Expand this lesson with the AI studio tab';
+export const isStarterText = (content: string) => content.includes(STARTER_MARK);
+/** Characters of real lesson text in one block of text (0 for the starter text). */
+export const realChars = (content: string) => (isStarterText(content) ? 0 : content.replace(/\s+/g, ' ').trim().length);
+
 export type ReviewState = 'none' | 'reviewed' | 'stale';
 
 /** A review stands only while the lesson text has not been saved again after it. Videos do not count as lesson text. */

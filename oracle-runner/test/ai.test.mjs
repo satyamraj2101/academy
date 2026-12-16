@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { resetSharedQuota } from '../src/shared-quota.mjs';
 import { routeFor, complete, stripFences, reviewEnabled, resetAiState, parseDuration, estimateTokens, quotaSnapshot } from '../src/ai.mjs';
@@ -226,10 +227,14 @@ test('accounts are read from NAME_API_KEY and NAME_API_KEY_2.._9, in order', () 
   assert.deepEqual(accountsFor('modal', modal).map(a => a.url), ['https://a'], 'a Modal account needs both its URL and its key');
 });
 
-test('Groq only ever uses its first key (its policy forbids several accounts to get past limits)', () => {
-  const env = { GROQ_API_KEY: 'g1', GROQ_API_KEY_2: 'g2' };
-  assert.equal(accountsFor('groq', env).length, 1);
-  assert.deepEqual(routeFor('script', { ...env, AI_SCRIPT: 'groq:openai/gpt-oss-120b' }).map(r => r.key), ['groq:openai/gpt-oss-120b']);
+test('several Groq accounts are all used (Groq confirmed in writing that this is allowed), each counted on its own', () => {
+  const env = { GROQ_API_KEY: 'g1', GROQ_API_KEY_2: 'g2', GROQ_API_KEY_3: 'g3' };
+  assert.deepEqual(accountsFor('groq', env).map(a => a.n), [1, 2, 3]);
+  const route = routeFor('script', { ...env, AI_SCRIPT: 'groq:openai/gpt-oss-120b' });
+  assert.equal(route.length, 3);
+  assert.deepEqual(route.map(r => r.account.n), [1, 2, 3]);
+  assert.equal(route[0].mkey, route[1].mkey, 'the model is the same');
+  assert.notEqual(route[0].account.key, route[1].account.key, 'each account has its own key, pacing and usage');
 });
 
 test('when the first account of a provider is limited the call moves to its second account', async () => {

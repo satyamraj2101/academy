@@ -1,5 +1,6 @@
 // The AI engine console on the worker: obeying the switches and caps set there, and reporting what the worker holds without ever sending a key.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { setRegistry, resetRegistry, isOff, capFor, refreshRegistry } from '../src/engine-registry.mjs';
 import { complete, readiness, entriesFor, resetAiState, routeFor, usageOf, dayOf } from '../src/ai.mjs';

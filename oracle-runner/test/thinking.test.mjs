@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { thinkingConfigFor, thinkingFor, complete, resetAiState, THINKING_LEVELS } from '../src/ai.mjs';
 import { resetSharedQuota } from '../src/shared-quota.mjs';

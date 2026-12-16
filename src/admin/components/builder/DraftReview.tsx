@@ -1,4 +1,4 @@
-import { ModalAccountSelect } from './ModalAccountSelect';
+import { REASONS } from '../../../../functions/api/admin/academy/_memory';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, Pencil, RefreshCw, Save, XCircle } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
@@ -27,6 +27,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [comments, setComments] = useState<Record<number, string>>({});
   const [note, setNote] = useState('');
+  const [reasons, setReasons] = useState<Set<string>>(new Set());     // one-tap reasons for a rejection: kept as course memory and told to the AI for this lesson
   const [busy, setBusy] = useState<'' | 'regen' | 'approve' | 'reject' | 'save'>('');
   const [edits, setEdits] = useState<Record<string, SceneEdit>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -34,7 +35,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
 
   useEffect(() => {
     let alive = true;
-    setD(null); setPicked(new Set()); setComments({}); setNote(''); setEdits({}); setOpen(new Set()); setProblems([]);
+    setD(null); setPicked(new Set()); setComments({}); setNote(''); setReasons(new Set()); setEdits({}); setOpen(new Set()); setProblems([]);
     adminFetch(`/academy/video-drafts?id=${encodeURIComponent(draftId)}`).then(r => { if (alive) setD(r as DraftFull); }).catch(e => alive && setError(errorText(e, 'The script could not be opened.')));
     return () => { alive = false; };
   }, [draftId]);
@@ -81,7 +82,13 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const dismiss = async (flag: Flag, dismissed: boolean) => {
     if (!d) return;
     try {
-      const r = await post<{ dismissed: string[] }>('/academy/video-drafts', { action: 'dismiss', draftId: d.id, text: flag.text, dismissed });
+      let reason: string | undefined;
+      if (dismissed) {
+        // Q10: going past a flag needs a reason; it is kept and shown on the lesson
+        reason = (window.prompt('Why is it fine to leave this as it is? (kept on the lesson)') || '').trim();
+        if (reason.length < 5) { toast.error('A reason is needed', 'Write a few words on why it is fine.'); return; }
+      }
+      const r = await post<{ dismissed: string[] }>('/academy/video-drafts', { action: 'dismiss', draftId: d.id, text: flag.text, dismissed, ...(reason ? { reason } : {}) });
       setD(x => (x ? { ...x, review: { ...x.review, dismissed: r.dismissed } } : x));
     } catch (e) { toast.error('Could not save that', errorText(e)); }
   };
@@ -112,7 +119,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
   const reject = async () => {
     if (!d) return;
     setBusy('reject');
-    try { await post('/academy/video-drafts', { action: 'reject', draftId: d.id, note: note.trim() || undefined }); toast.success('Script rejected'); onChanged(); onBack(); }
+    try { await post('/academy/video-drafts', { action: 'reject', draftId: d.id, note: note.trim() || undefined, tags: [...reasons] }); toast.success('Script rejected'); onChanged(); onBack(); }
     catch (e) { toast.error('Could not reject', errorText(e)); } finally { setBusy(''); }
   };
 
@@ -204,6 +211,17 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
         {canEdit && (
           <section aria-label="Notes for the whole script">
             <label htmlFor="draft-note" className="text-sm font-semibold text-slate-900">A note for the whole script <span className="font-normal text-slate-500">(optional)</span></label>
+            {editable && (
+              <div className="mt-1 mb-2" role="group" aria-label="Why would you reject this script?">
+                <p className="text-xs text-slate-500 mb-1">Rejecting it? Tap the reasons. They are kept for the course, and the AI is told them the next time it writes this lesson.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {REASONS.map(r => (
+                    <button key={r.key} type="button" aria-pressed={reasons.has(r.key)} onClick={() => setReasons(prev => { const n = new Set(prev); if (n.has(r.key)) n.delete(r.key); else if (n.size < 4) n.add(r.key); return n; })}
+                      className={`min-h-[36px] px-3 rounded-full text-xs border ${reasons.has(r.key) ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>{r.label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <textarea id="draft-note" value={note} onChange={e => setNote(e.target.value)} maxLength={MAX_NOTE} rows={2} placeholder="For example: make the tone a little warmer." className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-indigo-600" />
           </section>
         )}
@@ -216,7 +234,6 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
           <div className="flex flex-wrap items-center gap-2">
             {editedIds.length > 0 && <button type="button" onClick={() => void saveEdits()} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50">{busy === 'save' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />} {editable ? 'Save my edits' : 'Save as a new version'}</button>}
             {editable && <button type="button" onClick={reject} disabled={!!busy} className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50">{busy === 'reject' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <XCircle className="w-4 h-4" aria-hidden="true" />} Reject</button>}
-            <ModalAccountSelect />
             <button type="button" onClick={() => void regenerate()} disabled={!canRegen} className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-lg border border-indigo-600 text-indigo-700 text-sm font-medium disabled:opacity-50 disabled:border-slate-300 disabled:text-slate-500">
               {busy === 'regen' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : withText.length ? <RefreshCw className="w-4 h-4" aria-hidden="true" /> : <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />} Rewrite {withText.length ? `${withText.length} scene${withText.length === 1 ? '' : 's'}` : 'with my note'}
             </button>

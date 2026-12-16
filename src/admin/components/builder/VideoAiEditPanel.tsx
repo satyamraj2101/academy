@@ -1,4 +1,3 @@
-import { ModalAccountSelect } from './ModalAccountSelect';
 import { modalAccountBody } from '../../modalAccount';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clapperboard, Loader2, TriangleAlert } from 'lucide-react';
@@ -120,7 +119,6 @@ export function VideoAiEditPanel({ courseId, lessonId, videoId, scriptSrc, onReb
               placeholder="For example: change the quiz question to be about renewals, and make the second scene shorter"
               className="flex-1 min-h-[44px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-sky-400 resize-y"
             />
-            <ModalAccountSelect className="sm:self-start sm:pt-3" />
             <button type="button" onClick={() => start()} disabled={sending}
               className="sm:self-start min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium disabled:opacity-50">
               {sending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : null}

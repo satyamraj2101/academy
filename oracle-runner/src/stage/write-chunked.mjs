@@ -5,6 +5,7 @@
 //      and rewritten with the exact problems when it fails; card texts that are too long are shortened by a tiny call instead of being cut.
 //   3. ASSEMBLE: the fixed classroom introduction goes in for a course's first lesson, the opening is made right, and the whole script is checked once more.
 import { complete, routeFor, PRICES } from '../ai.mjs';
+import { rulesBlock } from './memory.mjs';
 import { lessonSource } from '../video/lesson-to-script.mjs';
 import { validateScript, MOODS, POSES } from './schema.mjs';
 import { repairScript, cutsOfScene, applyShortened, patchMismatches, narrationWithoutLilyQuestion } from './repair.mjs';
@@ -64,7 +65,7 @@ MODULE: ${module.title}
 LESSON: ${lesson.title}
 WHERE IT SITS: ${threadText(position)}
 LESSON TEXT:
-${source.text}`;
+${source.text}${rulesBlock(source)}`;
 }
 
 export function planProblems(plan, { minObjectives = 3 } = {}) {
@@ -145,7 +146,7 @@ A WORKED EXAMPLE of the teaching method, style and length. Its topic (a library 
 ${JSON.stringify(gold)}
 ${feedback ? `\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix all of them:\n${feedback}\n` : ''}
 LESSON TEXT:
-${source.text}`;
+${source.text}${rulesBlock(source)}`;
 }
 
 export function quizPrompt({ spec, n, total, plan, source, feedback }) {
@@ -160,7 +161,7 @@ EXAMPLE of the level wanted (a different topic, so never copy it): {"quiz":{"que
 REPLY with ONLY JSON: {"quiz":{"question":"...","options":["...","...","..."],"answer":0,"explanation":"..."},"mood":"curious","soomy":{"pose":"rest"},"terms":[],"hint":"a friendly nudge, never the answer"}
 ${feedback ? `\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix them:\n${feedback}\n` : ''}
 LESSON TEXT:
-${source.text}`;
+${source.text}${rulesBlock(source)}`;
 }
 
 // a tiny call that rewrites too-long card texts to fit, keeping the meaning (instead of cutting them)
@@ -276,7 +277,7 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
   const readiness = lessonReadiness(own.text.length);
   const planOpts = { minObjectives: objectiveFloor(own.text.length) };       // a short lesson is asked for fewer objectives, never padded to reach three
   if (own.text.length < 120 && !resume) throw new Error(`"${lesson.title}" has too little text (${own.text.length} characters) to make a video from. Write the lesson first.`);
-  const source = sourceWithNotes(own, extraFacts);
+  const source = { ...sourceWithNotes(own, extraFacts), rules: String(lesson.memory?.text || '') };
   const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position, lessonTitle: lesson.title };
 
   // 1. plan

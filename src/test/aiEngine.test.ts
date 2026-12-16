@@ -58,10 +58,18 @@ describe('connecting an account', () => {
     expect((validateAccount({ provider: 'gemini', slot: 1, label: ' ' }) as any).error).toMatch(/name/);
     expect((validateAccount({ provider: 'gemini', slot: 1, label: 'x', cap: -4 }) as any).error).toMatch(/daily cap/);
   });
-  it('allows only one Groq account, because its terms say so', () => {
-    expect((validateAccount({ provider: 'groq', slot: 2, label: 'second' }) as any).error).toMatch(/forbid using several accounts/);
-    expect((validateAccount({ provider: 'groq', slot: 1, label: 'second' }, [{ provider: 'groq', slot: 3 }]) as any).error).toMatch(/already has an account/);
-    expect(validateAccount({ provider: 'groq', slot: 1, label: 'main' }, [{ provider: 'groq', slot: 1 }]).ok).toBe(true);        // editing the one it has
+  it('allows several Groq accounts, because Groq confirmed it in writing', () => {
+    expect(validateAccount({ provider: 'groq', slot: 2, label: 'second' }).ok).toBe(true);
+    expect(validateAccount({ provider: 'groq', slot: 1, label: 'second' }, [{ provider: 'groq', slot: 3 }]).ok).toBe(true);
+    expect(validateAccount({ provider: 'groq', slot: 1, label: 'main' }, [{ provider: 'groq', slot: 1 }]).ok).toBe(true);
+    expect((validateAccount({ provider: 'groq', slot: 10, label: 'x' }) as any).error).toMatch(/1 to 9/);
+    expect(PROVIDER_INFO.groq.terms).toMatch(/confirmed this with Groq/); expect(PROVIDER_INFO.groq.terms).toMatch(/written reply/);
+    expect(PROVIDER_INFO.groq.terms).not.toMatch(/refused|forbids/);
+  });
+  it('counts the capacity of several Groq accounts together, each with its own limits', () => {
+    const one = scriptCapacity([acct('groq')]), three = scriptCapacity([acct('groq'), acct('groq', 2), acct('groq', 3)]);
+    expect(three.freeLessonsPerDay).toBe(one.freeLessonsPerDay * 3);
+    expect(accountCapacity(acct('groq', 2))).toMatchObject({ lessonsPerDay: 2, limitedBy: 'tokens a day' });
   });
   it('names the keys of a slot the way the worker reads them', () => {
     expect(PROVIDER_INFO.gemini.vars(1)).toEqual(['GEMINI_API_KEY']);

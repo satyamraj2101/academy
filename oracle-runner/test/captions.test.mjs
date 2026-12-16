@@ -1,4 +1,5 @@
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { captionCues, cuesForText, wrapLines, deClm } from '../src/video/captions.mjs';
 
