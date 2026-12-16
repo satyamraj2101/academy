@@ -4,7 +4,7 @@ import { RES_META } from './_discoveryDb';
 import { cleanDoc, emptyDoc, linkResources, readiness, lessonsOf, briefAnswersFrom, lessonBody, type DiscoveryDoc } from './_discovery';
 import { comparePlan, planToCourse, courseToPlan, type SyncOp } from './_plan';
 import { collectPlanFacts } from './_planDb';
-import { propose, logEdit } from './_planChangeDb';
+import { propose, logEdit, isConnector } from './_planChangeDb';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket }
 
@@ -243,6 +243,18 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   const clean = cleanDoc(body?.doc);
   const doc = linkResources(keepLinks(parseDoc(row.doc), clean.doc), resIds);
   const title = typeof body?.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 200) : row.title;
+  // T8: an outside AI never changes the plan by itself. Its edit is checked and cleaned the same way, then kept as a proposal for a person to approve; the plan, its version and
+  // its title stay as they are until then (the title is part of the plan, so a new title is not applied here either).
+  if (isConnector(request, admin)) {
+    const why = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 600) : '';
+    const p = await propose(db, { discoveryId: id, source: 'mcp', after: doc, actor: admin.email, why });
+    if ('error' in p) return errorResponse(p.error, p.status);
+    const retitled = title !== row.title;
+    const none = 'nothing' in p;
+    const note = none ? 'This changes nothing in the plan.' : p.existing ? 'The same change was already waiting for approval.' : 'The change is waiting for a person to approve it in the plan\'s Changes tab. The plan itself has not changed.';
+    const cur = parseDoc(row.doc);
+    return corsResponse({ proposed: none ? null : p.id, nothing: none, summary: none ? '' : p.summary, affects: none ? null : p.affects.totals, rejectedBefore: none ? null : p.rejectedBefore, titleNotApplied: retitled, note: retitled ? `${note} A new title is not applied through the connector; change the title in the app.` : note, version: row.version, doc: cur, readiness: readiness(cur), problems: clean.problems }, 202);
+  }
   const now = new Date().toISOString();
   const done = await db.prepare('UPDATE academy_discovery SET doc = ?, title = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?')
     .bind(JSON.stringify(doc), title, admin.email, now, id, body.version).run();

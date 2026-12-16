@@ -125,7 +125,7 @@ export const manageTools: ToolDef<any>[] = [
   }),
   tool({
     name: 'import_plan_zip', title: 'Read a changed plan zip back in',
-    description: 'Reads a plan zip (from export_plan_zip) and lists every change it would make. It changes nothing unless apply is true. To apply, pass the plan\'s current version (from get_plan): the save is refused if the plan changed since. Removals are only applied with apply_removals: true. Give the zip as an https url, or a file_path when this server runs on your computer.',
+    description: 'Reads a plan zip (from export_plan_zip) and lists every change it would make. It changes nothing unless apply is true, and even then it only offers the changes as a proposal that a person approves in the plan\'s Changes tab; the plan itself does not change until then. To apply, pass the plan\'s current version (from get_plan): it is refused if the plan changed since. Removals are only applied with apply_removals: true. Give the zip as an https url, or a file_path when this server runs on your computer.',
     input: { plan_id: z.string(), ...WHERE, apply: z.boolean().default(false), version: z.number().int().optional(), apply_removals: z.boolean().default(false) },
     run: async ({ plan_id, file_path, url, apply, version, apply_removals }, ctx) => {
       if (apply && version === undefined) throw new Error('To apply, pass version (the plan\'s current version from get_plan).');

@@ -1,6 +1,8 @@
 import { modalAccountBody } from '../../modalAccount';
 import { adminFetch } from '../../hooks/useD1Query';
 import type { Capacity, RenderCapacity, SetupStep, Snapshot, Provider } from '../../../../functions/api/admin/academy/_aiEngine';
+import type { Spend } from '../../../../functions/api/admin/academy/_modalBilling';
+export type { Spend };
 
 export { PROVIDER_INFO, PROVIDERS, LESSON, RENDER, MODAL_GPU_LIMIT, GPUS_PER_VIDEO, planBatch, setupSteps, accountCapacity, quotaKey } from '../../../../functions/api/admin/academy/_aiEngine';
 export type { Provider, SetupStep, Snapshot } from '../../../../functions/api/admin/academy/_aiEngine';
@@ -43,6 +45,8 @@ export interface Workspace {
   id: string; slot: number; address: string;
   running: { jobId: string; type: string; lesson: string; since: string | null }[]; rendering: number; gpusInUse: number;
   videosThisMonth: number; creditUsedUsd: number; freeCreditUsd: number; creditLeftUsd: number;
+  /** Real spend from Modal's billing report when it was read, otherwise the estimate, with the reason. */
+  spend: Spend;
   lastJob: { type: string; status: string; at: string | null; error: string; lesson: string } | null;
   /** site: set on the Pages project. stored: added on this page and kept encrypted. */
   source: 'site' | 'stored'; hasDeployToken: boolean; jobsLast4: string; addedBy: string | null; addedAt: string | null;
@@ -61,6 +65,7 @@ export const workspacesApi = {
   wake: (id: string) => wpost({ action: 'wake', id }) as Promise<{ id: string; started: boolean; message: string }>,
   /** The tokens go to the server over HTTPS and are never returned. An empty field keeps what is stored. */
   save: (f: { name: string; address?: string; jobsToken?: string; modalTokenId?: string; modalTokenSecret?: string }) => wpost({ action: 'save', ...f }) as Promise<{ ok: true; replaced: boolean; probe: WorkerProbe | null; note: string; deploy: { started: boolean; message: string } | null }>,
+  refreshSpend: () => wpost({ action: 'billing-refresh' }) as Promise<{ started: boolean; running: boolean; message: string }>,
   saveGithub: (token: string) => wpost({ action: 'save-github', token }) as Promise<{ ok: true; message: string }>,
   deploy: () => wpost({ action: 'deploy' }) as Promise<{ started: boolean; message: string }>,
   deployStatus: () => wpost({ action: 'deploy-status' }) as Promise<{ run: DeployRun | null }>,

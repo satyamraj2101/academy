@@ -46,6 +46,13 @@ describe('the free preview page', () => {
     show();
     expect(await screen.findByText('This lesson is not a free preview.')).toBeInTheDocument();
   });
+  it('shows a lesson whose video is its own address, with no video block', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(data({ lesson: { id: 'LP', title: 'Old style lesson', video_url: '/api/academy/media/videos/v1.mp4?e=1&u=p&s=x', sections: [{ id: 'a', section_type: 'markdown', content: 'Text.' }] } })), { status: 200 }));
+    show();
+    expect(await screen.findByText('Old style lesson')).toBeInTheDocument();
+    expect(screen.getByText('plain video')).toBeInTheDocument();
+  });
+
   it('tells a visitor who opened too many previews to wait', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'Too many previews opened from this connection. Try again in an hour, or sign up to see more.' }), { status: 429 }));
     show();

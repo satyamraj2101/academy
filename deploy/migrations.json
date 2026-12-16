@@ -62,6 +62,10 @@
       "why": "Modal workspaces and their sealed tokens (AI Engine page)"
     },
     {
+      "file": "0051_modal_billing.sql",
+      "why": "Real Modal spend per workspace (AI Engine page)"
+    },
+    {
       "file": "0053_video_button_suggestions.sql",
       "why": "Suggested video buttons waiting for approval (authoring)"
     }
