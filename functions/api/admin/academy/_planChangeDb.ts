@@ -20,6 +20,12 @@ export async function logPlan(db: D1Database, e: LogEntry): Promise<void> {
 /** Brief, readable form of the items for the log (no raw values). */
 export const logItems = (changes: PlanChange[]) => changes.slice(0, 60).map(c => ({ kind: c.kind, label: c.label, before: c.before.slice(0, 200), after: c.after.slice(0, 200) }));
 
+/**
+ * Who is writing: an outside AI. A service key (the runner or a connector) or a person-less call through the connector gateway (X-Acting-As) is "the connector".
+ * T8: nothing an AI writes reaches the plan by itself, so for these callers a plan write becomes a proposal that a person approves in the Changes tab.
+ */
+export const isConnector = (request: Request, admin: { role?: string }) => admin.role === 'service' || !!request.headers.get('X-Acting-As')?.trim();
+
 export interface ProposeInput { discoveryId: string; source: ChangeSource; after: DiscoveryDoc; actor: string; why?: string }
 export type ProposeResult =
   | { nothing: true }

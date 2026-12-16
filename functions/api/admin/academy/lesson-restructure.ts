@@ -1,5 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { replaceSections } from './_lessonVersions';
+import { propose, isConnector } from './_planChangeDb';
+import { parseDoc } from './_planChangeDb';
 import { MAX_MERGE, MAX_PARTS, distribute, mergeDocLessons, partsOf, splitDocLesson, type Block } from './_restructure';
 
 interface Env { DB?: D1Database }
@@ -23,13 +25,20 @@ const busy = async (db: D1Database, ids: string[]) => !!(
   || await db.prepare(`SELECT id FROM academy_ai_jobs WHERE status IN ('queued', 'running') AND json_extract(payload, '$.lessonId') IN (${marks(ids.length)}) LIMIT 1`).bind(...ids).first()
 );
 
-/** The plan (course discovery) of this course follows, so a later "send the plan to the course" does not bring the old lessons back. */
-async function updatePlan(db: D1Database, courseId: string, by: string, change: (doc: any) => any) {
+/**
+ * The plan (course discovery) of this course follows, so a later "send the plan to the course" does not bring the old lessons back. A person's merge or split changes the plan at once.
+ * An outside AI's (T8) is kept as a proposal instead: the lessons in the course change now, and the plan change waits for a person to approve it.
+ */
+async function updatePlan(db: D1Database, courseId: string, by: string, change: (doc: any) => any, connector = false): Promise<boolean | { proposed: string | null }> {
   const d = await db.prepare('SELECT id, doc, version FROM academy_discovery WHERE course_id = ? LIMIT 1').bind(courseId).first() as any;
   if (!d) return false;
   let doc: any; try { doc = JSON.parse(d.doc); } catch { return false; }
   const next = change(doc);
   if (next === doc) return false;
+  if (connector) {
+    const p = await propose(db, { discoveryId: d.id, source: 'mcp', after: parseDoc(JSON.stringify(next)), actor: by, why: 'Lessons were merged or split in the course' });
+    return { proposed: 'id' in p ? p.id : null };
+  }
   await db.prepare('UPDATE academy_discovery SET doc = ?, version = ?, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?').bind(JSON.stringify(next), d.version + 1, by, new Date().toISOString(), d.id, d.version).run();
   return true;
 }
@@ -86,7 +95,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const plan = await updatePlan(db, courseId, admin.email, doc => {
       const t = planItem(doc, targetId), o = others.map(id => planItem(doc, id)).filter(Boolean);
       return t && o.length ? mergeDocLessons(doc, t.id, o.map((x: any) => x.id), title) : doc;
-    });
+    }, isConnector(request, admin));
     await logAdminAction(db, admin.email, 'academy.lesson.merge', 'lesson', targetId, { merged: others }, request);
     return corsResponse({ ok: true, lessonId: targetId, removed: others.length, plan });
   }
@@ -123,7 +132,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const plan = await updatePlan(db, courseId, admin.email, doc => {
       const t = planItem(doc, lessonId);
       return t ? splitDocLesson(doc, t.id, titles, [], [], newIds) : doc;     // the plan's own lines stay with the first lesson
-    });
+    }, isConnector(request, admin));
     await logAdminAction(db, admin.email, 'academy.lesson.split', 'lesson', lessonId, { created: newIds }, request);
     return corsResponse({ ok: true, lessonIds: [lessonId, ...newIds], plan });
   }
