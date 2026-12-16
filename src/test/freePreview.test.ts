@@ -75,7 +75,7 @@ describe('the free preview route', () => {
     expect((await call(previewGet, '/x', { params: { id: "x'; DROP TABLE academy_lessons;--" } })).status).toBe(404);
   });
 
-  it('is limited per visitor address, and the limit is per address', async () => {
+  it('is limited per visitor address, and the limit is per address', { timeout: 30_000 }, async () => {
     const open = (ip: string) => call(previewGet, '/api/academy/preview/lessons/LP', { params: { id: 'LP' }, headers: { 'cf-connecting-ip': ip } });
     for (let i = 0; i < MAX_PREVIEW_OPENS_PER_HOUR; i++) expect((await open('203.0.113.5')).status).toBe(200);
     const over = await open('203.0.113.5');

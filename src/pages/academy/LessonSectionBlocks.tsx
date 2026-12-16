@@ -1,3 +1,4 @@
+import { VideoButtonList } from '../../components/video/VideoButtons';
 import { useState, useEffect, useRef, useCallback, useMemo, isValidElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -314,5 +315,5 @@ export function InteractiveVideoSection({ content, lessonId, onNext, nextLocked,
   if (!parsed) return <p className="text-sm text-slate-500">This video could not be loaded.</p>;
   if (isLoading) return <div className="aspect-video rounded-card bg-slate-100 dark:bg-slate-900 flex items-center justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>;
   const initial = data?.videos.find(v => v.videoId === parsed.videoId) || null;
-  return <InteractiveVideoPlayer content={parsed} lessonId={lessonId} initial={initial} tracking={!!data?.tracking} onSave={onSave} onNext={onNext} nextLocked={nextLocked} onShowChecklist={onShowChecklist} />;
+  return <><InteractiveVideoPlayer content={parsed} lessonId={lessonId} initial={initial} tracking={!!data?.tracking} onSave={onSave} onNext={onNext} nextLocked={nextLocked} onShowChecklist={onShowChecklist} /><VideoButtonList buttons={parsed.buttons} /></>;
 }

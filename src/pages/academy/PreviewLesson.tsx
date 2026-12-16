@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { Loader2 } from 'lucide-react';
 import { InteractiveVideoPlayer } from '../../components/video/InteractiveVideoPlayer';
 import { parseContent } from '../../lib/interactiveVideo';
+import { VideoButtonList } from '../../components/video/VideoButtons';
 import { MarkdownSection, VideoSection } from './LessonSectionBlocks';
 import { formatPrice } from '../../components/CourseCard';
 
@@ -57,7 +58,7 @@ export function PreviewLessonComponent() {
         {sections.map(s => {
           if (s.section_type === 'interactive_video') {
             const parsed = parseContent(s.content);
-            return parsed ? <InteractiveVideoPlayer key={s.id} content={parsed} lessonId={lesson.id} initial={null} tracking={false} onSave={async () => undefined} /> : null;
+            return parsed ? <div key={s.id}><InteractiveVideoPlayer content={parsed} lessonId={lesson.id} initial={null} tracking={false} onSave={async () => undefined} enrolled={false} enrollUrl={course.enroll_url} /><VideoButtonList buttons={parsed.buttons} enrolled={false} enrollUrl={course.enroll_url} /></div> : null;
           }
           if (s.section_type === 'video') return <VideoSection key={s.id} content={s.content} />;
           return <MarkdownSection key={s.id} content={s.content} />;

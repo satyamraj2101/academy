@@ -9,6 +9,7 @@ import { VideoQuestionsEditor } from './VideoQuestionsEditor';
 import { VideoAiEditPanel } from './VideoAiEditPanel';
 import { VideoScriptButton } from './VideoScriptButton';
 import { VideoCreatePanel } from './VideoCreatePanel';
+import { VideoButtonsPanel } from './VideoButtonsPanel';
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 
@@ -211,6 +212,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
             <p className="text-xs text-slate-500">Students must watch at least 90% and answer the questions to complete the lesson.</p>
             <VideoScriptButton lessonId={lessonId} videoId={v.videoId} />
             <VideoQuestionsEditor value={block.content} onChange={(json) => updateBlock(block.id, json)} />
+            {lessonId && <VideoButtonsPanel lessonId={lessonId} videoId={v.videoId} courseId={courseId} onChanged={(buttons) => { try { const cur = JSON.parse(block.content); updateBlock(block.id, JSON.stringify({ ...cur, buttons })); } catch { /* unreadable block */ } }} />}
             <VideoAiEditPanel
               key={v.videoId}
               courseId={courseId}
