@@ -15,7 +15,7 @@ The tools are the same code in both.
 
 | Area | Tools |
 |---|---|
-| **Plan a course** | create, edit and list plans (brief, requirements, outline, notes, glossary); add documents; ask the discovery agent; have the engine draft the outline; create the course from the plan; compare and sync a plan with the real course; make a plan for an existing course; export a plan as a zip and read a changed one back |
+| **Plan a course** | create, edit and list plans (brief, requirements, outline, notes, glossary); add documents; ask the discovery agent; have the engine draft the outline; create the course from the plan; compare and sync a plan with the real course; make a plan for an existing course; export a plan as a zip and read a changed one back. **Changes to a plan wait for a person's approval** (see below) |
 | **Build the course** | courses (create, change, publish, duplicate, read the whole course at once), modules, lessons, lesson text and content blocks, reordering and moving |
 | **Change what exists** | add, change, move and remove single blocks; lesson history (list, read, restore); merge lessons; split a lesson; AI suggestions for rewording text and quizzes (suggestions only, never saved by themselves) |
 | **Assess** | quizzes and questions (create, change, validate, attach to a lesson), graded assignments, assignment and quiz templates |
@@ -25,6 +25,21 @@ The tools are the same code in both.
 | **Check** | check one lesson or a whole course, test a course end to end, find blocks of a kind, what the AI engine can do today |
 
 `get_academy_guide` is the first thing an assistant should read: how the pieces fit, the order to build a course in, and the rules. It is also sent as the server's instructions and as the resource `academy://guide`.
+
+## Plan changes wait for a person
+
+An outside AI never changes a course plan by itself. Every write below is checked as before, then kept as a **proposal** that a person approves in the plan's Changes tab, with what it was and what it becomes side by side, what it affects, and your reason if you gave one. The plan, its version and its title stay as they are until then. A service key can propose but can never approve or reject.
+
+| Tool | What happens |
+| --- | --- |
+| `update_plan`, `edit_plan_outline`, `apply_plan_draft` | a proposal (`waiting_for_approval: true`, with `proposal_id`). Give `reason`. A new title is not applied this way. |
+| `sync_plan` (pull) | a proposal. `push` changes the course, not the plan. |
+| `import_plan_zip` with `apply` | a proposal |
+| `merge_lessons`, `split_lesson` | the lessons in the course change now; the matching plan change is a proposal |
+| `create_plan`, `adopt_course` | a new plan is written directly (nothing approved yet to protect); every later change goes through approval |
+| `add_plan_resource` | adds a source document to the plan's library; the outline is not touched |
+
+Send a whole change in one call and read the plan again after the person approves, because a second call is worked out from the plan as it still is.
 
 ## What it will not do, on purpose
 

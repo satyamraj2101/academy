@@ -9,6 +9,7 @@ THE MODEL
 
 THE WAY TO BUILD A COURSE
 1. create_plan (brief) -> add_plan_resource (the real source material) -> draft_plan_outline, or edit_plan_outline by hand -> run_plan_agent align.
+   RULE: you never change a plan by yourself. update_plan, edit_plan_outline, apply_plan_draft, sync_plan (pull), import_plan_zip (apply) and merge/split of lessons only OFFER a change: it waits in the plan's Changes tab until a person approves it, and the plan stays as it is until then. Say so to the user, send the whole change in one call with a reason, and read the plan again after they approve. A new plan (create_plan) is written directly; every later change is a proposal. A new title is not applied this way.
 2. create_course_from_plan. 3. set_lesson_text for every lesson (real teaching text, at least 120 characters, no placeholders).
 4. create_quiz (with lesson_id) per module, create_assignment where useful. 5. check_course, fix every blocker, mark_lesson_reviewed only after a person reviewed.
 6. get_course_brief is answered from the plan; write_video_script(s), review with get_video_script, edit_video_script, approve_video_script.
