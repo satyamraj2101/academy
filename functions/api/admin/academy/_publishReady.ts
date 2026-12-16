@@ -9,6 +9,7 @@ export interface ReadyFacts {
   assetsMissing: string[];
   assetsStale: string[];
   pendingChanges: number;                         // plan changes still waiting for approval
+  pendingExtras?: number;                         // extra sections from a filled template still waiting in the tray (D13)
 }
 
 const names = (ls: { title: string }[]) => ls.slice(0, 6).map(l => l.title);
@@ -27,5 +28,6 @@ export function devFindings(f: ReadyFacts): Finding[] {
   if (stale.length) add({ id: 'dev-stale', level: 'block', area: 'text', text: `${n(stale.length, 'lesson')} built on something that changed since (marked out of date). Check each one first.`, lessons: names(stale) });
   if (f.assetsMissing.length) add({ id: 'dev-assets', level: 'block', area: 'assets', text: `The asset pack is not ready: ${f.assetsMissing.join(', ')} ${f.assetsMissing.length === 1 ? 'is' : 'are'} not approved${f.assetsStale.length ? ` (${f.assetsStale.join(', ')} out of date)` : ''}.`, lessons: [] });
   if (f.pendingChanges) add({ id: 'dev-plan', level: 'warn', area: 'course', text: `${n(f.pendingChanges, 'plan change')} still waiting for approval.`, lessons: [] });
+  if (f.pendingExtras) add({ id: 'dev-extras', level: 'warn', area: 'course', text: `${n(f.pendingExtras, 'extra section')} from a filled template still waiting for a decision. The course leaves them out until someone decides.`, lessons: [] });
   return out;
 }

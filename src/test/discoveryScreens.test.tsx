@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), create: vi.fn(), save: vi.fn(), remove: vi.fn(), createCourse: vi.fn(), outline: vi.fn(), align: vi.fn(), interview: vi.fn(),
-  previewImport: vi.fn(), applyImport: vi.fn(), startDraft: vi.fn(), latestDraft: vi.fn(), fillBrief: vi.fn(), analysis: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
+  previewImport: vi.fn(), applyImport: vi.fn(), templateSections: vi.fn(async () => ({ version: 1, sections: [] })), templateExtras: vi.fn(async () => ({ extras: [], fields: [] })), templateMarkdown: vi.fn(), templateSchema: vi.fn(), previewTemplate: vi.fn(), submitTemplate: vi.fn(), decideExtra: vi.fn(), addTemplateSection: vi.fn(), startDraft: vi.fn(), latestDraft: vi.fn(), fillBrief: vi.fn(), analysis: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
   downloadUrl: (id: string) => `/dl/${id}`,
 }));
 vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), discoveryApi: api, planChangesApi: { list: async () => ({ version: 1, pending: [], decided: [], log: [], stale: [] }) } }));

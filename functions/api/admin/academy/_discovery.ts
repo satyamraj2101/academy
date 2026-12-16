@@ -25,7 +25,14 @@ export interface DNote { id: string; title: string; text: string }
 export interface DTerm { term: string; definition: string }
 export interface DBrief { topic: string; audience: string; level: string; goal: string; duration: string; tone: string }
 export interface DRequirements { must: string[]; avoid: string[]; examples: string[]; facts: string[] }
-export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[] }
+export interface DiscoveryDoc {
+  schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[];
+  /** D11: the values of the permanent sections admins added to the discovery template, by the section's key. */
+  custom?: Record<string, string>;
+}
+/** A permanent template section's key (D11): lower case, starts with a letter. */
+export const CUSTOM_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+export const MAX_CUSTOM = 20;
 
 export interface DResource {
   id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number;
@@ -115,6 +122,11 @@ export function cleanDoc(raw: unknown): CleanResult {
     const term = oneLine(g?.term, 80), definition = str(g?.definition, 600);
     if (!term || !definition || termSeen.has(term.toLowerCase())) continue;
     termSeen.add(term.toLowerCase()); doc.glossary.push({ term, definition });
+  }
+  if (r.custom && typeof r.custom === 'object' && !Array.isArray(r.custom)) {
+    const custom: Record<string, string> = {};
+    for (const [k, v] of Object.entries(r.custom).slice(0, MAX_CUSTOM)) { const t = str(v, LIMITS.text); if (CUSTOM_KEY.test(k) && t) custom[k] = t; }
+    if (Object.keys(custom).length) doc.custom = custom;
   }
   return { doc, problems };
 }
