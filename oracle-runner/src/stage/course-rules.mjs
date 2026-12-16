@@ -68,7 +68,7 @@ export function worldFrom(plan) {
   const running = (Array.isArray(w.running) ? w.running : []).map(r => ({ fromModule: Number(r.fromModule), toModule: Number(r.toModule), text: clip(r.text, 200) })).filter(r => r.fromModule >= 1 && r.toModule >= r.fromModule && r.text);
   for (const l of ex) { const m = /running example for modules?\s+(\d+)\s*(?:to|-|–)\s*(\d+)\s*:\s*(.+)$/i.exec(l); if (m && !running.some(r => r.fromModule === Number(m[1]) && r.toModule === Number(m[2]))) running.push({ fromModule: Number(m[1]), toModule: Number(m[2]), text: clip(m[3], 200) }); }
   const a = w.asker && w.asker.name ? w.asker : DEFAULT_ASKER;
-  const asker = { name: String(a.name).trim(), role: String(a.role || DEFAULT_ASKER.role).trim(), how: String(a.how || DEFAULT_ASKER.how).trim(), aliases: nameAliases(String(a.name).trim()) };
+  const asker = { name: String(a.name).trim(), role: String(a.role || DEFAULT_ASKER.role).trim(), how: String(a.how || DEFAULT_ASKER.how).trim(), look: a.look ? String(a.look).trim() : '', aliases: nameAliases(String(a.name).trim()) };
   const blocklist = [...new Set([...(Array.isArray(w.blocklist) ? w.blocklist : []).map(x => String(x).trim()), ...ex.flatMap(l => (/^(?:never use|do not use|blocklist)\s*:/i.exec(l) ? l.slice(l.indexOf(':') + 1).split(/[;,]/).map(x => x.trim().replace(/\.$/, '')) : []))].filter(x => x.length >= 2))].slice(0, 60);
   return { companies, people, asker, running, blocklist };
 }
@@ -273,6 +273,9 @@ function knownWords(rules, sourceText) {
   (rules.glossary || []).forEach(g => { add(g.term); add(g.meaning); }); (rules.facts || []).forEach(add); (rules.taught || []).forEach(t => add(t.term));
   return set;
 }
+
+/** Every approved name as text, so the spelling check and the quiz name check know them (a company at the start of a sentence is not a typo). */
+export const worldText = (rules) => [...(rules?.approvedNames || []), ...(rules?.people || []), ...(rules?.asker ? [rules.asker] : [])].flatMap(n => [n.name, ...(n.aliases || [])]).join(' ');
 
 /** One scene against the hard rules: [{ rule, text, say }]. `say` is a plain reason a person can read. */
 export function checkScene(sc, rules, { sourceText = '' } = {}) {

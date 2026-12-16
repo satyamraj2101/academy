@@ -333,3 +333,37 @@ test('three lessons in modules 5 to 7: the same companies and people are told to
   });
   assert.match(checkScript({ scenes: [scene({ narration: 'Crumb & Co. buys from Harbor Print.' })] }, WR('a6')).warnings.join(' '), /running example is: Brightline Software sells/);
 });
+
+// ---------------------------------------------------------------- the asking character on the screen
+import { renderCard } from '../src/stage/cards.mjs';
+import { lilyInner, LOOK_NAMES } from '../src/stage/lily.mjs';
+import { buildTimeline } from '../src/stage/timeline.mjs';
+import { worldText } from '../src/stage/course-rules.mjs';
+import { spellProblems } from '../src/stage/spell.mjs';
+
+test('the label under the asker\'s face, the classroom introduction and the face follow the course\'s asking character', () => {
+  const story = { type: 'story', data: { line: 'What is a redline?', paper: { heading: 'Order', rows: [{ id: 'r1', color: 'green', text: 'Row', chip: 'Work' }] } } };
+  const st = { r: () => 1, focus: null, t: 1, unit: '', step: 1, total: 1, quiz: { think: 0 }, lilyFace: 'smile', pill: '' };
+  assert.match(renderCard(story, st), /Lily · CLM analyst/);
+  const asker = { name: 'Priya', role: 'new buyer', look: 'priya' };
+  const svg = renderCard(story, { ...st, asker });
+  assert.match(svg, /Priya · new buyer/); assert.doesNotMatch(svg, /Lily/);
+  assert.notEqual(lilyInner('smile', 'priya'), lilyInner('smile', 'lily'), 'another look from the same kit');
+  assert.ok(LOOK_NAMES.length >= 5 && LOOK_NAMES.every(n => lilyInner('smile', n).includes('<')));
+  const r = WR('a5', { world: { asker: { name: 'Priya', role: 'new buyer', look: 'priya' } } });
+  const cast = castScene('cast', r), text = JSON.stringify(cast);
+  assert.doesNotMatch(text, /Lily/); assert.match(text, /And here is Priya, a new buyer who is learning/);
+  assert.deepEqual(cast.card.data.people[2], { id: 'lily', name: 'Priya', role: 'new buyer', help: 'Asks the beginner questions you may be wondering.' });
+  assert.match(JSON.stringify(castScene('cast', R())), /And here is Lily, a new analyst/, 'the default course is unchanged');
+  const draft = { title: 'T', unit: 'U', asker, scenes: [{ id: 'a', narration: 'Hello.', mood: 'warm', soomy: { pose: 'wave' }, camera: 'room>teach', card: { type: 'define', data: { term: 'Loan', meaning: 'x' } } }] };
+  const v = validateScript(draft);
+  assert.deepEqual(v.script.asker, asker, 'the asker travels with the script');
+  assert.equal(validateScript({ ...draft, asker: undefined }).script.asker, undefined);
+  assert.equal(validateScript({ ...draft, asker: { name: 'Zed', look: 'nonsense' } }).script.asker.look, 'lily', 'an unknown look falls back');
+});
+
+test('an approved company at the start of a sentence is not a spelling mistake', () => {
+  const r = WR(), script = { scenes: [scene({ narration: 'Northfield renews with Brightline. Meera Nair signs.', card: { type: 'define', data: { term: 'Renewal', meaning: 'Brightline keeps Northfield.' } } })] };
+  assert.ok(spellProblems(script, '').length > 0, 'without the world the names look like typos');
+  assert.deepEqual(spellProblems(script, worldText(r)), []);
+});

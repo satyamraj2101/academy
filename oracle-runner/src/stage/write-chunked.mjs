@@ -17,7 +17,7 @@ import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 import { repairPlan, objectiveFloor, sceneRange, lessonReadiness } from './plan-fix.mjs';
 import { withTelemetry, mark } from '../telemetry.mjs';
-import { rulesFromPlan, checkScene, checkScript, termOrderProblems, applyScene, forCourse, lengthReport, lengthScale, scaleWords } from './course-rules.mjs';
+import { worldText, rulesFromPlan, checkScene, checkScript, termOrderProblems, applyScene, forCourse, lengthReport, lengthScale, scaleWords } from './course-rules.mjs';
 
 const KINDS = ['hook', 'define', 'steps', 'anatomy', 'timeline', 'story', 'quiz', 'bridge', 'recap'];
 const CARD_OF = { hook: 'hook', define: 'define', steps: 'steps', anatomy: 'anatomy', timeline: 'timeline', story: 'story', recap: 'steps' };
@@ -284,7 +284,8 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
   // the course's own rules, read from its plan (course-rules.mjs); a course with no plan has none and the engine behaves as before
   const rules = lesson.courseRules || (lesson.coursePlan ? rulesFromPlan(lesson.coursePlan, { lessonId: lesson.id, n: position?.n }) : null);
   const source = { ...sourceWithNotes(own, extraFacts), rules: String(lesson.memory?.text || ''), courseRules: rules };
-  const ctx = { source, env, onProgress, ai: null, sourceText: source.text, position, lessonTitle: lesson.title, rules };
+  const auditSrc = `${source.text}\n${worldText(rules)}`;       // the approved names are not typos or invented names
+  const ctx = { source, env, onProgress, ai: null, sourceText: auditSrc, position, lessonTitle: lesson.title, rules };
 
   // 1. plan
   mark('plan');
@@ -331,7 +332,7 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
     onProgress?.('Checking the whole script');
     const all = sc.map((s, i) => ({ ...applyScene(s, rules).scene, id: `s${i + 1}` }));
     if (position?.first) all.splice(1, 0, castScene('cast', rules));
-    const drafted = { ...(rules?.noExclamation ? { courseRules: { noExclamation: true } } : {}), title: pl.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
+    const drafted = { ...(rules?.noExclamation ? { courseRules: { noExclamation: true } } : {}), ...(rules?.asker && (rules.asker.name !== 'Lily' || rules.asker.look) ? { asker: { name: rules.asker.name, role: rules.asker.role, look: rules.asker.look } } : {}), title: pl.title || lesson.title, unit: unitLabel(module.title), prev: position?.prev || '', next: position?.next || '', scenes: all.map((sc, i) => ({ ...sc, id: `s${i + 1}-${sc.quiz ? 'quiz' : (sc.card?.type || 'talk')}`, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
     const { script, notes } = repairScript(drafted);
     let v = validateScript(script);
     let problems = v.ok ? [] : v.errors;
@@ -340,11 +341,11 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
     const structural = [];
     sc.forEach((s, i) => { for (const p of structuralProblems(s, pl.scenes[i], lengthScale(rules))) structural.push(`scene ${position?.first ? (i === 0 ? 1 : i + 2) : i + 1} (${s.id}): ${p}`); });
     problems.push(...structural);
-    const ruleList = (script) => (rules ? checkScript(script, rules, { sourceText: source.text }).problems.map(x => x.message) : []);
-    if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text, lessonTitle: lesson.title }).problems, ...ruleList(v.script));
+    const ruleList = (script) => (rules ? checkScript(script, rules, { sourceText: auditSrc }).problems.map(x => x.message) : []);
+    if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: auditSrc, lessonTitle: lesson.title }).problems, ...ruleList(v.script));
     if (problems.length && v.ok) {
       const patched = patchMismatches(v.script), again = validateScript(patched.script);
-      if (again.ok) { v = again; notes.push(...patched.notes); problems = [...structural, ...auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text, lessonTitle: lesson.title }).problems, ...ruleList(v.script)]; }
+      if (again.ok) { v = again; notes.push(...patched.notes); problems = [...structural, ...auditScript(v.script, { firstLesson: !!position?.first, sourceText: auditSrc, lessonTitle: lesson.title }).problems, ...ruleList(v.script)]; }
     }
     return { v, notes, problems, drafted };
   };

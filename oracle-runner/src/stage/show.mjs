@@ -84,5 +84,13 @@ export function castScene(id = 'cast', rules = null) {
     indoo: { say: 'Hi, I am Indoo! Ask me anything.', at: 'Beside me is Indoo' },
     terms: [{ term: 'analyst', meaning: 'A person who studies information to help a team decide.' }], hint: 'You can ask Indoo about any word.',
   };
-  return rules ? applyScene(sc, rules).scene : sc;      // the classroom introduction follows the course too (no exclamation marks when it forbids them)
+  const out = rules ? applyScene(sc, rules).scene : sc;
+  const a = rules?.asker;
+  if (!a || a.name === 'Lily') return out;
+  // the asking character is another person in this course: the classroom introduction says so (name and role only; her place on the card is the third tile)
+  const swap = (t) => String(t).replace(/\bLily\b/g, a.name).replace('a new analyst who is learning', `${/^[aeiou]/i.test(a.role) ? 'an' : 'a'} ${a.role} who is learning`);
+  const deep = (o) => (typeof o === 'string' ? swap(o) : Array.isArray(o) ? o.map(deep) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === 'id' ? v : deep(v)])) : o);
+  const res = deep(out);
+  res.card.data.people = res.card.data.people.map(p => (p.id === 'lily' ? { ...p, name: a.name, role: a.role.slice(0, 30) } : p));
+  return res;      // the classroom introduction follows the course too (no exclamation marks when it forbids them)
 }

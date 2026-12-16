@@ -116,8 +116,8 @@ const story = (d, st) => {
   return frame(`
   <circle cx="446" cy="560" r="340" fill="${C.sky}" fill-opacity="0.10"/>
   ${glass(96, 150, 700, 820, 40, C.sky, 0.35)}
-  ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile')}</g></g>
-  ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}${bars}
+  ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile', st.asker?.look)}</g></g>
+  ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, `${st.asker?.name || 'Lily'} · ${st.asker?.role || 'CLM analyst'}`, 26, { w: 600 })}${bars}
   ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
   <clipPath id="stpage"><rect x="850" y="430" width="974" height="540"/></clipPath>
   <g clip-path="url(#stpage)">${sheet(907, 452, 860, pageH(860))}
@@ -167,7 +167,7 @@ const cast = (d, st) => {
   const tiles = people.map((p, i) => {
     const x = 96 + i * (w + 28), cx = x + w / 2, a = AVATAR[p.id];
     let pic = '';
-    if (p.id === 'lily') pic = `<g transform="translate(${cx - 124} 300) scale(0.38)">${lilyInner(st.lilyFace || 'smile')}</g>`;
+    if (p.id === 'lily') pic = `<g transform="translate(${cx - 124} 300) scale(0.38)">${lilyInner(st.lilyFace || 'smile', st.asker?.look)}</g>`;
     else if (a && st.sprites?.[a.key]) pic = `<svg x="${cx - 150}" y="290" width="300" height="300" viewBox="${a.crop}" overflow="hidden"><image href="${st.sprites[a.key]}" width="${a.w || 1600}" height="${a.h || 1600}"/></svg>`;
     else pic = `<circle cx="${cx}" cy="440" r="120" fill="${C.sky}" fill-opacity="0.2"/>`;
     const on = st.focus === p.id;
