@@ -3,7 +3,8 @@ import { accountIdOf, kickConfigs } from './_videoEdit';
 import { GPUS_PER_VIDEO, MODAL_GPU_LIMIT, RENDER } from './_aiEngine';
 import { MAX_WORKSPACES, baseOf, freeCredit, probeWorker, unassignedVideos, workspaceStats, type JobRow } from './_aiWorkspaces';
 import { masterKeyProblem } from './_keyVault';
-import { deleteWorkspace, openWorkspaces, saveWorkspace, validateWorkspaceInput, withWorkspaces, workspaceMetas } from './_workspaceVault';
+import { GITHUB_ROW, deleteWorkspace, githubMeta, githubToken, openWorkspaces, saveWorkspace, validateWorkspaceInput, withWorkspaces, workspaceMetas } from './_workspaceVault';
+import { checkGithubToken, deployRepo, dispatchDeploy, latestDeployRun, testGithubToken } from './_githubDeploy';
 
 interface Env { DB?: D1Database; KEYVAULT_MASTER_KEY?: string; [more: string]: unknown }
 
@@ -15,6 +16,8 @@ export const onRequestOptions: PagesFunction = async () => corsOptionsResponse()
 // POST /ai-workspaces { action: 'wake', id }     wakes that worker now (the site holds its token; the browser never sees it)
 // POST /ai-workspaces { action: 'save', name, address, jobsToken, modalTokenId, modalTokenSecret }   superadmin: add a workspace or replace its tokens (empty keeps what is stored)
 // POST /ai-workspaces { action: 'delete', name }  superadmin: forget a stored workspace
+// POST /ai-workspaces { action: 'save-github', token }   superadmin: the one GitHub token that may start the deploy workflow (stored sealed; tested once)
+// POST /ai-workspaces { action: 'deploy' }        a person starts the deploy now;  { action: 'deploy-status' } the newest run of it
 // Tokens are sealed with the key vault's master key and are never put in a response, a log or an audit entry.
 export const onRequestGet: PagesFunction<Env> = async ({ request, env: rawEnv }) => {
   const auth = await verifyAdminRequest(request, rawEnv);
@@ -54,6 +57,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env: rawEnv })
     room: ids.length < MAX_WORKSPACES, maxWorkspaces: MAX_WORKSPACES,
     vault: { ready: !masterKeyProblem(rawEnv.KEYVAULT_MASTER_KEY), problem: masterKeyProblem(rawEnv.KEYVAULT_MASTER_KEY) },
     canAdd: admin.role === 'superadmin',
+    deploy: { ...(await githubMeta(db)), repo: deployRepo(rawEnv) },
   });
 };
 
@@ -79,6 +83,28 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env: rawEnv }
     return corsResponse({ id: accountIdOf(k.url), started: ok, message: ok ? 'The worker was woken. It looks for jobs and goes back to sleep when there are none.' : status === 401 ? 'The worker refused the token. The wake token stored here and the one in the workspace do not match.' : 'The worker did not answer. Test it first to see why.' });
   }
 
+  if (body?.action === 'deploy' || body?.action === 'deploy-status') {
+    if (admin.role === 'service') return errorResponse('Only a person can start a deploy from this page.', 403);
+    const token = await githubToken(db, rawEnv.KEYVAULT_MASTER_KEY);
+    if (!token) return errorResponse('No GitHub token is stored, so the deploy cannot be started from here. A superadmin adds one under "Automatic deploys".', 409);
+    if (body.action === 'deploy-status') return corsResponse({ run: await latestDeployRun(token, deployRepo(rawEnv)) });
+    const r = await dispatchDeploy(token, deployRepo(rawEnv));
+    await logAdminAction(db, admin.email, 'academy.modal_workspace.deploy', 'modal_workspace', '', { ok: r.ok }, request);
+    return corsResponse({ started: r.ok, message: r.message }, r.ok ? 202 : 502);
+  }
+  if (body?.action === 'save-github') {
+    if (admin.role !== 'superadmin') return errorResponse('Only a superadmin can store the GitHub token.', 403);
+    const problem = masterKeyProblem(rawEnv.KEYVAULT_MASTER_KEY);
+    if (problem) return errorResponse(problem, 503);
+    const t = checkGithubToken(body?.token);
+    if ('error' in t) return errorResponse(t.error, 400);
+    const test = await testGithubToken(t.token, deployRepo(rawEnv));
+    if (!test.ok) return errorResponse(test.message, 400);
+    await saveWorkspace(db, String(rawEnv.KEYVAULT_MASTER_KEY), { name: GITHUB_ROW, address: '', values: { GITHUB_TOKEN: t.token }, by: admin.email, now: new Date().toISOString() });
+    await logAdminAction(db, admin.email, 'academy.modal_workspace.github_token', 'modal_workspace', '', {}, request);
+    return corsResponse({ ok: true, message: test.message });
+  }
+
   if (body?.action === 'save' || body?.action === 'delete') {
     if (admin.role !== 'superadmin') return errorResponse('Only a superadmin can add, replace or remove a workspace.', 403);
     const problem = masterKeyProblem(rawEnv.KEYVAULT_MASTER_KEY);
@@ -99,7 +125,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env: rawEnv }
     await logAdminAction(db, admin.email, r.replaced ? 'academy.modal_workspace.replace' : 'academy.modal_workspace.add', 'modal_workspace', v.name, { address: v.address, deployToken: !!(v.values.MODAL_TOKEN_ID && v.values.MODAL_TOKEN_SECRET) }, request);
     const now = await withWorkspaces(rawEnv, db);
     const k = kickConfigs(now as any).find(x => accountIdOf(x.url) === v.name);
-    return corsResponse({ ok: true, replaced: r.replaced, probe: k ? await probeWorker(k.url) : null, note: v.values.MODAL_TOKEN_ID ? 'Stored. The worker will be deployed here at the next automatic deploy.' : 'Stored. Add a Modal token to let the site deploy the worker here.' }, r.replaced ? 200 : 201);
+    let deploy: { started: boolean; message: string } | null = null;
+    if (v.values.MODAL_TOKEN_ID && v.values.MODAL_TOKEN_SECRET) {
+      const gh = await githubToken(db, rawEnv.KEYVAULT_MASTER_KEY);
+      if (gh) { const d = await dispatchDeploy(gh, deployRepo(rawEnv)); deploy = { started: d.ok, message: d.message }; }
+    }
+    const note = !v.values.MODAL_TOKEN_ID ? 'Stored. Add a Modal token to let the site deploy the worker here.'
+      : deploy?.started ? 'Stored. The deploy to this workspace was started; its progress shows under "Automatic deploys".'
+      : deploy ? `Stored, but the deploy could not be started: ${deploy.message}`
+      : 'Stored. No GitHub token is stored yet, so the deploy waits for the daily check. Store one under "Automatic deploys" to deploy at once.';
+    return corsResponse({ ok: true, replaced: r.replaced, probe: k ? await probeWorker(k.url) : null, deploy, note }, r.replaced ? 200 : 201);
   }
   return errorResponse('Unknown action', 400);
 };

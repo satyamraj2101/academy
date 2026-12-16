@@ -13,7 +13,7 @@ import { RUNNER_SHA, attention, type WorkspaceRow } from '../admin/components/en
 const OLD = '1234567890abcdef1234567890abcdef12345678';
 const NEW = RUNNER_SHA || 'f'.repeat(40);
 const ws = (id: string, slot: number, over: any = {}) => ({ id, slot, address: `https://${id}--academy-video-web.modal.run`, running: [], rendering: 0, gpusInUse: 0, videosThisMonth: 3, creditUsedUsd: 1.86, freeCreditUsd: 150, creditLeftUsd: 148.14, lastJob: { type: 'lesson_video_render', status: 'done', at: new Date(Date.now() - 3600_000).toISOString(), error: '', lesson: 'Liability' }, source: 'site', hasDeployToken: false, jobsLast4: '', addedBy: null, addedAt: null, ...over });
-const list = (over: any = {}) => ({ workspaces: [ws('satyamraj620', 1, { rendering: 1, gpusInUse: 10, running: [{ jobId: 'r1', type: 'lesson_video_render', lesson: 'Indemnity', since: null }] }), ws('adiroy12266', 2), ws('zed', 3, { source: 'stored', hasDeployToken: true, jobsLast4: '6789', addedBy: 'satyam@x.com', addedAt: new Date(Date.now() - 86400_000).toISOString() })], unassignedVideos: 2, freeCreditUsd: 150, gpuLimit: 10, gpusPerVideo: 10, perVideoUsd: 0.62, videosAtOnceEach: 1, room: true, maxWorkspaces: 9, vault: { ready: true, problem: '' }, canAdd: true, ...over });
+const list = (over: any = {}) => ({ workspaces: [ws('satyamraj620', 1, { rendering: 1, gpusInUse: 10, running: [{ jobId: 'r1', type: 'lesson_video_render', lesson: 'Indemnity', since: null }] }), ws('adiroy12266', 2), ws('zed', 3, { source: 'stored', hasDeployToken: true, jobsLast4: '6789', addedBy: 'satyam@x.com', addedAt: new Date(Date.now() - 86400_000).toISOString() })], unassignedVideos: 2, freeCreditUsd: 150, gpuLimit: 10, gpusPerVideo: 10, perVideoUsd: 0.62, videosAtOnceEach: 1, room: true, maxWorkspaces: 9, vault: { ready: true, problem: '' }, canAdd: true, deploy: { configured: false, last4: '', by: null, at: null, repo: 'satyamraj2101/academy' }, ...over });
 const probes: Record<string, any> = {
   satyamraj620: { state: 'up', sha: NEW, account: 'satyamraj620', deployedAt: new Date(Date.now() - 7200_000).toISOString(), ms: 210, message: 'The worker answered.' },
   adiroy12266: { state: 'up', sha: OLD, account: 'adiroy12266', deployedAt: '', ms: 300, message: 'The worker answered.' },
@@ -21,7 +21,7 @@ const probes: Record<string, any> = {
 };
 function T() { const w = useWorkspaces(); return <ModalTab w={w} />; }
 const serve = (data: any = list()) => admin.fetch.mockImplementation(async (path: string, o?: any) => {
-  if (o?.method === 'POST') { const b = JSON.parse(o.body); if (b.action === 'probe') return { id: b.id, probe: probes[b.id] }; if (b.action === 'wake') return { id: b.id, started: true, message: 'The worker was woken.' }; if (b.action === 'save') return { ok: true, replaced: false, probe: probes.satyamraj620, note: 'Stored. The worker will be deployed here at the next automatic deploy.' }; if (b.action === 'delete') return { ok: true, note: 'Forgotten.' }; }
+  if (o?.method === 'POST') { const b = JSON.parse(o.body); if (b.action === 'probe') return { id: b.id, probe: probes[b.id] }; if (b.action === 'wake') return { id: b.id, started: true, message: 'The worker was woken.' }; if (b.action === 'save') return { ok: true, replaced: false, probe: probes.satyamraj620, note: 'Stored. The worker will be deployed here at the next automatic deploy.' }; if (b.action === 'delete') return { ok: true, note: 'Forgotten.' }; if (b.action === 'save-github') return { ok: true, message: 'GitHub accepted the token and found the deploy workflow.' }; if (b.action === 'deploy') return { started: true, message: 'The deploy was started.' }; if (b.action === 'deploy-status') return { run: { status: 'in_progress', conclusion: null, at: new Date().toISOString(), url: 'https://github.com/x/y/actions/runs/1', event: 'workflow_dispatch' } }; }
   return data;
 });
 const rowOf = (name: string) => screen.getByText(name, { selector: 'span.font-medium' }).closest('tr') as HTMLElement;
@@ -124,5 +124,40 @@ describe('Modal workspaces tab', () => {
     expect(ids).toEqual(expect.arrayContaining(['ws-behind-old', 'ws-down-down', 'ws-credit-broke']));
     expect(ids.some(i => i.endsWith('fine'))).toBe(false);
     expect(out.find(i => i.id === 'ws-down-down')).toMatchObject({ level: 'error', tab: 'modal' });
+  });
+
+  it('the GitHub token is entered once in a password box; then the page shows the newest deploy and can start one', async () => {
+    const first = render(<T />);
+    await screen.findByText('Automatic deploys');
+    expect(screen.getByLabelText('GitHub token')).toHaveAttribute('type', 'password');
+    expect(screen.queryByRole('button', { name: /Deploy all now/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText('GitHub token'), { target: { value: 'github_pat_' + 'x'.repeat(40) } });
+    fireEvent.click(screen.getByRole('button', { name: /Save token and test/ }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('GitHub accepted the token'));
+    expect((screen.getByLabelText('GitHub token') as HTMLInputElement).value).toBe('');
+    first.unmount();
+    serve(list({ deploy: { configured: true, last4: 'wxyz', by: 'satyam@x.com', at: null, repo: 'satyamraj2101/academy' } }));
+    render(<T />);
+    expect(await screen.findByText(/ends in wxyz/)).toBeInTheDocument();
+    expect(await screen.findByText('Deploying now')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /view the log/ })).toHaveAttribute('href', 'https://github.com/x/y/actions/runs/1');
+    expect(screen.queryByLabelText('GitHub token')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Deploy all now/ }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The deploy was started.'));
+  });
+
+  it('Generate fills the wake token with a long random value that is not shown, and it is sent with the form', async () => {
+    render(<T />);
+    await screen.findByText('Add a workspace or replace its tokens');
+    fireEvent.change(screen.getByLabelText('Workspace name'), { target: { value: 'newone' } });
+    fireEvent.change(screen.getByLabelText('Wake address'), { target: { value: 'https://newone--academy-video-web.modal.run' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    const v = (screen.getByLabelText('Wake token') as HTMLInputElement).value;
+    expect(v).toMatch(/^[0-9a-f]{64}$/); expect(screen.getByLabelText('Wake token')).toHaveAttribute('type', 'password'); expect(document.body.textContent).not.toContain(v);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    expect((screen.getByLabelText('Wake token') as HTMLInputElement).value).not.toBe(v);   // a new value each time
+    admin.fetch.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
+    await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.method === 'POST' && /^[0-9a-f]{64}$/.test(JSON.parse(c[1].body).jobsToken || ''))).toBe(true));
   });
 });

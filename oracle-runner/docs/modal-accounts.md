@@ -54,5 +54,11 @@ the one the site was built with ("Behind main"). A daily workflow (`check-modal-
 deploy if one is behind or was never deployed (a workspace added today is deployed by tomorrow's check at the latest, or at once by running the deploy
 workflow), and fails so GitHub notifies you.
 
+**Deploy at once from the page.** On the Modal workspaces tab, "Automatic deploys" holds one GitHub token (a superadmin enters it once). Make it on GitHub as a
+fine-grained token for this repository only, with Actions set to Read and write; it can run workflows and nothing else. It is stored encrypted like the other
+tokens and tested when saved. With it stored, saving a workspace that has a Modal token starts the deploy straight away, "Deploy all now" starts one on demand,
+and the card shows the newest run (waiting, deploying, succeeded or failed, with a link to the log). Without it everything still works, but deploys wait for
+the daily check or a push that changes the worker.
+
 From this machine instead: `powershell -File scripts/deploy-modal-all.ps1 -Profiles satyamraj620,adiroy12266` deploys with each Modal profile in turn.
 That script deploys only the video app; use the three commands in `ADITYA_MODAL_WORKSPACE_STEP.md` for a workspace that has no voice apps yet.

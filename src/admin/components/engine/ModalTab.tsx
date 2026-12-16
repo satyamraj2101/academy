@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Loader2, Plus, Power, RefreshCw, Wrench } from 'lucide-react';
+import { Copy, Loader2, Plus, Power, RefreshCw, Rocket, Wrench } from 'lucide-react';
 import { toast } from '../../../lib/toast';
 import { versionState } from '../../../../functions/api/admin/academy/_aiWorkspaces';
 import { renderCapacity } from '../../../../functions/api/admin/academy/_aiEngine';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT } from '../discovery/ui';
 import { DataTable, type Column } from './DataTable';
-import { errorText, workspacesApi, type WorkerProbe, type Workspaces } from './engineApi';
+import { errorText, workspacesApi, type DeployRun, type WorkerProbe, type Workspaces } from './engineApi';
 import { JOB_NAME, RUNNER_SHA, ago, type WorkspaceRow } from './engineView';
 
 const WORKFLOW_URL = 'https://github.com/satyamraj2101/academy/actions/workflows/deploy-modal.yml';
@@ -42,6 +42,9 @@ export function useWorkspaces() {
   }), [data, probes]);
   return { data, rows, probes, error, reload: load, probeOne, probeAll };
 }
+
+/** A long random token made in the browser: 32 random bytes as 64 hex characters. It goes to the server with the form and is not shown. */
+export const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -87,6 +90,42 @@ function DeployHelp({ r, data, onReplace, onRemove }: { r: WorkspaceRow; data: W
   );
 }
 
+/** Starting deploys from this page: one GitHub token, entered once, lets "Save and test" and "Deploy now" run the deploy workflow; its newest run is shown here. */
+function AutoDeploy({ data, onChanged, refreshKey }: { data: Workspaces; onChanged: () => void; refreshKey: number }) {
+  const d = data.deploy;
+  const [token, setToken] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [run, setRun] = useState<DeployRun | null | undefined>(undefined);
+  const timer = useRef<number | undefined>(undefined);
+  const refresh = useCallback(async () => {
+    if (!d.configured) return;
+    try { const r = await workspacesApi.deployStatus(); setRun(r.run); window.clearTimeout(timer.current); if (r.run && r.run.status !== 'completed') timer.current = window.setTimeout(() => void refresh(), 15_000); } catch { setRun(null); }
+  }, [d.configured]);
+  useEffect(() => { void refresh(); return () => window.clearTimeout(timer.current); }, [refresh, refreshKey]);
+  const save = async () => { setBusy(true); setError(''); try { await workspacesApi.saveGithub(token); setToken(''); toast.success('GitHub accepted the token'); onChanged(); } catch (x) { setError(errorText(x)); } finally { setBusy(false); } };
+  const start = async () => { setBusy(true); try { const r = await workspacesApi.deploy(); toast.success(r.message); window.setTimeout(() => void refresh(), 4000); } catch (x) { toast.error(errorText(x)); } finally { setBusy(false); } };
+  const state = !run ? null : run.status !== 'completed' ? { tone: 'amber' as const, text: run.status === 'queued' ? 'Waiting to start' : 'Deploying now' } : run.conclusion === 'success' ? { tone: 'green' as const, text: 'Succeeded' } : { tone: 'red' as const, text: 'Failed' };
+  return (
+    <section className={`${CARD} space-y-3`} aria-labelledby="ws-auto">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex-1 min-w-[16rem]"><h2 id="ws-auto" className="text-base font-medium text-slate-900">Automatic deploys</h2>
+          <p className="text-xs text-slate-500">Saving a workspace with its Modal token starts a deploy of the worker there, including its voice apps and secrets. It also runs when the worker code changes, and every day for any workspace that is behind.</p></div>
+        {d.configured && <button type="button" className={BTN_QUIET} disabled={busy} onClick={() => void start()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Rocket className="w-4 h-4" aria-hidden />} Deploy all now</button>}
+      </div>
+      {d.configured ? (
+        <p className="text-sm text-slate-700" role="status">
+          GitHub token stored (ends in {d.last4 || '…'}){d.by ? `, by ${d.by}` : ''}. Newest deploy: {run === undefined ? 'checking' : state ? <><Chip tone={state.tone}>{state.text}</Chip> {ago(run!.at)}{' '}<a className="text-indigo-700 underline underline-offset-2" href={run!.url} target="_blank" rel="noreferrer">view the log</a></> : 'none yet'}.
+        </p>
+      ) : data.canAdd ? (
+        <form className="grid sm:grid-cols-[1fr_auto] gap-3 items-end" onSubmit={e => { e.preventDefault(); void save(); }} autoComplete="off">
+          <Field label="GitHub token" htmlFor="ws-gh-token" help={`Once only. On GitHub make a fine-grained token for ${d.repo} alone, with Actions set to Read and write. It can run workflows and nothing else`}><input id="ws-gh-token" type="password" className={INPUT} value={token} onChange={e => setToken(e.target.value)} autoComplete="new-password" /></Field>
+          <button type="submit" className={BTN_PRIMARY} disabled={busy || !token.trim()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Rocket className="w-4 h-4" aria-hidden />} Save token and test</button>
+        </form>
+      ) : <p className="text-sm text-slate-700">No GitHub token is stored, so deploys wait for the daily check. A superadmin can store one here.</p>}
+      {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function AddWorkspace({ data, onSaved, prefill }: { data: Workspaces; onSaved: () => void; prefill: string }) {
   const empty = { name: '', address: '', jobsToken: '', modalTokenId: '', modalTokenSecret: '' };
   const [f, setF] = useState(empty);
@@ -113,7 +152,12 @@ function AddWorkspace({ data, onSaved, prefill }: { data: Workspaces; onSaved: (
             <div className="grid md:grid-cols-2 gap-3">
               <Field label="Workspace name" htmlFor="ws-new-name" help="The first part of its Modal address"><input id="ws-new-name" className={INPUT} value={f.name} onChange={set('name')} placeholder="adiroy12266" autoComplete="off" /></Field>
               <Field label="Wake address" htmlFor="ws-new-address" help={known?.source === 'site' ? 'Set on the site already; leave empty' : 'Ends in .modal.run; it is not a secret'}><input id="ws-new-address" className={INPUT} value={f.address} onChange={set('address')} placeholder="https://adiroy12266--academy-video-web.modal.run" autoComplete="off" disabled={known?.source === 'site'} /></Field>
-              <Field label="Wake token" htmlFor="ws-new-jobs" help="The MODAL_JOBS_TOKEN in that workspace's academy-cloud secret. Empty keeps the stored one"><input id="ws-new-jobs" type="password" className={INPUT} value={f.jobsToken} onChange={set('jobsToken')} autoComplete="new-password" disabled={known?.source === 'site'} /></Field>
+              <Field label="Wake token" htmlFor="ws-new-jobs" help="A brand-new workspace: press Generate and the first deploy puts it in the workspace. A workspace that already has an academy-cloud secret: paste its MODAL_JOBS_TOKEN. Empty keeps the stored one">
+                <div className="flex gap-2">
+                  <input id="ws-new-jobs" type="password" className={INPUT} value={f.jobsToken} onChange={set('jobsToken')} autoComplete="new-password" disabled={known?.source === 'site'} />
+                  <button type="button" className={`${BTN_SMALL} shrink-0`} disabled={known?.source === 'site'} onClick={() => setF(x => ({ ...x, jobsToken: randomToken() }))}>Generate</button>
+                </div>
+                              </Field>
               <div />
               <Field label="Modal token ID" htmlFor="ws-new-tid" help="Optional. From Modal, Settings, API tokens (starts with ak-). Lets the site deploy the worker there"><input id="ws-new-tid" type="password" className={INPUT} value={f.modalTokenId} onChange={set('modalTokenId')} autoComplete="new-password" /></Field>
               <Field label="Modal token secret" htmlFor="ws-new-tsec" help="Starts with as-. It has full control of that workspace, so make it for this only"><input id="ws-new-tsec" type="password" className={INPUT} value={f.modalTokenSecret} onChange={set('modalTokenSecret')} autoComplete="new-password" /></Field>
@@ -138,6 +182,7 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
   const [open, setOpen] = useState<string | null>(null);
   const [waking, setWaking] = useState<string | null>(null);
   const [prefill, setPrefill] = useState('');
+  const [deployTick, setDeployTick] = useState(0);
 
   if (error && !data) return <p role="alert" className="text-sm text-rose-700">{error}</p>;
   if (!data) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Loading the workspaces</div>;
@@ -217,7 +262,8 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
         <p className="text-xs text-slate-500">Credit is an estimate: videos built this month times about {money(data.perVideoUsd)}, against {money(data.freeCreditUsd)} free ({'MODAL_FREE_CREDIT_USD'} changes it). The real balance is on Modal's billing page.{data.unassignedVideos ? ` ${data.unassignedVideos} video${data.unassignedVideos === 1 ? '' : 's'} this month ran before workspaces were recorded and are in no row.` : ''}</p>
       </section>
 
-      <AddWorkspace data={data} prefill={prefill} onSaved={() => void reload()} />
+      <AutoDeploy data={data} onChanged={() => void reload()} refreshKey={deployTick} />
+      <AddWorkspace data={data} prefill={prefill} onSaved={() => { void reload(); setDeployTick(t => t + 1); }} />
     </div>
   );
 }

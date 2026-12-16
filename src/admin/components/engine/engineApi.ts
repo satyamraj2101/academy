@@ -50,13 +50,19 @@ export interface Workspace {
 export interface Workspaces {
   workspaces: Workspace[]; unassignedVideos: number; freeCreditUsd: number; gpuLimit: number; gpusPerVideo: number; perVideoUsd: number; videosAtOnceEach: number;
   room: boolean; maxWorkspaces: number; vault: { ready: boolean; problem: string }; canAdd: boolean;
+  /** The GitHub token that lets this page start the deploy: only whether it is stored, never the token. */
+  deploy: { configured: boolean; last4: string; by: string | null; at: string | null; repo: string };
 }
+export interface DeployRun { status: string; conclusion: string | null; at: string; url: string; event: string }
 const wpost = (body: unknown) => adminFetch('/academy/ai-workspaces', { method: 'POST', body: JSON.stringify(body) });
 export const workspacesApi = {
   get: () => adminFetch('/academy/ai-workspaces') as Promise<Workspaces>,
   probe: (id: string) => wpost({ action: 'probe', id }) as Promise<{ id: string; probe: WorkerProbe }>,
   wake: (id: string) => wpost({ action: 'wake', id }) as Promise<{ id: string; started: boolean; message: string }>,
   /** The tokens go to the server over HTTPS and are never returned. An empty field keeps what is stored. */
-  save: (f: { name: string; address?: string; jobsToken?: string; modalTokenId?: string; modalTokenSecret?: string }) => wpost({ action: 'save', ...f }) as Promise<{ ok: true; replaced: boolean; probe: WorkerProbe | null; note: string }>,
+  save: (f: { name: string; address?: string; jobsToken?: string; modalTokenId?: string; modalTokenSecret?: string }) => wpost({ action: 'save', ...f }) as Promise<{ ok: true; replaced: boolean; probe: WorkerProbe | null; note: string; deploy: { started: boolean; message: string } | null }>,
+  saveGithub: (token: string) => wpost({ action: 'save-github', token }) as Promise<{ ok: true; message: string }>,
+  deploy: () => wpost({ action: 'deploy' }) as Promise<{ started: boolean; message: string }>,
+  deployStatus: () => wpost({ action: 'deploy-status' }) as Promise<{ run: DeployRun | null }>,
   remove: (name: string) => wpost({ action: 'delete', name }) as Promise<{ ok: true; note: string }>,
 };
