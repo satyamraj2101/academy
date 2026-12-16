@@ -35,6 +35,7 @@ describe('a quota wait for a batch of lesson scripts', () => {
     const ins = h.sql.prepare("INSERT INTO academy_ai_jobs (id, type, status, run_after, attempts, created_at) VALUES (?, ?, ?, ?, ?, ?)");
     ins.run('j1', 'lesson_script_write', 'running', null, 2, '1');
     for (let i = 2; i <= 78; i++) ins.run(`j${i}`, 'lesson_script_write', 'queued', i === 3 ? later : null, 0, String(i));
+    h.sql.prepare("UPDATE academy_ai_jobs SET progress = ? WHERE id = 'j5'").run(JSON.stringify({ step: 'Writing scene 4 of 9' }));
     ins.run('r1', 'lesson_video_render', 'queued', null, 0, '99');
     return h.sql;
   };
@@ -49,6 +50,8 @@ describe('a quota wait for a batch of lesson scripts', () => {
     expect(waiting).toBe(77);                                        // 78 scripts: all but j3, which already waits longer
     expect(sql.prepare("SELECT run_after FROM academy_ai_jobs WHERE id = 'j3'").get().run_after).toBe(later);
     expect(sql.prepare("SELECT run_after FROM academy_ai_jobs WHERE id = 'r1'").get().run_after).toBeNull();      // a render is not a script: untouched
+    expect(JSON.parse(sql.prepare("SELECT progress FROM academy_ai_jobs WHERE id = 'j5'").get().progress).step).toBe('Writing scene 4 of 9');   // keeps its own text
+    expect(JSON.parse(sql.prepare("SELECT progress FROM academy_ai_jobs WHERE id = 'j6'").get().progress).step).toMatch(/Waiting for the free AI limit/);
   });
 
   it('never goes below zero tries, and refuses a job that is not running or a time over 48 hours away', async () => {

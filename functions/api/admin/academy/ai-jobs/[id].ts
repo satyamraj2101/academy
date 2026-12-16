@@ -30,8 +30,9 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, params 
       .bind(new Date(at).toISOString(), body.progress ? JSON.stringify(body.progress) : null, params.id).run();
     if (!back.meta.changes) return errorResponse('Job not found or not running', 404);
     // The free limit is shared by every job of this kind (a course of 78 lesson scripts is 78 jobs): the others wait for the same reset instead of each being claimed,
-    // tried and sent back one by one. Only jobs of the same kind, only ones not already due later.
-    await db.prepare("UPDATE academy_ai_jobs SET run_after = ?, progress = ? WHERE status = 'queued' AND id <> ? AND type = (SELECT type FROM academy_ai_jobs WHERE id = ?) AND (run_after IS NULL OR run_after < ?)")
+    // tried and sent back one by one. Only jobs of the same kind, only ones not already due later. A job that already says where it is (a script half written,
+    // a resumed render) keeps its own progress text; only a job with none gets the waiting note.
+    await db.prepare("UPDATE academy_ai_jobs SET run_after = ?, progress = COALESCE(progress, ?) WHERE status = 'queued' AND id <> ? AND type = (SELECT type FROM academy_ai_jobs WHERE id = ?) AND (run_after IS NULL OR run_after < ?)")
       .bind(new Date(at).toISOString(), JSON.stringify({ step: `Waiting for the free AI limit to start again (after ${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC)` }), params.id, params.id, new Date(at).toISOString()).run();
     return corsResponse({ success: true, runAfter: new Date(at).toISOString() });
   }

@@ -62,9 +62,10 @@ export function flagsOf({ script, review, warnings = [], minutes, plan, blocking
   if (readiness && (readiness.level === 'short' || readiness.level === 'very-short')) flags.push({ level: 'info', text: readiness.message });
   const scenes = script?.scenes || [];
   // the course's own minutes per lesson (from its plan) replace the engine's default idea of a short video
-  if (minutes != null && minutesRange && minutes < minutesRange.min) flags.push({ level: 'warn', text: `too short: about ${minutes} minutes, and this course runs ${minutesRange.min} to ${minutesRange.max} minutes per lesson (the lesson text may need more detail)` });
-  else if (minutes != null && minutesRange && minutes > minutesRange.max) flags.push({ level: 'warn', text: `too long: about ${minutes} minutes, and this course runs ${minutesRange.min} to ${minutesRange.max} minutes per lesson (trim a scene or split the lesson)` });
-  else if (minutes != null && !minutesRange && minutes < 4) flags.push({ level: 'warn', text: `short: about ${minutes} minutes (the target is 5 to 6 at the faster voice; the lesson text may be too thin)` });
+  // Q11: lessons run 4 to 6 minutes; a longer one only with an approved mark in the plan (then minutesRange is that lesson's own range)
+  const range = minutesRange || { min: 4, max: 6 }, what = range.longer ? `this lesson's approved length is about ${range.target} minutes` : `lessons run ${range.min} to ${range.max} minutes`;
+  if (minutes != null && minutes < range.min) flags.push({ level: 'warn', text: `too short: about ${minutes} minutes, and ${what} (the lesson text may need more detail)` });
+  else if (minutes != null && minutes > range.max) flags.push({ level: 'warn', text: `too long: about ${minutes} minutes, and ${what} (trim a scene or split the lesson${range.longer ? '' : ', or ask in the plan for a longer video for an admin to approve'})` });
   if (review?.skipped) flags.push({ level: 'warn', text: `not reviewed by a second model: ${review.skipped}` });
   if (review?.paidReview) flags.push({ level: 'info', text: `reviewed by our own model on Modal (paid GPU time), because the free reviewers were used up for now: ${review.paidReview}` });
   if (review?.sameFamily) flags.push({ level: 'info', text: `reviewed by the same model family as the writer (less independent), because the other reviewers were used up for now: ${review.sameFamily}` });

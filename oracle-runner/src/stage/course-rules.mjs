@@ -69,8 +69,40 @@ export function worldFrom(plan) {
   for (const l of ex) { const m = /running example for modules?\s+(\d+)\s*(?:to|-|–)\s*(\d+)\s*:\s*(.+)$/i.exec(l); if (m && !running.some(r => r.fromModule === Number(m[1]) && r.toModule === Number(m[2]))) running.push({ fromModule: Number(m[1]), toModule: Number(m[2]), text: clip(m[3], 200) }); }
   const a = w.asker && w.asker.name ? w.asker : DEFAULT_ASKER;
   const asker = { name: String(a.name).trim(), role: String(a.role || DEFAULT_ASKER.role).trim(), how: String(a.how || DEFAULT_ASKER.how).trim(), look: a.look ? String(a.look).trim() : '', aliases: nameAliases(String(a.name).trim()) };
+  const switches = w.rules && typeof w.rules === 'object' ? Object.fromEntries(Object.entries(w.rules).filter(([, v]) => typeof v === 'boolean')) : {};
   const blocklist = [...new Set([...(Array.isArray(w.blocklist) ? w.blocklist : []).map(x => String(x).trim()), ...ex.flatMap(l => (/^(?:never use|do not use|blocklist)\s*:/i.exec(l) ? l.slice(l.indexOf(':') + 1).split(/[;,]/).map(x => x.trim().replace(/\.$/, '')) : []))].filter(x => x.length >= 2))].slice(0, 60);
-  return { companies, people, asker, running, blocklist };
+  return { companies, people, asker, running, blocklist, switches };
+}
+
+/** The rule switches as the plan's words suggest them, before anyone sets them in the world form (the form shows these as its starting values). */
+export const RULE_SWITCHES = ['noExclamation', 'noMarketing', 'noProductClaims', 'noCountryLegal', 'noRealPrices', 'noRealDates', 'noRealCompanies', 'noRealWording', 'termOrder', 'unbuiltFeatures'];
+export function guessSwitches(plan) {
+  const req = plan?.requirements || {}, brief = plan?.brief || {};
+  const avoidText = lines(req.avoid).join('\n'), tone = String(brief.tone || '');
+  // a line has to ask for the rule ("no", "never", "avoid", "do not") or sit in "Must avoid": "use exclamation marks" in the tone does not switch it on
+  const has = (re) => re.test(avoidText) || tone.split(/[.\n]/).some(sn => re.test(sn) && /\b(no|never|avoid|don'?t|do not|without)\b/i.test(sn));
+  const companies = Array.isArray(plan?.world?.companies) && plan.world.companies.length > 0;
+  return {
+    noExclamation: has(/exclamation/i),
+    noMarketing: has(/marketing|promotional|hype/i),
+    noProductClaims: has(/\b(vendor|product)s?\b|ranking/i) && has(/\b(naming|ranking|claims?)\b/i),
+    noCountryLegal: has(/legal advice for a specific country|specific country/i),
+    noRealPrices: has(/real prices?/i),
+    noRealDates: has(/real dates?/i),
+    noRealCompanies: has(/real compan/i) || companies || approvedNamesFrom(lines(req.examples)).length > 0,
+    noRealWording: has(/real contract wording|copy(?:ing)? text/i),
+    termOrder: has(/before the lesson that teaches|using a term before/i) || /teach each term before/i.test(`${tone}\n${avoidText}`),
+    unbuiltFeatures: has(/platform features? that are not built/i),
+  };
+}
+
+/** Q11: 4 to 6 minutes, unless the plan gives this lesson an approved longer mark; then its own target (a little under to a minute over). */
+export const NORMAL_MINUTES = { min: 4, max: 6 };
+export function minutesFor(lesson) {
+  const L = lesson?.longer;
+  const t = Number(L?.minutes);
+  if (L && L.approved && Number.isFinite(t) && t > NORMAL_MINUTES.max) return { min: Math.max(NORMAL_MINUTES.max, t - 2), max: t + 1, target: t, longer: true, reason: clip(L.reason, 200) };
+  return { ...NORMAL_MINUTES, target: 5, longer: false, ...(L && !L.approved ? { requested: Number.isFinite(t) ? t : null } : {}) };
 }
 
 /** "free previews, timed video buttons or e-mail notifications" from a "Must avoid" line about features that are not built. */
@@ -104,29 +136,33 @@ export function rulesFromPlan(plan, at = {}) {
 
   const world = worldFrom(plan), approved = world.companies;
   const running = world.running[0] ? [null, world.running[0].fromModule, world.running[0].toModule, world.running[0].text] : null;
-  const dur = /(\d+)\s*(?:to|-|–)\s*(\d+)\s*minutes?/i.exec(String(brief.duration || ''));
+  const lessonsRaw = Array.isArray(plan.lessons) ? plan.lessons : [];
 
   // what each lesson teaches: "New terms: a, b" in its notes; the glossary gives the meaning
   const gloss = new Map((Array.isArray(plan.glossary) ? plan.glossary : []).map(g => [String(g.term || '').toLowerCase(), clip(g.definition, 200)]));
   const taught = new Map();
   for (const l of lessons) for (const t of termsOfNotes(l.notes)) { const k = t.toLowerCase(); if (!taught.has(k)) taught.set(k, { term: t, n: l.n, no: `${l.moduleNo}.${l.no}`, title: l.title, meaning: gloss.get(k) || '' }); }
 
+  // F5: a switch set in the plan's world form decides; without one, the rule is guessed from the "Must avoid" lines and the tone
+  const sw = world.switches || {};
+  const pick = (k, guess) => (typeof sw[k] === 'boolean' ? sw[k] : guess);
+  const guessed = guessSwitches(plan);
   const rules = {
     version: 1,
     course: clip(brief.topic, 120),
-    noExclamation: has(/exclamation/i),
-    noMarketing: has(/marketing|promotional|hype/i),
-    noProductClaims: has(/\b(vendor|product)s?\b|ranking/i) && has(/\b(naming|ranking|claims?)\b/i),
-    noCountryLegal: has(/legal advice for a specific country|specific country/i),
-    noRealPrices: has(/real prices?/i),
-    noRealDates: has(/real dates?/i),
-    noRealCompanies: has(/real compan/i) || approved.length > 0,
-    noRealWording: has(/real contract wording|copy(?:ing)? text/i),
-    termOrder: has(/before the lesson that teaches|using a term before/i) || /teach each term before/i.test(toneText),
-    unbuiltFeatures: has(/platform features? that are not built/i) ? unbuiltFrom(avoid) : [],
+    noExclamation: pick('noExclamation', guessed.noExclamation),
+    noMarketing: pick('noMarketing', guessed.noMarketing),
+    noProductClaims: pick('noProductClaims', guessed.noProductClaims),
+    noCountryLegal: pick('noCountryLegal', guessed.noCountryLegal),
+    noRealPrices: pick('noRealPrices', guessed.noRealPrices),
+    noRealDates: pick('noRealDates', guessed.noRealDates),
+    noRealCompanies: pick('noRealCompanies', guessed.noRealCompanies),
+    noRealWording: pick('noRealWording', guessed.noRealWording),
+    termOrder: pick('termOrder', guessed.termOrder),
+    unbuiltFeatures: pick('unbuiltFeatures', guessed.unbuiltFeatures) ? unbuiltFrom(avoid) : [],
     approvedNames: approved, people: world.people, asker: world.asker, blocklist: world.blocklist, running: world.running,
     runningExample: running ? { fromModule: Number(running[1]), toModule: Number(running[2]), text: clip(running[3], 200) } : null,
-    minutes: dur ? { min: Number(dur[1]), max: Number(dur[2]) } : null,
+    minutes: minutesFor(here ? lessonsRaw[lessons.indexOf(here)] : null),
     tone: clip(brief.tone, 300),
     mustAvoid: avoid.map(a => clip(a, 220)).slice(0, 20),
     facts: facts.map(a => clip(a, 260)).slice(0, 40),
@@ -136,7 +172,7 @@ export function rulesFromPlan(plan, at = {}) {
     total: lessons.length,
   };
   rules.active = activeChecks(rules);
-  return rules.active.length || rules.minutes || approved.length || facts.length || world.people.length ? rules : null;
+  return rules.active.length || rules.minutes.longer || approved.length || facts.length || world.people.length ? rules : null;
 }
 
 export function activeChecks(r) {
@@ -178,7 +214,8 @@ export function courseRulesBlock(rules, { moduleNo } = {}) {
     const later = (rules.taught || []).filter(t => rules.here?.n && t.n > rules.here.n).slice(0, 50);
     L.push(`Use a term only after the lesson that teaches it. Terms taught later, never to be used in this lesson: ${later.length ? later.map(t => `"${t.term}" (lesson ${t.no})`).join(', ') : '(none)'}. Terms this lesson teaches: ${(rules.taught || []).filter(t => t.n === rules.here?.n).map(t => `"${t.term}"`).join(', ') || '(see the lesson text)'}.`);
   }
-  if (rules.minutes) L.push(`Each lesson video runs ${rules.minutes.min} to ${rules.minutes.max} minutes. Teach this lesson fully enough to fill that time; never pad with invented facts.`);
+  if (rules.minutes?.longer) L.push(`This lesson has an approved longer video: about ${rules.minutes.target} minutes (${rules.minutes.reason}). Teach it fully enough to fill that time; never pad with invented facts.`);
+  else if (rules.minutes) L.push(`Each lesson video runs ${rules.minutes.min} to ${rules.minutes.max} minutes. Teach the lesson fully within that; never pad with invented facts.`);
   if (rules.tone) L.push(`Tone: ${rules.tone}`);
   const facts = rules.facts?.length ? `\nFACTS TO RELY ON (the exact claims the videos may make about these topics; never contradict them):\n${rules.facts.map(f => `- ${f}`).join('\n')}` : '';
   return L.length || facts ? `\n\nCOURSE RULES FROM THE COURSE PLAN (hard rules: a script that breaks one is rewritten or blocked):\n${L.map(x => `- ${x}`).join('\n')}${facts}` : '';
@@ -281,7 +318,7 @@ export const worldText = (rules) => [...(rules?.approvedNames || []), ...(rules?
 export function checkScene(sc, rules, { sourceText = '' } = {}) {
   if (!rules) return [];
   const found = [], src = String(sourceText), srcLow = src.toLowerCase(), texts = sceneTexts(sc);
-  const add = (rule, text, say) => { if (!found.some(f => f.rule === rule && f.text === text)) found.push({ rule, text: clip(text, 80), say }); };
+  const add = (rule, text, say, soft = false) => { if (!found.some(f => f.rule === rule && f.text === text)) found.push({ rule, text: clip(text, 80), say, ...(soft ? { soft: true } : {}) }); };
   const facts = (rules.facts || []).join(' ');
   const inSrc = (s) => srcLow.includes(String(s).toLowerCase());
   const known = knownWords(rules, src);
@@ -320,7 +357,7 @@ export function checkScene(sc, rules, { sourceText = '' } = {}) {
       for (const m of text.matchAll(/(?<=[a-z,;]\s)([A-Z][a-z]{3,})\b/g)) {      // a capitalised word in the middle of a sentence that is neither a word, nor known: a made-up name
         const w = m[1], low = w.toLowerCase();
         if (known.has(low) || isWord(w) || isWord(low) || isApproved(w) || (rules.noProductClaims && VENDOR_NAMES.some(v => v.split(' ')[0] === w))) continue;      // (a vendor name is reported as a vendor, once)
-        add('company', w, `the name "${w}" in ${label} is not an approved example name`);
+        add('company', w, `the name "${w}" in ${label} is not an approved example name`, true);      // only a warning: an unknown word is often a plain term, and a rewrite costs free quota
       }
       for (const m of text.matchAll(/\b[A-Z][a-z]{2,}\b/g)) if (STOCK.has(m[0].toLowerCase()) && !known.has(m[0].toLowerCase()) && !isApproved(m[0])) add('company', m[0], `the person or company name "${m[0]}" in ${label} is not in the lesson text; use one of the approved companies or no name`);
     }
@@ -342,7 +379,10 @@ export function checkScript(script, rules, { sourceText = '' } = {}) {
   const problems = [], warnings = [];
   (script.scenes || []).forEach((sc, i) => {
     if (sc.quiz && !sc.narration) return;
-    for (const f of checkScene(sc, rules, { sourceText })) problems.push({ i, rule: f.rule, message: `${sceneLabel(script, i)}: ${f.say}` });
+    for (const f of checkScene(sc, rules, { sourceText })) {
+      if (f.soft) warnings.push(`${sceneLabel(script, i)}: ${f.say}`);
+      else problems.push({ i, rule: f.rule, message: `${sceneLabel(script, i)}: ${f.say}` });
+    }
     const t = termOrderProblems(sc, rules, { sourceText });
     for (const x of t.problems) problems.push({ i, rule: 'order', message: `${sceneLabel(script, i)}: ${x}` });
     for (const x of t.warnings) warnings.push(`${sceneLabel(script, i)}: ${x}`);
@@ -383,19 +423,20 @@ export function termOrderProblems(sc, rules, { sourceText = '' } = {}) {
 }
 
 // ------------------------------------------------------------------ length
-/** { minutes, status: 'ok'|'short'|'long', message } for a script against the course's minutes per lesson. */
+/** { minutes, status: 'ok'|'short'|'long', message } for a script against its lesson's length: 4 to 6 minutes, or an approved longer target (Q11). */
 export function lengthReport(script, rules) {
-  const minutes = estimateMinutes(script), r = rules?.minutes;
-  if (!r) return { minutes, status: 'ok', message: '' };
-  if (minutes < r.min) return { minutes, status: 'short', message: `too short: about ${minutes} minutes, and the course runs ${r.min} to ${r.max} minutes per lesson. The lesson text may need more detail so the video can teach it fully` };
-  if (minutes > r.max) return { minutes, status: 'long', message: `too long: about ${minutes} minutes, and the course runs ${r.min} to ${r.max} minutes per lesson. Trim a scene or split the lesson` };
+  const minutes = estimateMinutes(script), r = rules?.minutes || minutesFor(null);
+  const what = r.longer ? `this lesson's approved length is about ${r.target} minutes` : `lessons run ${r.min} to ${r.max} minutes`;
+  if (minutes < r.min) return { minutes, status: 'short', message: `too short: about ${minutes} minutes, and ${what}. The lesson text may need more detail so the video can teach it fully` };
+  if (minutes > r.max) return { minutes, status: 'long', message: r.longer
+    ? `too long: about ${minutes} minutes, and ${what}. Trim a scene, or change the approved length in the plan`
+    : `too long: about ${minutes} minutes, and ${what}. Trim a scene or split the lesson, or ask in the plan for a longer video with a reason for an admin to approve${r.requested ? ` (a ${r.requested}-minute video was asked for and is not approved yet)` : ''}` };
   return { minutes, status: 'ok', message: '' };
 }
 
-/** How much longer than the engine's usual video this course wants (the writer's word ranges are multiplied by it). */
+/** How much longer than the engine's usual video (about 5 minutes) this lesson may be: only an approved longer lesson gets more words. */
 export function lengthScale(rules) {
-  if (!rules?.minutes) return 1;
-  const mid = (rules.minutes.min + rules.minutes.max) / 2;
-  return Math.min(1.8, Math.max(1, Math.round((mid / 7) * 20) / 20));
+  if (!rules?.minutes?.longer) return 1;
+  return Math.min(1.8, Math.max(1, Math.round((rules.minutes.target / 5) * 20) / 20));
 }
 export const scaleWords = (range, k) => (k === 1 ? range : range.replace(/\d+/g, n => String(Math.round(Number(n) * k / 5) * 5)));

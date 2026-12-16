@@ -12,8 +12,8 @@ export type { Board, BoardRow, BoardCounts, ViewKey, FilterKey } from '../../../
 export { filterRows } from '../../../../functions/api/admin/academy/_board';
 
 export type { DiscoveryDoc, DModule, DLesson, DNote, DTerm, Op, Readiness } from '../../../../functions/api/admin/academy/_discovery';
-export { ASKER_LOOKS } from '../../../../functions/api/admin/academy/_discovery';
-export type { DWorld } from '../../../../functions/api/admin/academy/_discovery';
+export { ASKER_LOOKS, RULE_SWITCHES, guessRules, NORMAL_MINUTES, LONGER_MINUTES } from '../../../../functions/api/admin/academy/_discovery';
+export type { DWorld, RuleKey } from '../../../../functions/api/admin/academy/_discovery';
 export { describeOp, readiness, newLesson, newModule, newId, applyOps, lessonsOf, LIMITS, LEVELS } from '../../../../functions/api/admin/academy/_discovery';
 export type { PlanCompare, PlanModuleStatus, PlanLessonStatus, Stage, Drift, ExtraItem } from '../../../../functions/api/admin/academy/_plan';
 export { cleanOptions, targetShape, type DraftOptions, type Shape } from '../../../../functions/api/admin/academy/_discoveryDraft';
@@ -170,3 +170,5 @@ export const discoveryApi = {
   addTemplateSection: (title: string, help: string) => call<{ ok: true; key: string; version: number; sections: TemplateSection[] }>('/academy/discovery-template', json('POST', { action: 'add_section', title, help })),
   downloadUrl: (resourceId: string) => `/api/admin/academy/discovery-resources?id=${encodeURIComponent(resourceId)}&download=1`,
 };
+
+export { renderUsdFor, RENDER } from '../../../../functions/api/admin/academy/_aiEngine';

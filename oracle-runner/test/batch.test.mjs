@@ -62,7 +62,7 @@ test('what a person should look at first', () => {
   assert.match(text, /fewer than 2 quiz/);
   assert.match(text, /manual look/);
   assert.ok(f.some(x => x.level === 'info' && /repeats/.test(x.text)));
-  assert.deepEqual(flagsOf({ script: { scenes: quiz(2) }, minutes: 6.5, review: { summary: { weak: [] }, lesson: { coverage: [{ objective: 1, taught: true, checked: true }] } }, warnings: [] }), []);
+  assert.deepEqual(flagsOf({ script: { scenes: quiz(2) }, minutes: 5.5, review: { summary: { weak: [] }, lesson: { coverage: [{ objective: 1, taught: true, checked: true }] } }, warnings: [] }), []);
 });
 
 test('state is saved whole and read back; a missing state is an empty one', () => {

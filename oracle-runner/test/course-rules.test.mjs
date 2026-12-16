@@ -30,7 +30,7 @@ const PLAN = {
   glossary: [{ term: 'loan', definition: 'Permission to use something for a set time.' }],
   lessons: [
     { id: 'les1', title: 'What a contract is', moduleNo: 1, no: 1, n: 1, notes: 'New terms: contract, party.' },
-    { id: 'les2', title: 'How a loan works', moduleNo: 5, no: 3, n: 2, notes: 'New terms: loan, end date.' },
+    { id: 'les2', title: 'How a loan works', moduleNo: 5, no: 3, n: 2, notes: 'New terms: loan, end date.', longer: { minutes: 8, reason: 'It walks through a full loan from start to end.', approved: true } },
     { id: 'les3', title: 'Checking the draft', moduleNo: 5, no: 4, n: 3, notes: 'New terms: legal entity name, checklist, indemnity.' },
     { id: 'les4', title: 'Liability and indemnity', moduleNo: 8, no: 4, n: 4, notes: '' },
   ],
@@ -49,7 +49,8 @@ test('the rules are read from the plan: what it forbids, the six approved compan
   assert.ok(r.approvedNames.every(n => n.aliases.every(a => !/&$/.test(a))), 'no half name such as "Crumb &"');
   assert.deepEqual(r.runningExample, { fromModule: 5, toModule: 7, text: 'Brightline Software sells a subscription to Northfield Foods.' });
   assert.deepEqual(r.unbuiltFeatures, ['free previews', 'timed video buttons', 'e-mail notifications']);
-  assert.deepEqual(r.minutes, { min: 8, max: 12 });
+  assert.deepEqual(r.minutes, { min: 6, max: 9, target: 8, longer: true, reason: 'It walks through a full loan from start to end.' }, 'an approved longer lesson gets its own length (Q11)');
+  assert.deepEqual(R('les1').minutes, { min: 4, max: 6, target: 5, longer: false }, 'every other lesson runs 4 to 6 minutes');
   assert.equal(r.here.n, 2); assert.equal(r.here.no, '5.3');
   assert.deepEqual(r.taught.find(t => t.term === 'indemnity'), { term: 'indemnity', n: 3, no: '5.4', title: 'Checking the draft', meaning: '' });
   assert.equal(r.facts.length, 2);
@@ -166,8 +167,8 @@ test('a course that does not ask for term order is not checked for it', () => {
 test('a script is measured against the course\'s minutes per lesson, with a plain warning', () => {
   const words = (n) => Array.from({ length: n }, () => 'word').join(' ') + '.';
   const mk = (n) => ({ scenes: Array.from({ length: 10 }, (_, i) => ({ id: `s${i}`, narration: words(n) })) });
-  const short = lengthReport(mk(60), R()), long = lengthReport(mk(300), R()), ok = lengthReport(mk(140), R());
-  assert.equal(short.status, 'short'); assert.match(short.message, /^too short: about \d+(\.\d)? minutes, and the course runs 8 to 12 minutes per lesson/);
+  const short = lengthReport(mk(60), R()), long = lengthReport(mk(300), R()), ok = lengthReport(mk(110), R());
+  assert.equal(short.status, 'short'); assert.match(short.message, /^too short: about \d+(\.\d)? minutes, and this lesson's approved length is about 8 minutes/);
   assert.equal(long.status, 'long'); assert.match(long.message, /too long/);
   assert.equal(ok.status, 'ok', `${ok.minutes} minutes`); assert.equal(ok.message, '');
   assert.equal(lengthReport(mk(60), null).status, 'ok');
@@ -180,7 +181,7 @@ test('a script is measured against the course\'s minutes per lesson, with a plai
 
 test('the writer is asked for longer scenes when the course runs longer than the engine\'s usual video', () => {
   assert.equal(lengthScale(null), 1); assert.equal(lengthScale({ minutes: { min: 6, max: 8 } }), 1);
-  assert.equal(lengthScale(R()), 1.45);
+  assert.equal(lengthScale(R()), 1.6); assert.equal(lengthScale(R('les1')), 1, 'a normal lesson keeps the usual length');
   assert.equal(scaleWords('70 to 95', 1.45), '100 to 140'); assert.equal(scaleWords('70 to 95', 1), '70 to 95');
 });
 
@@ -198,8 +199,8 @@ test('the engine\'s own template text follows the course: no exclamation marks, 
     scenePrompt({ spec: plan.scenes[1], n: 2, total: 3, plan, prevText: '', source, feedback: '', position: {} }), quizPrompt({ spec: plan.scenes[2], n: 3, total: 3, plan, source })];
   for (const p of prompts) { assert.equal(/!/.test(p), false, 'no exclamation mark reaches the model'); assert.match(p, /COURSE RULES FROM THE COURSE PLAN/); assert.match(p, /Crumb & Co\. \(bakery chain\)/); }
   assert.match(prompts[2], /Quiz time\./);
-  assert.match(prompts[1], /NARRATION: 100 to 130 words/, 'a define scene is longer in a course of 8 to 12 minutes');
-  assert.match(prompts[0], /about 8 to 12 minutes in all/);
+  assert.match(prompts[1], /NARRATION: 110 to 145 words/, 'a define scene is longer in an approved longer lesson');
+  assert.match(prompts[0], /about 6 to 9 minutes in all/);
   assert.match(prompts[0], /"legal entity name" \(lesson 5\.4\)/, 'the terms taught later are named in the prompt');
 });
 
@@ -259,9 +260,9 @@ test('end to end: a script that breaks the course rules is rewritten for ONLY th
   assert.equal(r.script.scenes.find(s => s.quiz).narration, 'Quiz time.');
   assert.deepEqual(r.script.courseRules, { noExclamation: true });
   assert.deepEqual(r.blocking, []);
-  assert.ok(r.rules.active.includes('no exclamation marks')); assert.deepEqual(r.rules.minutes, { min: 8, max: 12 });
+  assert.ok(r.rules.active.includes('no exclamation marks')); assert.deepEqual(r.rules.minutes, { min: 6, max: 9, target: 8, longer: true, reason: 'It walks through a full loan from start to end.' });
   assert.equal(r.length.status, 'short', 'a short lesson text gives a short video, and the creator is told in plain words');
-  assert.ok(r.warnings.some(w => /too short: about .* minutes, and the course runs 8 to 12 minutes per lesson/.test(w)));
+  assert.ok(r.warnings.some(w => /too short: about .* minutes, and this lesson's approved length is about 8 minutes/.test(w)));
   assert.match(prompts[0], /Brightline Software sells a subscription to Northfield Foods/);
 });
 
@@ -366,4 +367,39 @@ test('an approved company at the start of a sentence is not a spelling mistake',
   const r = WR(), script = { scenes: [scene({ narration: 'Northfield renews with Brightline. Meera Nair signs.', card: { type: 'define', data: { term: 'Renewal', meaning: 'Brightline keeps Northfield.' } } })] };
   assert.ok(spellProblems(script, '').length > 0, 'without the world the names look like typos');
   assert.deepEqual(spellProblems(script, worldText(r)), []);
+});
+
+// ---------------------------------------------------------------- F2, F3, F5, F6 (review of Dec 16)
+test('a switch set in the world form decides a rule; without one, the plan\'s words do', () => {
+  const on = rulesFromPlan({ ...PLAN, world: { rules: { noProductClaims: false, noExclamation: false } } }, { lessonId: 'les1' });
+  assert.equal(on.noProductClaims, false, 'a course about one product can turn the vendor rule off');
+  assert.equal(on.noExclamation, false);
+  assert.equal(on.noMarketing, true, 'a rule with no switch is still read from the plan');
+  assert.deepEqual(checkScene(scene({ narration: 'DocuSign CLM stores the contract.' }), on).filter(f => f.rule === 'product'), []);
+});
+
+test('a tone that asks FOR something does not switch on the rule against it', () => {
+  const r = rulesFromPlan({ brief: { topic: 'T', tone: 'Lively. Use exclamation marks to keep energy up.' }, requirements: { avoid: ['Marketing language.'] }, lessons: [] }, {});
+  assert.equal(r.noExclamation, false);
+  assert.equal(r.noMarketing, true);
+});
+
+test('an unknown capitalised word is a warning, not a problem that costs a rewrite', () => {
+  const r = R('les1');
+  const f = checkScene(scene({ narration: 'The team sends it to Zorvath for a check.' }), r);
+  assert.ok(f.some(x => x.text === 'Zorvath' && x.soft), 'flagged softly');
+  const out = checkScript({ scenes: [scene({ narration: 'The team sends it to Zorvath for a check.' })] }, r);
+  assert.equal(out.problems.some(p => /Zorvath/.test(p.message)), false);
+  assert.ok(out.warnings.some(w => /Zorvath/.test(w)));
+});
+
+test('a longer mark that no admin approved keeps the lesson at 4 to 6 minutes and says so', () => {
+  const plan = { ...PLAN, lessons: PLAN.lessons.map(l => (l.id === 'les1' ? { ...l, longer: { minutes: 10, reason: 'Long example.' } } : l)) };
+  const r = rulesFromPlan(plan, { lessonId: 'les1' });
+  assert.deepEqual(r.minutes, { min: 4, max: 6, target: 5, longer: false, requested: 10 });
+  assert.equal(lengthScale(r), 1);
+  const words = (n) => Array.from({ length: n }, () => 'word').join(' ') + '.';
+  const long = lengthReport({ scenes: Array.from({ length: 10 }, (_, i) => ({ id: `s${i}`, narration: words(140) })) }, r);
+  assert.equal(long.status, 'long');
+  assert.match(long.message, /lessons run 4 to 6 minutes.*a 10-minute video was asked for and is not approved yet/);
 });

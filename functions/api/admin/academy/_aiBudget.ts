@@ -1,6 +1,6 @@
 // The Modal budget guard. Videos are the one thing that costs real money (about $0.62 each of rented GPU and CPU), so a monthly budget can be set (the Pages
 // variable MODAL_BUDGET_USD): approving a script is refused once the videos made this month, plus this one, would go over it. Pure functions, unit-tested.
-import { RENDER } from './_aiEngine';
+import { RENDER, renderUsdFor } from './_aiEngine';
 
 export interface Budget { monthlyUsd: number | null; warnPct: number }
 
@@ -21,10 +21,15 @@ export function budgetState(spentUsd: number, b: Budget): { state: BudgetState; 
   return { state: spentUsd >= b.monthlyUsd ? 'over' : pct >= b.warnPct ? 'warn' : 'ok', pct, leftUsd: Math.max(0, Math.round((b.monthlyUsd - spentUsd) * 100) / 100) };
 }
 
-/** Would making `more` more videos go over the budget, counting `videosSoFar` already made this month? */
-export function wouldExceed(videosSoFar: number, more: number, b: Budget): boolean {
-  return !!b.monthlyUsd && estimateUsd(videosSoFar + more) > b.monthlyUsd + 1e-9;
+/** Would making `more` more videos go over the budget, counting `videosSoFar` already made this month? With `spentUsd` and `nextUsd` (F4), the
+ *  check counts what the videos cost by their length rather than a flat price per video. */
+export function wouldExceed(videosSoFar: number, more: number, b: Budget, byLength?: { spentUsd: number; nextUsd: number }): boolean {
+  if (!b.monthlyUsd) return false;
+  if (byLength) return byLength.spentUsd + byLength.nextUsd > b.monthlyUsd + 1e-9;
+  return estimateUsd(videosSoFar + more) > b.monthlyUsd + 1e-9;
 }
+/** What a list of videos cost by their length in minutes (unknown length counts as a normal video). */
+export const estimateUsdByLength = (minutes: (number | null | undefined)[]) => Math.round(minutes.reduce<number>((a, m) => a + renderUsdFor(m), 0) * 100) / 100;
 
 export const overBudgetMessage = (videosSoFar: number, b: Budget) =>
   `The monthly Modal budget of $${b.monthlyUsd} would be exceeded (about $${estimateUsd(videosSoFar).toFixed(2)} spent on ${videosSoFar} video${videosSoFar === 1 ? '' : 's'} this month; one video is about $${RENDER.usd}). Raise MODAL_BUDGET_USD to make more.`;

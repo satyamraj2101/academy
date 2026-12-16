@@ -13,7 +13,7 @@ export function planForRules(doc: ReturnType<typeof parseDoc>) {
   return {
     brief: doc.brief, requirements: doc.requirements, ...(doc.world ? { world: doc.world } : {}),
     glossary: doc.glossary.slice(0, 160).map(g => ({ term: g.term, definition: g.definition.slice(0, 200) })),
-    lessons: doc.modules.flatMap((m, mi) => m.lessons.map((l, li) => ({ id: l.lessonId || '', title: l.title, moduleNo: mi + 1, no: li + 1, n: ++n, notes: String(l.notes || '').slice(0, 400) }))),
+    lessons: doc.modules.flatMap((m, mi) => m.lessons.map((l, li) => ({ id: l.lessonId || '', title: l.title, moduleNo: mi + 1, no: li + 1, n: ++n, notes: String(l.notes || '').slice(0, 400), ...(l.longer ? { longer: { minutes: l.longer.minutes, reason: l.longer.reason, approved: !!l.longer.approvedBy } } : {}) }))),
   };
 }
 

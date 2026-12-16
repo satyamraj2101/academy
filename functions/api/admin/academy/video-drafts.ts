@@ -1,7 +1,8 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
 import { withWorkspaces } from './_workspaceVault';
-import { effectiveBudget, freeCreditMessage, overBudgetMessage, wouldExceed } from './_aiBudget';
+import { effectiveBudget, freeCreditMessage, overBudgetMessage, wouldExceed, estimateUsdByLength } from './_aiBudget';
+import { renderUsdFor, scriptMinutes } from './_aiEngine';
 import { ALLOW_PAID, isOn } from './_engineSwitches';
 import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, briefProgress, blockingOf, canMove, reviewPending, validateWrite, type BriefRow } from './_videoWorkflow';
 import { applyScriptEdit, isStageScript } from './_scriptEdit';
@@ -204,13 +205,22 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     // the monthly Modal budget (MODAL_BUDGET_USD): videos made this month, counted like the engine page does, plus the ones approved in this request
     const allowPaid = (env as any)?.MODAL_ALLOW_PAID === '1' || await isOn(db, ALLOW_PAID);
     const budget = effectiveBudget(env as any, allowPaid);
-    let videosSoFar = 0;
+    let videosSoFar = 0, spentUsd = 0;
     if (budget.monthlyUsd) {
-      const m = await db.prepare("SELECT COUNT(*) AS n FROM academy_video_drafts WHERE status IN ('published', 'rendering') AND created_at >= ?").bind(`${new Date().toISOString().slice(0, 7)}-01`).first() as any;
-      videosSoFar = Number(m?.n) || 0;
+      // F4: this month's videos counted by their length (a longer video costs more), not as a flat price each
+      const { results } = await db.prepare("SELECT script FROM academy_video_drafts WHERE status IN ('published', 'rendering') AND created_at >= ?").bind(`${new Date().toISOString().slice(0, 7)}-01`).all();
+      const rows = (results || []) as any[];
+      videosSoFar = rows.length;
+      spentUsd = estimateUsdByLength(rows.map(r => scriptMinutes(J(r.script))));
     }
+    const nextCost = new Map<string, number>();
+    if (budget.monthlyUsd) for (const draftId of ids) {
+      const r = await db.prepare('SELECT script FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
+      nextCost.set(draftId, renderUsdFor(scriptMinutes(J(r?.script))));
+    }
+    let approvedUsd = 0;
     for (const draftId of ids) {
-      if (budget.monthlyUsd && wouldExceed(videosSoFar, done.length + 1, budget) && !(body?.overBudgetOk === true && (admin.role === 'superadmin' || admin.role === 'service') && cleanReason(body?.reason))) {
+      if (budget.monthlyUsd && wouldExceed(videosSoFar, done.length + 1, budget, { spentUsd: spentUsd + approvedUsd, nextUsd: nextCost.get(draftId) ?? renderUsdFor(null) }) && !(body?.overBudgetOk === true && (admin.role === 'superadmin' || admin.role === 'service') && cleanReason(body?.reason))) {
         refused.push({ draftId, why: budget.freeOnly ? freeCreditMessage(videosSoFar + done.length, budget) : overBudgetMessage(videosSoFar + done.length, budget) }); continue;
       }
       const d = await db.prepare('SELECT id, course_id, lesson_id, status, script, review FROM academy_video_drafts WHERE id = ?').bind(draftId).first() as any;
@@ -233,7 +243,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{\"step\":\"queued\",\"done\":0,\"total\":0}', ?, ?)")
           .bind(jobId, RENDER_JOB, JSON.stringify(withAccount({ courseId: d.course_id, lessonId: d.lesson_id, draftId, videoId: info?.videoId || '' }, account)), admin.email, now),
       ]);
-      done.push(draftId);
+      done.push(draftId); approvedUsd += nextCost.get(draftId) ?? 0;
     }
     if (done.length) await logAdminAction(db, admin.email, 'academy.video_draft.approve', 'draft', done.join(','), { count: done.length }, request);
     return corsResponse({ approved: done.length, refused, ...(done.length ? {} : { error: refused[0]?.why || 'Nothing was approved' }), started: done.length ? wake(env, waitUntil, account) : false }, done.length ? 202 : 409);

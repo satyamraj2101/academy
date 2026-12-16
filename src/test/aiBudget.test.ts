@@ -42,7 +42,7 @@ describe('the monthly Modal budget', () => {
 });
 
 // a database that answers by what is asked: the month's videos, the draft, nothing else busy
-const db = (videosThisMonth: number, extra: { jobBusy?: boolean } = {}) => ({
+const db = (videosThisMonth: number, extra: { jobBusy?: boolean; monthScripts?: (string | null)[] } = {}) => ({
   prepare: (sql: string) => ({
     bind: (..._a: unknown[]) => ({
       first: async () => {
@@ -51,7 +51,7 @@ const db = (videosThisMonth: number, extra: { jobBusy?: boolean } = {}) => ({
         if (/FROM academy_ai_jobs/.test(sql)) return extra.jobBusy ? { id: 'j' } : null;
         return null;
       },
-      all: async () => ({ results: [] }), run: async () => ({}),
+      all: async () => (/SELECT script FROM academy_video_drafts WHERE status IN/.test(sql) ? { results: (extra.monthScripts || Array(videosThisMonth).fill(null)).map(script => ({ script })) } : { results: [] }), run: async () => ({}),
     }),
   }),
   batch: async () => [],
@@ -69,6 +69,14 @@ describe('approving a script against the budget', () => {
     expect(r.body.approved).toBe(0);
     expect(r.body.error).toMatch(/monthly Modal budget of \$1.25 would be exceeded/);
     expect(r.body.refused[0].draftId).toBe('d1');
+  });
+
+  it('counts a longer video this month at its length (F4)', async () => {
+    state.db = db(1); state.role = 'superadmin';
+    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' })).status).toBe(202);      // one normal video, $0.62, leaves room
+    const nine = JSON.stringify({ scenes: [{ narration: Array.from({ length: 1150 }, () => 'w').join(' ') }] });   // about 7.4 minutes
+    state.db = db(1, { monthScripts: [nine] });
+    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' })).status).toBe(409);
   });
 
   it('goes through while there is room, and when no budget is set', async () => {
