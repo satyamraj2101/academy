@@ -2976,9 +2976,9 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/_discovery.ts": {
-    "mtime": 1797423565.0329916,
-    "seen": 1797424936.3397534,
-    "ast_hash": "c0fab0ccba136ab48d91146b486c6c37",
+    "mtime": 1797425876.894216,
+    "seen": 1797426283.971169,
+    "ast_hash": "96c3afa7b0fcde7f35d4f582f16f09b5",
     "semantic_hash": ""
   },
   "functions/api/admin/academy/_extract.ts": {
@@ -3174,9 +3174,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/cards.mjs": {
-    "mtime": 1797422353.4679897,
-    "seen": 1797424936.3403153,
-    "ast_hash": "de04da791b457a91b47fc3fd2b38822b",
+    "mtime": 1797425661.9645019,
+    "seen": 1797426283.9722393,
+    "ast_hash": "cee4eda185a7a805c321b23e4e62feac",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/examples/pilot.json": {
@@ -3192,9 +3192,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/lily.mjs": {
-    "mtime": 1797422353.473523,
-    "seen": 1797424936.340323,
-    "ast_hash": "ec7ce21ced878081d4273d28a9e272af",
+    "mtime": 1797425661.9635017,
+    "seen": 1797426283.9722521,
+    "ast_hash": "179e21d4363528f5dabcd17dae7071ed",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/measure.mjs": {
@@ -3222,15 +3222,15 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/schema.mjs": {
-    "mtime": 1797422759.0486007,
-    "seen": 1797424936.340342,
-    "ast_hash": "2def6c88998c83f0c0d42bdaf63fd115",
+    "mtime": 1797425677.6390655,
+    "seen": 1797426283.972293,
+    "ast_hash": "cec1a0629ba2c283290cc36ec617fd9e",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/show.mjs": {
-    "mtime": 1797422765.801858,
-    "seen": 1797424936.3403437,
-    "ast_hash": "618319c4223bd84d4b55d25658fce691",
+    "mtime": 1797425677.6390655,
+    "seen": 1797426283.9722972,
+    "ast_hash": "4e2ee69802c4eabf5a3774b5e272aa6d",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/spell.mjs": {
@@ -3240,9 +3240,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/stage.mjs": {
-    "mtime": 1797422353.4969902,
-    "seen": 1797424936.3403473,
-    "ast_hash": "68a264aea9213a570f7cb98782974bc6",
+    "mtime": 1797425661.9645019,
+    "seen": 1797426283.9723084,
+    "ast_hash": "cb83da6652c8a78073ac8852a8285ec0",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/steps.mjs": {
@@ -3264,9 +3264,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/timeline.mjs": {
-    "mtime": 1797422353.504631,
-    "seen": 1797424936.340355,
-    "ast_hash": "1ce767884e008651035d40362108d71e",
+    "mtime": 1797425661.9654825,
+    "seen": 1797426283.972329,
+    "ast_hash": "e44ceb0e7511cf7583a699570d2b7e8d",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/voice.mjs": {
@@ -3288,9 +3288,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/write-chunked.mjs": {
-    "mtime": 1797423821.7636364,
-    "seen": 1797424936.3403614,
-    "ast_hash": "8bdc77971f16a1fd5e3e9a710deaaa75",
+    "mtime": 1797425677.686926,
+    "seen": 1797426283.972348,
+    "ast_hash": "9739d431ed5fbeaace5cd5ed904361bc",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/write-script.mjs": {
@@ -3456,9 +3456,9 @@
     "semantic_hash": ""
   },
   "src/admin/components/discovery/ExportTab.tsx": {
-    "mtime": 1797422353.3202388,
-    "seen": 1797424936.3406107,
-    "ast_hash": "47e298032f7c3038fe359a04a45a9874",
+    "mtime": 1797425891.396217,
+    "seen": 1797426283.9728765,
+    "ast_hash": "c6c969cde117ff68dd5e0956d2e75905",
     "semantic_hash": ""
   },
   "src/admin/components/discovery/FinishTab.tsx": {
@@ -3480,9 +3480,9 @@
     "semantic_hash": ""
   },
   "src/admin/components/discovery/OverviewTab.tsx": {
-    "mtime": 1797422352.9258082,
-    "seen": 1797424936.3406236,
-    "ast_hash": "5ca08e80fa8daa4c5180fa89a6efa4de",
+    "mtime": 1797425738.6427798,
+    "seen": 1797426283.9729018,
+    "ast_hash": "573e8119a86a48b13f7fd2f0c02b1ee6",
     "semantic_hash": ""
   },
   "src/admin/components/discovery/ResourcesTab.tsx": {
@@ -3492,9 +3492,9 @@
     "semantic_hash": ""
   },
   "src/admin/components/discovery/discoveryApi.ts": {
-    "mtime": 1797422352.9360816,
-    "seen": 1797424936.3406303,
-    "ast_hash": "efb57640ea89c49084ff9ce126ca1748",
+    "mtime": 1797425738.2055519,
+    "seen": 1797426283.9729187,
+    "ast_hash": "9f481a063bb8460036066c2b63656286",
     "semantic_hash": ""
   },
   "src/admin/components/discovery/ui.tsx": {
@@ -3600,9 +3600,9 @@
     "semantic_hash": ""
   },
   "src/test/discovery.test.ts": {
-    "mtime": 1797423573.7477043,
-    "seen": 1797424936.3409052,
-    "ast_hash": "f2402ab738a1634de6d2c2a24f7b0993",
+    "mtime": 1797425891.6485758,
+    "seen": 1797426283.97349,
+    "ast_hash": "74e7869bf887f54d9f2d52f087a4f95d",
     "semantic_hash": ""
   },
   "src/test/discoveryExtract.test.ts": {
@@ -4212,9 +4212,9 @@
     "semantic_hash": ""
   },
   "functions/api/admin/academy/lesson-record.ts": {
-    "mtime": 1797423031.924733,
-    "seen": 1797424936.3399262,
-    "ast_hash": "fec7bf66716e2a9bac3d017b279c80a1",
+    "mtime": 1797425375.4250565,
+    "seen": 1797426283.9714665,
+    "ast_hash": "7de97e98dfdafeab1508f86695814bf5",
     "semantic_hash": ""
   },
   "functions/api/admin/academy/lesson-restructure.ts": {
@@ -4560,9 +4560,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/course-rules.mjs": {
-    "mtime": 1797424264.3648844,
-    "seen": 1797424936.3403172,
-    "ast_hash": "32714b6365ea5eccbc6f494ef812c262",
+    "mtime": 1797425677.6424096,
+    "seen": 1797426283.9722428,
+    "ast_hash": "48c52058b20766c1fd03281129a6d944",
     "semantic_hash": ""
   },
   "oracle-runner/src/stage/memory.mjs": {
@@ -4614,9 +4614,9 @@
     "semantic_hash": ""
   },
   "oracle-runner/test/course-rules.test.mjs": {
-    "mtime": 1797423797.1240306,
-    "seen": 1797424936.340413,
-    "ast_hash": "5fbc7de32c57028f83109c9306b78734",
+    "mtime": 1797425698.0126486,
+    "seen": 1797426283.97248,
+    "ast_hash": "5d123095852db6b5bce57ad38b87dd6b",
     "semantic_hash": ""
   },
   "oracle-runner/test/golden/prompt-fingerprint.json": {
@@ -5166,9 +5166,9 @@
     "semantic_hash": ""
   },
   "src/test/lessonRecordPlan.test.ts": {
-    "mtime": 1797423854.711451,
-    "seen": 1797424936.340953,
-    "ast_hash": "66165fc43569782029b90de6c7c6f192",
+    "mtime": 1797425750.144567,
+    "seen": 1797426283.973627,
+    "ast_hash": "724c1f73c07c5b747b060545c48836cc",
     "semantic_hash": ""
   },
   "src/test/lessonText.test.tsx": {
@@ -5445,6 +5445,24 @@
     "mtime": 1797422353.2807019,
     "seen": 1797424936.3412797,
     "ast_hash": "713708ce1c228c170e2f75112f766bbb",
+    "semantic_hash": ""
+  },
+  "src/admin/components/discovery/WorldSection.tsx": {
+    "mtime": 1797425830.638039,
+    "seen": 1797426283.9729154,
+    "ast_hash": "f9c2e9cb6f4cd333afe516ca5d497469",
+    "semantic_hash": ""
+  },
+  "src/test/worldSection.test.tsx": {
+    "mtime": 1797425830.695304,
+    "seen": 1797426283.9737988,
+    "ast_hash": "e09cb64eb8f6822284afcd3550cd2343",
+    "semantic_hash": ""
+  },
+  "oracle-runner/docs/course-rules.md": {
+    "mtime": 1797425520.151994,
+    "seen": 1797426283.9739509,
+    "ast_hash": "59904abe87e58026c1df9e1a40450e23",
     "semantic_hash": ""
   },
   "mcp-remote/package-lock.json": {
