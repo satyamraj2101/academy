@@ -1,0 +1,59 @@
+name: Read Modal spend
+
+# Reads each workspace's real spend from Modal (`modal billing report`, read-only) with that workspace's own token and posts it to the Academy site, so the Modal
+# workspaces tab can show real spend and credit left. Runs every hour, and when someone presses Refresh on the tab. The tokens are read from the site at run time
+# and masked; nothing per workspace is kept in GitHub. Needs the same four repository secrets as the deploy workflow.
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modal-billing
+  cancel-in-progress: false
+
+env:
+  ACADEMY_ADMIN_BASE_URL: ${{ secrets.ACADEMY_ADMIN_BASE_URL }}
+  ACADEMY_SERVICE_API_KEY: ${{ secrets.ACADEMY_SERVICE_API_KEY }}
+  CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+  CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: m
+        run: echo "matrix=$(node scripts/modal-workspaces.mjs matrix)" >> "$GITHUB_OUTPUT"
+
+  read:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.matrix).include[0] != null }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m pip install --quiet modal
+      - name: Load the tokens for ${{ matrix.name }}
+        run: node scripts/modal-workspaces.mjs env "${{ matrix.name }}"
+      - name: Read the spend
+        env:
+          PYTHONUTF8: '1'
+        run: python -X utf8 scripts/modal_billing.py > "$RUNNER_TEMP/spend.json"
+      - name: Send it to the site
+        run: node scripts/modal-workspaces.mjs billing-post "${{ matrix.name }}" "$RUNNER_TEMP/spend.json"

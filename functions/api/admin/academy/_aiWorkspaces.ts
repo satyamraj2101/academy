@@ -2,8 +2,9 @@
 // and how much of its free credit is used. Pure functions, no network or database here beyond the injected fetch, so the rules are unit-tested.
 // No function here reads or returns a token. The wake address is public (it only answers with a token).
 import { GPUS_PER_VIDEO, MODAL_GPU_LIMIT, RENDER } from './_aiEngine';
+import { FREE_CREDIT_PER_WORKSPACE } from './_modalBilling';
 
-export const FREE_CREDIT_DEFAULT = 150;   // USD of free Modal credit a workspace gets each month; MODAL_FREE_CREDIT_USD overrides it
+export const FREE_CREDIT_DEFAULT = FREE_CREDIT_PER_WORKSPACE;   // USD of free Modal credit one workspace gets each month ($30); MODAL_FREE_CREDIT_USD overrides it
 export const MAX_WORKSPACES = 9;          // MODAL_JOBS_URL, then _2 to _9 (a workspace stored on the AI Engine page takes the next free number)
 
 /** The worker's own address: the wake address without its /kick. */

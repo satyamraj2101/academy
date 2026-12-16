@@ -9,6 +9,7 @@ import { baseOf, classifyProbe, freeCredit, probeWorker, unassignedVideos, versi
 import { validateWorkspaceInput, withWorkspaces } from '../../functions/api/admin/academy/_workspaceVault';
 import { cleanAccount, kickConfigs } from '../../functions/api/admin/academy/_videoEdit';
 import { checkGithubToken } from '../../functions/api/admin/academy/_githubDeploy';
+import { appGroup, cleanReport, groupSpend, spendFor, FREE_CREDIT_PER_WORKSPACE } from '../../functions/api/admin/academy/_modalBilling';
 import { onRequestGet, onRequestPost } from '../../functions/api/admin/academy/ai-workspaces';
 import { onRequestPost as claim } from '../../functions/api/admin/academy/ai-jobs/claim';
 
@@ -64,7 +65,7 @@ describe('work and credit per workspace', () => {
     expect(workspaceStats('nobody', jobs, now)).toMatchObject({ videosThisMonth: 0, lastJob: null });
   });
   it('says how many videos belong to no known workspace', () => { expect(unassignedVideos(jobs, ['satyamraj620', 'adiroy12266'], now)).toBe(1); });
-  it('the free credit is 150 unless the site says otherwise', () => { expect(freeCredit({})).toBe(150); expect(freeCredit({ MODAL_FREE_CREDIT_USD: '30' })).toBe(30); expect(freeCredit({ MODAL_FREE_CREDIT_USD: 'x' })).toBe(150); });
+  it('the free credit is 30 a workspace unless the site says otherwise', () => { expect(freeCredit({})).toBe(30); expect(freeCredit({ MODAL_FREE_CREDIT_USD: '30' })).toBe(30); expect(freeCredit({ MODAL_FREE_CREDIT_USD: 'x' })).toBe(30); });
 });
 
 describe('the build check', () => {
@@ -281,5 +282,85 @@ describe('starting the deploy from the page', () => {
     gh.mockImplementation(async (u: any) => String(u).includes('/dispatches') ? new Response('{}', { status: 403 }) : new Response('{}', { status: 200 }));
     const r = await call(onRequestPost, PERSON, { action: 'deploy' });
     expect(r.status).toBe(502); expect(r.body.message).toMatch(/Actions: Read and write/);
+  });
+});
+
+describe('real Modal spend and credit left', () => {
+  const NOW = new Date('2026-12-16T10:00:00Z').getTime();
+  const ok = (over: any = {}) => ({ status: 'ok', message: '', periodStart: '2026-12-01', apps: { 'academy-video': 3.32, 'academy-studio-tts': 2.63, 'academy-studio-tts-lang': 0.003, 'academy-llm': 1.29, 'env-names-probe': 0.000005 }, lastInterval: '2026-12-16T09:00:00', ...over });
+  it('groups apps into video, voice, script model and other', () => {
+    expect(['academy-video', 'academy-studio-tts', 'academy-studio-tts-lang', 'academy-llm', 'something-else'].map(appGroup)).toEqual(['video', 'voice', 'voice', 'script', 'other']);
+    expect(groupSpend(ok().apps)).toMatchObject({ video: 3.32, voice: 2.63, script: 1.29, other: 0, total: 7.24 });
+  });
+  it('credit left is the $30 free credit minus real spend, with the split and as-of time', () => {
+    const r = cleanReport(ok(), '2026-12-16T09:50:00Z') as any;
+    const sp = spendFor(r, { videos: 6, perVideoUsd: 0.62 }, FREE_CREDIT_PER_WORKSPACE, NOW);
+    expect(sp).toMatchObject({ source: 'modal', usd: 7.24, creditLeftUsd: 22.76, freeCreditUsd: 30, asOf: '2026-12-16T09:50:00Z', stale: false, byApp: { video: 3.32, voice: 2.63, script: 1.29 } });
+    expect(spendFor(r, { videos: 6, perVideoUsd: 0.62 }, 30, NOW + 3 * 3600_000).stale).toBe(true);       // an old read is marked old
+    expect(spendFor(cleanReport(ok({ apps: { 'academy-video': 99 } }), '2026-12-16T09:50:00Z') as any, { videos: 0, perVideoUsd: 0.62 }, 30, NOW).creditLeftUsd).toBe(0);   // never below zero
+  });
+  it('falls back to the estimate, with the reason, when there is no read, the plan refused, or the read is from an earlier month', () => {
+    const none = spendFor(null, { videos: 6, perVideoUsd: 0.62 }, 30, NOW);
+    expect(none).toMatchObject({ source: 'estimate', usd: 3.72, creditLeftUsd: 26.28, byApp: null }); expect(none.note).toMatch(/No Modal token/);
+    const refused = spendFor(cleanReport({ status: 'refused', message: 'Modal does not give the billing report to this plan.' }, '2026-12-16T09:50:00Z') as any, { videos: 2, perVideoUsd: 0.62 }, 30, NOW);
+    expect(refused).toMatchObject({ source: 'estimate', usd: 1.24 }); expect(refused.note).toMatch(/does not give the billing report/);
+    expect(spendFor(cleanReport(ok({ periodStart: '2026-11-01' }), '2026-12-02T00:00:00Z') as any, { videos: 1, perVideoUsd: 0.62 }, 30, NOW)).toMatchObject({ source: 'estimate' });
+  });
+  it('a posted report is checked: unknown status refused, junk amounts dropped, long text cut', () => {
+    expect(cleanReport({ status: 'weird' })).toHaveProperty('error');
+    const r = cleanReport({ status: 'ok', message: 'x'.repeat(900), periodStart: 'nope', apps: { a: 1, b: -5, c: 'x', d: 1e9 }, lastInterval: 'bad' }, 'now') as any;
+    expect(r.apps).toEqual({ a: 1 }); expect(r.message.length).toBe(300); expect(r.periodStart).toBe(''); expect(r.lastInterval).toBeNull();
+  });
+});
+
+describe('the spend endpoint', () => {
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const env = { KEYVAULT_MASTER_KEY: MASTER, MODAL_JOBS_URL: 'https://satyamraj620--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN: 'secret-one', MODAL_JOBS_URL_2: 'https://adiroy12266--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN_2: 'secret-two' };
+  const PERSON = { role: 'admin', email: 'a@x.com', permissions: ['academy'] }, SUPER = { role: 'superadmin', email: 's@x.com', permissions: ['academy'] }, RUNNER = { role: 'service', email: 'runner', permissions: [] };
+  const GH = 'github_pat_' + 'A1b2C3d4'.repeat(6);
+  let h: ReturnType<typeof freshDb>, gh: ReturnType<typeof vi.fn>;
+  const month = new Date().toISOString().slice(0, 7);
+  beforeEach(() => { h = freshDb(); gh = vi.fn(async () => new Response('{}', { status: 200 })); vi.stubGlobal('fetch', gh); });
+  const call = async (fn: any, who: any, body?: unknown) => {
+    ctx.admin = who; ctx.db = h.db;
+    const r = await fn({ request: new Request('https://x.test/api', { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body) }), env, params: {}, waitUntil: () => {} });
+    return { status: r.status, text: await r.clone().text(), body: await r.json() as any };
+  };
+  const report = (over: any = {}) => ({ status: 'ok', message: '', periodStart: `${month}-01`, apps: { 'academy-video': 3.32, 'academy-studio-tts': 2.63, 'academy-llm': 1.29 }, lastInterval: `${month}-15T09:00:00`, ...over });
+
+  it('only the workers\' key may post a read, for a known workspace; the tab then shows Modal\'s figure and the other workspace stays an estimate at $30', async () => {
+    expect((await call(onRequestPost, SUPER, { action: 'billing-report', name: 'satyamraj620', report: report() })).status).toBe(403);
+    expect((await call(onRequestPost, RUNNER, { action: 'billing-report', name: 'nobody', report: report() })).status).toBe(404);
+    expect((await call(onRequestPost, RUNNER, { action: 'billing-report', name: 'satyamraj620', report: { status: 'bad' } })).status).toBe(400);
+    expect((await call(onRequestPost, RUNNER, { action: 'billing-report', name: 'satyamraj620', report: report() })).status).toBe(200);
+    const list = (await call(onRequestGet, PERSON)).body.workspaces;
+    const a = list.find((w: any) => w.id === 'satyamraj620'), b = list.find((w: any) => w.id === 'adiroy12266');
+    expect(a.spend).toMatchObject({ source: 'modal', usd: 7.24, creditLeftUsd: 22.76, freeCreditUsd: 30, byApp: { video: 3.32, voice: 2.63, script: 1.29, other: 0 } });
+    expect(a.creditLeftUsd).toBe(22.76); expect(a.freeCreditUsd).toBe(30);
+    expect(b.spend).toMatchObject({ source: 'estimate', freeCreditUsd: 30 }); expect(b.spend.note).toMatch(/No Modal token/);
+    // a newer read replaces the old one
+    await call(onRequestPost, RUNNER, { action: 'billing-report', name: 'satyamraj620', report: report({ apps: { 'academy-video': 4 } }) });
+    expect((await call(onRequestGet, PERSON)).body.workspaces.find((w: any) => w.id === 'satyamraj620').spend.usd).toBe(4);
+  });
+  it('a refused plan is shown in plain words and falls back to the estimate', async () => {
+    await call(onRequestPost, RUNNER, { action: 'billing-report', name: 'adiroy12266', report: { status: 'refused', message: 'Modal does not give the billing report to this workspace\'s plan or token. Its spend stays an estimate.' } });
+    const b = (await call(onRequestGet, PERSON)).body.workspaces.find((w: any) => w.id === 'adiroy12266');
+    expect(b.spend.source).toBe('estimate'); expect(b.spend.note).toMatch(/plan or token/);
+  });
+  it('a person can ask for a fresh read: nothing starts without a GitHub token or while a read is running; otherwise the billing workflow is started', async () => {
+    expect((await call(onRequestPost, PERSON, { action: 'billing-refresh' })).status).toBe(409);
+    gh.mockImplementation(async () => new Response('{}', { status: 200 }));
+    await call(onRequestPost, SUPER, { action: 'save-github', token: GH });
+    expect((await call(onRequestPost, RUNNER, { action: 'billing-refresh' })).status).toBe(403);
+    gh.mockClear();
+    gh.mockImplementation(async (u: any) => String(u).includes('/runs') ? new Response(JSON.stringify({ workflow_runs: [{ status: 'in_progress', conclusion: null, created_at: 'x', html_url: 'u', event: 'schedule' }] }), { status: 200 }) : new Response(null, { status: 204 }));
+    const running = await call(onRequestPost, PERSON, { action: 'billing-refresh' });
+    expect(running.body).toMatchObject({ started: false, running: true }); expect(gh.mock.calls.some(c => String(c[0]).includes('/dispatches'))).toBe(false);
+    gh.mockClear();
+    gh.mockImplementation(async (u: any) => String(u).includes('/runs') ? new Response(JSON.stringify({ workflow_runs: [{ status: 'completed', conclusion: 'success', created_at: 'x', html_url: 'u', event: 'schedule' }] }), { status: 200 }) : new Response(null, { status: 204 }));
+    const fresh = await call(onRequestPost, PERSON, { action: 'billing-refresh' });
+    expect(fresh.status).toBe(202); expect(fresh.body.started).toBe(true);
+    expect(gh.mock.calls.some(c => String(c[0]).includes('/workflows/modal-billing.yml/dispatches'))).toBe(true);
+    expect(fresh.text).not.toContain(GH);
   });
 });
