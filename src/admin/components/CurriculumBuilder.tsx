@@ -10,6 +10,7 @@ import { VideoStudioHost } from './builder/VideoStudio';
 import { CourseRestructure, type Restructure } from './builder/CourseRestructure';
 import { ReviewBadge, LessonReviewControl, type Review } from './builder/LessonReview';
 import { LessonHistory } from './builder/LessonHistory';
+import { LessonSources } from './builder/LessonSources';
 import { EditingPresence } from './builder/EditingPresence';
 import { validateExercise } from '../../../functions/api/academy/_exercises';
 
@@ -546,6 +547,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <LessonReviewControl lessonId={editingLesson.id} review={reviews[editingLesson.id]} onChange={r => setReviews(prev => ({ ...prev, [r.lesson_id]: r }))} />
+            <LessonSources lessonId={editingLesson.id} />
             <LessonHistory lessonId={editingLesson.id} onRestored={(sections) => { setLessonBaseAt(null); setLessonBlocks(sections.map(s => ({ id: s.id || crypto.randomUUID(), type: s.section_type as any, content: s.content }))); fetchModules(); }} />
             <button onClick={() => setEditingLesson(null)} disabled={savingLesson} className="px-4 py-2.5 sm:py-2 text-slate-500 hover:text-slate-800 font-medium text-sm transition-colors disabled:opacity-50">
               Cancel
