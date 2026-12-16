@@ -8,7 +8,7 @@ import { MarkdownSection, VideoSection } from './LessonSectionBlocks';
 import { formatPrice } from '../../components/CourseCard';
 
 interface Section { id: string; section_type: string; content: string }
-interface Preview { lesson: { id: string; title: string; sections: Section[] }; course: { id: string; title: string; price_usd: number; price_inr: number; enroll_url: string } }
+interface Preview { lesson: { id: string; title: string; video_url?: string | null; sections: Section[] }; course: { id: string; title: string; price_usd: number; price_inr: number; enroll_url: string } }
 
 const price = (c: Preview['course']) => (c.price_inr > 0 ? `₹${c.price_inr.toLocaleString('en-IN')}` : c.price_usd > 0 ? formatPrice(c.price_usd) : 'Free');
 
@@ -52,6 +52,8 @@ export function PreviewLessonComponent() {
           <p className="text-sm text-indigo-700 dark:text-indigo-400 font-medium">Free preview</p>
           <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{lesson.title}</h1>
         </header>
+        {/* a lesson whose video is its own address (no video block) still shows it: the publish check counts that address as the preview's video */}
+        {lesson.video_url && !sections.some(s => s.section_type === 'interactive_video' || s.section_type === 'video') && <VideoSection content={lesson.video_url} />}
         {sections.map(s => {
           if (s.section_type === 'interactive_video') {
             const parsed = parseContent(s.content);
