@@ -61,3 +61,11 @@ describe('course voice endpoint (X1, X2)', () => {
     expect(u.body.locked).toBe(false);
   });
 });
+
+describe('before migration 0060 is applied', () => {
+  it('uses the defaults and lets approving go on', async () => {
+    const h2 = freshDb(); h2.sqlite.exec('DROP TABLE academy_course_voice');
+    expect(forRunner(await getCourseVoice(h2.db, 'C1'))).toEqual({ voice: 'soomy', style: 'classroom', pronunciations: [] });
+    expect(await lockIfFirst(h2.db, 'C1', 'd1', 'a@x.com')).toBe(false);
+  });
+});

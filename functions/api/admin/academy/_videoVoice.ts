@@ -52,7 +52,9 @@ const J = (s: unknown) => { try { return typeof s === 'string' ? JSON.parse(s) :
 
 /** The course's voice record, or the defaults when none is saved. */
 export async function getCourseVoice(db: D1Database, courseId: string): Promise<CourseVoice> {
-  const r = await db.prepare('SELECT pronunciations, voice, style, locked_at, locked_by, locked_draft, updated_at FROM academy_course_voice WHERE course_id = ?').bind(courseId).first() as any;
+  // Until migration 0060 is applied the table is missing: the defaults are used, so a deploy that runs ahead of its migration still renders videos
+  const r = await db.prepare('SELECT pronunciations, voice, style, locked_at, locked_by, locked_draft, updated_at FROM academy_course_voice WHERE course_id = ?').bind(courseId).first()
+    .catch((e: any) => { if (/no such table/i.test(String(e?.message))) return null; throw e; }) as any;
   const list = J(r?.pronunciations);
   return {
     pronunciations: Array.isArray(list) ? list.filter((e: any) => typeof e?.written === 'string' && typeof e?.say === 'string') : [],
@@ -67,10 +69,15 @@ export const forRunner = (v: CourseVoice) => ({ voice: v.voice || DEFAULT_VOICE,
 /** X2: the first approved script of a course fixes its voice and style. Later calls change nothing. */
 export async function lockIfFirst(db: D1Database, courseId: string, draftId: string, by: string): Promise<boolean> {
   const now = new Date().toISOString();
-  await db.prepare('INSERT OR IGNORE INTO academy_course_voice (course_id, updated_at) VALUES (?, ?)').bind(courseId, now).run();
-  const r = await db.prepare('UPDATE academy_course_voice SET voice = COALESCE(voice, ?), style = COALESCE(style, ?), locked_at = ?, locked_by = ?, locked_draft = ?, updated_at = ? WHERE course_id = ? AND locked_at IS NULL')
-    .bind(DEFAULT_VOICE, DEFAULT_STYLE, now, by, draftId, now, courseId).run();
-  return (r.meta?.changes ?? 0) > 0;
+  try {
+    await db.prepare('INSERT OR IGNORE INTO academy_course_voice (course_id, updated_at) VALUES (?, ?)').bind(courseId, now).run();
+    const r = await db.prepare('UPDATE academy_course_voice SET voice = COALESCE(voice, ?), style = COALESCE(style, ?), locked_at = ?, locked_by = ?, locked_draft = ?, updated_at = ? WHERE course_id = ? AND locked_at IS NULL')
+      .bind(DEFAULT_VOICE, DEFAULT_STYLE, now, by, draftId, now, courseId).run();
+    return (r.meta?.changes ?? 0) > 0;
+  } catch (e: any) {
+    if (/no such table/i.test(String(e?.message))) return false;     // migration 0060 not applied yet: approving still works
+    throw e;
+  }
 }
 
 export const isVoice = (v: unknown) => VOICES.some(x => x.id === v);
