@@ -2,6 +2,8 @@ import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, h
 import { buildPackage, checksumOf, sha256Hex, type CoursePackage } from './_publishPackage';
 import { checkPackage, blocking, warnings, type Finding } from './_publishCheck';
 import { devFindings, type ReadyFacts } from './_publishReady';
+import { sourceFindings } from './_lessonSources';
+import { courseSourceFacts } from './_lessonSourcesDb';
 import { goalCoverage } from './_goals';
 import { collectGoalFacts } from './_goalsDb';
 import { collectPlanFacts } from './_planDb';
@@ -69,7 +71,10 @@ async function currentCheck(db: D1Database, env: Env, courseId: string, by: stri
   // Q13, X5: learning goals, the quizzes that test them and the prerequisites (warnings only)
   let goals: Finding[] = [];
   try { const gf = await collectGoalFacts(db, courseId); if (gf) goals = goalCoverage(gf).findings; } catch { /* the goal check never stops the ready check */ }
-  const findings: Finding[] = [...devFindings(rf.facts), ...goals, ...checkPackage(pkg)];
+  // Q15, Q16, X6: sources, permissions, checked screenshots and logos, screen versions
+  let sources: Finding[] = [];
+  try { const sf = await courseSourceFacts(db, courseId); sources = sourceFindings(sf.lessons, sf.records, sf.vendors, new Date().toISOString().slice(0, 10)); } catch { /* before migration 0058 */ }
+  const findings: Finding[] = [...devFindings(rf.facts), ...goals, ...sources, ...checkPackage(pkg)];
   return { pkg, findings };
 }
 
