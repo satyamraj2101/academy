@@ -40,8 +40,9 @@ To add a workspace (the owner of that Modal workspace does steps 1 and 2):
 2. In the GitHub repository, Settings, Secrets and variables, Actions, add two repository secrets named after the workspace in upper
    case with `-` written as `_`: `MODAL_TOKEN_ID_<NAME>` and `MODAL_TOKEN_SECRET_<NAME>`. For `satyamraj620` they are
    `MODAL_TOKEN_ID_SATYAMRAJ620` and `MODAL_TOKEN_SECRET_SATYAMRAJ620`.
-3. Add one line to the `include` list of the `deploy` job: `- { name: adiroy12266, key: ADIROY12266 }`. `name` is the first part of the
-   worker's wake address and is what the worker uses as its account.
+3. Add the workspace name to the repository variable `MODAL_WORKSPACES` (names separated by commas, for example `satyamraj620,adiroy12266`).
+   The name is the first part of the worker's wake address and is what the worker uses as its account. This is a GitHub setting, not a code
+   change, so nothing needs to be committed or pushed to add a workspace.
 4. Add its wake address to the repository variable `MODAL_WAKE_URLS` (a variable, not a secret; comma separated) so the daily check covers it.
 
 The deploy sets `DEPLOY_SHA` (the commit) in the image. `GET <wake address>/version` returns `{"sha", "account"}` and needs no token.

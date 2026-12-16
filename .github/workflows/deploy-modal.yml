@@ -27,18 +27,34 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The list of workspaces is the repository variable MODAL_WORKSPACES (names separated by commas, for example
+  # "satyamraj620,adiroy12266"), so adding a workspace is two secrets and one variable edit on GitHub, with no code change.
+  # Each name is the first part of the workspace's wake address. Its token secrets are MODAL_TOKEN_ID_<NAME> and
+  # MODAL_TOKEN_SECRET_<NAME>, the name in upper case with "-" written as "_". Without the variable it is satyamraj620 alone.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          LIST: ${{ vars.MODAL_WORKSPACES || 'satyamraj620' }}
+        run: |
+          json='['; sep=''
+          for n in $(printf '%s' "$LIST" | tr ',' ' '); do
+            case "$n" in (*[!a-z0-9-]*|'') echo "::error::Bad workspace name: $n"; exit 1;; esac
+            key=$(printf '%s' "$n" | tr 'a-z-' 'A-Z_')
+            json="$json$sep{\"name\":\"$n\",\"key\":\"$key\"}"; sep=','
+          done
+          echo "matrix={\"include\":$json]}" >> "$GITHUB_OUTPUT"
+
   deploy:
-    needs: test
+    needs: [test, plan]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
       max-parallel: 1
-      matrix:
-        # One line per Modal workspace. name: the first part of its wake address
-        # (https://<name>--academy-video-web.modal.run). key: the name in upper case with "-" as "_";
-        # its token secrets are MODAL_TOKEN_ID_<key> and MODAL_TOKEN_SECRET_<key>.
-        include:
-          - { name: satyamraj620, key: SATYAMRAJ620 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     defaults: { run: { working-directory: oracle-runner } }
     steps:
       - uses: actions/checkout@v4
