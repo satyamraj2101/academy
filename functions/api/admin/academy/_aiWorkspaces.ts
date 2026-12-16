@@ -4,7 +4,7 @@
 import { GPUS_PER_VIDEO, MODAL_GPU_LIMIT, RENDER } from './_aiEngine';
 
 export const FREE_CREDIT_DEFAULT = 150;   // USD of free Modal credit a workspace gets each month; MODAL_FREE_CREDIT_USD overrides it
-export const MAX_WORKSPACES = 5;          // MODAL_JOBS_URL, then _2 to _5
+export const MAX_WORKSPACES = 9;          // MODAL_JOBS_URL, then _2 to _9 (a workspace stored on the AI Engine page takes the next free number)
 
 /** The worker's own address: the wake address without its /kick. */
 export const baseOf = (url: string) => url.trim().replace(/\/+$/, '').replace(/\/kick$/, '');
@@ -83,22 +83,4 @@ export function versionState(workerSha: string, wantedSha: string): 'current' | 
   if (!workerSha || !wantedSha) return 'unknown';
   const a = workerSha.toLowerCase(), b = wantedSha.toLowerCase();
   return a === b || a.startsWith(b) || b.startsWith(a) ? 'current' : 'behind';
-}
-
-/** The names a new workspace is saved under on the Pages project: the first free number from 2 to 5. */
-export function nextSettingNames(usedSlots: number[]): { slot: number; url: string; token: string } | null {
-  for (let n = 1; n <= MAX_WORKSPACES; n++) if (!usedSlots.includes(n)) { const sfx = n === 1 ? '' : `_${n}`; return { slot: n, url: `MODAL_JOBS_URL${sfx}`, token: `MODAL_JOBS_TOKEN${sfx}` }; }
-  return null;
-}
-
-/** Checks the name and address someone typed into the "add a workspace" form. The address must be the worker's https address. */
-export function checkNewWorkspace(name: unknown, address: unknown): { ok: true; name: string; address: string } | { ok: false; error: string } {
-  const n = typeof name === 'string' ? name.trim().toLowerCase() : '';
-  if (!/^[a-z0-9][a-z0-9-]{0,38}$/.test(n)) return { ok: false, error: 'The workspace name is letters, digits and dashes, for example satyamraj620.' };
-  const a = typeof address === 'string' ? baseOf(address) : '';
-  let u: URL | null = null; try { u = new URL(a); } catch { /* not a URL */ }
-  if (!u || u.protocol !== 'https:' || !u.hostname.endsWith('.modal.run')) return { ok: false, error: 'The address must start with https:// and end in .modal.run, for example https://satyamraj620--academy-video-web.modal.run' };
-  const host = u.hostname.split('.')[0];
-  if (!host.startsWith(`${n}--`)) return { ok: false, error: `The address should start with ${n}-- (the workspace name, then two dashes). Check the name and the address match.` };
-  return { ok: true, name: n, address: `${u.origin}${u.pathname.replace(/\/+$/, '')}` };
 }

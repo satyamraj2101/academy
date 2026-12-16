@@ -1,6 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
 import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, cleanAccount, kickAll, validateVideoEdit, withAccount } from './_videoEdit';
+import { withWorkspaces } from './_workspaceVault';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
@@ -64,6 +65,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
   const { admin, db } = auth.context;
+  env = await withWorkspaces(env as any, db) as any;   // workspaces stored on the AI Engine page
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
 
   let body: { type?: string; payload?: unknown; account?: unknown };

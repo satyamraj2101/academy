@@ -57,7 +57,8 @@ function WorkerChip({ r, state }: { r: WorkspaceRow; state: WorkerProbe | 'check
   );
 }
 
-function DeployHelp({ id }: { id: string }) {
+function DeployHelp({ r, data, onReplace, onRemove }: { r: WorkspaceRow; data: Workspaces; onReplace: () => void; onRemove: () => void }) {
+  const id = r.id;
   const code = 'block w-full overflow-x-auto rounded-lg bg-slate-900 text-slate-100 text-xs px-3 py-2 font-mono whitespace-pre';
   return (
     <div className="space-y-3 text-sm text-slate-700">
@@ -73,53 +74,60 @@ function DeployHelp({ id }: { id: string }) {
           <p className="text-xs text-slate-500">Or one at a time: <span className="font-mono">cd oracle-runner</span>, then <span className="font-mono">python -X utf8 -m modal deploy cloud/modal_app.py</span> with <span className="font-mono">{id}</span> as the active profile.</p>
         </div>
       </div>
-      <p className="text-xs text-slate-500">Nothing on this page holds or shows a Modal token. Deploys use the token in GitHub's secrets, or the profile on your own machine.</p>
+      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 space-y-1.5">
+        <p className="text-xs text-slate-600">
+          {r.source === 'site' ? 'Its wake address and token are a site setting.' : `Wake token stored here, ends in ${r.jobsLast4 || '…'}.`}{' '}
+          {r.hasDeployToken ? 'A Modal token is stored, so the site deploys the worker here automatically.' : 'No Modal token is stored, so the worker is not deployed here automatically.'}
+          {r.addedBy ? ` Added by ${r.addedBy}${r.addedAt ? `, ${ago(r.addedAt)}` : ''}.` : ''}
+        </p>
+        {data.canAdd && <div className="flex flex-wrap gap-2"><button type="button" className={BTN_SMALL} onClick={onReplace}>{r.hasDeployToken ? 'Replace tokens' : 'Add tokens'}</button>{r.source === 'stored' && <button type="button" className={`${BTN_SMALL} !text-rose-700`} onClick={onRemove}>Remove workspace</button>}</div>}
+      </div>
+      <p className="text-xs text-slate-500">Tokens are never shown again after they are saved. The deploy workflow fetches them from this site, so they are not kept in GitHub.</p>
     </div>
   );
 }
 
-function AddWorkspace({ data, onChecked }: { data: Workspaces; onChecked: () => void }) {
-  const [name, setName] = useState(''), [address, setAddress] = useState('');
+function AddWorkspace({ data, onSaved, prefill }: { data: Workspaces; onSaved: () => void; prefill: string }) {
+  const empty = { name: '', address: '', jobsToken: '', modalTokenId: '', modalTokenSecret: '' };
+  const [f, setF] = useState(empty);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ name: string; address: string; probe: WorkerProbe; next: Workspaces['next'] } | null>(null);
+  const [done, setDone] = useState<{ probe: WorkerProbe | null; note: string } | null>(null);
   const [error, setError] = useState('');
-  const next = result?.next || data.next;
-  const check = async () => {
-    setBusy(true); setError(''); setResult(null);
-    try { setResult(await workspacesApi.checkNew(name, address)); onChecked(); } catch (x) { setError(errorText(x)); } finally { setBusy(false); }
+  useEffect(() => { if (prefill) setF(x => ({ ...empty, name: prefill })); /* eslint-disable-next-line */ }, [prefill]);
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setF(x => ({ ...x, [k]: e.target.value }));
+  const known = data.workspaces.find(w => w.id === f.name.trim().toLowerCase());
+  const save = async () => {
+    setBusy(true); setError(''); setDone(null);
+    try { const r = await workspacesApi.save(f); setDone({ probe: r.probe, note: r.note }); setF(empty); onSaved(); } catch (x) { setError(errorText(x)); } finally { setBusy(false); }
   };
-  const code = 'block w-full overflow-x-auto rounded-lg bg-slate-900 text-slate-100 text-xs px-3 py-2 font-mono whitespace-pre';
   return (
-    <section className={`${CARD} space-y-4`} aria-labelledby="ws-add">
+    <section className={`${CARD} space-y-4`} aria-labelledby="ws-add" id="ws-add-form">
       <div>
-        <h2 id="ws-add" className="text-base font-medium text-slate-900">Add a workspace</h2>
-        <p className="text-xs text-slate-500 mt-0.5">The site's wake token for a workspace lives in the website's own secrets, so it is never typed on this page. This form checks the address first and then shows the exact settings to save.</p>
+        <h2 id="ws-add" className="text-base font-medium text-slate-900">Add a workspace or replace its tokens</h2>
+        <p className="text-xs text-slate-500 mt-0.5">Everything is entered here, like the AI keys. Tokens are stored encrypted, shown only as their last four characters, and never sent back to a browser. A workspace added here is woken for jobs, and deployed automatically when its Modal token is stored.</p>
       </div>
-      {!next ? <p className="text-sm text-slate-700">All {5} workspace places are in use. Remove one before adding another.</p> : data.canAdd ? (
-        <div className="grid sm:grid-cols-[14rem_1fr_auto] gap-3 items-end">
-          <Field label="Workspace name" htmlFor="ws-new-name" help="The first part of its Modal address"><input id="ws-new-name" className={INPUT} value={name} onChange={e => setName(e.target.value)} placeholder="adiroy12266" autoComplete="off" /></Field>
-          <Field label="Wake address" htmlFor="ws-new-address" help="Ends in .modal.run; it is not a secret"><input id="ws-new-address" className={INPUT} value={address} onChange={e => setAddress(e.target.value)} placeholder="https://adiroy12266--academy-video-web.modal.run" autoComplete="off" /></Field>
-          <button type="button" className={BTN_PRIMARY} disabled={busy || !name.trim() || !address.trim()} onClick={() => void check()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Plus className="w-4 h-4" aria-hidden />} Check address</button>
-        </div>
-      ) : <p className="text-sm text-slate-700">Only a superadmin can add a workspace. The steps are below.</p>}
-      {error && <p className="text-sm text-rose-700">{error}</p>}
-      {result && (
+      {!data.vault.ready ? <p className="text-sm text-amber-900 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2" role="alert">Tokens cannot be stored yet. {data.vault.problem}</p>
+        : !data.canAdd ? <p className="text-sm text-slate-700">Only a superadmin can add or change a workspace.</p>
+        : !data.room && !known ? <p className="text-sm text-slate-700">The site can wake at most {data.maxWorkspaces} workspaces. Remove one first.</p> : (
+          <form className="space-y-3" onSubmit={e => { e.preventDefault(); void save(); }} autoComplete="off">
+            <div className="grid md:grid-cols-2 gap-3">
+              <Field label="Workspace name" htmlFor="ws-new-name" help="The first part of its Modal address"><input id="ws-new-name" className={INPUT} value={f.name} onChange={set('name')} placeholder="adiroy12266" autoComplete="off" /></Field>
+              <Field label="Wake address" htmlFor="ws-new-address" help={known?.source === 'site' ? 'Set on the site already; leave empty' : 'Ends in .modal.run; it is not a secret'}><input id="ws-new-address" className={INPUT} value={f.address} onChange={set('address')} placeholder="https://adiroy12266--academy-video-web.modal.run" autoComplete="off" disabled={known?.source === 'site'} /></Field>
+              <Field label="Wake token" htmlFor="ws-new-jobs" help="The MODAL_JOBS_TOKEN in that workspace's academy-cloud secret. Empty keeps the stored one"><input id="ws-new-jobs" type="password" className={INPUT} value={f.jobsToken} onChange={set('jobsToken')} autoComplete="new-password" disabled={known?.source === 'site'} /></Field>
+              <div />
+              <Field label="Modal token ID" htmlFor="ws-new-tid" help="Optional. From Modal, Settings, API tokens (starts with ak-). Lets the site deploy the worker there"><input id="ws-new-tid" type="password" className={INPUT} value={f.modalTokenId} onChange={set('modalTokenId')} autoComplete="new-password" /></Field>
+              <Field label="Modal token secret" htmlFor="ws-new-tsec" help="Starts with as-. It has full control of that workspace, so make it for this only"><input id="ws-new-tsec" type="password" className={INPUT} value={f.modalTokenSecret} onChange={set('modalTokenSecret')} autoComplete="new-password" /></Field>
+            </div>
+            <button type="submit" className={BTN_PRIMARY} disabled={busy || !f.name.trim()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Plus className="w-4 h-4" aria-hidden />} Save and test</button>
+          </form>
+        )}
+      {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
+      {done && (
         <p className="text-sm" role="status">
-          {result.probe.state === 'up' ? <Chip tone="green">The worker answered</Chip> : result.probe.state === 'waking' ? <Chip tone="amber">Waking</Chip> : <Chip tone="red">Not reachable</Chip>} <span className="text-slate-700">{result.probe.message}</span>
+          {done.probe ? (done.probe.state === 'up' ? <Chip tone="green">The worker answered</Chip> : done.probe.state === 'waking' ? <Chip tone="amber">Waking</Chip> : <Chip tone="red">Not reachable</Chip>) : null} <span className="text-slate-700">{done.probe && done.probe.state !== 'up' ? `${done.probe.message} ` : ''}{done.note}</span>
         </p>
       )}
-      {next && (
-        <ol className="space-y-3 text-sm text-slate-700 list-decimal pl-5">
-          <li>In the new workspace, the apps are deployed and the secrets <span className="font-mono">academy-cloud</span> and <span className="font-mono">academy-llm</span> exist (see <span className="font-mono">oracle-runner/docs/modal-accounts.md</span>). In <span className="font-mono">academy-cloud</span> the worker's own <span className="font-mono">MODAL_JOBS_TOKEN</span> is set.</li>
-          <li className="space-y-1.5">Save the address on the website as the next numbered setting. Run this in a terminal, paste the address when it asks:
-            <code className={code}>{`npx wrangler pages secret put ${next.url} --project-name spotclm-academy`}</code>
-          </li>
-          <li className="space-y-1.5">Save the same token the workspace holds. Type it into the terminal when it asks; it is not shown there or on this page:
-            <code className={code}>{`npx wrangler pages secret put ${next.token} --project-name spotclm-academy`}</code>
-          </li>
-          <li>Redeploy the site. The workspace then appears in this table and in every "Run on" list.</li>
-        </ol>
-      )}
+      <p className="text-xs text-slate-500">New workspace? In Modal, the owner makes an API token (Settings, API tokens) and shares it with you through a password manager or a one-time link. The first deploy then sets up the voice apps and the workspace's secrets itself.</p>
     </section>
   );
 }
@@ -129,6 +137,7 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
   const { data, rows, probes, error, reload, probeOne, probeAll } = w;
   const [open, setOpen] = useState<string | null>(null);
   const [waking, setWaking] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState('');
 
   if (error && !data) return <p role="alert" className="text-sm text-rose-700">{error}</p>;
   if (!data) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Loading the workspaces</div>;
@@ -145,6 +154,11 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
     try { const r = await workspacesApi.wake(id); (r.started ? toast.success : toast.error)(r.message); void probeOne(id); } catch (x) { toast.error(errorText(x)); } finally { setWaking(null); }
   };
 
+  const remove = async (id: string) => {
+    if (!window.confirm(`Forget ${id}? Jobs will no longer be sent to it and its stored tokens are deleted. The apps in that Modal workspace keep running until its owner removes them.`)) return;
+    try { const r = await workspacesApi.remove(id); toast.success(r.note); setOpen(null); await reload(); } catch (x) { toast.error(errorText(x)); }
+  };
+
   const stat = (k: string, v: React.ReactNode, note: React.ReactNode, tone?: string) => (
     <div key={k} className={`${CARD} flex flex-col min-h-[112px]`}><dt className="text-xs text-slate-500">{k}</dt><dd className={`mt-1 text-2xl font-medium tabular-nums ${tone || 'text-slate-900'}`}>{v}</dd><p className="mt-0.5 text-xs text-slate-500">{note}</p></div>
   );
@@ -159,7 +173,7 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
   );
 
   const cols: Column<WorkspaceRow>[] = [
-    { id: 'n', header: 'Workspace', sort: r => r.id, className: 'min-w-[19rem]', render: r => <div><span className="text-slate-900 font-medium">{r.id}</span><span className="block text-xs text-slate-500">Place {r.slot}</span>{actions(r)}</div> },
+    { id: 'n', header: 'Workspace', sort: r => r.id, className: 'min-w-[19rem]', render: r => <div><span className="text-slate-900 font-medium">{r.id}</span><span className="block text-xs text-slate-500">{r.source === 'stored' ? 'Added here' : 'Site setting'}{r.hasDeployToken ? ', deploys automatically' : ''}</span>{actions(r)}</div> },
     { id: 's', header: 'Worker', sort: r => (r.probe ? ({ up: 0, waking: 1, unknown: 2, unreachable: 3 } as const)[r.probe.state] : 4), className: 'min-w-[12rem]', render: r => <WorkerChip r={r} state={probes[r.id]} /> },
     { id: 'v', header: 'Build', sort: r => ({ behind: 0, unknown: 1, current: 2 } as const)[r.version], className: 'min-w-[11rem]', render: r => (
       <div className="space-y-1">
@@ -199,11 +213,11 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
           <button type="button" className={BTN_QUIET} onClick={() => { void reload(); void probeAll(); }}><RefreshCw className="w-4 h-4" aria-hidden /> Test all</button>
         </div>
         <DataTable caption="Modal workspaces" columns={cols} rows={rows} rowKey={r => r.id} filterText={r => `${r.id} ${r.address} ${r.probe?.state || ''}`} empty="No workspace is connected yet. Add one below." maxHeight="max-h-[34rem]"
-          below={r => (open === r.id ? <DeployHelp id={r.id} /> : null)} />
+          below={r => (open === r.id ? <DeployHelp r={r} data={data} onReplace={() => { setPrefill(''); window.setTimeout(() => setPrefill(r.id), 0); document.getElementById('ws-add-form')?.scrollIntoView?.({ behavior: 'smooth' }); }} onRemove={() => void remove(r.id)} /> : null)} />
         <p className="text-xs text-slate-500">Credit is an estimate: videos built this month times about {money(data.perVideoUsd)}, against {money(data.freeCreditUsd)} free ({'MODAL_FREE_CREDIT_USD'} changes it). The real balance is on Modal's billing page.{data.unassignedVideos ? ` ${data.unassignedVideos} video${data.unassignedVideos === 1 ? '' : 's'} this month ran before workspaces were recorded and are in no row.` : ''}</p>
       </section>
 
-      <AddWorkspace data={data} onChecked={() => void reload()} />
+      <AddWorkspace data={data} prefill={prefill} onSaved={() => void reload()} />
     </div>
   );
 }

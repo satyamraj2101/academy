@@ -5,7 +5,9 @@ import { freshDb } from './helpers/sqliteDb';
 
 const ctx = vi.hoisted(() => ({ admin: null as any, db: null as any }));
 vi.mock('../../functions/api/admin/middleware', async (orig) => ({ ...(await orig<any>()), verifyAdminRequest: async () => ({ context: { admin: ctx.admin, db: ctx.db } }), hasPermission: () => true, logAdminAction: async () => {} }));
-import { baseOf, checkNewWorkspace, classifyProbe, freeCredit, nextSettingNames, probeWorker, unassignedVideos, versionState, workspaceStats, type JobRow } from '../../functions/api/admin/academy/_aiWorkspaces';
+import { baseOf, classifyProbe, freeCredit, probeWorker, unassignedVideos, versionState, workspaceStats, type JobRow } from '../../functions/api/admin/academy/_aiWorkspaces';
+import { validateWorkspaceInput, withWorkspaces } from '../../functions/api/admin/academy/_workspaceVault';
+import { cleanAccount, kickConfigs } from '../../functions/api/admin/academy/_videoEdit';
 import { onRequestGet, onRequestPost } from '../../functions/api/admin/academy/ai-workspaces';
 import { onRequestPost as claim } from '../../functions/api/admin/academy/ai-jobs/claim';
 
@@ -64,28 +66,41 @@ describe('work and credit per workspace', () => {
   it('the free credit is 150 unless the site says otherwise', () => { expect(freeCredit({})).toBe(150); expect(freeCredit({ MODAL_FREE_CREDIT_USD: '30' })).toBe(30); expect(freeCredit({ MODAL_FREE_CREDIT_USD: 'x' })).toBe(150); });
 });
 
-describe('the build check and the add form', () => {
+describe('the build check', () => {
   it('compares builds by prefix, and says unknown when a side is missing', () => {
     expect(versionState(SHA, SHA)).toBe('current'); expect(versionState(SHA.slice(0, 7), SHA)).toBe('current');
     expect(versionState('b'.repeat(40), SHA)).toBe('behind'); expect(versionState('', SHA)).toBe('unknown'); expect(versionState(SHA, '')).toBe('unknown');
-  });
-  it('names the next free setting, and none when all five are used', () => {
-    expect(nextSettingNames([1])).toEqual({ slot: 2, url: 'MODAL_JOBS_URL_2', token: 'MODAL_JOBS_TOKEN_2' });
-    expect(nextSettingNames([])).toMatchObject({ slot: 1, url: 'MODAL_JOBS_URL' });
-    expect(nextSettingNames([1, 2, 3, 4, 5])).toBeNull();
-  });
-  it('accepts a name and address that match, and refuses a mismatch or a non-Modal address', () => {
-    expect(checkNewWorkspace('AdiRoy12266', 'https://adiroy12266--academy-video-web.modal.run/kick')).toEqual({ ok: true, name: 'adiroy12266', address: 'https://adiroy12266--academy-video-web.modal.run' });
-    expect(checkNewWorkspace('someone', 'https://adiroy12266--academy-video-web.modal.run')).toMatchObject({ ok: false });
-    expect(checkNewWorkspace('a', 'http://a--x.modal.run')).toMatchObject({ ok: false });
-    expect(checkNewWorkspace('a', 'https://evil.example.com')).toMatchObject({ ok: false });
-    expect(checkNewWorkspace('bad name!', 'https://a--x.modal.run')).toMatchObject({ ok: false });
     expect(baseOf('https://a.modal.run/kick/')).toBe('https://a.modal.run');
   });
 });
 
+describe('what a person types into the add form', () => {
+  const ok = { name: 'AdiRoy12266', address: 'https://adiroy12266--academy-video-web.modal.run/kick', jobsToken: 'j'.repeat(24), modalTokenId: 'ak-abc123', modalTokenSecret: 'as-def456' };
+  it('accepts a full set and tidies the name and address', () => {
+    expect(validateWorkspaceInput(ok, null, false)).toEqual({ ok: true, name: 'adiroy12266', address: 'https://adiroy12266--academy-video-web.modal.run', values: { MODAL_JOBS_TOKEN: 'j'.repeat(24), MODAL_TOKEN_ID: 'ak-abc123', MODAL_TOKEN_SECRET: 'as-def456' } });
+  });
+  it('the Modal token is optional (the workspace can be woken without it), but both halves or neither', () => {
+    expect(validateWorkspaceInput({ ...ok, modalTokenId: '', modalTokenSecret: '' }, null, false)).toMatchObject({ ok: true });
+    expect(validateWorkspaceInput({ ...ok, modalTokenSecret: '' }, null, false)).toMatchObject({ ok: false, error: expect.stringMatching(/both/) });
+  });
+  it('refuses a wrong address, a mismatched name, a short or spaced token, and tokens that do not look like Modal\'s, without repeating them', () => {
+    for (const bad of [{ address: 'http://adiroy12266--x.modal.run' }, { address: 'https://evil.example.com' }, { address: 'https://someone--x.modal.run' }, { name: 'bad name!' }, { jobsToken: 'short' }, { jobsToken: 'has space inside it okay' }, { modalTokenId: 'nope' }, { modalTokenSecret: 'nope' }]) {
+      const r = validateWorkspaceInput({ ...ok, ...bad }, null, false) as any;
+      expect(r.ok).toBe(false); expect(JSON.stringify(r)).not.toContain('has space inside');
+    }
+  });
+  it('an empty field keeps what is stored; a workspace set on the Pages project takes only the Modal token', () => {
+    const stored = { name: 'adiroy12266', address: 'https://adiroy12266--academy-video-web.modal.run', values: { MODAL_JOBS_TOKEN: 'k'.repeat(24) } };
+    expect(validateWorkspaceInput({ name: 'adiroy12266', modalTokenId: 'ak-1', modalTokenSecret: 'as-1' }, stored, false)).toMatchObject({ ok: true, values: { MODAL_JOBS_TOKEN: 'k'.repeat(24), MODAL_TOKEN_ID: 'ak-1' } });
+    expect(validateWorkspaceInput({ name: 'adiroy12266' }, null, false)).toMatchObject({ ok: false });                          // nothing to store
+    expect(validateWorkspaceInput({ name: 'satyamraj620', modalTokenId: 'ak-1', modalTokenSecret: 'as-1' }, null, true)).toMatchObject({ ok: true, address: '' });
+    expect(validateWorkspaceInput({ name: 'satyamraj620', jobsToken: 'j'.repeat(24), modalTokenId: 'ak-1', modalTokenSecret: 'as-1' }, null, true)).toMatchObject({ ok: false });
+  });
+});
+
 describe('the endpoint', () => {
-  const env = { MODAL_JOBS_URL: 'https://satyamraj620--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN: 'secret-one', MODAL_JOBS_URL_2: 'https://adiroy12266--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN_2: 'secret-two' };
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const env = { KEYVAULT_MASTER_KEY: MASTER, MODAL_JOBS_URL: 'https://satyamraj620--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN: 'secret-one', MODAL_JOBS_URL_2: 'https://adiroy12266--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN_2: 'secret-two' };
   const PERSON = { role: 'admin', email: 'a@x.com', permissions: ['academy'] }, SUPER = { role: 'superadmin', email: 's@x.com', permissions: ['academy'] }, RUNNER = { role: 'service', email: 'runner', permissions: [] };
   let h: ReturnType<typeof freshDb>;
   beforeEach(() => {
@@ -107,7 +122,7 @@ describe('the endpoint', () => {
     expect(r.body.workspaces.map((w: any) => w.id)).toEqual(['satyamraj620', 'adiroy12266']);
     expect(r.body.workspaces[0]).toMatchObject({ rendering: 1, address: 'https://satyamraj620--academy-video-web.modal.run' });
     expect(r.body.workspaces[0].running[0].lesson).toBe('Indemnity');
-    expect(r.body.next).toMatchObject({ slot: 3, url: 'MODAL_JOBS_URL_3' });
+    expect(r.body.workspaces.map((w: any) => w.source)).toEqual(['site', 'site']);
     expect(r.text).not.toMatch(/secret-one|secret-two/);
     expect(r.body.canAdd).toBe(false); expect((await call(onRequestGet, SUPER)).body.canAdd).toBe(true);
   });
@@ -134,14 +149,61 @@ describe('the endpoint', () => {
     vi.unstubAllGlobals();
   });
 
-  it('only a superadmin can check a new workspace; it saves nothing and takes no token', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ sha: SHA, account: 'zed' }), { status: 200 })));
-    const body = { action: 'check-new', name: 'zed', address: 'https://zed--academy-video-web.modal.run' };
-    expect((await call(onRequestPost, PERSON, body)).status).toBe(403);
-    const r = await call(onRequestPost, SUPER, body);
-    expect(r.status).toBe(200); expect(r.body).toMatchObject({ name: 'zed', next: { slot: 3 } }); expect(r.body.probe.state).toBe('up');
-    expect((await call(onRequestPost, SUPER, { ...body, name: 'satyamraj620', address: 'https://satyamraj620--x.modal.run' })).status).toBe(409);
-    expect((await call(onRequestPost, SUPER, { ...body, address: 'https://evil.example.com' })).status).toBe(400);
+  const form = { action: 'save', name: 'zed', address: 'https://zed--academy-video-web.modal.run', jobsToken: 'wake-token-zed-0123456789', modalTokenId: 'ak-zedid', modalTokenSecret: 'as-zedsecret' };
+  it('only a superadmin can add a workspace; it is stored sealed, probed, and then woken like any other, and no response or audit entry holds a token', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: any) => String(u).endsWith('/version') ? new Response(JSON.stringify({ sha: SHA, account: 'zed' }), { status: 200 }) : new Response('{}', { status: 200 })));
+    expect((await call(onRequestPost, PERSON, form)).status).toBe(403);
+    const r = await call(onRequestPost, SUPER, form);
+    expect(r.status).toBe(201); expect(r.body.probe.state).toBe('up'); expect(r.text).not.toMatch(/wake-token-zed|as-zedsecret|ak-zedid/);
+    const row = h.sqlite.prepare('SELECT * FROM academy_modal_workspaces WHERE name = ?').get('zed') as any;
+    expect(row).toMatchObject({ address: 'https://zed--academy-video-web.modal.run', jobs_last4: '6789', has_deploy_token: 1 });
+    expect(JSON.stringify(row)).not.toMatch(/wake-token-zed|as-zedsecret|ak-zedid/);                  // sealed in the database
+    const list = (await call(onRequestGet, PERSON)).body;
+    expect(list.workspaces.find((w: any) => w.id === 'zed')).toMatchObject({ source: 'stored', hasDeployToken: true, jobsLast4: '6789', addedBy: 's@x.com' });
+    expect(JSON.stringify(list)).not.toMatch(/wake-token-zed|as-zedsecret|ak-zedid/);
+    vi.unstubAllGlobals();
+  });
+
+  it('a stored workspace can be chosen for a job and is woken with its stored token; an empty field on replace keeps the old token', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    await call(onRequestPost, SUPER, form);
+    const wide = await withWorkspaces(env as any, h.db);
+    expect(cleanAccount(wide, 'zed')).toEqual({ account: 'zed' });
+    expect(cleanAccount(env as any, 'zed')).toHaveProperty('error');                                  // not known without the stored list
+    expect(kickConfigs(wide as any).find(k => k.url.includes('zed--'))).toMatchObject({ token: 'wake-token-zed-0123456789', slot: 3 });
+    const again = await call(onRequestPost, SUPER, { action: 'save', name: 'zed', modalTokenId: 'ak-newid', modalTokenSecret: 'as-newsecret' });
+    expect(again.status).toBe(200); expect(again.body.replaced).toBe(true);
+    const open = (await import('../../functions/api/admin/academy/_workspaceVault')).openWorkspaces;
+    expect((await open(h.db, MASTER)).find(w => w.name === 'zed')!.values).toMatchObject({ MODAL_JOBS_TOKEN: 'wake-token-zed-0123456789', MODAL_TOKEN_ID: 'ak-newid' });
+    vi.unstubAllGlobals();
+  });
+
+  it('a workspace set on the Pages project can still get a Modal token stored; removing a stored one forgets it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    const r = await call(onRequestPost, SUPER, { action: 'save', name: 'adiroy12266', modalTokenId: 'ak-aid', modalTokenSecret: 'as-asecret' });
+    expect(r.status).toBe(201);
+    expect((await call(onRequestGet, PERSON)).body.workspaces.map((w: any) => w.id)).toEqual(['satyamraj620', 'adiroy12266']);   // not listed twice
+    expect((await call(onRequestPost, PERSON, { action: 'delete', name: 'adiroy12266' })).status).toBe(403);
+    expect((await call(onRequestPost, SUPER, { action: 'delete', name: 'adiroy12266' })).status).toBe(200);
+    expect((await call(onRequestPost, SUPER, { action: 'delete', name: 'adiroy12266' })).status).toBe(404);
+    vi.unstubAllGlobals();
+  });
+
+  it('nothing is stored while the vault has no master key', async () => {
+    const r = await call(onRequestPost, SUPER, form, { ...env, KEYVAULT_MASTER_KEY: '' });
+    expect(r.status).toBe(503);
+  });
+
+  it('the deploy list is for the workers\' service key only, is never cached, and carries the tokens the deploy needs', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    await call(onRequestPost, SUPER, form);
+    const asGet = async (who: any) => { ctx.admin = who; ctx.db = h.db; return onRequestGet({ request: new Request('https://x.test/api?deploy=1'), env, params: {}, waitUntil: () => {} } as any); };
+    expect((await asGet(SUPER)).status).toBe(403); expect((await asGet(PERSON)).status).toBe(403);
+    const res = await asGet(RUNNER);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const j = await res.json() as any;
+    expect(j.workspaces.find((w: any) => w.name === 'zed')).toMatchObject({ address: 'https://zed--academy-video-web.modal.run', modalTokenId: 'ak-zedid', modalTokenSecret: 'as-zedsecret' });
+    expect(j.workspaces.find((w: any) => w.name === 'satyamraj620')).toMatchObject({ modalTokenId: '' });
     vi.unstubAllGlobals();
   });
 });

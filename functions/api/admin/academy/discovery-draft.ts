@@ -1,5 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
+import { withWorkspaces } from './_workspaceVault';
 import { DISCOVERY_JOB, cleanOptions, targetShape } from './_discoveryDraft';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
@@ -28,6 +29,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
   const { admin, db } = auth.context;
+  env = await withWorkspaces(env as any, db) as any;   // workspaces stored on the AI Engine page
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   const id = typeof body?.id === 'string' && ID.test(body.id) ? body.id : '';

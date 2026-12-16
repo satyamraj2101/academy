@@ -22,33 +22,37 @@ The dropdown lists every Modal account the site can wake and "Any account". The 
 `list_modal_accounts` shows the names. `draft_plan_outline`, `write_video_script(s)`, `approve_video_script`, `add_video_language` and
 `approve_video_language` take an optional `account`.
 
-## Adding another account
+## Adding another account (all on the AI Engine page)
 
-Deploy the three apps in that Modal workspace, then set `MODAL_JOBS_URL_n` and `MODAL_JOBS_TOKEN_n` on the Pages project. It appears in every
-dropdown at the next page load.
+Open AI Engine, then the **Modal workspaces** tab, and fill in "Add a workspace or replace its tokens" (superadmin only). It works like adding an AI key:
 
-## Deploying to every workspace automatically
+- **Workspace name** and **wake address** (`https://<name>--academy-video-web.modal.run`; not a secret).
+- **Wake token**: the `MODAL_JOBS_TOKEN` in that workspace's `academy-cloud` secret. It is how the site wakes the worker.
+- **Modal token ID and secret** (optional, but needed for automatic deploys): the owner makes them in Modal, Settings, API tokens, and shares them
+  through a password manager or one-time link. They give full control of that workspace, so make them for this alone and rotate them (make a new
+  one, replace it here, delete the old in Modal) when anyone who knew them leaves.
 
-Pushing a change under `oracle-runner/` to main runs `.github/workflows/deploy-modal.yml`: the engine tests first, then a deploy to each
-workspace one after another (the first workspace must succeed before the next starts). You can also run it by hand from the Actions tab.
+Everything is stored encrypted under the site's `KEYVAULT_MASTER_KEY` (migration 0050), shown only as its last four characters, never sent back to a
+browser. Saving tests the address at once. The workspace is then in every "Run on" list. Nothing is set on the Pages project or per workspace in GitHub.
+"Replace tokens" and "Remove workspace" are in the row's Deploy panel. A workspace that is already a Pages setting (`MODAL_JOBS_URL_n`) can have a Modal
+token stored here too; its wake address and token stay where they are.
 
-To add a workspace (the owner of that Modal workspace does steps 1 and 2):
+## Deploying automatically
 
-1. In their Modal workspace, create an API token (Settings, API tokens). It has full control of the workspace, so create it only for this,
-   and never paste it in chat, a file or a commit. Prefer a token made for deploying only, and rotate it when anyone who knew it leaves
-   (create a new one, update the two secrets, delete the old token).
-2. In the GitHub repository, Settings, Secrets and variables, Actions, add two repository secrets named after the workspace in upper
-   case with `-` written as `_`: `MODAL_TOKEN_ID_<NAME>` and `MODAL_TOKEN_SECRET_<NAME>`. For `satyamraj620` they are
-   `MODAL_TOKEN_ID_SATYAMRAJ620` and `MODAL_TOKEN_SECRET_SATYAMRAJ620`.
-3. Add the workspace name to the repository variable `MODAL_WORKSPACES` (names separated by commas, for example `satyamraj620,adiroy12266`).
-   The name is the first part of the worker's wake address and is what the worker uses as its account. This is a GitHub setting, not a code
-   change, so nothing needs to be committed or pushed to add a workspace.
-4. Add its wake address to the repository variable `MODAL_WAKE_URLS` (a variable, not a secret; comma separated) so the daily check covers it.
+`.github/workflows/deploy-modal.yml` runs when `oracle-runner/` changes on main, or by hand (Actions tab, "Deploy video worker to Modal"). It runs the engine
+tests, then deploys to every workspace that has a Modal token stored, one at a time, stopping at the first failure. For each workspace it:
 
-The deploy sets `DEPLOY_SHA` (the commit) in the image. `GET <wake address>/version` returns `{"sha", "account"}` and needs no token.
-`node scripts/check-modal-versions.mjs <address> ...` compares each worker with main; the daily workflow `check-modal-versions.yml` runs it
-and fails (GitHub notifies) when a workspace is behind. A worker deployed before this existed reports no commit and counts as behind until
-it is deployed once more.
+1. asks the site for that workspace's tokens (they are masked in the log and never stored in GitHub),
+2. creates the Modal secrets `academy-cloud` and `academy-llm` if they are missing (from the site address and service key, and the wake token above),
+3. deploys the two voice apps, then the video app, so a brand new workspace comes up complete.
 
-From this machine instead: `powershell -File scripts/deploy-modal-all.ps1 -Profiles satyamraj620,adiroy12266` deploys with each Modal
-profile in turn and prints a pass or fail table (it never reads or prints a token).
+GitHub needs four repository secrets, **once, not per workspace**, so the workflow can ask the site: `ACADEMY_ADMIN_BASE_URL`, `ACADEMY_SERVICE_API_KEY`
+(a service key with the academy permission), `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
+
+The worker reports its build: `GET <wake address>/version` returns `{"sha", "deployedAt", "account"}` and needs no token. The tab compares the build with
+the one the site was built with ("Behind main"). A daily workflow (`check-modal-versions.yml`, 06:17 UTC) does the same check for every workspace, starts the
+deploy if one is behind or was never deployed (a workspace added today is deployed by tomorrow's check at the latest, or at once by running the deploy
+workflow), and fails so GitHub notifies you.
+
+From this machine instead: `powershell -File scripts/deploy-modal-all.ps1 -Profiles satyamraj620,adiroy12266` deploys with each Modal profile in turn.
+That script deploys only the video app; use the three commands in `ADITYA_MODAL_WORKSPACE_STEP.md` for a workspace that has no voice apps yet.

@@ -1,5 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, withAccount } from './_videoEdit';
+import { withWorkspaces } from './_workspaceVault';
 import { effectiveBudget, freeCreditMessage, overBudgetMessage, wouldExceed } from './_aiBudget';
 import { ALLOW_PAID, isOn } from './_engineSwitches';
 import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, briefProgress, blockingOf, canMove, reviewPending, validateWrite, type BriefRow } from './_videoWorkflow';
@@ -140,6 +141,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
   const { admin, db } = auth.context;
+  env = await withWorkspaces(env as any, db) as any;   // workspaces stored on the AI Engine page
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   // Which Modal account should do the work of this request (empty = any). Only actions that start a job use it.
@@ -364,6 +366,7 @@ export const onRequestPatch: PagesFunction<Env> = async ({ request, env, waitUnt
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
   const { admin, db } = auth.context;
+  env = await withWorkspaces(env as any, db) as any;   // workspaces stored on the AI Engine page
   if (admin.role !== 'service' && admin.role !== 'superadmin') return errorResponse('Forbidden — runner only', 403);
   let b: any; try { b = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   const id = typeof b?.id === 'string' && ID.test(b.id) ? b.id : '';

@@ -12,8 +12,8 @@ import { RUNNER_SHA, attention, type WorkspaceRow } from '../admin/components/en
 
 const OLD = '1234567890abcdef1234567890abcdef12345678';
 const NEW = RUNNER_SHA || 'f'.repeat(40);
-const ws = (id: string, slot: number, over: any = {}) => ({ id, slot, address: `https://${id}--academy-video-web.modal.run`, running: [], rendering: 0, gpusInUse: 0, videosThisMonth: 3, creditUsedUsd: 1.86, freeCreditUsd: 150, creditLeftUsd: 148.14, lastJob: { type: 'lesson_video_render', status: 'done', at: new Date(Date.now() - 3600_000).toISOString(), error: '', lesson: 'Liability' }, ...over });
-const list = (over: any = {}) => ({ workspaces: [ws('satyamraj620', 1, { rendering: 1, gpusInUse: 10, running: [{ jobId: 'r1', type: 'lesson_video_render', lesson: 'Indemnity', since: null }] }), ws('adiroy12266', 2), ws('zed', 3)], unassignedVideos: 2, freeCreditUsd: 150, gpuLimit: 10, gpusPerVideo: 10, perVideoUsd: 0.62, videosAtOnceEach: 1, next: { slot: 4, url: 'MODAL_JOBS_URL_4', token: 'MODAL_JOBS_TOKEN_4' }, canAdd: true, ...over });
+const ws = (id: string, slot: number, over: any = {}) => ({ id, slot, address: `https://${id}--academy-video-web.modal.run`, running: [], rendering: 0, gpusInUse: 0, videosThisMonth: 3, creditUsedUsd: 1.86, freeCreditUsd: 150, creditLeftUsd: 148.14, lastJob: { type: 'lesson_video_render', status: 'done', at: new Date(Date.now() - 3600_000).toISOString(), error: '', lesson: 'Liability' }, source: 'site', hasDeployToken: false, jobsLast4: '', addedBy: null, addedAt: null, ...over });
+const list = (over: any = {}) => ({ workspaces: [ws('satyamraj620', 1, { rendering: 1, gpusInUse: 10, running: [{ jobId: 'r1', type: 'lesson_video_render', lesson: 'Indemnity', since: null }] }), ws('adiroy12266', 2), ws('zed', 3, { source: 'stored', hasDeployToken: true, jobsLast4: '6789', addedBy: 'satyam@x.com', addedAt: new Date(Date.now() - 86400_000).toISOString() })], unassignedVideos: 2, freeCreditUsd: 150, gpuLimit: 10, gpusPerVideo: 10, perVideoUsd: 0.62, videosAtOnceEach: 1, room: true, maxWorkspaces: 9, vault: { ready: true, problem: '' }, canAdd: true, ...over });
 const probes: Record<string, any> = {
   satyamraj620: { state: 'up', sha: NEW, account: 'satyamraj620', deployedAt: new Date(Date.now() - 7200_000).toISOString(), ms: 210, message: 'The worker answered.' },
   adiroy12266: { state: 'up', sha: OLD, account: 'adiroy12266', deployedAt: '', ms: 300, message: 'The worker answered.' },
@@ -21,7 +21,7 @@ const probes: Record<string, any> = {
 };
 function T() { const w = useWorkspaces(); return <ModalTab w={w} />; }
 const serve = (data: any = list()) => admin.fetch.mockImplementation(async (path: string, o?: any) => {
-  if (o?.method === 'POST') { const b = JSON.parse(o.body); if (b.action === 'probe') return { id: b.id, probe: probes[b.id] }; if (b.action === 'wake') return { id: b.id, started: true, message: 'The worker was woken.' }; if (b.action === 'check-new') return { name: b.name, address: b.address, probe: probes.satyamraj620, next: data.next }; }
+  if (o?.method === 'POST') { const b = JSON.parse(o.body); if (b.action === 'probe') return { id: b.id, probe: probes[b.id] }; if (b.action === 'wake') return { id: b.id, started: true, message: 'The worker was woken.' }; if (b.action === 'save') return { ok: true, replaced: false, probe: probes.satyamraj620, note: 'Stored. The worker will be deployed here at the next automatic deploy.' }; if (b.action === 'delete') return { ok: true, note: 'Forgotten.' }; }
   return data;
 });
 const rowOf = (name: string) => screen.getByText(name, { selector: 'span.font-medium' }).closest('tr') as HTMLElement;
@@ -67,27 +67,53 @@ describe('Modal workspaces tab', () => {
     fireEvent.click(screen.getByLabelText('How to deploy an update to adiroy12266'));
     expect(await screen.findByText(/deploy-modal-all.ps1 -Profiles adiroy12266/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /deploy workflow/i })).toHaveAttribute('href', expect.stringContaining('deploy-modal.yml'));
-    expect(document.body.textContent).not.toMatch(/MODAL_TOKEN_SECRET|ak-|as-[a-z0-9]{6}/);
+    expect(screen.getByText(/Nothing here shows|Tokens are never shown again/)).toBeInTheDocument();
   });
 
-  it('the add form checks the address but has no token box; it shows the exact setting names to save', async () => {
+  it('the add form takes the tokens in password boxes, sends them once, and clears them; nothing comes back', async () => {
     render(<T />);
-    await screen.findByText('Add a workspace');
-    expect(document.querySelectorAll('input[type="password"]').length).toBe(0);
-    expect(screen.queryByLabelText(/token/i)).toBeNull();
-    expect(screen.getByText(/npx wrangler pages secret put MODAL_JOBS_URL_4/)).toBeInTheDocument();
-    expect(screen.getByText(/npx wrangler pages secret put MODAL_JOBS_TOKEN_4/)).toBeInTheDocument();
+    await screen.findByText('Add a workspace or replace its tokens');
+    for (const l of ['Wake token', 'Modal token ID', 'Modal token secret']) expect(screen.getByLabelText(l)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Workspace name')).not.toHaveAttribute('type', 'password');
     fireEvent.change(screen.getByLabelText('Workspace name'), { target: { value: 'newone' } });
     fireEvent.change(screen.getByLabelText('Wake address'), { target: { value: 'https://newone--academy-video-web.modal.run' } });
-    fireEvent.click(screen.getByRole('button', { name: /Check address/ }));
+    fireEvent.change(screen.getByLabelText('Wake token'), { target: { value: 'wake-token-newone-0123456789' } });
+    fireEvent.change(screen.getByLabelText('Modal token ID'), { target: { value: 'ak-newid' } });
+    fireEvent.change(screen.getByLabelText('Modal token secret'), { target: { value: 'as-newsecret' } });
+    admin.fetch.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
     expect(await screen.findByText('The worker answered')).toBeInTheDocument();
+    const call = admin.fetch.mock.calls.find(c => c[1]?.method === 'POST' && JSON.parse(c[1].body).action === 'save')!;
+    expect(JSON.parse(call[1].body)).toMatchObject({ name: 'newone', jobsToken: 'wake-token-newone-0123456789', modalTokenId: 'ak-newid', modalTokenSecret: 'as-newsecret' });
+    expect((screen.getByLabelText('Wake token') as HTMLInputElement).value).toBe('');           // cleared after saving
+    expect((screen.getByLabelText('Modal token secret') as HTMLInputElement).value).toBe('');
+    expect(document.body.textContent).not.toContain('as-newsecret');
   });
 
-  it('only a superadmin gets the form; everyone else gets the steps', async () => {
-    serve(list({ canAdd: false }));
+  it('shows what is stored for a workspace without any token, and can remove a stored one', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<T />);
-    expect(await screen.findByText(/Only a superadmin can add a workspace/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Workspace name')).toBeNull();
+    await screen.findByLabelText('How to deploy an update to zed');
+    expect(within(rowOf('zed')).getByText(/Added here, deploys automatically/)).toBeInTheDocument();
+    expect(within(rowOf('adiroy12266')).getByText('Site setting')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('How to deploy an update to zed'));
+    expect(await screen.findByText(/ends in 6789/)).toBeInTheDocument();
+    expect(screen.getByText(/the site deploys the worker here automatically/)).toBeInTheDocument();
+    admin.fetch.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove workspace' }));
+    await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.method === 'POST' && JSON.parse(c[1].body).action === 'delete' && JSON.parse(c[1].body).name === 'zed')).toBe(true));
+  });
+
+  it('only a superadmin gets the form, and nothing can be added while the vault is not set up', async () => {
+    serve(list({ canAdd: false }));
+    const first = render(<T />);
+    expect(await screen.findByText(/Only a superadmin can add or change a workspace/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Wake token')).toBeNull();
+    first.unmount();
+    serve(list({ vault: { ready: false, problem: 'The website has no KEYVAULT_MASTER_KEY secret.' } }));
+    render(<T />);
+    expect(await screen.findByText(/Tokens cannot be stored yet/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Wake token')).toBeNull();
   });
 
   it('puts workspace problems in the needs-attention list: behind main, unreachable, credit nearly gone', () => {
