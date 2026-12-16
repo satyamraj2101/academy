@@ -5,7 +5,9 @@ import { masterKeyProblem, openValues, sealValues, normalizeValue } from './_key
 import { MAX_WORKSPACES, baseOf } from './_aiWorkspaces';
 import { accountIdOf, kickConfigs } from './_videoEdit';
 
-export const WS_VALUE_NAMES = ['MODAL_JOBS_TOKEN', 'MODAL_TOKEN_ID', 'MODAL_TOKEN_SECRET'] as const;
+export const WS_VALUE_NAMES = ['MODAL_JOBS_TOKEN', 'MODAL_TOKEN_ID', 'MODAL_TOKEN_SECRET', 'GITHUB_TOKEN'] as const;
+/** The one GitHub token that may start the deploy workflow is kept in this table under a name no workspace can have (workspace names have no underscores). */
+export const GITHUB_ROW = '__github__';
 export type WsValues = Partial<Record<typeof WS_VALUE_NAMES[number], string>>;
 const sealName = (name: string) => `modalws:${name}`;
 
@@ -13,7 +15,7 @@ export interface WorkspaceMeta { name: string; address: string; jobsLast4: strin
 
 export async function workspaceMetas(db: D1Database): Promise<WorkspaceMeta[]> {
   try {
-    const { results } = await db.prepare('SELECT name, address, jobs_last4, has_deploy_token, added_by, added_at, replaced_at FROM academy_modal_workspaces ORDER BY added_at, name').all();
+    const { results } = await db.prepare('SELECT name, address, jobs_last4, has_deploy_token, added_by, added_at, replaced_at FROM academy_modal_workspaces WHERE name <> ? ORDER BY added_at, name').bind(GITHUB_ROW).all();
     return ((results || []) as any[]).map(r => ({ name: r.name, address: r.address || '', jobsLast4: r.jobs_last4 || '', hasDeployToken: !!r.has_deploy_token, addedBy: r.added_by, addedAt: r.added_at, replacedAt: r.replaced_at }));
   } catch { return []; }                      // a database without the table: nothing stored
 }
@@ -36,7 +38,7 @@ export async function openWorkspaces(db: D1Database, master: unknown): Promise<O
 
 export async function saveWorkspace(db: D1Database, master: string, o: { name: string; address: string; values: WsValues; by: string; now: string }): Promise<{ replaced: boolean }> {
   const sealed = await sealValues(master, sealName(o.name), 1, o.values as Record<string, string>);
-  const jobs = o.values.MODAL_JOBS_TOKEN || '';
+  const jobs = o.values.MODAL_JOBS_TOKEN || o.values.GITHUB_TOKEN || '';
   const last4 = jobs.length >= 8 ? jobs.slice(-4) : '';
   const had = await db.prepare('SELECT name FROM academy_modal_workspaces WHERE name = ?').bind(o.name).first();
   const deploy = o.values.MODAL_TOKEN_ID && o.values.MODAL_TOKEN_SECRET ? 1 : 0;
@@ -44,6 +46,17 @@ export async function saveWorkspace(db: D1Database, master: string, o: { name: s
   else await db.prepare('INSERT INTO academy_modal_workspaces (name, address, ciphertext, iv, jobs_last4, has_deploy_token, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(o.name, o.address, sealed.ciphertext, sealed.iv, last4, deploy, o.by, o.now).run();
   forgetWorkspaceCache();
   return { replaced: !!had };
+}
+
+/** The stored GitHub token (opened) and its last four characters, or nothing. */
+export async function githubToken(db: D1Database, master: unknown): Promise<string> {
+  return (await openWorkspaces(db, master)).find(w => w.name === GITHUB_ROW)?.values.GITHUB_TOKEN || '';
+}
+export async function githubMeta(db: D1Database): Promise<{ configured: boolean; last4: string; by: string | null; at: string | null }> {
+  try {
+    const r = await db.prepare("SELECT jobs_last4, added_by, added_at, replaced_at FROM academy_modal_workspaces WHERE name = ?").bind(GITHUB_ROW).first() as any;
+    return r ? { configured: true, last4: r.jobs_last4 || '', by: r.added_by, at: r.replaced_at || r.added_at } : { configured: false, last4: '', by: null, at: null };
+  } catch { return { configured: false, last4: '', by: null, at: null }; }
 }
 
 export async function deleteWorkspace(db: D1Database, name: string): Promise<boolean> {
@@ -65,7 +78,7 @@ export async function withWorkspaces<E extends Record<string, unknown>>(env: E, 
   const have = new Set(kickConfigs(env).map(k => accountIdOf(k.url)));
   for (const w of cache.list) {
     const token = w.values.MODAL_JOBS_TOKEN;
-    if (!token || !w.address || have.has(w.name)) continue;
+    if (w.name === GITHUB_ROW || !token || !w.address || have.has(w.name)) continue;
     for (let n = 1; n <= MAX_WORKSPACES; n++) {
       const sfx = n === 1 ? '' : `_${n}`;
       if (out[`MODAL_JOBS_URL${sfx}`] || out[`MODAL_JOBS_TOKEN${sfx}`]) continue;

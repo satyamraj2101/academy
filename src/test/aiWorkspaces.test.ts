@@ -8,6 +8,7 @@ vi.mock('../../functions/api/admin/middleware', async (orig) => ({ ...(await ori
 import { baseOf, classifyProbe, freeCredit, probeWorker, unassignedVideos, versionState, workspaceStats, type JobRow } from '../../functions/api/admin/academy/_aiWorkspaces';
 import { validateWorkspaceInput, withWorkspaces } from '../../functions/api/admin/academy/_workspaceVault';
 import { cleanAccount, kickConfigs } from '../../functions/api/admin/academy/_videoEdit';
+import { checkGithubToken } from '../../functions/api/admin/academy/_githubDeploy';
 import { onRequestGet, onRequestPost } from '../../functions/api/admin/academy/ai-workspaces';
 import { onRequestPost as claim } from '../../functions/api/admin/academy/ai-jobs/claim';
 
@@ -205,5 +206,80 @@ describe('the endpoint', () => {
     expect(j.workspaces.find((w: any) => w.name === 'zed')).toMatchObject({ address: 'https://zed--academy-video-web.modal.run', modalTokenId: 'ak-zedid', modalTokenSecret: 'as-zedsecret' });
     expect(j.workspaces.find((w: any) => w.name === 'satyamraj620')).toMatchObject({ modalTokenId: '' });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('starting the deploy from the page', () => {
+  const MASTER = Buffer.alloc(32, 7).toString('base64');
+  const env = { KEYVAULT_MASTER_KEY: MASTER, MODAL_JOBS_URL: 'https://satyamraj620--academy-video-web.modal.run/kick', MODAL_JOBS_TOKEN: 'secret-one' };
+  const SUPER = { role: 'superadmin', email: 's@x.com', permissions: ['academy'] }, PERSON = { role: 'admin', email: 'a@x.com', permissions: ['academy'] }, RUNNER = { role: 'service', email: 'runner', permissions: [] };
+  const GH = 'github_pat_' + 'A1b2C3d4'.repeat(6);
+  let h: ReturnType<typeof freshDb>, gh: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    h = freshDb();
+    gh = vi.fn(async (u: any, init?: any) => {
+      const url = String(u);
+      if (url.includes('/dispatches')) return new Response(null, { status: 204 });
+      if (url.includes('/runs')) return new Response(JSON.stringify({ workflow_runs: [{ status: 'in_progress', conclusion: null, created_at: '2026-12-16T09:00:00Z', html_url: 'https://github.com/x/y/actions/runs/1', event: 'workflow_dispatch' }] }), { status: 200 });
+      if (url.includes('/actions/workflows/')) return new Response('{}', { status: 200 });
+      return new Response(JSON.stringify({ sha: 'a'.repeat(40), account: 'zed' }), { status: 200 });       // a worker's /version
+    });
+    vi.stubGlobal('fetch', gh);
+  });
+  const call = async (fn: any, who: any, body?: unknown) => {
+    ctx.admin = who; ctx.db = h.db;
+    const r = await fn({ request: new Request('https://x.test/api', { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body) }), env, params: {}, waitUntil: () => {} });
+    return { status: r.status, text: await r.clone().text(), body: await r.json() as any };
+  };
+  const form = { action: 'save', name: 'zed', address: 'https://zed--academy-video-web.modal.run', jobsToken: 'wake-token-zed-0123456789', modalTokenId: 'ak-zedid', modalTokenSecret: 'as-zedsecret' };
+
+  it('a GitHub token looks like one, and an odd paste is refused without being repeated', () => {
+    expect(checkGithubToken(` ${GH}\n`)).toEqual({ ok: true, token: GH });
+    for (const bad of ['', 'not a token', 'ghp_short']) { const r = checkGithubToken(bad) as any; expect(r.ok).toBe(false); expect(JSON.stringify(r)).not.toContain('not a token'); }
+  });
+  it('only a superadmin stores it, it is tested against GitHub first, stored sealed, and never shown again', async () => {
+    expect((await call(onRequestPost, PERSON, { action: 'save-github', token: GH })).status).toBe(403);
+    gh.mockImplementationOnce(async () => new Response('{}', { status: 404 }));
+    expect((await call(onRequestPost, SUPER, { action: 'save-github', token: GH })).status).toBe(400);            // GitHub cannot see the workflow
+    expect((await call(onRequestGet, SUPER)).body.deploy.configured).toBe(false);
+    const ok = await call(onRequestPost, SUPER, { action: 'save-github', token: GH });
+    expect(ok.status).toBe(200); expect(ok.text).not.toContain(GH);
+    const row = h.sqlite.prepare("SELECT * FROM academy_modal_workspaces WHERE name = '__github__'").get() as any;
+    expect(JSON.stringify(row)).not.toContain(GH.slice(-12));
+    const list = await call(onRequestGet, PERSON);
+    expect(list.body.deploy).toMatchObject({ configured: true, last4: GH.slice(-4), repo: 'satyamraj2101/academy' });
+    expect(list.text).not.toContain(GH);
+    expect(list.body.workspaces.map((w: any) => w.id)).not.toContain('__github__');                               // not a workspace
+  });
+  it('saving a workspace with its Modal token starts the deploy at once when a GitHub token is stored', async () => {
+    await call(onRequestPost, SUPER, { action: 'save-github', token: GH });
+    gh.mockClear();
+    const r = await call(onRequestPost, SUPER, form);
+    expect(r.body.deploy).toMatchObject({ started: true }); expect(r.body.note).toMatch(/deploy to this workspace was started/);
+    const d = gh.mock.calls.find(c => String(c[0]).includes('/dispatches'))!;
+    expect(d[1].headers.Authorization).toBe(`Bearer ${GH}`); expect(JSON.parse(d[1].body)).toEqual({ ref: 'main' });
+    expect(r.text).not.toContain(GH);
+    // without a Modal token there is nothing to deploy with
+    gh.mockClear();
+    const noTok = await call(onRequestPost, SUPER, { ...form, name: 'zed2', address: 'https://zed2--academy-video-web.modal.run', modalTokenId: '', modalTokenSecret: '' });
+    expect(gh.mock.calls.some(c => String(c[0]).includes('/dispatches'))).toBe(false); expect(noTok.body.note).toMatch(/Add a Modal token/);
+  });
+  it('without a GitHub token the save still works and says the deploy waits for the daily check', async () => {
+    const r = await call(onRequestPost, SUPER, form);
+    expect(r.status).toBe(201); expect(r.body.deploy).toBeNull(); expect(r.body.note).toMatch(/daily check/);
+  });
+  it('a person can start the deploy and read its newest run; a worker key cannot; nothing is started without a stored token', async () => {
+    expect((await call(onRequestPost, PERSON, { action: 'deploy' })).status).toBe(409);
+    await call(onRequestPost, SUPER, { action: 'save-github', token: GH });
+    expect((await call(onRequestPost, RUNNER, { action: 'deploy' })).status).toBe(403);
+    expect((await call(onRequestPost, PERSON, { action: 'deploy' })).status).toBe(202);
+    const s = await call(onRequestPost, PERSON, { action: 'deploy-status' });
+    expect(s.body.run).toMatchObject({ status: 'in_progress', url: 'https://github.com/x/y/actions/runs/1' });
+  });
+  it('a refused dispatch is reported in plain words', async () => {
+    await call(onRequestPost, SUPER, { action: 'save-github', token: GH });
+    gh.mockImplementation(async (u: any) => String(u).includes('/dispatches') ? new Response('{}', { status: 403 }) : new Response('{}', { status: 200 }));
+    const r = await call(onRequestPost, PERSON, { action: 'deploy' });
+    expect(r.status).toBe(502); expect(r.body.message).toMatch(/Actions: Read and write/);
   });
 });
