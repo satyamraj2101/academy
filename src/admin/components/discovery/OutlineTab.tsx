@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LongerVideo } from './LongerVideo';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Merge, Plus, Sparkles, Split, Trash2 } from 'lucide-react';
 import { mergeDocLessons, splitDocLesson } from '../../../../functions/api/admin/academy/_restructure';
 import { MergeDialog, SplitDialog } from '../builder/RestructureDialog';
@@ -152,6 +153,7 @@ export function OutlineTab({ doc, update, ready, resources, draft, draftBusy, pl
                   </label>
                 </div>
               </fieldset>
+              {lesson.wantVideo !== false && <LongerVideo lesson={lesson} onChange={patch => patchLesson(mi, li, patch)} longerCount={doc.modules.reduce((n, m) => n + m.lessons.filter(l => l.longer).length, 0)} total={doc.modules.reduce((n, m) => n + m.lessons.length, 0)} />}
               <Field label="Summary" help="One or two sentences on exactly what the lesson teaches." htmlFor={`sum-${lesson.id}`}>
                 <textarea id={`sum-${lesson.id}`} rows={3} className={INPUT} value={lesson.summary} onChange={e => patchLesson(mi, li, { summary: e.target.value })} />
               </Field>

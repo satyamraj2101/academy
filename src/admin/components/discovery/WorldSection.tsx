@@ -1,4 +1,4 @@
-import { ASKER_LOOKS, type DiscoveryDoc, type DWorld } from './discoveryApi';
+import { ASKER_LOOKS, RULE_SWITCHES, guessRules, type DiscoveryDoc, type DWorld, type RuleKey } from './discoveryApi';
 import { useEffect, useId, useState } from 'react';
 import { CARD, Field, INPUT } from './ui';
 
@@ -27,6 +27,12 @@ export function WorldSection({ doc, update }: Props) {
   const w = doc.world || EMPTY;
   const set = (patch: Partial<DWorld>) => update(d => ({ ...d, world: { ...(d.world || EMPTY), ...patch } }));
   const asker = w.asker || { name: '', role: '', how: '', look: 'lily' };
+  const guessed = guessRules(doc);
+  const setRule = (key: RuleKey, v: boolean | null) => {
+    const next: Partial<Record<RuleKey, boolean>> = { ...(w.rules || {}) };
+    if (v === null) delete next[key]; else next[key] = v;
+    set({ rules: Object.keys(next).length ? next : undefined });
+  };
   const setAsker = (patch: Partial<NonNullable<DWorld['asker']>>) => set({ asker: { ...asker, ...patch } });
   return (
     <section className={`${CARD} space-y-4`} aria-labelledby="d-world">
@@ -51,6 +57,23 @@ export function WorldSection({ doc, update }: Props) {
           <select id="d-asker-look" className={INPUT} value={asker.look} onChange={e => setAsker({ look: e.target.value })}>{ASKER_LOOKS.map(l => <option key={l} value={l}>{l}</option>)}</select>
         </Field>
       </div>
+      <fieldset>
+        <legend className="text-sm font-medium text-slate-800">Course rules</legend>
+        <p className="text-xs text-slate-500">The video engine checks every script against these. A rule you have not set follows the plan's "Must avoid" lines and tone (marked "from the plan"); setting it here decides.</p>
+        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {RULE_SWITCHES.map(([key, label]) => {
+            const set = typeof w.rules?.[key] === 'boolean';
+            const value = set ? !!w.rules![key] : guessed[key];
+            return (
+              <label key={key} className="flex items-center gap-2 min-h-[32px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={value} onChange={e => setRule(key, e.target.checked)} />
+                <span className="flex-1">{label}</span>
+                {set ? <button type="button" className="text-slate-500 underline underline-offset-2" onClick={e => { e.preventDefault(); setRule(key, null); }}>use the plan</button> : <span className="text-slate-400">from the plan</span>}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
     </section>
   );
 }

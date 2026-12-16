@@ -10,13 +10,13 @@ import type { DiscoveryDoc, DModule, DLesson } from './_discovery';
 import type { PlanFacts } from './_plan';
 
 export type ChangeKind = 'added' | 'removed' | 'changed' | 'moved';
-export type ChangeArea = 'brief' | 'requirements' | 'module' | 'lesson' | 'glossary' | 'note';
+export type ChangeArea = 'brief' | 'requirements' | 'world' | 'module' | 'lesson' | 'glossary' | 'note';
 
 export interface PlanChange {
   id: string;                                  // stable inside one proposal, e.g. "c3"
   kind: ChangeKind;
   area: ChangeArea;
-  /** What is changed: the brief field, the requirements list, a module or lesson plan id, a glossary term or a note id. */
+  /** What is changed: the brief field, the requirements list, the example world's part, a module or lesson plan id, a glossary term or a note id. */
   key: string;
   /** The field inside it (title, summary, objectives ...); empty for whole-item changes. */
   field: string;
@@ -28,14 +28,28 @@ export interface PlanChange {
   toModule?: string; afterSibling?: string | null;
 }
 
-export const LESSON_FIELDS = ['title', 'summary', 'objectives', 'keyPoints', 'mistake', 'example', 'include', 'notes', 'wantVideo', 'wantAssignment'] as const;
+export const LESSON_FIELDS = ['title', 'summary', 'objectives', 'keyPoints', 'mistake', 'example', 'include', 'notes', 'wantVideo', 'wantAssignment', 'longer'] as const;
 export const MODULE_FIELDS = ['title', 'description', 'objectives', 'wantQuiz'] as const;
 export const BRIEF_FIELDS = ['topic', 'audience', 'level', 'goal', 'duration', 'tone'] as const;
 export const REQ_FIELDS = ['must', 'avoid', 'examples', 'facts'] as const;
+/** The example world's parts, each one change item (the world is small, so a part is shown and approved whole). */
+export const WORLD_FIELDS = ['companies', 'people', 'asker', 'running', 'blocklist', 'rules'] as const;
+const WORLD_NAMES: Record<string, string> = { companies: 'example companies', people: 'recurring people', asker: 'asking character', running: 'running examples', blocklist: 'names never to use', rules: 'course rules' };
 /** Changes to these fields leave text, scripts and videos built on the old wording out of date; the others (order, wishes) do not. */
 const CONTENT_FIELDS = new Set(['title', 'summary', 'objectives', 'keyPoints', 'mistake', 'example', 'include', 'description']);
 
 const eq = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Readable text for the example world's parts and a lesson's longer mark, which are objects rather than text. */
+function showValue(field: string, v: any): string {
+  if (v === undefined || v === null) return '(empty)';
+  if (field === 'longer') return `${v.minutes} minutes: ${v.reason}${v.approvedBy ? ` (approved by ${v.approvedBy})` : ' (waiting for approval)'}`;
+  if (field === 'companies') return v.length ? v.map((c: any) => `• ${c.name}${c.about ? `: ${c.about}` : ''}`).join('\n') : '(empty)';
+  if (field === 'people') return v.length ? v.map((p: any) => `• ${[p.name, p.role, p.appears].filter(Boolean).join(', ')}`).join('\n') : '(empty)';
+  if (field === 'asker') return [v.name, v.role, v.how, v.look ? `look: ${v.look}` : ''].filter(Boolean).join(', ');
+  if (field === 'running') return v.length ? v.map((r: any) => `• Modules ${r.fromModule} to ${r.toModule}: ${r.text}`).join('\n') : '(empty)';
+  if (field === 'rules') return Object.entries(v).map(([k, on]) => `• ${k}: ${on ? 'on' : 'off'}`).join('\n') || '(empty)';
+  return show(v);
+}
 const show = (v: unknown): string => Array.isArray(v) ? v.map(x => `• ${x}`).join('\n') : v === undefined || v === null || v === '' ? '(empty)' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
 const clip = (s: string, n = 600) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -62,6 +76,9 @@ export function diffDocs(before: DiscoveryDoc, after: DiscoveryDoc): PlanChange[
 
   for (const f of BRIEF_FIELDS) if (!eq(before.brief[f], after.brief[f])) add({ kind: 'changed', area: 'brief', key: f, field: f, label: `Brief: ${f}`, before: show(before.brief[f]), after: show(after.brief[f]), beforeRaw: before.brief[f], afterRaw: after.brief[f] });
   for (const f of REQ_FIELDS) if (!eq(before.requirements[f], after.requirements[f])) add({ kind: 'changed', area: 'requirements', key: f, field: f, label: `Requirements: ${f}`, before: show(before.requirements[f]), after: show(after.requirements[f]), beforeRaw: before.requirements[f], afterRaw: after.requirements[f] });
+
+  const bw: any = before.world || {}, aw: any = after.world || {};
+  for (const f of WORLD_FIELDS) if (!eq(bw[f], aw[f])) add({ kind: bw[f] === undefined ? 'added' : aw[f] === undefined ? 'removed' : 'changed', area: 'world', key: f, field: f, label: `Example world: ${WORLD_NAMES[f]}`, before: clip(showValue(f, bw[f])), after: clip(showValue(f, aw[f])), beforeRaw: bw[f], afterRaw: aw[f] });
 
   const bm = new Map(before.modules.map(m => [m.id, m])), am = new Map(after.modules.map(m => [m.id, m]));
   const bl = new Map<string, { l: DLesson; m: DModule }>(), al = new Map<string, { l: DLesson; m: DModule }>();
@@ -105,7 +122,7 @@ export function diffDocs(before: DiscoveryDoc, after: DiscoveryDoc): PlanChange[
   }
   for (const [id, { l }] of al) {
     const was = bl.get(id); if (!was) continue;
-    for (const f of LESSON_FIELDS) if (!eq(was.l[f], l[f])) add({ kind: 'changed', area: 'lesson', key: id, field: f, label: `${lessonLabel(l)}: ${f}`, before: show(was.l[f]), after: show(l[f]), beforeRaw: was.l[f], afterRaw: l[f] });
+    for (const f of LESSON_FIELDS) if (!eq(was.l[f], l[f])) add({ kind: 'changed', area: 'lesson', key: id, field: f, label: `${lessonLabel(l)}: ${f === 'longer' ? 'longer video' : f}`, before: showValue(f, was.l[f]), after: showValue(f, l[f]), beforeRaw: was.l[f], afterRaw: l[f] });
   }
 
   // glossary and notes
@@ -148,6 +165,16 @@ export function applyChanges(current: DiscoveryDoc, changes: PlanChange[]): Appl
         if (!eq((doc.requirements as any)[c.key], c.beforeRaw) && !eq((doc.requirements as any)[c.key], c.afterRaw)) { bad(c, 'It was edited in the plan after this change was proposed.'); continue; }
         (doc.requirements as any)[c.key] = c.afterRaw; applied.push(c.id); continue;
       }
+      if (c.area === 'world') {
+        const w: any = doc.world || {};
+        // a part that is missing and one left at its empty default are the same thing (adding a whole world fills the defaults on its first part)
+        const blank = (v: unknown) => v === undefined || v === null || (Array.isArray(v) && !v.length);
+        const was = eq(w[c.key], c.beforeRaw) || (blank(w[c.key]) && blank(c.beforeRaw));
+        if (!was && !eq(w[c.key], c.afterRaw)) { bad(c, 'It was edited in the plan after this change was proposed.'); continue; }
+        const next: any = { companies: [], people: [], asker: null, running: [], blocklist: [], ...w };
+        if (c.afterRaw === undefined) delete next[c.key]; else next[c.key] = clone(c.afterRaw);
+        doc.world = next; applied.push(c.id); continue;
+      }
       if (c.area === 'module') {
         const m = doc.modules.find(x => x.id === c.key);
         if (c.kind === 'added') { if (m) { applied.push(c.id); continue; } insertAfter(doc.modules, clone(c.afterRaw as DModule), c.afterSibling); applied.push(c.id); continue; }
@@ -173,7 +200,8 @@ export function applyChanges(current: DiscoveryDoc, changes: PlanChange[]): Appl
           hit.m.lessons.splice(hit.i, 1); insertAfter(target.lessons, hit.l, c.afterSibling); applied.push(c.id); continue;
         }
         if (!eq((hit.l as any)[c.field], c.beforeRaw) && !eq((hit.l as any)[c.field], c.afterRaw)) { bad(c, 'It was edited in the plan after this change was proposed.'); continue; }
-        (hit.l as any)[c.field] = c.afterRaw; applied.push(c.id); continue;
+        if (c.afterRaw === undefined) delete (hit.l as any)[c.field]; else (hit.l as any)[c.field] = c.afterRaw;
+        applied.push(c.id); continue;
       }
       if (c.area === 'glossary') {
         const i = doc.glossary.findIndex(g => g.term.toLowerCase() === c.key);

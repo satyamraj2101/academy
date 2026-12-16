@@ -1,5 +1,5 @@
 // Stores plan changes and the plan log (T2, T6, T10) and writes an approved change to the plan. The rules (diff, merge, effects) are in _planChange.ts.
-import { cleanDoc, type DiscoveryDoc } from './_discovery';
+import { cleanDoc, stampLonger, type DiscoveryDoc } from './_discovery';
 import { collectPlanFacts } from './_planDb';
 import { diffDocs, applyChanges, affectsOf, fingerprint, summarize, type PlanChange, type Affects, type ChangeSource, SOURCE_NAMES } from './_planChange';
 
@@ -36,7 +36,8 @@ export async function propose(db: D1Database, inp: ProposeInput): Promise<Propos
   const row = await db.prepare('SELECT doc, version, course_id FROM academy_discovery WHERE id = ?').bind(inp.discoveryId).first() as any;
   if (!row) return { error: 'Discovery not found', status: 404 };
   const current = parseDoc(row.doc);
-  const changes = diffDocs(current, inp.after);
+  // a proposal never carries an approval of a longer lesson: the admin who approves the proposal approves the mark (Q11)
+  const changes = diffDocs(current, stampLonger(current, JSON.parse(JSON.stringify(inp.after)), null, ''));
   if (!changes.length) return { nothing: true };
   const fp = fingerprint(changes);
   const facts = row.course_id ? await collectPlanFacts(db, row.course_id) : null;
@@ -89,6 +90,7 @@ export async function decide(db: D1Database, id: string, action: 'approve' | 're
   if (!chosen.length) return { error: 'Choose at least one item to approve, or reject the change.', status: 400 };
   const before = parseDoc(row.doc);
   const res = applyChanges(before, chosen);
+  stampLonger(before, res.doc, actor, now);
   if (!res.applied.length) return { error: 'None of these items fit the plan as it is now. Reject this change and propose it again.', status: 409, version: row.version };
 
   const done = await db.prepare('UPDATE academy_discovery SET doc = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?')

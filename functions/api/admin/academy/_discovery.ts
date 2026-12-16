@@ -19,6 +19,41 @@ export interface DLesson {
   title: string; summary: string; objectives: string[]; keyPoints: string[];
   mistake: string; example: string; include: string; notes: string; resourceIds: string[];
   wantVideo?: boolean; wantAssignment?: boolean;   // what the plan expects this lesson to have (video: yes unless false, assignment: only if true)
+  /** A lesson whose video may run past the normal 4 to 6 minutes (Q11): the target, why, and the admin who approved it. Without approvedBy it is only a request. */
+  longer?: DLonger;
+}
+/** Q11: videos normally run 4 to 6 minutes; a lesson runs longer only with a reason and an admin's approval. */
+export const NORMAL_MINUTES = { min: 4, max: 6 } as const;
+export const LONGER_MINUTES = { min: 7, max: 15 } as const;
+export interface DLonger { minutes: number; reason: string; approvedBy?: string; approvedAt?: string }
+/** The cleaned longer mark, or undefined when it is missing. A mark without a reason is kept (so it survives an autosave while being typed) but is never approved. */
+export function cleanLonger(v: any): DLonger | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const minutes = Math.round(Number(v.minutes));
+  const reason = typeof v.reason === 'string' ? v.reason.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  if (!Number.isFinite(minutes)) return undefined;
+  const out: DLonger = { minutes: Math.max(LONGER_MINUTES.min, Math.min(LONGER_MINUTES.max, minutes)), reason };
+  if (typeof v.approvedBy === 'string' && v.approvedBy.trim()) { out.approvedBy = v.approvedBy.trim().slice(0, 200); if (typeof v.approvedAt === 'string') out.approvedAt = v.approvedAt.slice(0, 40); }
+  return out;
+}
+/** True when the lesson has a longer mark that an admin approved. */
+export const longerApproved = (l: Pick<DLesson, 'longer'>) => !!l.longer?.approvedBy;
+/**
+ * Who approved each longer mark is decided here, never by what a client sent: an unchanged mark keeps its approval; a new or changed mark is
+ * approved by `actor` (the admin who saved it, or who approved the proposal that brought it), or stays a request when actor is null.
+ */
+export function stampLonger(before: DiscoveryDoc | null, next: DiscoveryDoc, actor: string | null, now: string): DiscoveryDoc {
+  const old = new Map<string, DLonger | undefined>();
+  if (before) for (const m of before.modules) for (const l of m.lessons) old.set(l.id, l.longer);
+  for (const m of next.modules) for (const l of m.lessons) {
+    if (!l.longer) continue;
+    const was = old.get(l.id);
+    const same = !!was && was.minutes === l.longer.minutes && was.reason === l.longer.reason;
+    if (same && was!.approvedBy && l.longer.reason) { l.longer = { ...l.longer, approvedBy: was!.approvedBy, approvedAt: was!.approvedAt }; continue; }
+    const { approvedBy: _a, approvedAt: _b, ...rest } = l.longer;
+    l.longer = actor && rest.reason ? { ...rest, approvedBy: actor, approvedAt: now } : rest;
+  }
+  return next;
 }
 export interface DModule { id: string; moduleId?: string; title: string; description: string; objectives: string[]; lessons: DLesson[]; wantQuiz?: boolean }
 export interface DNote { id: string; title: string; text: string }
@@ -31,6 +66,38 @@ export const ASKER_LOOKS = ['lily', 'priya', 'ananya', 'omar', 'mei', 'sam'] as 
 export interface DWorld {
   companies: { name: string; about: string }[]; people: { name: string; role: string; appears: string }[];
   asker: { name: string; role: string; how: string; look: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
+  /** The course rules as switches (F5): a rule set here decides; a rule left out is read from the plan's "Must avoid" lines and tone. */
+  rules?: Partial<Record<RuleKey, boolean>>;
+}
+/** The course rules the video engine enforces (the same keys as oracle-runner/src/stage/course-rules.mjs RULE_SWITCHES; a test keeps them equal). */
+export const RULE_SWITCHES = [
+  ['noExclamation', 'No exclamation marks'], ['noMarketing', 'No marketing language'], ['noProductClaims', 'No product or vendor names, rankings or claims'],
+  ['noCountryLegal', 'No legal advice for one country'], ['noRealPrices', 'No real prices'], ['noRealDates', 'No real dates'],
+  ['noRealCompanies', 'Only the example companies, no real ones'], ['noRealWording', 'No real contract wording'], ['termOrder', 'Use a term only after the lesson that teaches it'],
+  ['unbuiltFeatures', 'Never describe platform features that are not built'],
+] as const;
+export type RuleKey = typeof RULE_SWITCHES[number][0];
+const RULE_KEYS = new Set<string>(RULE_SWITCHES.map(r => r[0]));
+const lines = (v: unknown) => (Array.isArray(v) ? v : []).map(x => String(x));
+/** What the plan's words suggest for each rule, before anyone sets a switch (the same guess as the engine's guessSwitches). */
+export function guessRules(doc: Pick<DiscoveryDoc, 'brief' | 'requirements' | 'world'>): Record<RuleKey, boolean> {
+  const avoidText = lines(doc.requirements?.avoid).join('\n'), tone = String(doc.brief?.tone || '');
+  const has = (re: RegExp) => re.test(avoidText) || tone.split(/[.\n]/).some(sn => re.test(sn) && /\b(no|never|avoid|don'?t|do not|without)\b/i.test(sn));
+  const examples = lines(doc.requirements?.examples).join('\n');
+  return {
+    noExclamation: has(/exclamation/i), noMarketing: has(/marketing|promotional|hype/i),
+    noProductClaims: has(/\b(vendor|product)s?\b|ranking/i) && has(/\b(naming|ranking|claims?)\b/i),
+    noCountryLegal: has(/legal advice for a specific country|specific country/i), noRealPrices: has(/real prices?/i), noRealDates: has(/real dates?/i),
+    noRealCompanies: has(/real compan/i) || (doc.world?.companies?.length || 0) > 0 || /made-up compan|fictional compan/i.test(examples),
+    noRealWording: has(/real contract wording|copy(?:ing)? text/i),
+    termOrder: has(/before the lesson that teaches|using a term before/i) || /teach each term before/i.test(`${tone}\n${avoidText}`),
+    unbuiltFeatures: has(/platform features? that are not built/i),
+  };
+}
+export function cleanRules(v: unknown): Partial<Record<RuleKey, boolean>> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => RULE_KEYS.has(k) && typeof x === 'boolean')) as Partial<Record<RuleKey, boolean>>;
+  return Object.keys(out).length ? out : undefined;
 }
 export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[]; world?: DWorld }
 
@@ -102,6 +169,7 @@ export function cleanDoc(raw: unknown): CleanResult {
         resourceIds: (Array.isArray(l?.resourceIds) ? l.resourceIds : []).filter((x: unknown) => typeof x === 'string' && ID.test(x)).slice(0, 10),
         ...(typeof l?.wantVideo === 'boolean' ? { wantVideo: l.wantVideo } : {}),
         ...(typeof l?.wantAssignment === 'boolean' ? { wantAssignment: l.wantAssignment } : {}),
+        ...(cleanLonger(l?.longer) ? { longer: cleanLonger(l?.longer) } : {}),
       });
     }
     doc.modules.push({
@@ -131,6 +199,7 @@ export function cleanDoc(raw: unknown): CleanResult {
       asker: w.asker && oneLine(w.asker.name, 40) ? { name: oneLine(w.asker.name, 40), role: oneLine(w.asker.role, 80), how: oneLine(w.asker.how, 200), look: (ASKER_LOOKS as readonly string[]).includes(w.asker.look) ? w.asker.look : 'lily' } : null,
       running: arr(w.running, 12).map((x: any) => ({ fromModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.fromModule)) || 1)), toModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.toModule)) || 1)), text: oneLine(x?.text, 200) })).filter(x => x.text && x.toModule >= x.fromModule),
       blocklist: arr(w.blocklist, 60).map((x: unknown) => oneLine(x, 60)).filter(Boolean),
+      ...(cleanRules(w.rules) ? { rules: cleanRules(w.rules) } : {}),
     };
     doc.world = world;
   }
@@ -203,7 +272,8 @@ export const resourceFilePath = (r: Pick<DResource, 'id' | 'name'>) => {
 export function worldMarkdown(w: DWorld): string {
   const a = w.asker;
   return `# Example world\n\n${section('Companies', bullets(w.companies.map(c => `${c.name} | ${c.about}`)))}\n${section('People', bullets(w.people.map(p => [p.name, p.role, p.appears].filter((x, i) => i < 2 || x).join(' | '))))}\n`
-    + `${section('Asking character', a ? bullets([`Name: ${a.name}`, `Role: ${a.role}`, `How they ask: ${a.how}`, `Look: ${a.look}`]) : '')}\n${section('Running examples', bullets(w.running.map(r => `${r.fromModule}-${r.toModule} | ${r.text}`)))}\n${section('Never use', bullets(w.blocklist))}`;
+    + `${section('Asking character', a ? bullets([`Name: ${a.name}`, `Role: ${a.role}`, `How they ask: ${a.how}`, `Look: ${a.look}`]) : '')}\n${section('Running examples', bullets(w.running.map(r => `${r.fromModule}-${r.toModule} | ${r.text}`)))}\n${section('Never use', bullets(w.blocklist))}`
+    + (w.rules ? `\n${section('Course rules', bullets(RULE_SWITCHES.filter(([k]) => typeof w.rules![k] === 'boolean').map(([k, label]) => `${label} | ${w.rules![k] ? 'on' : 'off'}`)))}` : '');
 }
 export function parseWorld(text: string): DWorld {
   const { secs } = sections(text), by = (n: string) => parseList(secs.find(s => s.title.toLowerCase() === n)?.text || '');
@@ -215,6 +285,11 @@ export function parseWorld(text: string): DWorld {
     asker: ask.name ? { name: ask.name, role: ask.role || '', how: ask['how they ask'] || '', look: ask.look || 'lily' } : null,
     running: by('running examples').map(bar).map(p => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(p[0] || ''); return m && p[1] ? { fromModule: Number(m[1]), toModule: Number(m[2]), text: p[1] } : null; }).filter((x): x is DWorld['running'][number] => !!x),
     blocklist: by('never use'),
+    ...(() => {
+      const rules: Partial<Record<RuleKey, boolean>> = {};
+      for (const [label, val] of by('course rules').map(bar)) { const k = RULE_SWITCHES.find(r => r[1].toLowerCase() === String(label).toLowerCase() || r[0].toLowerCase() === String(label).toLowerCase())?.[0]; if (k && /^(on|off)$/i.test(val || '')) rules[k] = /^on$/i.test(val); }
+      return Object.keys(rules).length ? { rules } : {};
+    })(),
   };
 }
 const bullets = (items: string[]) => items.length ? items.map(i => `- ${i}`).join('\n') : '';
