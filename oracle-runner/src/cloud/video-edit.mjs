@@ -167,8 +167,9 @@ export async function buildDraft(job, onProgress) {
     // a review that could not be done (the free reviewers were used up) is queued: the script is saved and readable but cannot be approved until it has been reviewed
     pending: reviewIsPending(rv), retryAt: rv.retryAt || null,
     panel: rv.panel || null, open: rv.open || [], changes: rv.changes || null, autoFixed: rv.autoFixed || [], sameFamily: rv.sameFamily || null, paidReview: rv.paidReview || null,
+    rules: out.rules || null, length: out.length || null,      // which course rules were applied, and how the length compares with the course's minutes per lesson
     blocking: out.blocking || [], readiness: out.readiness || null, planNotes: out.planNotes || [], stats: out.stats || null,
-    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
+    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, minutesRange: out.rules?.minutes || null, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
   };
   await api('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, status: 'review', script: out.script, parts: out.parts, plan: out.plan, review, briefChars: brief.chars || 0, error: null } });
   return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: aiLabel(out.ai), engine: 'stage', draftId, minutes, revised: !!resume, stats: out.stats || null, blocking: (out.blocking || []).length } };

@@ -309,3 +309,43 @@ describe('what the video engine receives', () => {
     expect(digest(d, [], 16000)).toMatch(/LESSON 1\.1 \[les_1\]: Indemnity/);
   });
 });
+
+describe('a big plan: 14 modules, 78 lessons, 352 glossary terms', () => {
+  const big = (): DiscoveryDoc => {
+    const d = emptyDoc();
+    d.brief = { topic: 'Big course', audience: 'Everyone', level: 'Beginner', goal: 'Learn it all', duration: 'Lessons run 8 to 12 minutes', tone: 'Plain' };
+    const per = [5, 6, 4, 4, 5, 4, 6, 8, 8, 4, 5, 6, 10, 3];                       // 78
+    d.modules = per.map((n, mi) => ({ ...newModule(`Module ${mi + 1}`), id: `m${mi}`, lessons: Array.from({ length: n }, (_, li) => lesson(`l${mi}-${li}`, `Lesson ${mi + 1}.${li + 1}`)) }));
+    d.glossary = Array.from({ length: 352 }, (_, i) => ({ term: `Term ${i}`, definition: `Meaning of term ${i}.` }));
+    return d;
+  };
+  it('is exported with the right counts in the manifest (the export does not miscount)', () => {
+    const d = big();
+    expect(lessonsOf(d).length).toBe(78);
+    const f = exportFiles(d, [], { discoveryId: 'x', title: 'Big', exportedAt: '2026-12-16T00:00:00Z', version: 2 });
+    expect(JSON.parse(f['manifest.json'])).toMatchObject({ modules: 14, lessons: 78, resources: 0 });
+    expect(Object.keys(f).filter(k => /^modules\/[^/]+\/\d+-/.test(k)).length).toBe(78);
+  });
+  it('is kept whole when it is read back: no module and no glossary term is dropped', () => {
+    const d = big();
+    const f = exportFiles(d, [], { discoveryId: 'x', title: 'Big', exportedAt: '2026-12-16T00:00:00Z', version: 2 });
+    const r = cleanDoc(JSON.parse(JSON.stringify(mergeImport(emptyDoc(), parseFiles(f), { applyRemovals: false, resourceIds: [] }, []).doc)));
+    expect(r.doc.modules.length).toBe(14);
+    expect(lessonsOf(r.doc).length).toBe(78);
+    expect(r.doc.glossary.length).toBe(352);
+    expect(r.problems).toEqual([]);
+  });
+  it('keeps the limits sensible: a module count above the limit is still cut and reported', () => {
+    const r = cleanDoc({ modules: Array.from({ length: LIMITS.modules + 3 }, (_, i) => ({ title: `M${i}`, lessons: [{ title: 'L' }] })) });
+    expect(r.doc.modules.length).toBe(LIMITS.modules);
+    expect(r.problems.length).toBeGreaterThan(0);
+    expect(LIMITS.modules).toBeGreaterThanOrEqual(14);
+  });
+  it('keeps the whole duration and tone of the brief (the plan states minutes per lesson and the tone rules there)', () => {
+    const duration = 'About 9 hours of core lessons (10 modules, 54 lessons), then one role path of 5 to 10 lessons and a 3-lesson finale. Lessons run 8 to 12 minutes, and each has a practice task.';
+    const tone = 'Plain, friendly and patient, written for complete beginners. Explain why before how, teach each term before using it, and use everyday examples before business ones. Knowledge only: no marketing language, no product names or rankings, and no exclamation marks.';
+    const r = cleanDoc({ brief: { topic: 'T', duration, tone } });
+    expect(r.doc.brief.duration).toBe(duration);
+    expect(r.doc.brief.tone).toBe(tone);
+  });
+});

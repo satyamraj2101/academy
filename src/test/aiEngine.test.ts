@@ -41,8 +41,10 @@ describe('what all the accounts can do together', () => {
     expect(renderCapacity(0, 5).perHour).toBe(0);
   });
   it('plans a batch of lessons: days of writing, hours of rendering, money', () => {
-    expect(planBatch(16, 38, renderCapacity(1, null))).toEqual({ scriptDays: 1, renderHours: 1.2, renderUsd: 9.92 });
-    expect(planBatch(16, 0, renderCapacity(0, null))).toEqual({ scriptDays: null, renderHours: null, renderUsd: 9.92 });
+    expect(planBatch(16, 38, renderCapacity(1, null))).toEqual({ scriptDays: 1, requests: 400, resets: 0, renderHours: 1.2, renderUsd: 9.92 });
+    expect(planBatch(16, 0, renderCapacity(0, null))).toEqual({ scriptDays: null, requests: 400, resets: null, renderHours: null, renderUsd: 9.92 });
+    // a whole 78-lesson course on about 18 scripts a day: 1,950 requests over several daily limits
+    expect(planBatch(78, 18, renderCapacity(1, null))).toMatchObject({ scriptDays: 5, requests: 1950, resets: 4 });
     expect(planBatch(100, 38, renderCapacity(1, null)).scriptDays).toBe(3);
   });
 });

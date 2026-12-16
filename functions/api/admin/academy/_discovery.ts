@@ -7,7 +7,7 @@ export const SCHEMA = 1;
 
 export const LIMITS = {
   title: 200, line: 600, text: 20_000, list: 60,
-  modules: 12, lessonsPerModule: 15, lessons: 80, notes: 50, glossary: 100,
+  modules: 16, lessonsPerModule: 15, lessons: 80, notes: 50, glossary: 500,
   resources: 30, resourceText: 300_000, resourceFile: 15 * 1024 * 1024, resourceTotal: 600_000,
 } as const;
 
@@ -71,7 +71,7 @@ export function cleanDoc(raw: unknown): CleanResult {
   const r = (raw && typeof raw === 'object' ? raw : {}) as any;
   const doc = emptyDoc();
   const b = r.brief || {};
-  doc.brief = { topic: oneLine(b.topic, LIMITS.title), audience: oneLine(b.audience, LIMITS.line * 2), level: oneLine(b.level, 40) || 'Beginner', goal: str(b.goal, 1500), duration: oneLine(b.duration, 60), tone: oneLine(b.tone, 120) };
+  doc.brief = { topic: oneLine(b.topic, LIMITS.title), audience: oneLine(b.audience, LIMITS.line * 2), level: oneLine(b.level, 40) || 'Beginner', goal: str(b.goal, 1500), duration: oneLine(b.duration, 300), tone: oneLine(b.tone, 600) };
   const q = r.requirements || {};
   doc.requirements = { must: list(q.must), avoid: list(q.avoid), examples: list(q.examples), facts: list(q.facts, 1500) };
 

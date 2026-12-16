@@ -133,3 +133,21 @@ test('a queued review keeps the "same family" note only when it was true', async
   assert.equal(patches[0].review.sameFamily, null);
   assert.doesNotMatch(patches[0].review.flags.map(f => f.text).join(' | '), /same model family/);
 });
+
+test('a queued review enforces the course\'s own rules on the saved script: a break is a blocking flag with a plain reason, and the length is checked against the course', async () => {
+  globalThis.fetch = groqReply(5);
+  const patches = [];
+  const coursePlan = {
+    brief: { topic: 'T', duration: 'Lessons run 8 to 12 minutes.', tone: 'Plain.' },
+    requirements: { avoid: ['Marketing language, and exclamation marks.', 'Naming any CLM product or vendor, ranking them or making claims.'], examples: [], facts: [] },
+    glossary: [], lessons: [{ id: 'l1', title: 'A lesson', moduleNo: 1, no: 1, n: 1, notes: '' }],
+  };
+  const bad = draft({ review: { ...draft().review, warnings: [] } });
+  bad.script.scenes[1].narration = 'Scene 2 says something! Use Ironclad for it.';
+  await reviewDraftJob(job, { env: ENV, deps: { api: mkApi(bad, patches), fetchLesson: async () => ({ ...LESSON, lesson: { ...LESSON.lesson, id: 'l1', coursePlan } }) } });
+  const rv = patches[0].review;
+  assert.deepEqual(rv.rules.active, ['no exclamation marks', 'no marketing language', 'no product, vendor or ranking claims']);
+  assert.ok(rv.rules.problems.some(p => /^scene 2 \(s2\): an exclamation mark in the narration/.test(p)) && rv.rules.problems.some(p => /"Ironclad"/.test(p)));
+  assert.ok(rv.flags.some(f => f.level === 'block' && /Ironclad/.test(f.text)), 'a person must rewrite the scene or dismiss the flag');
+  assert.ok(rv.flags.some(f => /too short: about .* minutes.*8 to 12 minutes/.test(f.text)), 'the minutes per lesson come from the plan');
+});

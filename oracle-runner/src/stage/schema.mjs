@@ -60,7 +60,7 @@ export function validateScript(input) {
       // so they can be edited later without making the video again, and what plays after the hold is the same whatever the student answers.
       sc.quiz = { question, options, answer: q.answer, explanation, answerNarration: '' };
       sc.card = { type: 'quiz', data: {} };
-      sc.narration = 'Quiz time!';
+      sc.narration = s.courseRules?.noExclamation ? 'Quiz time.' : 'Quiz time!';     // a course that forbids exclamation marks has its own quiz line (course-rules.mjs)
       sc.focus = 'screen';
       sc.camera = 'teach';
     }
@@ -96,5 +96,5 @@ export function validateScript(input) {
     return sc;
   });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), scenes } };
+  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), ...(s.courseRules?.noExclamation ? { courseRules: { noExclamation: true } } : {}), scenes } };
 }

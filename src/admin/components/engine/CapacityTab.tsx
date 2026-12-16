@@ -63,7 +63,7 @@ export function CapacityTab({ e }: { e: Engine }) {
           <div className="space-y-2 rounded-lg border border-slate-200 p-3">
             <Field label="Plan a batch" help="How many lessons do you want ready?" htmlFor="eng-n"><input id="eng-n" type="number" min={1} max={500} className={INPUT} value={lessons} onChange={ev => setLessons(Math.max(1, Math.min(500, Number(ev.target.value) || 1)))} /></Field>
             <p className="text-sm text-slate-700 tabular-nums" aria-live="polite">
-              {plan.scriptDays === null ? 'No free account can write scripts.' : `Scripts: ${plan.scriptDays} day${plan.scriptDays === 1 ? '' : 's'}.`} {plan.renderHours === null ? 'No worker is set up for video.' : `Videos: about ${plan.renderHours} hours.`} Modal credit: about ${plan.renderUsd.toFixed(2)}.
+              {plan.scriptDays === null ? 'No free account can write scripts.' : `Scripts: about ${plan.requests.toLocaleString('en-US')} requests, ${plan.scriptDays} day${plan.scriptDays === 1 ? '' : 's'}${plan.resets ? ` (it crosses ${plan.resets} daily limit reset${plan.resets === 1 ? '' : 's'}; the queue waits at each limit and carries on by itself)` : ''}.`} {plan.renderHours === null ? 'No worker is set up for video.' : `Videos: about ${plan.renderHours} hours.`} Modal credit: about ${plan.renderUsd.toFixed(2)}.
             </p>
             <p className="text-xs text-slate-500">Every extra Gemini project adds about {Math.floor(PROVIDER_INFO.gemini.callsPerDay / LESSON.calls)} scripts a day. Every extra Modal workspace adds {RENDER.parallelPerWorkspace} video at once, its own {MODAL_GPU_LIMIT} GPUs and its own credit.</p>
           </div>

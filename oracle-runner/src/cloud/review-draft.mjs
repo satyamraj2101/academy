@@ -9,6 +9,7 @@ import { reviewScenes, reviewLesson, needsRewrite, summarize, makeJudge, finishe
 import { sourceWithNotes } from '../stage/write-chunked.mjs';
 import { mergeIssues } from '../stage/review-pass.mjs';
 import { flagsOf } from '../batch.mjs';
+import { rulesFromPlan, checkScript } from '../stage/course-rules.mjs';
 import { withTelemetry } from '../telemetry.mjs';
 import { PRICES } from '../ai.mjs';
 
@@ -33,7 +34,9 @@ export async function reviewDraftJob(job, { env = process.env, deps = {}, onProg
 
   const found = await FL(courseId, lessonId);
   const brief = await A(`/academy/course-brief?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}&text=1`).catch(() => ({ text: '' }));
-  const source = { ...sourceWithNotes(lessonSource(found.lesson || found), brief?.text || ''), rules: String((found.lesson || found).memory?.text || '') };   // the reviewer is told the course rules and earlier rejections too
+  const own = found.lesson || found;
+  const rules = own.courseRules || (own.coursePlan ? rulesFromPlan(own.coursePlan, { lessonId: own.id, n: found.position?.n }) : null);       // the course's own rules from its plan: the reviewer is told them, and the checks below enforce them
+  const source = { ...sourceWithNotes(lessonSource(own), brief?.text || ''), rules: String(own.memory?.text || ''), courseRules: rules };   // the reviewer is told the course rules and earlier rejections too
   const firstLesson = !!found.position?.first, kinds = plan.scenes.map(s => s.kind);
   const writers = new Map(Object.entries(old.writers || {}));
   const state = {};
@@ -76,8 +79,12 @@ export async function reviewDraftJob(job, { env = process.env, deps = {}, onProg
     stats: { ...(old.stats || {}), queuedReview: { calls: stats.calls, failedCalls: stats.failedCalls, aiSeconds: stats.aiSeconds, listUsd: stats.listUsd } },
     ...(result.lessonSkipped ? { lessonSkipped: result.lessonSkipped } : {}),
   };
+  // the hard rules of the course, checked in code on the saved script: a break is a blocking flag with a plain reason (a person rewrites the scene or dismisses it)
+  const ruled = rules ? checkScript(d.script, rules, { sourceText: source.text }) : { problems: [], warnings: [] };
+  if (rules) review.rules = { active: rules.active, problems: ruled.problems.map(x => x.message).slice(0, 30), warnings: ruled.warnings.slice(0, 10) };
+  const blocking = [...new Set([...(old.blocking || []), ...ruled.problems.map(x => x.message)])];
   review.flags = flagsOf({
-    script: d.script, review, minutes: old.minutes, plan, blocking: old.blocking || [], readiness: old.readiness || null,
+    script: d.script, review, minutes: old.minutes, minutesRange: rules?.minutes || null, plan, blocking, readiness: old.readiness || null,
     warnings: (old.warnings || []).filter(w => !/not reviewed by a second model|the review is incomplete/i.test(w)),
   });
   await A('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, review } });

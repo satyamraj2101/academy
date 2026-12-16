@@ -8,11 +8,13 @@ import { validateScript } from './schema.mjs';
 import { repairScript, patchMismatches, findCuts } from './repair.mjs';
 import { auditScript } from './audit.mjs';
 import { writeChunkedScript } from './write-chunked.mjs';
+import { rulesBlock } from './memory.mjs';
+import { rulesFromPlan, checkScript, applyScene, forCourse, lengthReport } from './course-rules.mjs';
 
 const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:·-]\s*/i, '$1 · ');
 
 function prompt({ course, module, lesson, source, feedback, instruction, base, position }) {
-  return `You write the script for one lesson video of SpotCLM Academy, an online school where complete beginners learn contract lifecycle management (CLM) for a career.
+  return forCourse(`You write the script for one lesson video of SpotCLM Academy, an online school where complete beginners learn contract lifecycle management (CLM) for a career.
 
 THE SHOW (these facts are fixed for every video: use them and never contradict them)
 - Lessons are taught in a bright, friendly starship-style classroom with a big learning screen. The screen is where each idea is SHOWN while Soomy explains it.
@@ -69,7 +71,7 @@ MODULE: ${module.title}
 LESSON: ${lesson.title}
 
 LESSON TEXT:
-${source.text}`;
+${source.text}${rulesBlock(source)}`, source.courseRules);
 }
 
 // numbers the video says or shows that the lesson text never mentions (a warning for the course team, not a failure)
@@ -116,7 +118,8 @@ ${source.text}`;
 export async function writeStageScript({ course, module, lesson, position }, { instruction = '', base = null, env = process.env, onProgress } = {}) {
   // A new video (or a full rewrite) is written scene by scene: a plan, then one focused request per scene. Changes to an existing script keep the one-request path below.
   if (!base && env.AI_WRITER !== 'oneshot') return writeChunkedScript({ course, module, lesson, position }, { instruction, env, onProgress });
-  const source = lessonSource(lesson);
+  const rules = lesson.courseRules || (lesson.coursePlan ? rulesFromPlan(lesson.coursePlan, { lessonId: lesson.id, n: position?.n }) : null);
+  const source = { ...lessonSource(lesson), rules: String(lesson.memory?.text || ''), courseRules: rules };
   if (source.text.length < 120) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from. Write the lesson first.`);
   let feedback = '', last = null, lastRaw = null;
   for (let attempt = 1; attempt <= 4; attempt++) {
@@ -131,7 +134,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
     }
     const drafted = { title: raw.title || lesson.title, unit: unitLabel(module.title), scenes: (raw.scenes || []).map((sc, i) => ({ ...sc, ...(i === 0 ? { camera: 'room>teach' } : {}) })) };
     const cuts = attempt < 4 ? findCuts(drafted) : [];          // texts too long for their place on a card: ask for shorter ones instead of cutting them
-    const { script, notes } = repairScript(drafted);
+    const { script, notes } = repairScript(rules ? { ...drafted, ...(rules.noExclamation ? { courseRules: { noExclamation: true } } : {}), scenes: drafted.scenes.map(x => applyScene(x, rules).scene) } : drafted);
     let v = validateScript(script);
     let problems = [...(v.ok ? [] : v.errors), ...cuts];
     let extra = notes;
@@ -160,6 +163,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
       // the screen must show what Soomy says, and Soomy must say what the screen shows. Any mismatch is an ERROR: the AI is asked to fix it, and a video with a
       // mismatch is never published (the live video stays as it is). On the last try only what can be fixed safely is patched.
       let audit = auditScript(v.script, { firstLesson: !!position?.first, sourceText: source.text });
+      if (rules) audit.problems.push(...checkScript(v.script, rules, { sourceText: source.text }).problems.map(x => x.message));
       if (attempt < 4) problems.push(...audit.problems);
       else if (audit.problems.length) {
         const patched = patchMismatches(v.script), again = validateScript(patched.script);
@@ -168,7 +172,8 @@ export async function writeStageScript({ course, module, lesson, position }, { i
       }
     }
     if (!problems.length) {
-      const warnings = [...extra, ...ungrounded(v.script, source.text).map(n => `the number "${n}" is not in the lesson text: check it`)];
+      const length = lengthReport(v.script, rules);
+      const warnings = [...extra, ...(length.status !== 'ok' ? [length.message] : []), ...ungrounded(v.script, source.text).map(n => `the number "${n}" is not in the lesson text: check it`)];
       return { script: { ...v.script, engine: 'stage' }, warnings, source, ai: last, attempts: attempt };
     }
     feedback = problems.map(p => `- ${p}`).join('\n');

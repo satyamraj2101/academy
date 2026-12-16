@@ -122,7 +122,8 @@ export function renderCapacity(workspaces: number, creditLeftUsd: number | null)
 export function planBatch(lessons: number, freePerDay: number, render: RenderCapacity) {
   const scriptDays = freePerDay > 0 ? Math.ceil(lessons / freePerDay) : null;
   const renderHours = render.perHour > 0 ? Math.round((lessons / render.perHour) * 10) / 10 : null;
-  return { scriptDays, renderHours, renderUsd: Math.round(lessons * RENDER.usd * 100) / 100 };
+  // a whole course is many days of free quota: the requests it needs, and how many daily limits (resets) it crosses
+  return { scriptDays, requests: lessons * LESSON.calls, resets: scriptDays === null ? null : Math.max(0, scriptDays - 1), renderHours, renderUsd: Math.round(lessons * RENDER.usd * 100) / 100 };
 }
 
 /** How many more lesson scripts an account can write today, from the calls it has already made. */
