@@ -29,7 +29,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
   if (!lessonId) return errorResponse('Missing lesson id', 400);
 
   try {
-    const data = await request.json() as { sections: Array<{ section_type: string; content: string; is_mandatory?: boolean }> };
+    const data = await request.json() as { sections: Array<{ section_type: string; content: string; is_mandatory?: boolean }>; baseAt?: string; force?: boolean };
     const sections = (data.sections || []).map(s => ({ ...s }));
 
     // Exercises are checked here too, so a bad one cannot reach students however it was saved; the stored form is the cleaned one.
@@ -40,6 +40,16 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
       const v = validateExercise(raw);
       if (!v.ok) return errorResponse(`An exercise needs fixing: ${v.errors[0]}`, 400);
       s.content = JSON.stringify(v.exercise);
+    }
+
+    // R6: someone else saved this lesson after it was opened here. The save is refused (409) unless the editor chose to replace their version;
+    // nothing is lost either way, because a save keeps what it replaced in the lesson's history.
+    if (typeof data.baseAt === 'string' && !data.force) {
+      const cur = await db.prepare('SELECT MAX(created_at) AS at FROM academy_lesson_sections WHERE lesson_id = ?').bind(lessonId).first() as any;
+      if (cur?.at && cur.at > data.baseAt) {
+        const last = await db.prepare('SELECT created_by FROM academy_lesson_versions WHERE lesson_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1').bind(lessonId, cur.at).first() as any;
+        return corsResponse({ error: 'Someone else saved this lesson after you opened it.', conflict: true, savedAt: cur.at, savedBy: last?.created_by || null }, 409);
+      }
     }
 
     // One place writes sections (and keeps the previous blocks as a version first).

@@ -5,9 +5,10 @@
 
 export const SCHEMA = 1;
 
+// modules has no cap (Infinity): a course has as many modules as its plan needs; the lesson total still bounds the plan's size.
 export const LIMITS = {
   title: 200, line: 600, text: 20_000, list: 60,
-  modules: 16, lessonsPerModule: 15, lessons: 80, notes: 50, glossary: 500,
+  modules: Number.POSITIVE_INFINITY, lessonsPerModule: 40, lessons: 300, notes: 50, glossary: 1000,
   resources: 30, resourceText: 300_000, resourceFile: 15 * 1024 * 1024, resourceTotal: 600_000,
 } as const;
 
@@ -32,7 +33,15 @@ export interface DWorld {
   companies: { name: string; about: string }[]; people: { name: string; role: string; appears: string }[];
   asker: { name: string; role: string; how: string; look: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
 }
-export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[]; world?: DWorld }
+export interface DiscoveryDoc {
+  schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[];
+  world?: DWorld;
+  /** D11: the values of the permanent sections admins added to the discovery template, by the section's key. */
+  custom?: Record<string, string>;
+}
+/** A permanent template section's key (D11): lower case, starts with a letter. */
+export const CUSTOM_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+export const MAX_CUSTOM = 20;
 
 export interface DResource {
   id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number;
@@ -134,6 +143,11 @@ export function cleanDoc(raw: unknown): CleanResult {
     };
     doc.world = world;
   }
+  if (r.custom && typeof r.custom === 'object' && !Array.isArray(r.custom)) {
+    const custom: Record<string, string> = {};
+    for (const [k, v] of Object.entries(r.custom).slice(0, MAX_CUSTOM)) { const t = str(v, LIMITS.text); if (CUSTOM_KEY.test(k) && t) custom[k] = t; }
+    if (Object.keys(custom).length) doc.custom = custom;
+  }
   return { doc, problems };
 }
 
@@ -177,6 +191,9 @@ export function readiness(doc: DiscoveryDoc): Readiness {
   if (noSummary.length) blocking.push(`${noSummary.length} lesson${noSummary.length === 1 ? ' has' : 's have'} no real summary: ${noSummary.slice(0, 3).map(l => l.title).join(', ')}${noSummary.length > 3 ? ', ...' : ''}.`);
   const thin = lessons.filter(l => l.score < 75 && !noSummary.includes(l));
   if (thin.length) warnings.push(`${thin.length} lesson${thin.length === 1 ? ' is' : 's are'} thin, so the video engine will have to guess: ${thin.slice(0, 3).map(l => l.title).join(', ')}${thin.length > 3 ? ', ...' : ''}.`);
+  // Q13: each lesson has 2 or 3 learning goals, which its quizzes then test
+  const goalCount = all.filter(({ lesson: l }) => l.objectives.length > 0 && (l.objectives.length < 2 || l.objectives.length > 3)).map(({ lesson: l }) => l.title);
+  if (goalCount.length) warnings.push(`Each lesson should have 2 or 3 learning goals; ${goalCount.length === 1 ? 'this one does not' : `these ${goalCount.length} do not`}: ${goalCount.slice(0, 3).join(', ')}${goalCount.length > 3 ? ', ...' : ''}.`);
   if (!doc.requirements.must.length) warnings.push('Nothing is listed under "must cover".');
   if (!b.tone) warnings.push('No tone is set for the teacher.');
   const avg = lessons.length ? Math.round(lessons.reduce((n, l) => n + l.score, 0) / lessons.length) : 0;

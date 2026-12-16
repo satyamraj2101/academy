@@ -3,6 +3,8 @@ import { Download, FileArchive, Loader2, Upload } from 'lucide-react';
 import { toast } from '../../../lib/toast';
 import { discoveryApi, parseError, type DiscoveryDoc, type ImportPreview } from './discoveryApi';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip } from './ui';
+import { TemplatePanel } from './TemplatePanel';
+import { SaveAsTemplate } from './PlanTemplates';
 
 interface Props {
   id: string; flush: () => Promise<boolean>; version: () => number;
@@ -54,6 +56,8 @@ export function ExportTab({ id, flush, version, replaceDoc, refreshResources }: 
 
   return (
     <div className="space-y-5">
+      <TemplatePanel id={id} flush={flush} />
+      <SaveAsTemplate id={id} flush={flush} defaultName="" />
       <section className={`${CARD} space-y-3`}>
         <div>
           <h2 className="text-base font-medium text-slate-900">Export the discovery</h2>

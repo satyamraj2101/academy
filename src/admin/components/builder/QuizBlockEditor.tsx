@@ -3,6 +3,7 @@ import { Plus, Trash2, Loader2, CheckCircle2, Settings2, Library, X, Pencil } fr
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 import { QuizAiPanel } from './QuizAiPanel';
+import { useQuizGoals, QuizGoalsSummary, QuestionGoals } from './QuizGoals';
 
 interface QuizTemplate {
   id: string;
@@ -63,6 +64,9 @@ export function QuizBlockEditor({ courseId, value, onChange }: QuizBlockEditorPr
   useEffect(() => {
     if (selectedQuizId) fetchQuestions(selectedQuizId);
   }, [selectedQuizId]);
+
+  // Q13: the learning goals each question tests
+  const goals = useQuizGoals(courseId, selectedQuizId, questions.length);
 
   const fetchQuizzes = async () => {
     setLoading(true);
@@ -199,8 +203,12 @@ export function QuizBlockEditor({ courseId, value, onChange }: QuizBlockEditorPr
 
           <div className="p-4 space-y-3">
             <QuizAiPanel quizId={selectedQuizId} questions={questions} onChanged={() => fetchQuestions(selectedQuizId)} />
+            <QuizGoalsSummary scope={goals.scope} />
             {questions.map((q, i) => (
-              <QuestionRow key={q.id} index={i} question={q} onChanged={() => fetchQuestions(selectedQuizId)} />
+              <div key={q.id}>
+                <QuestionRow index={i} question={q} onChanged={() => fetchQuestions(selectedQuizId)} />
+                <QuestionGoals scope={goals.scope} questionId={q.id} onSave={goals.save} />
+              </div>
             ))}
 
             {questions.length === 0 && !addingQuestion && (

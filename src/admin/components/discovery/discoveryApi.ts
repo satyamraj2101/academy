@@ -98,6 +98,18 @@ export const planChangesApi = {
   clearStale: (id: string) => call<{ ok: boolean }>('/academy/plan-changes', json('POST', { action: 'clear-stale', id })),
 };
 
+export interface TemplateFit { handles: string; cannot: string; suggested: 'map' | 'note' | 'link' | 'section' | 'dismiss'; field: string | null; options: { choice: 'map' | 'note' | 'link' | 'section' | 'dismiss'; label: string }[]; fromAi: string; method: string }
+export interface TemplatePreview {
+  templateVersion: number; siteVersion: number; baseVersion: number; notes: string[]; missing: string[]; invalid: { where: string; why: string }[];
+  changes: { kind: 'added' | 'changed' | 'removed'; area: string; label: string; before: string; after: string }[];
+  extras: { name: string; reason: string; fit: TemplateFit }[];
+  submitted: boolean; proposed?: string | null; extrasAdded?: number; extrasSkipped?: number; note?: string;
+}
+export interface TemplateExtra { id: string; name: string; reason: string; content: string; status: 'pending' | 'decided' | 'dismissed'; decision: { choice: string; field?: string; url?: string; sectionKey?: string; proposal?: string | null } | null; createdBy: string | null; createdAt: string; decidedBy: string | null; decidedAt: string | null; fit: TemplateFit }
+export interface TemplateSection { key: string; title: string; help: string; version: number }
+
+export interface PlanTemplateRow { id: string; name: string; description: string; builtIn: boolean; createdBy: string | null; createdAt: string | null; modules: number; lessons: number; outline: string[] }
+
 export const discoveryApi = {
   list: () => call<{ sessions: SessionRow[] }>('/academy/discovery').then(r => r.sessions),
   get: (id: string) => call<Session>(`/academy/discovery?id=${encodeURIComponent(id)}`),
@@ -111,6 +123,11 @@ export const discoveryApi = {
     call<{ dryRun?: boolean; direction: 'push' | 'pull'; created?: { modules: number; lessons: number }; added?: { modules: number; lessons: number }; updated: number | { modules: number; lessons: number }; notes: string[]; version?: number; proposed?: string | null; summary?: string }>('/academy/discovery', json('POST', { action: 'sync-course', id, version, direction, dryRun })),
   /** A plan for a course that was made without a discovery. */
   adoptCourse: (courseId: string) => call<{ id: string; version: number; added: { modules: number; lessons: number } }>('/academy/discovery', json('POST', { action: 'adopt-course', courseId })),
+  /** ST10: course templates a new plan starts from. */
+  planTemplates: () => call<{ templates: PlanTemplateRow[] }>('/academy/plan-templates').then(r => r.templates),
+  startFromTemplate: (templateId: string, title: string) => call<{ id: string }>('/academy/plan-templates', json('POST', { action: 'start', templateId, title })),
+  saveAsTemplate: (discoveryId: string, name: string, description: string) => call<{ id: string }>('/academy/plan-templates', json('POST', { action: 'save', discoveryId, name, description })),
+  deleteTemplate: (id: string) => call<{ ok: true }>('/academy/plan-templates', json('POST', { action: 'delete', id })),
   createCourse: (id: string, version: number) => call<{ courseId: string; modules: number; lessons: number }>('/academy/discovery', json('POST', { action: 'create-course', id, version })),
 
   addFile: (discoveryId: string, file: File, note = '') => call<{ id: string; extracted: string; chars: number }>('/academy/discovery-resources', form({ discoveryId, file, note })),
@@ -143,5 +160,13 @@ export const discoveryApi = {
     const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'course-discovery.zip';
     return { blob: await res.blob(), name };
   },
+  templateMarkdown: (id: string | null) => call<{ markdown: string; version: number; filename: string }>(`/academy/discovery-template?kind=${id ? 'filled' : 'blank'}${id ? `&id=${encodeURIComponent(id)}` : ''}&format=json`),
+  templateSchema: () => call<Record<string, unknown>>('/academy/discovery-template?kind=schema'),
+  previewTemplate: (id: string, markdown: string, applyRemovals: boolean) => call<TemplatePreview>('/academy/discovery-template', json('POST', { action: 'preview', id, markdown, applyRemovals })),
+  submitTemplate: (id: string, markdown: string, version: number, applyRemovals: boolean) => call<TemplatePreview>('/academy/discovery-template', json('POST', { action: 'submit', id, markdown, version, applyRemovals })),
+  templateExtras: (id: string) => call<{ extras: TemplateExtra[]; fields: { key: string; label: string }[] }>(`/academy/discovery-template?kind=extras&id=${encodeURIComponent(id)}`),
+  decideExtra: (extraId: string, choice: string, opts: { field?: string; url?: string; sectionKey?: string } = {}) => call<{ ok: true; proposed?: string | null; note?: string; extras: TemplateExtra[] }>('/academy/discovery-template', json('POST', { action: 'decide_extra', extraId, choice, ...opts })),
+  templateSections: () => call<{ version: number; sections: TemplateSection[] }>('/academy/discovery-template?kind=sections'),
+  addTemplateSection: (title: string, help: string) => call<{ ok: true; key: string; version: number; sections: TemplateSection[] }>('/academy/discovery-template', json('POST', { action: 'add_section', title, help })),
   downloadUrl: (resourceId: string) => `/api/admin/academy/discovery-resources?id=${encodeURIComponent(resourceId)}&download=1`,
 };

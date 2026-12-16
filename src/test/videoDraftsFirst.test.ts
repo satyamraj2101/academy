@@ -24,7 +24,7 @@ function seed(record: object) {
 }
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:'); ctx.db = d1(sqlite);
-  for (const f of ['0030_ai_jobs.sql', '0034_lesson_reviews_versions.sql', '0037_video_workflow.sql', '0038_course_discovery.sql', '0044_plan_changes.sql', '0042_job_run_after.sql']) { try { sqlite.exec(sql(f)); } catch (e: any) { if (!/duplicate column|already exists/i.test(e.message)) throw e; } }
+  for (const f of ['0030_ai_jobs.sql', '0034_lesson_reviews_versions.sql', '0037_video_workflow.sql', '0038_course_discovery.sql', '0044_plan_changes.sql', '0042_job_run_after.sql', '0055_approved_lesson_versions.sql']) { try { sqlite.exec(sql(f)); } catch (e: any) { if (!/duplicate column|already exists/i.test(e.message)) throw e; } }
   sqlite.exec(`CREATE TABLE academy_modules (id TEXT, course_id TEXT, sort_order INT DEFAULT 1); CREATE TABLE academy_lessons (id TEXT, module_id TEXT, title TEXT, sort_order INT DEFAULT 1);
     CREATE TABLE IF NOT EXISTS academy_lesson_sections (id TEXT, lesson_id TEXT, section_type TEXT, sort_order INT, content TEXT, is_mandatory INT, created_at TEXT);
     INSERT INTO academy_modules (id, course_id) VALUES ('M1', 'C1'); INSERT INTO academy_lessons (id, module_id, title) VALUES ('L1', 'M1', 'Indemnity');

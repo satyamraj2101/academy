@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS academy_plan_changes (
   id TEXT PRIMARY KEY,
   discovery_id TEXT NOT NULL,
-  source TEXT NOT NULL,                      -- sync-pull | import | ai | lesson | video | mcp
+  source TEXT NOT NULL,                      -- sync-pull | import | ai | lesson | video | mcp | template | extra
   summary TEXT NOT NULL DEFAULT '',
   why TEXT NOT NULL DEFAULT '',              -- the reason given when it was proposed
   base_version INTEGER NOT NULL,             -- the plan version it was worked out from

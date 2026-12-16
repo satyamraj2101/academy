@@ -28,6 +28,7 @@ const academyNavItems = [
   { path: '/admin/academy/courses', label: 'Courses', icon: BookOpen },
   ...(__TARGET__ === 'school' ? [{ path: '/admin/academy/incoming', label: 'Incoming courses', icon: Inbox }] : []),
   { path: '/admin/academy/grading', label: 'Grading Desk', icon: CheckCircle },
+  { path: '/admin/academy/learner-stats', label: 'Learner stats', icon: BarChart3 },
   ...(__TARGET__ === 'studio' ? [{ path: '/admin/academy/ai-engine', label: 'AI Engine', icon: Cpu }] : []),
   { path: '/admin/academy/certificates', label: 'Certificates', icon: Award },
   { path: '/admin/academy/users', label: 'Users', icon: Users },

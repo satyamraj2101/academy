@@ -7,6 +7,8 @@ export interface IVCheckpoint { sceneId: string; question: string; options: stri
 export interface IVContent {
   v: 1; videoId: string; title: string; src: string; srcPlain?: string | null; captionsSrc?: string | null; captions?: IVCaption[]; captionTracks?: { lang: string; label: string; src: string }[]; audioTracks?: { lang: string; label: string; src: string }[]; audioLang?: string; captionsLang?: string; duration: number;
   stations: { id: string; name: string }[]; chapters: IVChapter[]; checkpoints: IVCheckpoint[];
+  /** Timed buttons the creator placed (B1). */
+  buttons?: import('../../functions/api/academy/_interactiveVideo').VideoButton[];
 }
 export interface IVCaption { start: number; end: number; text: string; who?: 'lily' }
 /** The caption to show at time t (captions are sorted by start). */

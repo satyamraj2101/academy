@@ -42,7 +42,7 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
     try {
       const texts = await Promise.all(used.map(async r => ({ id: r.id, name: r.name, text: (await discoveryApi.resourceText(r.id)).text || '' })));
       const p = proposalFromDocuments(texts);
-      if (p) setDirect(p); else toast.error('These documents do not number their units and lessons, so use "Draft the outline".');
+      if (p) setDirect(p); else toast.error('These documents have no numbered units, headings or slides to follow, so use "Draft the outline".');
     } catch (e) { toast.error(parseError(e).message); } finally { setReading(false); }
   };
 
@@ -134,7 +134,7 @@ export function DraftStudio({ doc, resources, job, update, flush }: Props) {
       {used.some(wasCut) && <p role="alert" className="flex gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /> {used.filter(wasCut).map(r => r.name).join(', ')} was cut short when it was uploaded, so most of it is missing. Remove it on the Resources tab and add it again.</p>}
       {usable.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2">
-          <p className="flex-1 min-w-[16rem] text-sm text-slate-800">Does your document already list units and lessons? Take them exactly as written: instant, and nothing is invented.</p>
+          <p className="flex-1 min-w-[16rem] text-sm text-slate-800">Does your document already list units and lessons, or have headings or slides? Take them as written: instant, and nothing is invented.</p>
           <button type="button" className={BTN_PRIMARY} disabled={reading} onClick={() => void readStraight()}>{reading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden />} Use the document's outline</button>
         </div>
       )}
@@ -203,6 +203,7 @@ function ProposalReview({ p, doc, update, onClose, onRedo }: { p: Proposal; doc:
         <div>
           <h2 id="dp-title" className="text-base font-medium text-slate-900">The proposed outline{p.title ? `: ${p.title}` : ''}</h2>
           <p className="text-xs text-slate-500 mt-0.5">{p.modules.length} modules, {p.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons. Nothing has changed in your outline until you use it.</p>
+          {p.note && <p className="text-xs text-slate-600 mt-1">{p.note}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={BTN_QUIET} onClick={onRedo}>Draft again with other settings</button>

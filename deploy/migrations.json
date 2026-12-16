@@ -64,6 +64,34 @@
     {
       "file": "0051_modal_billing.sql",
       "why": "Real Modal spend per workspace (AI Engine page)"
+    },
+    {
+      "file": "0053_video_button_suggestions.sql",
+      "why": "Suggested video buttons waiting for approval (authoring)"
+    },
+    {
+      "file": "0054_discovery_template.sql",
+      "why": "Discovery template sections and the pending tray of extra sections (authoring)"
+    },
+    {
+      "file": "0055_approved_lesson_versions.sql",
+      "why": "Approved lesson versions are kept in the history (authoring)"
+    },
+    {
+      "file": "0056_edit_presence.sql",
+      "why": "Who has a lesson open in the editor (authoring)"
+    },
+    {
+      "file": "0057_goal_links.sql",
+      "why": "Which learning goals each quiz question tests (authoring)"
+    },
+    {
+      "file": "0058_lesson_sources.sql",
+      "why": "Where lesson material came from, its permission, screen versions and checks (authoring)"
+    },
+    {
+      "file": "0059_plan_templates.sql",
+      "why": "Course templates a new discovery starts from (authoring)"
     }
   ],
   "mixed": [

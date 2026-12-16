@@ -1,3 +1,4 @@
+import { VideoButtonsOverlay } from './VideoButtons';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bird, BookOpen, Captions, Languages, MessageCircle, Minus, Plus, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
@@ -21,6 +22,10 @@ interface Props {
   onNext?: () => void;
   /** Why the next lesson is still closed (what is left to do). While set, the end card explains this instead of offering the next lesson. */
   nextLocked?: string;
+  /** false for a visitor who has not enrolled (a free preview): only then is an enroll button shown (B6). */
+  enrolled?: boolean;
+  /** Where an enroll button goes. */
+  enrollUrl?: string;
   /** Takes the student to the lesson's list of what is still open. */
   onShowChecklist?: () => void;
 }
@@ -81,7 +86,7 @@ const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], [
 
 type Side = { open: boolean; pinned: boolean; tab: 'chapters' | 'terms' };
 
-export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave, onNext, nextLocked, onShowChecklist }: Props) {
+export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave, onNext, nextLocked, onShowChecklist, enrolled = true, enrollUrl }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -441,6 +446,8 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
               </div>
             ) : null;
           })()}
+
+          {!quiz && !ended && !side.open && <VideoButtonsOverlay buttons={content.buttons} now={now} enrolled={enrolled} enrollUrl={enrollUrl} />}
 
           {!playing && !quiz && !side.open && !ended && (
             <button onClick={togglePlay} aria-label="Play video" className="absolute inset-0 m-auto h-16 w-16 rounded-full bg-slate-950/70 hover:bg-slate-950/85 ring-1 ring-white/20 text-white inline-flex items-center justify-center transition-colors focus-visible:outline-sky-400">

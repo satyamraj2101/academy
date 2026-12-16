@@ -31,6 +31,7 @@ const AcademyHomeComponent = lazy(() => import('./pages/academy/AcademyHome').th
 const CoursesComponent = lazy(() => import('./pages/academy/Courses').then(m => ({ default: m.CoursesComponent })));
 const CourseDetailComponent = lazy(() => import('./pages/academy/CourseDetail').then(m => ({ default: m.CourseDetailComponent })));
 const CoursePlayerComponent = lazy(() => import('./pages/academy/CoursePlayer').then(m => ({ default: m.CoursePlayerComponent })));
+const PreviewLessonComponent = lazy(() => import('./pages/academy/PreviewLesson').then(m => ({ default: m.PreviewLessonComponent })));
 const QuizPlayerComponent = lazy(() => import('./pages/academy/QuizPlayer').then(m => ({ default: m.QuizPlayerComponent })));
 const CertificationsComponent = lazy(() => import('./pages/academy/Certifications').then(m => ({ default: m.CertificationsComponent })));
 const DashboardComponent = lazy(() => import('./pages/academy/Dashboard').then(m => ({ default: m.DashboardComponent })));
@@ -271,6 +272,7 @@ function AppLayout() {
                 <Route path="/" element={<AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} />} />
                 <Route path="/courses" element={<CoursesComponent onOpenProposalModal={openProposalModal} />} />
                 <Route path="/courses/:id" element={<CourseDetailComponent />} />
+                <Route path="/preview/:lessonId" element={<PreviewLessonComponent />} />
                 <Route path="/course-player/:courseId/lesson/:lessonId" element={<ProtectedRoute><CoursePlayerComponent /></ProtectedRoute>} />
                 <Route path="/quiz-player/:id" element={<ProtectedRoute><QuizPlayerComponent /></ProtectedRoute>} />
                 <Route path="/certifications" element={<CertificationsComponent />} />

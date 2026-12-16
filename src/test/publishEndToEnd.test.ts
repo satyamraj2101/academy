@@ -41,7 +41,7 @@ beforeEach(async () => {
   const video = new TextEncoder().encode('fake video bytes'); await devBucket.put('videos/l1.mp4', video.buffer, { customMetadata: { sha256: await sha256Hex(video.buffer as ArrayBuffer) } });
   dev.sqlite.exec(`INSERT INTO academy_courses (id, title, description, level, duration, price_usd, price_inr, category, has_certification, status, is_published, created_at, updated_at) VALUES ('C1', 'Contract basics', 'A short course on how contracts work in practice.', 'Beginner', '2 weeks', 20, 1700, 'CLM', 1, 'draft', 0, 'now', 'now');
     INSERT INTO academy_modules (id, course_id, title, description, sort_order, is_published) VALUES ('M1', 'C1', 'Risk', 'Risk clauses', 1, 1);
-    INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published) VALUES ('L1', 'M1', 'Indemnity', 'blocks', 1, 1);
+    INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published, is_preview) VALUES ('L1', 'M1', 'Indemnity', 'blocks', 1, 1, 1);
     INSERT INTO academy_quizzes (id, course_id, module_id, title, passing_score) VALUES ('Q1', 'C1', 'M1', 'Risk quiz', 70);
     INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order) VALUES ('QQ1', 'Q1', 'Who pays?', 'mcq', '["The indemnifier","The other party"]', 'The indemnifier', 'x', 1, 1);
     INSERT INTO academy_lesson_reviews VALUES ('L1', 'satyam@x.com', '2026-06-01T00:00:00Z', NULL);`);
