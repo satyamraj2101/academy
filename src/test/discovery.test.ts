@@ -38,9 +38,48 @@ describe('cleaning a document', () => {
   it('enforces the limits and reports what it dropped', () => {
     const many = { modules: Array.from({ length: 20 }, (_, i) => ({ title: `M${i}`, lessons: Array.from({ length: 30 }, (_, j) => ({ title: `L${j}` })) })) };
     const { doc, problems } = cleanDoc(many);
-    expect(doc.modules.length).toBe(LIMITS.modules);
-    expect(lessonsOf(doc).length).toBeLessThanOrEqual(LIMITS.lessons);
-    expect(problems.length).toBeGreaterThan(0);
+    expect(lessonsOf(doc).length).toBe(LIMITS.lessons);
+    expect(doc.modules.every(m => m.lessons.length > 0)).toBe(true);
+    expect(problems.join(' ')).toMatch(/at most 300 lessons/);
+  });
+  it('has no module limit', () => {
+    expect(Number.isFinite(LIMITS.modules)).toBe(false);
+    const { doc, problems } = cleanDoc({ modules: Array.from({ length: 30 }, (_, i) => ({ title: `M${i}`, lessons: [{ title: `L${i}` }] })) });
+    expect(doc.modules.length).toBe(30);
+    expect(problems).toEqual([]);
+  });
+  it('fits an 18-module plan with 160 lessons and 478 glossary terms, without problems', () => {
+    const big = {
+      brief: { duration: 'About 15.7 hours: 18 modules, 160 lessons of 5 to 8 min', tone: 'Plain, friendly and patient. Explain why before how and define terms before use. No marketing or exclamation marks.' },
+      modules: Array.from({ length: 18 }, (_, i) => ({ title: `M${i}`, description: `About ${i}`, lessons: Array.from({ length: i < 16 ? 9 : 8 }, (_, j) => ({ title: `L${i}.${j}`, mistake: 'A common slip.' })) })),
+      glossary: Array.from({ length: 478 }, (_, i) => ({ term: `Term ${i}`, definition: `Meaning ${i}` })),
+    };
+    const { doc, problems } = cleanDoc(big);
+    expect(problems).toEqual([]);
+    expect(doc.modules.length).toBe(18);
+    expect(lessonsOf(doc).length).toBe(160);
+    expect(doc.glossary.length).toBe(478);
+    expect(doc.brief.duration).toBe(big.brief.duration);
+    expect(doc.brief.tone).toBe(big.brief.tone);
+  });
+  it('reports what it cuts instead of cutting silently', () => {
+    const { doc, problems } = cleanDoc({
+      brief: { tone: 'x'.repeat(700) },
+      modules: [{ title: 'M', lessons: [{ title: 'Long one', example: 'e'.repeat(3100) }] }],
+      glossary: Array.from({ length: LIMITS.glossary + 5 }, (_, i) => ({ term: `T${i}`, definition: 'd' })),
+    });
+    expect(doc.brief.tone.length).toBe(600);
+    expect(doc.glossary.length).toBe(LIMITS.glossary);
+    expect(problems.join('\n')).toMatch(/tone was cut to 600/);
+    expect(problems.join('\n')).toMatch(/"Long one" \(example\)/);
+    expect(problems.join('\n')).toMatch(/5 were dropped/);
+  });
+  it('does not keep a module emptied by the lesson limit', () => {
+    const mods = Array.from({ length: 4 }, (_, i) => ({ title: `M${i}`, lessons: Array.from({ length: 40 }, (_, j) => ({ title: `L${j}` })) }));
+    const { doc } = cleanDoc({ modules: [...mods, ...mods, { title: 'Late', lessons: [{ title: 'x' }] }] });
+    expect(lessonsOf(doc).length).toBe(LIMITS.lessons);
+    expect(doc.modules.some(m => m.lessons.length === 0)).toBe(false);
+    expect(doc.modules.map(m => m.title)).not.toContain('Late');
   });
   it('drops glossary duplicates and empty entries', () => {
     const { doc } = cleanDoc({ glossary: [{ term: 'A', definition: 'x' }, { term: 'a', definition: 'y' }, { term: '', definition: 'z' }, { term: 'B' }] });
@@ -117,6 +156,28 @@ describe('export and import', () => {
     expect(m.doc.requirements.must).toContain('Termination for convenience');
     expect(m.doc.modules[0].lessons[0].keyPoints[0]).toBe('Who pays and how much');
     expect(m.doc.modules[0].lessons[0].id).toBe('les_1');
+  });
+
+  it('reads a "## Mistake" heading and a module "## Description" section', () => {
+    const d = sample();
+    const f = exported(d);
+    f['modules/03-closing/module.md'] = '# Closing the deal\n\n## Description\n\nSigning and filing.\n\n## Objectives\n\n- Sign it\n';
+    f['modules/03-closing/01-signing.md'] = '# Signing\n\n## Summary\n\nHow signatures are collected and stored for the record.\n\n## Mistake\n\nSending the wrong version.\n';
+    const m = merge(d, f);
+    const mod = m.doc.modules.find(x => x.title === 'Closing the deal')!;
+    expect(mod.description).toBe('Signing and filing.');
+    expect(mod.objectives).toEqual(['Sign it']);
+    expect(mod.lessons[0].mistake).toBe('Sending the wrong version.');
+    expect(mod.lessons[0].notes).toBe('');
+  });
+
+  it('shows in the preview what saving would drop or cut', () => {
+    const d = sample();
+    const f = exported(d);
+    f['brief.md'] = f['brief.md'].replace('4 weeks', 'w'.repeat(400));
+    const m = merge(d, f);
+    expect(m.problems.join(' ')).toMatch(/duration was cut to 300/);
+    expect(merge(d, exported(d)).problems).toEqual([]);
   });
 
   it('adds a lesson and a module from new files, without ids', () => {

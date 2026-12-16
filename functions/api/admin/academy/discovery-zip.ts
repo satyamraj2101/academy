@@ -89,7 +89,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const removals = form.get('applyRemovals') === '1';
   const merged = mergeImport(d.doc, parsed, { applyRemovals: removals, resourceIds: d.resources.map(r => r.id) }, d.resources);
   const rd = readiness(merged.doc);
-  const base = { changes: merged.changes, issues: parsed.issues, readiness: { score: rd.score, ready: rd.ready }, baseVersion: d.row.version, fromVersion: parsed.manifest?.version ?? null, newResources: merged.newResources.length };
+  const base = { changes: merged.changes, issues: [...parsed.issues, ...merged.problems], readiness: { score: rd.score, ready: rd.ready }, baseVersion: d.row.version, fromVersion: parsed.manifest?.version ?? null, newResources: merged.newResources.length };
   if (form.get('apply') !== '1') return corsResponse({ ...base, applied: false });
 
   const version = Number(form.get('version'));
