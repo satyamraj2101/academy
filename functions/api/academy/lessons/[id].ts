@@ -1,5 +1,6 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { lessonIsOpenFor } from '../_lessonGate';
+import { USER_TTL_SECONDS, signLesson } from '../_media';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -29,7 +30,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
   // Check enrollment unless it's a preview lesson
   let enrollment: any = null;
   if (!lesson.is_preview) {
-    enrollment = await db.prepare('SELECT id, enrolled_at FROM academy_enrollments WHERE user_id = ? AND course_id = ? AND status = "active"')
+    enrollment = await db.prepare('SELECT id, enrolled_at FROM academy_enrollments WHERE user_id = ? AND course_id = ? AND status = \'active\'')
       .bind(user.id, lesson.course_id).first();
 
     if (!enrollment) {
@@ -75,12 +76,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     try { const { scriptSrc: _hidden, ...rest } = JSON.parse(s.content); return { ...s, content: JSON.stringify(rest) }; } catch { return s; }
   });
 
+  // The video, voice and caption addresses go out as signed links tied to this learner's login (ISS-025, ISS-026); a copied link does not work for anyone else and soon stops working.
+  const secret = env.ACADEMY_JWT_SECRET;
+  const signed = secret ? await signLesson(secret, { video_url: lesson.video_url }, forLearner as any[], { kind: 'user', id: user.id }, USER_TTL_SECONDS) : { lesson: { video_url: lesson.video_url }, sections: forLearner as any[] };
+
   return new Response(JSON.stringify({
     success: true,
     lesson: {
       ...lesson,
+      video_url: signed.lesson.video_url,
       completed: progress ? !!progress.completed : false,
-      sections: forLearner
+      sections: signed.sections
     }
   }), { status: 200, headers: CORS_HEADERS });
 };

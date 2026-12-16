@@ -237,12 +237,9 @@ export function CourseDetailComponent() {
     return true;
   };
 
+  // A free preview opens for anyone, with no account (A8): enrolled learners go to the course player, everyone else to the open preview page.
   const handlePreviewLesson = (lessonId: string) => {
-    if (!user) {
-      openAuth('signin', { redirect: `/course-player/${course.id}/lesson/${lessonId}` });
-      return;
-    }
-    navigate(`/course-player/${course.id}/lesson/${lessonId}`);
+    navigate(enrollment ? `/course-player/${course.id}/lesson/${lessonId}` : `/preview/${lessonId}`);
   };
 
   const handleEnrollConfirm = async () => {

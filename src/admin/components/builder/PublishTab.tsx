@@ -1,3 +1,4 @@
+import { adminFetch } from '../../hooks/useD1Query';
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ExternalLink, Loader2, RefreshCw, Send, Sparkles } from 'lucide-react';
 import { toast } from '../../../lib/toast';
@@ -47,7 +48,7 @@ export function PublishTab({ courseId }: { courseId: string }) {
         {block.length > 0 && (
           <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 space-y-2" role="alert">
             <p className="text-sm font-medium text-rose-900">{block.length} thing{block.length === 1 ? '' : 's'} to fix before this can be published</p>
-            <ul className="space-y-1 text-sm text-rose-900">{block.map(f => <li key={f.id}>{f.text}{f.lessons.length ? <span className="text-rose-700"> ({f.lessons.join(', ')}{f.lessons.length >= 6 ? ', …' : ''})</span> : null}</li>)}</ul>
+            <ul className="space-y-1 text-sm text-rose-900">{block.map(f => <li key={f.id}>{f.text}{f.lessons.length ? <span className="text-rose-700"> ({f.lessons.join(', ')}{f.lessons.length >= 6 ? ', …' : ''})</span> : null}{f.id === 'no-preview' && <> <button type="button" className="underline font-medium" disabled={!!busy} onClick={() => void run('preview', async () => { const r = await adminFetch('/academy/course-preview', { method: 'POST', body: JSON.stringify({ courseId, action: 'default' }) }) as { note: string }; toast.success(r.note); })}>Use the first lesson with a video</button></>}</li>)}</ul>
           </div>
         )}
         {warn.length > 0 && (

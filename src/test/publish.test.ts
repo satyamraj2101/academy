@@ -11,7 +11,7 @@ const TEXT = 'An indemnity clause makes one party pay for the loss of the other.
 function seedCourse(sqlite: any, over: { l2Text?: string; extraLesson?: boolean } = {}) {
   sqlite.exec(`INSERT INTO academy_courses (id, title, description, level, duration, price_usd, price_inr, category, has_certification, status, is_published, created_at, updated_at) VALUES ('C1', 'Contract basics', 'A short course on how contracts work in practice.', 'Beginner', '2 weeks', 20, 1700, 'CLM', 1, 'draft', 0, 'now', 'now');
     INSERT INTO academy_modules (id, course_id, title, description, sort_order, is_published) VALUES ('M1', 'C1', 'Risk', 'Risk clauses', 1, 1);
-    INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published) VALUES ('L1', 'M1', 'Indemnity', 'blocks', 1, 1), ('L2', 'M1', 'Liability', 'blocks', 2, 1);`);
+    INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published, is_preview) VALUES ('L1', 'M1', 'Indemnity', 'blocks', 1, 1, 1), ('L2', 'M1', 'Liability', 'blocks', 2, 1, 0);`);
   sqlite.prepare("INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES ('s1', 'L1', 'markdown', 1, ?, 1, 'now'), ('s2', 'L1', 'interactive_video', 2, ?, 0, 'now'), ('s3', 'L2', 'markdown', 1, ?, 1, 'now')")
     .run(TEXT, JSON.stringify({ src: '/api/assets/videos/l1.mp4', videoId: 'v1', chapters: [{ id: 'a', start: 0, end: 30 }], captions: [{ start: 0, end: 2, text: 'Hello.' }] }), over.l2Text ?? TEXT);
   sqlite.exec(`INSERT INTO academy_quizzes (id, course_id, module_id, title, passing_score) VALUES ('Q1', 'C1', 'M1', 'Risk quiz', 70);
