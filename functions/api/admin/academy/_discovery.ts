@@ -26,9 +26,11 @@ export interface DTerm { term: string; definition: string }
 export interface DBrief { topic: string; audience: string; level: string; goal: string; duration: string; tone: string }
 export interface DRequirements { must: string[]; avoid: string[]; examples: string[]; facts: string[] }
 /** The course's example world, edited as fields (read from "Real examples" when empty): companies, recurring people, the asking character (Lily by default), running examples, a blocklist. */
+/** The looks the asking character can have (the same names as oracle-runner/src/stage/lily.mjs; a test keeps them equal). */
+export const ASKER_LOOKS = ['lily', 'priya', 'ananya', 'omar', 'mei', 'sam'] as const;
 export interface DWorld {
   companies: { name: string; about: string }[]; people: { name: string; role: string; appears: string }[];
-  asker: { name: string; role: string; how: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
+  asker: { name: string; role: string; how: string; look: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
 }
 export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[]; world?: DWorld }
 
@@ -126,7 +128,7 @@ export function cleanDoc(raw: unknown): CleanResult {
     const world: DWorld = {
       companies: arr(w.companies, 30).map((c: any) => ({ name: oneLine(c?.name, 80), about: oneLine(c?.about, 160) })).filter(c => c.name),
       people: arr(w.people, 30).map((p: any) => ({ name: oneLine(p?.name, 80), role: oneLine(p?.role, 80), appears: oneLine(p?.appears, 200) })).filter(p => p.name),
-      asker: w.asker && oneLine(w.asker.name, 40) ? { name: oneLine(w.asker.name, 40), role: oneLine(w.asker.role, 80), how: oneLine(w.asker.how, 200) } : null,
+      asker: w.asker && oneLine(w.asker.name, 40) ? { name: oneLine(w.asker.name, 40), role: oneLine(w.asker.role, 80), how: oneLine(w.asker.how, 200), look: (ASKER_LOOKS as readonly string[]).includes(w.asker.look) ? w.asker.look : 'lily' } : null,
       running: arr(w.running, 12).map((x: any) => ({ fromModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.fromModule)) || 1)), toModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.toModule)) || 1)), text: oneLine(x?.text, 200) })).filter(x => x.text && x.toModule >= x.fromModule),
       blocklist: arr(w.blocklist, 60).map((x: unknown) => oneLine(x, 60)).filter(Boolean),
     };
