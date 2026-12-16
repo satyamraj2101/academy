@@ -106,6 +106,8 @@ export interface TemplatePreview {
 export interface TemplateExtra { id: string; name: string; reason: string; content: string; status: 'pending' | 'decided' | 'dismissed'; decision: { choice: string; field?: string; url?: string; sectionKey?: string; proposal?: string | null } | null; createdBy: string | null; createdAt: string; decidedBy: string | null; decidedAt: string | null; fit: TemplateFit }
 export interface TemplateSection { key: string; title: string; help: string; version: number }
 
+export interface PlanTemplateRow { id: string; name: string; description: string; builtIn: boolean; createdBy: string | null; createdAt: string | null; modules: number; lessons: number; outline: string[] }
+
 export const discoveryApi = {
   list: () => call<{ sessions: SessionRow[] }>('/academy/discovery').then(r => r.sessions),
   get: (id: string) => call<Session>(`/academy/discovery?id=${encodeURIComponent(id)}`),
@@ -119,6 +121,11 @@ export const discoveryApi = {
     call<{ dryRun?: boolean; direction: 'push' | 'pull'; created?: { modules: number; lessons: number }; added?: { modules: number; lessons: number }; updated: number | { modules: number; lessons: number }; notes: string[]; version?: number; proposed?: string | null; summary?: string }>('/academy/discovery', json('POST', { action: 'sync-course', id, version, direction, dryRun })),
   /** A plan for a course that was made without a discovery. */
   adoptCourse: (courseId: string) => call<{ id: string; version: number; added: { modules: number; lessons: number } }>('/academy/discovery', json('POST', { action: 'adopt-course', courseId })),
+  /** ST10: course templates a new plan starts from. */
+  planTemplates: () => call<{ templates: PlanTemplateRow[] }>('/academy/plan-templates').then(r => r.templates),
+  startFromTemplate: (templateId: string, title: string) => call<{ id: string }>('/academy/plan-templates', json('POST', { action: 'start', templateId, title })),
+  saveAsTemplate: (discoveryId: string, name: string, description: string) => call<{ id: string }>('/academy/plan-templates', json('POST', { action: 'save', discoveryId, name, description })),
+  deleteTemplate: (id: string) => call<{ ok: true }>('/academy/plan-templates', json('POST', { action: 'delete', id })),
   createCourse: (id: string, version: number) => call<{ courseId: string; modules: number; lessons: number }>('/academy/discovery', json('POST', { action: 'create-course', id, version })),
 
   addFile: (discoveryId: string, file: File, note = '') => call<{ id: string; extracted: string; chars: number }>('/academy/discovery-resources', form({ discoveryId, file, note })),

@@ -88,6 +88,10 @@
     {
       "file": "0058_lesson_sources.sql",
       "why": "Where lesson material came from, its permission, screen versions and checks (authoring)"
+    },
+    {
+      "file": "0059_plan_templates.sql",
+      "why": "Course templates a new discovery starts from (authoring)"
     }
   ],
   "mixed": [

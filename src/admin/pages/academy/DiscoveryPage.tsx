@@ -5,6 +5,7 @@ import { toast } from '../../../lib/toast';
 import { adminFetch } from '../../hooks/useD1Query';
 import { discoveryApi, parseError, type SessionRow } from '../../components/discovery/discoveryApi';
 import { BTN_PRIMARY, CARD, Chip, INPUT } from '../../components/discovery/ui';
+import { StartFromTemplate } from '../../components/discovery/PlanTemplates';
 
 const STEPS = [
   ['Describe', 'Write the brief: who the course is for, the goal, what it must and must not cover.'],
@@ -69,6 +70,7 @@ export default function DiscoveryPage() {
           <input id="d-title" className={INPUT} value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !busy) void start(); }} placeholder="What is the course about? For example: Contract redlining fundamentals" />
           <button type="button" className={`${BTN_PRIMARY} shrink-0`} disabled={busy} onClick={() => void start()}>{busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : null} Start the discovery</button>
         </div>
+        <StartFromTemplate title={title} onStarted={id => navigate(`/admin/academy/courses/discovery/${id}`)} />
         <p className="text-xs text-slate-500">Already have a plan, or want it quick? <Link className="underline underline-offset-2" to="/admin/academy/courses/wizard">Generate a course with AI</Link> or <Link className="underline underline-offset-2" to="/admin/academy/courses/new">create an empty course</Link>.</p>
       </section>
 
