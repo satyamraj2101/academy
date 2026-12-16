@@ -41,7 +41,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const job = await db.prepare(`
     UPDATE academy_ai_jobs
-    SET status = 'running', attempts = attempts + 1, locked_until = ?, started_at = COALESCE(started_at, ?)
+    SET status = 'running', attempts = attempts + 1, locked_until = ?, started_at = COALESCE(started_at, ?),
+        payload = CASE WHEN ? <> '' THEN json_set(payload, '$.ranOn', ?) ELSE payload END   -- remember which workspace took it, for the workspaces table
     WHERE id = (
       SELECT id FROM academy_ai_jobs
       WHERE ((status = 'queued' AND (run_after IS NULL OR run_after <= ?)) OR (status = 'running' AND locked_until < ? AND attempts < ?))${typeFilter}
@@ -50,7 +51,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       ORDER BY created_at LIMIT 1
     )
     RETURNING *
-  `).bind(lease, nowIso, nowIso, nowIso, MAX_ATTEMPTS, ...types, account).first() as any;
+  `).bind(lease, nowIso, account, account, nowIso, nowIso, MAX_ATTEMPTS, ...types, account).first() as any;
 
   if (!job) return corsResponse({ job: null });
   const j = (s: string | null) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };

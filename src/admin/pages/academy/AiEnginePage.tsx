@@ -10,9 +10,10 @@ import { AccountsTab } from '../../components/engine/AccountsTab';
 import { CapacityTab } from '../../components/engine/CapacityTab';
 import { QueueTab } from '../../components/engine/QueueTab';
 import { SpendTab } from '../../components/engine/SpendTab';
+import { ModalTab, useWorkspaces } from '../../components/engine/ModalTab';
 import { ago, attention, type Tab } from '../../components/engine/engineView';
 
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['accounts', 'Accounts and keys'], ['capacity', 'Capacity'], ['queue', 'Queue and jobs'], ['failures', 'Failures'], ['spend', 'Spend and settings']];
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['accounts', 'Accounts and keys'], ['modal', 'Modal workspaces'], ['capacity', 'Capacity'], ['queue', 'Queue and jobs'], ['failures', 'Failures'], ['spend', 'Spend and settings']];
 const fromHash = (): Tab => { const h = (typeof window !== 'undefined' ? window.location.hash : '').replace('#', ''); return (TABS.find(t => t[0] === h)?.[0]) || 'overview'; };
 
 /** The AI engine: one screen of key numbers, then a tab each for accounts, capacity, the queue, failures, and spend. */
@@ -26,6 +27,7 @@ export default function AiEnginePage() {
   const timer = useRef<number | undefined>(undefined);
   const reportedAt = useRef<string | undefined>(undefined);
   const { data: failures, reload: reloadFailures } = useFailures();
+  const ws = useWorkspaces();
 
   useEffect(() => { const on = () => setTabState(fromHash()); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   useEffect(() => { document.getElementById(`eng-tab-${tab}`)?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }, [tab]);
@@ -59,7 +61,7 @@ export default function AiEnginePage() {
 
   const reported = e.snapshot?.updatedAt;
   const stale = reported && Date.now() - new Date(reported).getTime() > 24 * 3600_000;
-  const needs = attention(e, failures).filter(i => i.level !== 'info').length;
+  const needs = attention(e, failures, Date.now(), ws.rows).filter(i => i.level !== 'info').length;
 
   return (
     <div className="w-full max-w-[1600px] mx-auto space-y-6 pb-16">
@@ -91,8 +93,9 @@ export default function AiEnginePage() {
       </div></div>
 
       <div id="eng-panel" role="tabpanel" aria-labelledby={`eng-tab-${tab}`}>
-        {tab === 'overview' && <OverviewTab e={e} failures={failures} reloadFailures={reloadFailures} go={setTab} />}
+        {tab === 'overview' && <OverviewTab e={e} failures={failures} reloadFailures={reloadFailures} go={setTab} workspaces={ws.rows} />}
         {tab === 'accounts' && <AccountsTab e={e} reload={load} save={save} steps={steps} closeSteps={() => setSteps(null)} adding={adding} setAdding={setAdding} check={() => void check()} checking={checking} />}
+        {tab === 'modal' && <ModalTab w={ws} />}
         {tab === 'capacity' && <CapacityTab e={e} />}
         {tab === 'queue' && <QueueTab e={e} />}
         {tab === 'failures' && <FailuresPanel show="failures" />}

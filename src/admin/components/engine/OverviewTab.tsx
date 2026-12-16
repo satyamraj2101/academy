@@ -4,17 +4,17 @@ import { toast } from '../../../lib/toast';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip } from '../discovery/ui';
 import { errorText, type Engine } from './engineApi';
 import type { FailuresData } from './FailuresPanel';
-import { accountRows, attention, STATUS_TEXT, type AccountRow, type Status, type Tab } from './engineView';
+import { accountRows, attention, STATUS_TEXT, type AccountRow, type Status, type Tab, type WorkspaceRow } from './engineView';
 import { DataTable, type Column } from './DataTable';
 
 const LEVEL = { error: { Icon: AlertTriangle, tone: 'text-rose-700', label: 'Needs you' }, warn: { Icon: AlertTriangle, tone: 'text-amber-700', label: 'Look at this' }, info: { Icon: Info, tone: 'text-slate-500', label: 'For your information' } } as const;
 const post = (body: unknown) => adminFetch('/academy/failures', { method: 'POST', body: JSON.stringify(body) });
 
 /** One screen: is the engine running, what can it make, what does it cost, and what needs a person. */
-export function OverviewTab({ e, failures, reloadFailures, go }: { e: Engine; failures: FailuresData | null; reloadFailures: () => Promise<void>; go: (t: Tab) => void }) {
+export function OverviewTab({ e, failures, reloadFailures, go, workspaces = [] }: { e: Engine; failures: FailuresData | null; reloadFailures: () => Promise<void>; go: (t: Tab) => void; workspaces?: WorkspaceRow[] }) {
   const cap = e.capacity;
   const paused = !!failures?.paused.all;
-  const items = attention(e, failures);
+  const items = attention(e, failures, Date.now(), workspaces);
   const b = e.spend.budget;
   const rows = accountRows(e);
   const TONE: Record<Status, 'green' | 'red' | 'amber' | 'slate'> = { working: 'green', not_working: 'red', not_tested: 'slate', no_key: 'amber', off: 'slate' };

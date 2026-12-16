@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { existsSync } from 'node:fs';
 
 export default defineConfig({
-  define: { __TARGET__: JSON.stringify(process.env.APP_TARGET === 'school' ? 'school' : 'studio') },
+  define: { __TARGET__: JSON.stringify(process.env.APP_TARGET === 'school' ? 'school' : 'studio'), __RUNNER_SHA__: JSON.stringify('c'.repeat(40)) },
   plugins: [react()],
   resolve: { alias: { 'cloudflare:workers': new URL('./src/test/stubs/cloudflareWorkers.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') } },
   test: {

@@ -46,7 +46,7 @@ describe('the layout', () => {
   it('has a tab for each part, opens on the overview, and remembers the tab in the address', async () => {
     render(<AiEnginePage />);
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map(t => t.textContent?.replace(/\d+$/, ''))).toEqual(['Overview', 'Accounts and keys', 'Capacity', 'Queue and jobs', 'Failures', 'Spend and settings']);
+    expect(tabs.map(t => t.textContent?.replace(/\d+$/, ''))).toEqual(['Overview', 'Accounts and keys', 'Modal workspaces', 'Capacity', 'Queue and jobs', 'Failures', 'Spend and settings']);
     expect(screen.getByRole('tab', { name: /Overview/, selected: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Capacity' }));
     expect(window.location.hash).toBe('#capacity');

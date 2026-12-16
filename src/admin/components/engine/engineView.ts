@@ -1,5 +1,5 @@
 // What the AI Engine page shows, worked out from what the server sends. Pure functions, so the rules (what counts as working, what needs attention) are tested.
-import { PROVIDER_INFO, PROVIDERS, type Engine, type EngineAccount, type Provider } from './engineApi';
+import { PROVIDER_INFO, PROVIDERS, type Engine, type EngineAccount, type Provider, type WorkerProbe, type Workspace } from './engineApi';
 
 export const ago = (iso?: string | null, now = Date.now()) => {
   if (!iso) return 'never';
@@ -96,11 +96,18 @@ export const took = (j: { started_at?: string | null; finished_at?: string | nul
   return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`;
 };
 
-export type Tab = 'overview' | 'accounts' | 'capacity' | 'queue' | 'failures' | 'spend';
+export type Tab = 'overview' | 'accounts' | 'modal' | 'capacity' | 'queue' | 'failures' | 'spend';
+
+/** The commit that last changed the video worker, set when the site was built. Empty when unknown: a worker's build is then not compared. */
+declare const __RUNNER_SHA__: string | undefined;
+export const RUNNER_SHA: string = typeof __RUNNER_SHA__ === 'string' ? __RUNNER_SHA__ : '';
+
+/** A workspace as the tab and the overview see it: the database facts, the live probe when there is one, and the build check. */
+export interface WorkspaceRow extends Workspace { probe: WorkerProbe | null; version: 'current' | 'behind' | 'unknown' }
 export interface Attention { id: string; level: 'error' | 'warn' | 'info'; text: string; tab: Tab }
 
 /** What needs a person: the short list at the top of the overview. Most urgent first. */
-export function attention(e: Engine, failures: { paused?: { all: boolean }; summary?: { failed: number; parked: number; stuck: number; waiting: number }; repeats?: unknown[] } | null, now = Date.now()): Attention[] {
+export function attention(e: Engine, failures: { paused?: { all: boolean }; summary?: { failed: number; parked: number; stuck: number; waiting: number }; repeats?: unknown[] } | null, now = Date.now(), workspaces: WorkspaceRow[] = []): Attention[] {
   const out: Attention[] = [];
   const add = (a: Attention) => out.push(a);
   const rows = accountRows(e, now);
@@ -117,6 +124,11 @@ export function attention(e: Engine, failures: { paused?: { all: boolean }; summ
   const b = e.spend.budget;
   if (b?.state === 'over') add({ id: 'over', level: 'error', text: 'The monthly render budget is reached. New videos are refused.', tab: 'spend' });
   else if (b?.state === 'warn') add({ id: 'warn', level: 'warn', text: `The monthly render budget is ${b.pct}% used.`, tab: 'spend' });
+  for (const w of workspaces) {
+    if (w.probe?.state === 'unreachable') add({ id: `ws-down-${w.id}`, level: 'error', text: `Modal workspace ${w.id} cannot be reached: ${w.probe.message}`, tab: 'modal' });
+    else if (w.version === 'behind') add({ id: `ws-behind-${w.id}`, level: 'warn', text: `Modal workspace ${w.id} runs an older build than the site. Deploy it again.`, tab: 'modal' });
+    if (w.freeCreditUsd > 0 && w.creditLeftUsd / w.freeCreditUsd <= 0.1) add({ id: `ws-credit-${w.id}`, level: w.creditLeftUsd <= 0 ? 'error' : 'warn', text: `Modal workspace ${w.id} has ${w.creditLeftUsd <= 0 ? 'no' : 'almost no'} free credit left this month ($${w.creditLeftUsd.toFixed(2)}).`, tab: 'modal' });
+  }
   const s = failures?.summary;
   if (s?.failed) add({ id: 'failed', level: 'error', text: `${s.failed} job${s.failed === 1 ? '' : 's'} failed in the last day.`, tab: 'failures' });
   if (s?.parked) add({ id: 'parked', level: 'error', text: `${s.parked} job${s.parked === 1 ? ' is' : 's are'} parked after repeated failures.`, tab: 'failures' });

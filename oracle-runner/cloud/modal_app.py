@@ -49,6 +49,12 @@ def _deploy_sha() -> str:
     return sha if all(c in "0123456789abcdef" for c in sha) and len(sha) in (7, 40) else ""
 
 
+def _deployed_at() -> str:
+    """When this deployment was made (UTC, to the minute), so the workspaces table can show the last deploy. Not a secret."""
+    import datetime as _dt
+    return os.environ.get("DEPLOYED_AT", "").strip() or _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
 # Rough price of what one scene costs on this container size, for the dry-run estimate (USD per container-second).
 # 2 cores at $0.0000131 per core-second + 4 GiB at $0.00000222 per GiB-second. Check modal.com/pricing; a dry run is only a guide.
 USD_PER_CONTAINER_SECOND = 2 * 0.0000131 + 4 * 0.00000222
@@ -73,7 +79,7 @@ image = (
     .add_local_file(RUNNER / "cloud" / "render_plan.py", "/root/render_plan.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
-    .env({"ACADEMY_MODAL_ACCOUNT": _account_name(), "DEPLOY_SHA": _deploy_sha()})  # last, so the heavy layers above stay cached
+    .env({"ACADEMY_MODAL_ACCOUNT": _account_name(), "DEPLOY_SHA": _deploy_sha(), "DEPLOYED_AT": _deployed_at()})  # last, so the heavy layers above stay cached
 )
 
 work = modal.Volume.from_name("academy-work", create_if_missing=True)  # scripts persist here, so a paused run resumes later
@@ -505,7 +511,7 @@ def web():
     @api.get("/version")
     def version():
         """Which commit and account this worker was deployed from. No secrets."""
-        return {"sha": os.environ.get("DEPLOY_SHA", ""), "account": os.environ.get("ACADEMY_MODAL_ACCOUNT", "")}
+        return {"sha": os.environ.get("DEPLOY_SHA", ""), "account": os.environ.get("ACADEMY_MODAL_ACCOUNT", ""), "deployedAt": os.environ.get("DEPLOYED_AT", "")}
 
     return api
 

@@ -36,3 +36,23 @@ export const engineApi = {
   deleteKey: (provider: Provider, slot: number) => post({ action: 'delete-key', provider, slot }) as Promise<{ ok: true; note: string }>,
   check: () => post({ action: 'check', ...modalAccountBody() }) as Promise<{ jobId: string; started?: boolean; already?: boolean; workers?: number }>,
 };
+
+// ---- Modal workspaces (the "Modal workspaces" tab)
+export interface WorkerProbe { state: 'up' | 'waking' | 'unreachable' | 'unknown'; sha: string; account: string; deployedAt: string; ms: number; message: string }
+export interface Workspace {
+  id: string; slot: number; address: string;
+  running: { jobId: string; type: string; lesson: string; since: string | null }[]; rendering: number; gpusInUse: number;
+  videosThisMonth: number; creditUsedUsd: number; freeCreditUsd: number; creditLeftUsd: number;
+  lastJob: { type: string; status: string; at: string | null; error: string; lesson: string } | null;
+}
+export interface Workspaces {
+  workspaces: Workspace[]; unassignedVideos: number; freeCreditUsd: number; gpuLimit: number; gpusPerVideo: number; perVideoUsd: number; videosAtOnceEach: number;
+  next: { slot: number; url: string; token: string } | null; canAdd: boolean;
+}
+const wpost = (body: unknown) => adminFetch('/academy/ai-workspaces', { method: 'POST', body: JSON.stringify(body) });
+export const workspacesApi = {
+  get: () => adminFetch('/academy/ai-workspaces') as Promise<Workspaces>,
+  probe: (id: string) => wpost({ action: 'probe', id }) as Promise<{ id: string; probe: WorkerProbe }>,
+  wake: (id: string) => wpost({ action: 'wake', id }) as Promise<{ id: string; started: boolean; message: string }>,
+  checkNew: (name: string, address: string) => wpost({ action: 'check-new', name, address }) as Promise<{ name: string; address: string; probe: WorkerProbe; next: Workspaces['next'] }>,
+};
