@@ -24,6 +24,7 @@ import PartnersPage from './pages/academy/PartnersPage';
 import CouponsPage from './pages/academy/CouponsPage';
 import NotificationsPage from './pages/academy/NotificationsPage';
 import ReferralProgramPage from './pages/academy/ReferralProgramPage';
+import LearnerStatsPage from './pages/academy/LearnerStatsPage';
 
 
 // The studio (dev) and the school (prod) are separate builds. The authoring screens are only imported when building the studio:
@@ -113,6 +114,7 @@ function AdminAppInner() {
         )}
         {__TARGET__ === 'school' && <Route path="academy/incoming" element={<ProtectedRoute requireAdmin permission="academy.publish"><IncomingCoursesPage /></ProtectedRoute>} />}
         <Route path="academy/courses" element={<ProtectedRoute requireAdmin permission="academy"><CourseManagerPage /></ProtectedRoute>} />
+        <Route path="academy/learner-stats" element={<ProtectedRoute requireAdmin permission="academy"><LearnerStatsPage /></ProtectedRoute>} />
         <Route path="academy/grading" element={<ProtectedRoute requireAdmin permission="academy"><GradingDeskPage /></ProtectedRoute>} />
         <Route path="academy/certificates" element={<ProtectedRoute requireAdmin permission="academy"><CertificatesPage /></ProtectedRoute>} />
         <Route path="academy/users" element={<ProtectedRoute requireAdmin permission="academy"><UserManagementPage /></ProtectedRoute>} />
