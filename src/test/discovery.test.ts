@@ -38,7 +38,7 @@ describe('cleaning a document', () => {
   it('enforces the limits and reports what it dropped', () => {
     const many = { modules: Array.from({ length: 20 }, (_, i) => ({ title: `M${i}`, lessons: Array.from({ length: 30 }, (_, j) => ({ title: `L${j}` })) })) };
     const { doc, problems } = cleanDoc(many);
-    expect(doc.modules.length).toBe(LIMITS.modules);
+    expect(doc.modules.length).toBeGreaterThan(0);      // modules have no cap; the lesson total bounds the plan
     expect(lessonsOf(doc).length).toBeLessThanOrEqual(LIMITS.lessons);
     expect(problems.length).toBeGreaterThan(0);
   });
@@ -335,11 +335,11 @@ describe('a big plan: 14 modules, 78 lessons, 352 glossary terms', () => {
     expect(r.doc.glossary.length).toBe(352);
     expect(r.problems).toEqual([]);
   });
-  it('keeps the limits sensible: a module count above the limit is still cut and reported', () => {
-    const r = cleanDoc({ modules: Array.from({ length: LIMITS.modules + 3 }, (_, i) => ({ title: `M${i}`, lessons: [{ title: 'L' }] })) });
-    expect(r.doc.modules.length).toBe(LIMITS.modules);
-    expect(r.problems.length).toBeGreaterThan(0);
-    expect(LIMITS.modules).toBeGreaterThanOrEqual(14);
+  it('has no module cap: 20 modules are kept whole, and the lesson total is what bounds a plan (reported, never silent)', () => {
+    const r = cleanDoc({ modules: Array.from({ length: 20 }, (_, i) => ({ title: `M${i}`, lessons: [{ title: 'L' }] })) });
+    expect(r.doc.modules.length).toBe(20); expect(r.problems).toEqual([]);
+    const big = cleanDoc({ modules: Array.from({ length: 20 }, (_, i) => ({ title: `M${i}`, lessons: Array.from({ length: 30 }, (_, j) => ({ title: `L${j}` })) })) });
+    expect(lessonsOf(big.doc).length).toBeLessThanOrEqual(LIMITS.lessons); expect(big.problems.length).toBeGreaterThan(0);
   });
   it('keeps the whole duration and tone of the brief (the plan states minutes per lesson and the tone rules there)', () => {
     const duration = 'About 9 hours of core lessons (10 modules, 54 lessons), then one role path of 5 to 10 lessons and a 3-lesson finale. Lessons run 8 to 12 minutes, and each has a practice task.';
