@@ -38,7 +38,7 @@ export function useWorkspaces() {
   const rows: WorkspaceRow[] = useMemo(() => (data?.workspaces || []).map(w => {
     const p = probes[w.id];
     const probe = p && p !== 'checking' ? p : null;
-    return { ...w, probe, version: probe?.state === 'up' ? versionState(probe.sha, RUNNER_SHA) : 'unknown' };
+    return { ...w, probe, version: probe?.state === 'up' ? (probe.sha ? versionState(probe.sha, RUNNER_SHA) : 'behind') : 'unknown' };   // an answering worker that reports no build is an older one
   }), [data, probes]);
   return { data, rows, probes, error, reload: load, probeOne, probeAll };
 }
