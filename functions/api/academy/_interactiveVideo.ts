@@ -65,6 +65,9 @@ export interface VideoContent {
   checkpoints: VideoCheckpoint[];
   /** Timed buttons the creator placed (B1). Suggestions wait elsewhere until a person approves them (B4). */
   buttons?: VideoButton[];
+  /** X10: the picture shown before the video plays, a frame taken from one of the script's scenes, and the second it was taken at. */
+  poster?: string | null;
+  posterAt?: number | null;
 }
 export type Range = [number, number];
 export type GradedAnswers = Record<string, { choice: number; correct: boolean }>;
@@ -204,7 +207,10 @@ export function buildVideoContent(input: any, videoId: string): { content?: Vide
   if (!cleanedButtons.buttons) return { error: cleanedButtons.error };
   const buttons = cleanedButtons.buttons;
   const stations = (Array.isArray(input.stations) ? input.stations : []).slice(0, 20).map((s: any) => ({ id: str(s?.id, 40), name: str(s?.name, 60) })).filter((s: any) => s.id && s.name);
-  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(captions.length ? { captions } : {}), ...(captionTracks.length ? { captionTracks } : {}), ...(audioTracks.length ? { audioTracks } : {}), ...(audioLang ? { audioLang } : {}), ...(captionsLang ? { captionsLang } : {}), ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints, ...(buttons.length ? { buttons } : {}) } };
+  const poster = input.poster ? str(input.poster, 500) : null;
+  if (poster && !safeSrc(poster)) return { error: 'poster must be an /api/assets/ path or an https URL' };
+  const posterAt = poster && isNum(Number(input.posterAt)) && Number(input.posterAt) >= 0 && Number(input.posterAt) <= duration ? Number(input.posterAt) : null;
+  return { content: { v: 1, videoId, title: str(input.title, 160) || 'Lesson video', src, ...(srcPlain ? { srcPlain } : {}), captionsSrc, ...(captions.length ? { captions } : {}), ...(captionTracks.length ? { captionTracks } : {}), ...(audioTracks.length ? { audioTracks } : {}), ...(audioLang ? { audioLang } : {}), ...(captionsLang ? { captionsLang } : {}), ...(scriptSrc ? { scriptSrc } : {}), duration, stations, chapters, checkpoints, ...(buttons.length ? { buttons } : {}), ...(poster ? { poster, ...(posterAt !== null ? { posterAt } : {}) } : {}) } };
 }
 
 export function parseVideoContent(json: string): VideoContent | null {
@@ -257,3 +263,16 @@ export function evaluate(content: VideoContent, ranges: Range[], answers: Graded
   const answeredAll = content.checkpoints.every(cp => !!answers[cp.sceneId]);
   return { watchedSeconds: seconds, watchedFraction: fraction, answeredAll, completed: fraction >= MIN_WATCHED && answeredAll };
 }
+
+/**
+ * X10: the scene a poster frame is best taken from. The first scene is often a title or an introduction, so the first scene
+ * after it that carries a key point wins, then the second scene, then the first. The frame sits a little into the scene, past any fade.
+ */
+export function suggestPosterAt(video: Pick<VideoContent, 'chapters' | 'duration'>): { chapterId: string | null; at: number } {
+  const cs = video.chapters;
+  if (!cs.length) return { chapterId: null, at: Math.min(2, video.duration / 2) };
+  const c = cs.slice(1).find(x => x.keyPoint) || cs[1] || cs[0];
+  return { chapterId: c.id, at: posterTimeIn(c) };
+}
+/** A second a little into a scene: a third of the way, at most three seconds in. */
+export const posterTimeIn = (c: { start: number; end: number }) => Math.round((c.start + Math.min(3, (c.end - c.start) / 3)) * 10) / 10;

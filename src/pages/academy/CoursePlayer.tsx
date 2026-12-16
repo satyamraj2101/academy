@@ -27,6 +27,7 @@ import { setReadingUser } from '../../lib/readingPrefs';
 import { parseContent, firstUnwatched, formatTime, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
 import { LifecycleLine } from '../../components/LifecycleLine';
+import { SUMMARY_BLOCK, summaryFileName, summaryHtml, summaryOf } from '../../../functions/api/academy/_lessonSummary';
 import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
 import { LessonFeedback } from './LessonFeedback';
 import { ASK_IN_QA, requestSeek } from '../../lib/videoClock';
@@ -391,7 +392,15 @@ export function CoursePlayerComponent() {
   // How the lesson is laid out: the video first, then the notes, then the checks.
   const sectionsList: any[] = Array.isArray(lesson?.sections) ? lesson.sections : [];
   const ivSections = sectionsList.filter((x: any) => x.section_type === 'interactive_video');
-  const readSections = sectionsList.filter((x: any) => x.section_type !== 'interactive_video');
+  const readSections = sectionsList.filter((x: any) => x.section_type !== 'interactive_video' && x.section_type !== SUMMARY_BLOCK);
+  // X13: the lesson offers a one-page summary, built here from the lesson's own text when the learner asks for it.
+  const offersSummary = sectionsList.some((x: any) => x.section_type === SUMMARY_BLOCK);
+  const downloadSummary = () => {
+    const sum = summaryOf(lesson?.title || 'Lesson', readSections.filter((x: any) => x.section_type === 'markdown').map((x: any) => String(x.content || '')));
+    const url = URL.createObjectURL(new Blob([summaryHtml(sum, course?.title || '')], { type: 'text/html' }));
+    const a = document.createElement('a'); a.href = url; a.download = summaryFileName(lesson?.title || 'lesson'); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
   const ivContents = ivSections.map((x: any) => parseContent(x.content || '')).filter(Boolean) as IVContent[];
   const ivProgress = ivContents.map(c => ({ c, p: videoProgressQuery.data?.videos.find(v => v.videoId === c.videoId) }));
   const totalCheckpoints = ivContents.reduce((n, c) => n + c.checkpoints.length, 0);
@@ -734,16 +743,19 @@ export function CoursePlayerComponent() {
               <div className="mt-8">
                 <LessonReader
                   lessonId={lessonId!} items={readerItems} onProgress={setReadFraction}
-                  footer={lesson.pdf_url ? (
+                  footer={lesson.pdf_url || offersSummary ? (
                     <div className="p-5 bg-white dark:bg-slate-900 rounded-card border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 flex-wrap">
                       <div className="flex items-center gap-3">
                         <div className="p-2.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-control"><FileText className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /></div>
                         <div>
                           <h3 className="font-medium text-slate-900 dark:text-white text-sm">Lesson resources</h3>
-                          <p className="text-xs text-slate-600 dark:text-slate-400">Download the companion PDF guide.</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-400">{lesson.pdf_url && offersSummary ? 'The companion PDF guide, and a one-page summary to print or keep.' : lesson.pdf_url ? 'Download the companion PDF guide.' : 'A one-page summary of this lesson to print or keep.'}</p>
                         </div>
                       </div>
-                      <a href={lesson.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] px-4 font-medium text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:shadow-sm transition-colors text-slate-700 dark:text-slate-300">Download PDF</a>
+                      <div className="flex flex-wrap gap-2">
+                        {offersSummary && <button type="button" onClick={downloadSummary} className="inline-flex items-center min-h-[44px] px-4 font-medium text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:shadow-sm transition-colors text-slate-700 dark:text-slate-300">Download summary</button>}
+                        {lesson.pdf_url && <a href={lesson.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] px-4 font-medium text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:shadow-sm transition-colors text-slate-700 dark:text-slate-300">Download PDF</a>}
+                      </div>
                     </div>
                   ) : undefined}
                 />
