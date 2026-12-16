@@ -148,6 +148,8 @@ describe('the learner lesson route and the open asset route', () => {
     const asset = (fn: any, key: string) => call(fn, `/api/assets/${key}`, { params: { path: key.split('/') } });
     for (const key of ['videos/v2/final.mp4', 'videos/v1/en.vtt']) { const r = await asset(schoolAssets, key); expect(r.status, key).toBe(403); expect(r.text).not.toContain('PAID'); }
     expect((await asset(schoolAssets, 'uploads/cover.png')).status).toBe(200);
+    FILES['public/trailer.mp4'] = 'TRAILER';
+    expect((await asset(schoolAssets, 'public/trailer.mp4')).text).toBe('TRAILER');          // a trailer kept under public/ is meant for everyone
     expect((await asset(studioAssets, 'videos/v2/final.mp4')).text).toBe('PAID-VIDEO-BYTES');
     // a video uploaded under an odd name is refused because of what it is
     FILES['uploads/odd-name.bin'] = 'SNEAKY'; const bucketWithType = { async get(key: string) { return { size: 6, httpEtag: '"e"', writeHttpMetadata: (hd: Headers) => hd.set('Content-Type', 'video/mp4'), body: new Response('SNEAKY').body! }; } };

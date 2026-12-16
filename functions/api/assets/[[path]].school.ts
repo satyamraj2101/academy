@@ -17,7 +17,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
 
   const key = path.join('/');
 
-  if (isMediaKey(key)) return new Response('Lesson media is only available from inside a lesson.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  // Files kept under public/ (a course trailer, a promo clip) are meant for everyone and stay open; everything else that is lesson media is not.
+  const open = key.startsWith('public/');
+  if (!open && isMediaKey(key)) return new Response('Lesson media is only available from inside a lesson.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
 
   if (!env.ASSETS_BUCKET) {
     return new Response('R2 Bucket not configured', { status: 500 });
@@ -35,7 +37,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     // by what the file is, not only what it is called: a video uploaded under an unusual name is still lesson media
-    if (/^(video|audio)\//i.test(headers.get('content-type') || '') || /^text\/vtt/i.test(headers.get('content-type') || '')) return new Response('Lesson media is only available from inside a lesson.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+    if (!open && /^(video|audio)\//i.test(headers.get('content-type') || '') || !open && /^text\/vtt/i.test(headers.get('content-type') || '')) return new Response('Lesson media is only available from inside a lesson.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
     headers.set('etag', object.httpEtag);
     headers.set('Accept-Ranges', 'bytes');
 
