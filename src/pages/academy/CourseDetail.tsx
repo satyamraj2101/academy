@@ -11,6 +11,7 @@ import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
+import { courseSeo, courseStructuredData, jsonLdText } from '../../lib/courseStructuredData';
 import { Loader2, ArrowLeft, Clock, Layers, Star, CheckCircle, Lock, PlayCircle, FileText, Users, MessageSquare, Award, Download, CircleDashed } from 'lucide-react';
 
 function StarRow({ value, size = 'w-4 h-4' }: { value: number; size?: string }) {
@@ -306,8 +307,9 @@ export function CourseDetailComponent() {
     <>
     <div className="pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
       <Helmet>
-        <title>{course.title} | SpotCLM Academy</title>
-        {course.description && <meta name="description" content={course.description} />}
+        <title>{courseSeo(course).title}</title>
+        {courseSeo(course).description && <meta name="description" content={courseSeo(course).description} />}
+        <script type="application/ld+json">{jsonLdText(courseStructuredData(course))}</script>
       </Helmet>
 
       {/* Hero: starts right under the fixed header (no strip between them), on the same brand navy as the certification cards */}
