@@ -92,6 +92,10 @@
     {
       "file": "0059_plan_templates.sql",
       "why": "Course templates a new discovery starts from (authoring)"
+    },
+    {
+      "file": "0060_course_voice.sql",
+      "why": "Course voice, visual style and pronunciation list for the video engine"
     }
   ],
   "mixed": [
