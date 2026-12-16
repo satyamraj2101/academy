@@ -142,3 +142,18 @@ describe('discovery template limits', () => {
     expect(Date.now() - t).toBeLessThan(2000);
   });
 });
+
+describe('custom sections in an approved change', () => {
+  it('applies an added, changed and cleared section, and spots a conflict', async () => {
+    const { applyChanges } = await import('../../functions/api/admin/academy/_planChange');
+    const a = plan();
+    const b = { ...plan(), custom: { rubric: 'Pass at 70 percent', faq: 'Two questions' } };
+    const r = applyChanges(a, diffDocs(a, b));
+    expect(r.conflicts).toEqual([]);
+    expect(r.doc.custom).toEqual({ rubric: 'Pass at 70 percent', faq: 'Two questions' });
+    const cleared = applyChanges(a, diffDocs(a, { ...plan(), custom: undefined }));
+    expect(cleared.doc.custom).toBeUndefined();
+    const edited = { ...plan(), custom: { rubric: 'Edited meanwhile' } };
+    expect(applyChanges(edited, diffDocs(a, b)).conflicts.map(c => c.label)).toEqual(['Section "rubric"']);
+  });
+});
