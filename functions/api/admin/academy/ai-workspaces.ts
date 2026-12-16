@@ -4,11 +4,21 @@ import { GPUS_PER_VIDEO, MODAL_GPU_LIMIT, RENDER } from './_aiEngine';
 import { MAX_WORKSPACES, baseOf, freeCredit, probeWorker, unassignedVideos, workspaceStats, type JobRow } from './_aiWorkspaces';
 import { masterKeyProblem } from './_keyVault';
 import { GITHUB_ROW, deleteWorkspace, githubMeta, githubToken, openWorkspaces, saveWorkspace, validateWorkspaceInput, withWorkspaces, workspaceMetas } from './_workspaceVault';
-import { checkGithubToken, deployRepo, dispatchDeploy, latestDeployRun, testGithubToken } from './_githubDeploy';
+import { BILLING_WORKFLOW, checkGithubToken, deployRepo, dispatchDeploy, latestDeployRun, testGithubToken } from './_githubDeploy';
+import { cleanReport, spendFor, type Billing } from './_modalBilling';
 
 interface Env { DB?: D1Database; KEYVAULT_MASTER_KEY?: string; [more: string]: unknown }
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
+
+async function loadBillings(db: D1Database): Promise<Record<string, Billing>> {
+  try {
+    const { results } = await db.prepare('SELECT name, status, message, period_start, apps, last_interval, fetched_at FROM academy_modal_billing').all();
+    const out: Record<string, Billing> = {};
+    for (const r of (results || []) as any[]) { let apps = {}; try { apps = JSON.parse(r.apps || '{}'); } catch { /* damaged: no spend */ } out[r.name] = { status: r.status, message: r.message || '', periodStart: r.period_start || '', apps, lastInterval: r.last_interval, fetchedAt: r.fetched_at }; }
+    return out;
+  } catch { return {}; }                       // a database without the table: nothing read yet
+}
 
 // GET  /ai-workspaces               every Modal workspace the site can wake, with what the database knows (no network call to the workers)
 // GET  /ai-workspaces?deploy=1      (workers' service key only) the workspaces with their deploy tokens opened, for the automatic deploy. Never cached, never for a browser.
@@ -17,6 +27,8 @@ export const onRequestOptions: PagesFunction = async () => corsOptionsResponse()
 // POST /ai-workspaces { action: 'save', name, address, jobsToken, modalTokenId, modalTokenSecret }   superadmin: add a workspace or replace its tokens (empty keeps what is stored)
 // POST /ai-workspaces { action: 'delete', name }  superadmin: forget a stored workspace
 // POST /ai-workspaces { action: 'save-github', token }   superadmin: the one GitHub token that may start the deploy workflow (stored sealed; tested once)
+// POST /ai-workspaces { action: 'billing-report', name, report }   (workers' service key only) the spend the billing workflow read from Modal for one workspace
+// POST /ai-workspaces { action: 'billing-refresh' }  a person asks for a fresh spend read now (starts the billing workflow; nothing starts while one is running)
 // POST /ai-workspaces { action: 'deploy' }        a person starts the deploy now;  { action: 'deploy-status' } the newest run of it
 // Tokens are sealed with the key vault's master key and are never put in a response, a log or an audit entry.
 export const onRequestGet: PagesFunction<Env> = async ({ request, env: rawEnv }) => {
@@ -42,6 +54,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env: rawEnv })
      WHERE j.status = 'running' OR j.finished_at >= ? ORDER BY COALESCE(j.finished_at, j.started_at) DESC LIMIT 1500`).bind(since).all();
   const jobs = (results || []) as unknown as JobRow[];
   const metas = await workspaceMetas(db);
+  const billings = await loadBillings(db);
   const fromPagesIds = new Set(kickConfigs(rawEnv as any).map(k => accountIdOf(k.url)));
   const ids: string[] = [];
   const workspaces = kickConfigs(env as any).map(k => ({ id: accountIdOf(k.url), slot: k.slot, address: baseOf(k.url) })).filter(w => w.id && !ids.includes(w.id) && ids.push(w.id));
@@ -49,7 +62,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env: rawEnv })
   return corsResponse({
     workspaces: workspaces.map(w => {
       const s = workspaceStats(w.id, jobs), m = metas.find(x => x.name === w.id);
-      return { ...w, ...s, freeCreditUsd: free, creditLeftUsd: Math.max(0, Math.round((free - s.creditUsedUsd) * 100) / 100),
+      const spend = spendFor(billings[w.id] || null, { videos: s.videosThisMonth, perVideoUsd: RENDER.usd }, free);
+      return { ...w, ...s, creditUsedUsd: spend.usd, freeCreditUsd: free, creditLeftUsd: spend.creditLeftUsd, spend,
         source: fromPagesIds.has(w.id) ? 'site' : 'stored', hasDeployToken: !!m?.hasDeployToken, jobsLast4: m?.jobsLast4 || '', addedBy: m?.addedBy || null, addedAt: m?.addedAt || null };
     }),
     unassignedVideos: unassignedVideos(jobs, ids),
@@ -83,6 +97,25 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env: rawEnv }
     return corsResponse({ id: accountIdOf(k.url), started: ok, message: ok ? 'The worker was woken. It looks for jobs and goes back to sleep when there are none.' : status === 401 ? 'The worker refused the token. The wake token stored here and the one in the workspace do not match.' : 'The worker did not answer. Test it first to see why.' });
   }
 
+  if (body?.action === 'billing-report') {
+    if (admin.role !== 'service') return errorResponse('Forbidden — workers only', 403);
+    const name = String(body?.name || '').toLowerCase();
+    if (!kickConfigs(env as any).some(k => accountIdOf(k.url) === name)) return errorResponse('Unknown workspace', 404);
+    const rep = cleanReport(body?.report);
+    if ('error' in rep) return errorResponse(rep.error, 400);
+    await db.prepare('INSERT INTO academy_modal_billing (name, status, message, period_start, apps, last_interval, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET status = excluded.status, message = excluded.message, period_start = excluded.period_start, apps = excluded.apps, last_interval = excluded.last_interval, fetched_at = excluded.fetched_at')
+      .bind(name, rep.status, rep.message, rep.periodStart, JSON.stringify(rep.apps), rep.lastInterval, rep.fetchedAt).run();
+    return corsResponse({ ok: true });
+  }
+  if (body?.action === 'billing-refresh') {
+    if (admin.role === 'service') return errorResponse('Only a person can ask for a spend read from this page.', 403);
+    const token = await githubToken(db, rawEnv.KEYVAULT_MASTER_KEY);
+    if (!token) return errorResponse('No GitHub token is stored, so a fresh read cannot be started from here. The spend is read every hour anyway.', 409);
+    const run = await latestDeployRun(token, deployRepo(rawEnv), fetch, BILLING_WORKFLOW);
+    if (run && run.status !== 'completed') return corsResponse({ started: false, running: true, message: 'A spend read is already running.' }, 202);
+    const r = await dispatchDeploy(token, deployRepo(rawEnv), fetch, BILLING_WORKFLOW);
+    return corsResponse({ started: r.ok, running: r.ok, message: r.message }, r.ok ? 202 : 502);
+  }
   if (body?.action === 'deploy' || body?.action === 'deploy-status') {
     if (admin.role === 'service') return errorResponse('Only a person can start a deploy from this page.', 403);
     const token = await githubToken(db, rawEnv.KEYVAULT_MASTER_KEY);

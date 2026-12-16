@@ -12,8 +12,8 @@ import { RUNNER_SHA, attention, type WorkspaceRow } from '../admin/components/en
 
 const OLD = '1234567890abcdef1234567890abcdef12345678';
 const NEW = RUNNER_SHA || 'f'.repeat(40);
-const ws = (id: string, slot: number, over: any = {}) => ({ id, slot, address: `https://${id}--academy-video-web.modal.run`, running: [], rendering: 0, gpusInUse: 0, videosThisMonth: 3, creditUsedUsd: 1.86, freeCreditUsd: 150, creditLeftUsd: 148.14, lastJob: { type: 'lesson_video_render', status: 'done', at: new Date(Date.now() - 3600_000).toISOString(), error: '', lesson: 'Liability' }, source: 'site', hasDeployToken: false, jobsLast4: '', addedBy: null, addedAt: null, ...over });
-const list = (over: any = {}) => ({ workspaces: [ws('satyamraj620', 1, { rendering: 1, gpusInUse: 10, running: [{ jobId: 'r1', type: 'lesson_video_render', lesson: 'Indemnity', since: null }] }), ws('adiroy12266', 2), ws('zed', 3, { source: 'stored', hasDeployToken: true, jobsLast4: '6789', addedBy: 'satyam@x.com', addedAt: new Date(Date.now() - 86400_000).toISOString() })], unassignedVideos: 2, freeCreditUsd: 150, gpuLimit: 10, gpusPerVideo: 10, perVideoUsd: 0.62, videosAtOnceEach: 1, room: true, maxWorkspaces: 9, vault: { ready: true, problem: '' }, canAdd: true, deploy: { configured: false, last4: '', by: null, at: null, repo: 'satyamraj2101/academy' }, ...over });
+const ws = (id: string, slot: number, over: any = {}) => ({ id, slot, address: `https://${id}--academy-video-web.modal.run`, running: [], rendering: 0, gpusInUse: 0, videosThisMonth: 3, creditUsedUsd: 1.86, freeCreditUsd: 30, creditLeftUsd: 28.14, lastJob: { type: 'lesson_video_render', status: 'done', at: new Date(Date.now() - 3600_000).toISOString(), error: '', lesson: 'Liability' }, source: 'site', hasDeployToken: false, jobsLast4: '', addedBy: null, addedAt: null, spend: { source: 'estimate', usd: 1.86, creditLeftUsd: 28.14, freeCreditUsd: 30, byApp: null, asOf: null, lastInterval: null, stale: false, note: 'No Modal token is stored for this workspace, or its spend has not been read yet.' }, ...over });
+const list = (over: any = {}) => ({ workspaces: [ws('satyamraj620', 1, { rendering: 1, gpusInUse: 10, running: [{ jobId: 'r1', type: 'lesson_video_render', lesson: 'Indemnity', since: null }] }), ws('adiroy12266', 2), ws('zed', 3, { source: 'stored', hasDeployToken: true, jobsLast4: '6789', addedBy: 'satyam@x.com', addedAt: new Date(Date.now() - 86400_000).toISOString() })], unassignedVideos: 2, freeCreditUsd: 30, gpuLimit: 10, gpusPerVideo: 10, perVideoUsd: 0.62, videosAtOnceEach: 1, room: true, maxWorkspaces: 9, vault: { ready: true, problem: '' }, canAdd: true, deploy: { configured: false, last4: '', by: null, at: null, repo: 'satyamraj2101/academy' }, ...over });
 const probes: Record<string, any> = {
   satyamraj620: { state: 'up', sha: NEW, account: 'satyamraj620', deployedAt: new Date(Date.now() - 7200_000).toISOString(), ms: 210, message: 'The worker answered.' },
   adiroy12266: { state: 'up', sha: OLD, account: 'adiroy12266', deployedAt: '', ms: 300, message: 'The worker answered.' },
@@ -21,7 +21,7 @@ const probes: Record<string, any> = {
 };
 function T() { const w = useWorkspaces(); return <ModalTab w={w} />; }
 const serve = (data: any = list()) => admin.fetch.mockImplementation(async (path: string, o?: any) => {
-  if (o?.method === 'POST') { const b = JSON.parse(o.body); if (b.action === 'probe') return { id: b.id, probe: probes[b.id] }; if (b.action === 'wake') return { id: b.id, started: true, message: 'The worker was woken.' }; if (b.action === 'save') return { ok: true, replaced: false, probe: probes.satyamraj620, note: 'Stored. The worker will be deployed here at the next automatic deploy.' }; if (b.action === 'delete') return { ok: true, note: 'Forgotten.' }; if (b.action === 'save-github') return { ok: true, message: 'GitHub accepted the token and found the deploy workflow.' }; if (b.action === 'deploy') return { started: true, message: 'The deploy was started.' }; if (b.action === 'deploy-status') return { run: { status: 'in_progress', conclusion: null, at: new Date().toISOString(), url: 'https://github.com/x/y/actions/runs/1', event: 'workflow_dispatch' } }; }
+  if (o?.method === 'POST') { const b = JSON.parse(o.body); if (b.action === 'probe') return { id: b.id, probe: probes[b.id] }; if (b.action === 'wake') return { id: b.id, started: true, message: 'The worker was woken.' }; if (b.action === 'save') return { ok: true, replaced: false, probe: probes.satyamraj620, note: 'Stored. The worker will be deployed here at the next automatic deploy.' }; if (b.action === 'delete') return { ok: true, note: 'Forgotten.' }; if (b.action === 'billing-refresh') return { started: true, running: true, message: 'The spend read was started.' }; if (b.action === 'save-github') return { ok: true, message: 'GitHub accepted the token and found the deploy workflow.' }; if (b.action === 'deploy') return { started: true, message: 'The deploy was started.' }; if (b.action === 'deploy-status') return { run: { status: 'in_progress', conclusion: null, at: new Date().toISOString(), url: 'https://github.com/x/y/actions/runs/1', event: 'workflow_dispatch' } }; }
   return data;
 });
 const rowOf = (name: string) => screen.getByText(name, { selector: 'span.font-medium' }).closest('tr') as HTMLElement;
@@ -32,13 +32,13 @@ describe('Modal workspaces tab', () => {
     render(<T />);
     await screen.findByText('adiroy12266', { selector: 'span.font-medium' });
     await waitFor(() => expect(within(rowOf('zed')).getByText('Unreachable')).toBeInTheDocument());
-    for (const h of ['Workspace', 'Worker', 'Build', 'Last deploy', 'Videos at once', 'Voice GPUs', 'Videos this month', 'Credit used', 'Credit left', 'Last job']) expect(screen.getAllByRole('columnheader').some(c => c.textContent?.includes(h))).toBe(true);
+    for (const h of ['Workspace', 'Worker', 'Build', 'Last deploy', 'Videos at once', 'Voice GPUs', 'Videos this month', 'Spend this month', 'Credit left', 'Last job']) expect(screen.getAllByRole('columnheader').some(c => c.textContent?.includes(h))).toBe(true);
     const mine = rowOf('satyamraj620');
     expect(within(mine).getByText('Up, 210 ms')).toBeInTheDocument();
     expect(within(mine).getByText('1 of 1')).toBeInTheDocument();
     expect(within(mine).getByText(/Indemnity/)).toBeInTheDocument();          // what it is rendering now
     expect(within(mine).getByText('10 of 10')).toBeInTheDocument();            // voice GPUs
-    expect(within(mine).getByText('$148.14')).toBeInTheDocument();
+    expect(within(mine).getByText(/\$28\.14/)).toBeInTheDocument();
     expect(within(mine).getByText(/Liability/)).toBeInTheDocument();           // last job
     expect(within(rowOf('zed')).getByText(/could not be reached/)).toBeInTheDocument();   // the error in plain words
   });
@@ -119,7 +119,7 @@ describe('Modal workspaces tab', () => {
   it('puts workspace problems in the needs-attention list: behind main, unreachable, credit nearly gone', () => {
     const base = (over: any): WorkspaceRow => ({ ...ws('w', 1), probe: { state: 'up', sha: NEW, account: 'w', deployedAt: '', ms: 1, message: '' }, version: 'current', ...over });
     const e: any = { accounts: [], snapshot: { updatedAt: new Date().toISOString(), accounts: [], entries: [], routes: {} }, today: [], vault: { ready: true, canEdit: true }, capacity: { waitingScripts: 0, leftToday: 0 }, spend: {}, jobs: [], queue: {}, usage: [] };
-    const out = attention(e, null, Date.now(), [base({ id: 'old', version: 'behind' }), base({ id: 'down', probe: { state: 'unreachable', message: 'refused' } }), base({ id: 'broke', creditLeftUsd: 4 }), base({ id: 'fine' })]);
+    const out = attention(e, null, Date.now(), [base({ id: 'old', version: 'behind' }), base({ id: 'down', probe: { state: 'unreachable', message: 'refused' } }), base({ id: 'broke', creditLeftUsd: 2 }), base({ id: 'fine' })]);
     const ids = out.map(i => i.id);
     expect(ids).toEqual(expect.arrayContaining(['ws-behind-old', 'ws-down-down', 'ws-credit-broke']));
     expect(ids.some(i => i.endsWith('fine'))).toBe(false);
@@ -159,5 +159,28 @@ describe('Modal workspaces tab', () => {
     admin.fetch.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
     await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.method === 'POST' && /^[0-9a-f]{64}$/.test(JSON.parse(c[1].body).jobsToken || ''))).toBe(true));
+  });
+
+  it('shows Modal\'s own spend with its split and as-of time, labels estimates as estimates, and has a Refresh spend button', async () => {
+    const real = { source: 'modal', usd: 7.24, creditLeftUsd: 22.76, freeCreditUsd: 30, byApp: { video: 3.32, voice: 2.63, script: 1.29, other: 0 }, asOf: new Date(Date.now() - 600_000).toISOString(), lastInterval: '2026-12-16T09:00:00', stale: false, note: '' };
+    serve(list({ workspaces: [ws('satyamraj620', 1, { hasDeployToken: true, creditUsedUsd: 7.24, creditLeftUsd: 22.76, spend: real }), ws('adiroy12266', 2, { spend: { source: 'estimate', usd: 1.24, creditLeftUsd: 28.76, freeCreditUsd: 30, byApp: null, asOf: null, lastInterval: null, stale: false, note: 'Modal does not give the billing report to this workspace\'s plan or token. Its spend stays an estimate.' } })] }));
+    render(<T />);
+    await screen.findByText('adiroy12266', { selector: 'span.font-medium' });
+    const a = rowOf('satyamraj620'), b = rowOf('adiroy12266');
+    expect(within(a).getByText('From Modal')).toBeInTheDocument();
+    expect(within(a).getByText(/Video \$3\.32, Voice \$2\.63, Script model \$1\.29/)).toBeInTheDocument();
+    expect(within(a).getByText(/As of 10 min ago/)).toBeInTheDocument();
+    expect(within(a).getByText('$22.76')).toBeInTheDocument();
+    expect(within(b).getByText('Estimate')).toBeInTheDocument();
+    expect(within(b).getByText(/plan or token/)).toBeInTheDocument();
+    expect(within(b).getByText(/of \$30\.00, estimate/)).toBeInTheDocument();
+    const strip = document.querySelector('dl') as HTMLElement;
+    expect(within(strip).getByText('Spend this month').nextElementSibling?.textContent).toBe('$8.48');
+    expect(within(strip).getByText(/1 from Modal, 1 estimated/)).toBeInTheDocument();
+    expect(screen.getByText(/close to live, not instant/)).toBeInTheDocument();
+    admin.fetch.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Refresh spend/ }));
+    await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.method === 'POST' && JSON.parse(c[1].body).action === 'billing-refresh')).toBe(true));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The spend read was started.'));
   });
 });

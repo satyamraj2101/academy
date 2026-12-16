@@ -5,7 +5,7 @@ import { versionState } from '../../../../functions/api/admin/academy/_aiWorkspa
 import { renderCapacity } from '../../../../functions/api/admin/academy/_aiEngine';
 import { BTN_PRIMARY, BTN_QUIET, CARD, Chip, Field, INPUT } from '../discovery/ui';
 import { DataTable, type Column } from './DataTable';
-import { errorText, workspacesApi, type DeployRun, type WorkerProbe, type Workspaces } from './engineApi';
+import { errorText, workspacesApi, type DeployRun, type Spend, type WorkerProbe, type Workspaces } from './engineApi';
 import { JOB_NAME, RUNNER_SHA, ago, type WorkspaceRow } from './engineView';
 
 const WORKFLOW_URL = 'https://github.com/satyamraj2101/academy/actions/workflows/deploy-modal.yml';
@@ -47,6 +47,10 @@ export function useWorkspaces() {
 export const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
 
 const money = (n: number) => `$${n.toFixed(2)}`;
+
+function SourceChip({ s }: { s: Spend }) {
+  return s.source === 'modal' ? <Chip tone="green">From Modal</Chip> : <Chip tone="amber">Estimate</Chip>;
+}
 
 function WorkerChip({ r, state }: { r: WorkspaceRow; state: WorkerProbe | 'checking' | undefined }) {
   if (state === 'checking') return <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> Checking</span>;
@@ -183,6 +187,24 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
   const [waking, setWaking] = useState<string | null>(null);
   const [prefill, setPrefill] = useState('');
   const [deployTick, setDeployTick] = useState(0);
+  const [spendBusy, setSpendBusy] = useState(false);
+
+  // Ask for a fresh spend read: now when the button is pressed, and once when the tab opens if the newest read is old. The site starts nothing while one is running.
+  const refreshSpend = async (manual: boolean) => {
+    if (manual) setSpendBusy(true);
+    try {
+      const r = await workspacesApi.refreshSpend();
+      if (manual) toast.success(r.message);
+      for (let i = 0; i < 12; i++) { await new Promise(res => window.setTimeout(res, 10_000)); await reload(); }
+    } catch (x) { if (manual) toast.error(errorText(x)); } finally { if (manual) setSpendBusy(false); }
+  };
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !data || !data.deploy.configured) return;
+    const stale = data.workspaces.some(w => w.hasDeployToken && (!w.spend.asOf || w.spend.stale));
+    if (stale) { asked.current = true; void refreshSpend(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
 
   if (error && !data) return <p role="alert" className="text-sm text-rose-700">{error}</p>;
   if (!data) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Loading the workspaces</div>;
@@ -191,6 +213,9 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
   const rendering = rows.reduce((n, r) => n + r.rendering, 0);
   const behind = rows.filter(r => r.version === 'behind').length;
   const creditLeft = rows.reduce((n, r) => n + r.creditLeftUsd, 0);
+  const spentTotal = rows.reduce((n, r) => n + r.spend.usd, 0);
+  const real = rows.filter(r => r.spend.source === 'modal').length;
+  const oldest = rows.filter(r => r.spend.asOf).map(r => r.spend.asOf as string).sort()[0];
   const perDay = renderCapacity(up, null).perDay;
 
   const copy = async (a: string) => { try { await navigator.clipboard.writeText(a); toast.success('Address copied'); } catch { toast.error('Copying is not allowed here', a); } };
@@ -232,8 +257,15 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
       </div>) },
     { id: 'g', header: 'Voice GPUs', align: 'right', sort: r => r.gpusInUse, render: r => `${r.gpusInUse} of ${data.gpuLimit}` },
     { id: 'm', header: 'Videos this month', align: 'right', sort: r => r.videosThisMonth, render: r => r.videosThisMonth },
-    { id: 'u', header: 'Credit used', align: 'right', sort: r => r.creditUsedUsd, render: r => <span>{money(r.creditUsedUsd)}<span className="block text-xs text-slate-500">of {money(r.freeCreditUsd)}</span></span> },
-    { id: 'l', header: 'Credit left', align: 'right', sort: r => r.creditLeftUsd, render: r => <span className={r.freeCreditUsd > 0 && r.creditLeftUsd / r.freeCreditUsd <= 0.1 ? 'text-rose-700' : ''}>{money(r.creditLeftUsd)}</span> },
+    { id: 'u', header: 'Spend this month', align: 'right', sort: r => r.spend.usd, className: 'min-w-[12rem]', render: r => (
+      <div className="text-left space-y-0.5">
+        <span className="tabular-nums">{money(r.spend.usd)}</span> <SourceChip s={r.spend} />
+        {r.spend.byApp
+          ? <p className="text-xs text-slate-600">{[['Video', r.spend.byApp.video], ['Voice', r.spend.byApp.voice], ['Script model', r.spend.byApp.script], ['Other', r.spend.byApp.other]].filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${money(Number(v))}`).join(', ') || 'Nothing spent yet'}</p>
+          : <p className="text-xs text-slate-500 max-w-[14rem]">{r.spend.note}</p>}
+        {r.spend.asOf && <p className={`text-xs ${r.spend.stale ? 'text-amber-800' : 'text-slate-500'}`}>As of {ago(r.spend.asOf)}{r.spend.stale ? ', old' : ''}</p>}
+      </div>) },
+    { id: 'l', header: 'Credit left', align: 'right', sort: r => r.creditLeftUsd, render: r => <span className={r.freeCreditUsd > 0 && r.creditLeftUsd / r.freeCreditUsd <= 0.1 ? 'text-rose-700' : ''}>{money(r.creditLeftUsd)}<span className="block text-xs text-slate-500">of {money(r.freeCreditUsd)}{r.spend.source === 'estimate' ? ', estimate' : ''}</span></span> },
     { id: 'j', header: 'Last job', sort: r => r.lastJob?.at || '', className: 'min-w-[12rem]', render: r => (r.lastJob ? (
       <div className="space-y-0.5"><Chip tone={r.lastJob.status === 'done' ? 'green' : 'red'}>{r.lastJob.status === 'done' ? 'Done' : 'Failed'}</Chip>
         <p className="text-xs text-slate-600">{JOB_NAME[r.lastJob.type] || r.lastJob.type}{r.lastJob.lesson ? `: ${r.lastJob.lesson}` : ''}, {ago(r.lastJob.at)}</p>
@@ -243,11 +275,12 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
 
   return (
     <div className="space-y-5">
-      <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-4">
         {stat('Workspaces up', `${up} of ${rows.length}`, rows.length ? 'answering right now' : 'none connected yet')}
         {stat('Videos at once', `${rendering} of ${rows.length * data.videosAtOnceEach}`, 'building now, of what the workspaces allow')}
         {stat('Videos a day', perDay, 'what the workspaces that are up can build')}
-        {stat('Credit left', money(creditLeft), `of ${money(rows.length * data.freeCreditUsd)} free this month; estimated`)}
+        {stat('Spend this month', money(spentTotal), real === rows.length && rows.length ? `from Modal${oldest ? `, as of ${ago(oldest)}` : ''}` : `${real} from Modal, ${rows.length - real} estimated`)}
+        {stat('Credit left', money(creditLeft), `of ${money(rows.length * data.freeCreditUsd)} free this month (${money(data.freeCreditUsd)} each)`)}
         {stat('Behind main', behind, behind ? 'deploy these again' : 'every build is current', behind ? 'text-amber-800' : undefined)}
       </dl>
 
@@ -255,11 +288,12 @@ export function ModalTab({ w }: { w: ReturnType<typeof useWorkspaces> }) {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex-1 min-w-[16rem]"><h2 id="ws-table" className="text-base font-medium text-slate-900">Modal workspaces</h2>
             <p className="text-xs text-slate-500">Each workspace has its own worker, its own {data.gpuLimit} GPUs and its own free credit. The database facts load at once; each worker is then asked for its version.</p></div>
+          <button type="button" className={BTN_QUIET} disabled={spendBusy} onClick={() => void refreshSpend(true)}>{spendBusy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <RefreshCw className="w-4 h-4" aria-hidden />} Refresh spend</button>
           <button type="button" className={BTN_QUIET} onClick={() => { void reload(); void probeAll(); }}><RefreshCw className="w-4 h-4" aria-hidden /> Test all</button>
         </div>
         <DataTable caption="Modal workspaces" columns={cols} rows={rows} rowKey={r => r.id} filterText={r => `${r.id} ${r.address} ${r.probe?.state || ''}`} empty="No workspace is connected yet. Add one below." maxHeight="max-h-[34rem]"
           below={r => (open === r.id ? <DeployHelp r={r} data={data} onReplace={() => { setPrefill(''); window.setTimeout(() => setPrefill(r.id), 0); document.getElementById('ws-add-form')?.scrollIntoView?.({ behavior: 'smooth' }); }} onRemove={() => void remove(r.id)} /> : null)} />
-        <p className="text-xs text-slate-500">Credit is an estimate: videos built this month times about {money(data.perVideoUsd)}, against {money(data.freeCreditUsd)} free ({'MODAL_FREE_CREDIT_USD'} changes it). The real balance is on Modal's billing page.{data.unassignedVideos ? ` ${data.unassignedVideos} video${data.unassignedVideos === 1 ? '' : 's'} this month ran before workspaces were recorded and are in no row.` : ''}</p>
+        <p className="text-xs text-slate-500">Spend marked "From Modal" is Modal's own billing report for this month, read with that workspace's token every hour and when you press Refresh spend. It is close to live, not instant: Modal reports whole hours (and whole days for earlier days) and its data can lag, and it shows cost before credits, so credit left is the free credit ({money(data.freeCreditUsd)} per workspace) minus that cost. A workspace with no Modal token stored, or whose plan refuses the report, shows an estimate instead (videos built this month times about {money(data.perVideoUsd)}); the real balance is always on Modal's billing page.{data.unassignedVideos ? ` ${data.unassignedVideos} video${data.unassignedVideos === 1 ? '' : 's'} this month ran before workspaces were recorded and are in no row.` : ''}</p>
       </section>
 
       <AutoDeploy data={data} onChanged={() => void reload()} refreshKey={deployTick} />
