@@ -168,6 +168,35 @@ export const planTools: ToolDef<any>[] = [
     run: ({ course_id }, { api }) => api.post('/academy/discovery', { action: 'adopt-course', courseId: course_id }),
   }),
   tool({
+    name: 'get_plan_template', title: 'Get the plan template', readOnly: true,
+    description: 'The discovery template: one markdown file with fixed headings that you (or any AI) fill in, and the schema that says what each field takes. kind "filled" (needs plan_id) holds the plan as it stands, with an id line per module and lesson; kind "blank" is an empty copy with instructions; kind "schema" is the JSON schema with types and allowed values. Fill it in by keeping every heading and id line, then send it back with check_plan_template and submit_plan_template. Content that has no heading goes under "## Extra sections" as "### Extra: <name>" with a "Reason:" line.',
+    input: { kind: z.enum(['filled', 'blank', 'schema']).optional().describe('Default: filled when plan_id is given, otherwise blank.'), plan_id: z.string().optional() },
+    run: async ({ kind, plan_id }, { api }) => {
+      const k = kind || (plan_id ? 'filled' : 'blank');
+      if (k === 'schema') return api.get(`/academy/discovery-template${q({ kind: 'schema' })}`);
+      if (k === 'filled' && !plan_id) throw new Error('plan_id is required for a filled template.');
+      return api.get(`/academy/discovery-template${q({ kind: k, ...(k === 'filled' ? { id: plan_id } : {}), format: 'json' })}`);
+    },
+  }),
+  tool({
+    name: 'check_plan_template', title: 'Check a filled template', readOnly: true,
+    description: 'Checks a filled template against the plan without changing anything: missing fields, invalid fields with the reason, every change it would make, and the extra sections with a report on how each could fit. A copy of a newer or unknown template version is refused; an older one is read with a note.',
+    input: { plan_id: z.string(), markdown: z.string().describe('The whole filled template.'), apply_removals: z.boolean().optional().describe('Treat modules, lessons and notes missing from the copy as removed. Default false: they are kept.') },
+    run: ({ plan_id, markdown, apply_removals }, { api }) => api.post('/academy/discovery-template', { action: 'preview', id: plan_id, markdown, applyRemovals: apply_removals === true }),
+  }),
+  tool({
+    name: 'submit_plan_template', title: 'Send a filled template',
+    description: 'Sends a filled template. The plan does not change: its changes wait as one proposal in the plan\'s Changes tab, under your name, for a person to approve, and extra sections wait in the template tray for a person to decide. Run check_plan_template first and fix what it lists.',
+    input: { plan_id: z.string(), markdown: z.string(), apply_removals: z.boolean().optional() },
+    run: ({ plan_id, markdown, apply_removals }, { api }) => api.post('/academy/discovery-template', { action: 'submit', id: plan_id, markdown, applyRemovals: apply_removals === true }),
+  }),
+  tool({
+    name: 'list_plan_extras', title: 'List extra sections waiting', readOnly: true,
+    description: 'The extra sections that filled templates brought for this plan, with a report on what the course site already handles for each, what it cannot yet, and the options. A person decides each one in the admin panel.',
+    input: { plan_id: z.string() },
+    run: ({ plan_id }, { api }) => api.get(`/academy/discovery-template${q({ kind: 'extras', id: plan_id })}`),
+  }),
+  tool({
     name: 'delete_plan', title: 'Delete a plan', destructive: true,
     description: 'Deletes the plan and its documents. A course made from it stays, but it loses its plan (adopt_course can make a new one).',
     input: { plan_id: z.string() },

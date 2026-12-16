@@ -10,7 +10,7 @@ import type { DiscoveryDoc, DModule, DLesson } from './_discovery';
 import type { PlanFacts } from './_plan';
 
 export type ChangeKind = 'added' | 'removed' | 'changed' | 'moved';
-export type ChangeArea = 'brief' | 'requirements' | 'module' | 'lesson' | 'glossary' | 'note';
+export type ChangeArea = 'brief' | 'requirements' | 'module' | 'lesson' | 'glossary' | 'note' | 'custom';
 
 export interface PlanChange {
   id: string;                                  // stable inside one proposal, e.g. "c3"
@@ -108,6 +108,13 @@ export function diffDocs(before: DiscoveryDoc, after: DiscoveryDoc): PlanChange[
     for (const f of LESSON_FIELDS) if (!eq(was.l[f], l[f])) add({ kind: 'changed', area: 'lesson', key: id, field: f, label: `${lessonLabel(l)}: ${f}`, before: show(was.l[f]), after: show(l[f]), beforeRaw: was.l[f], afterRaw: l[f] });
   }
 
+  // the permanent template sections (D11)
+  const bc = before.custom || {}, ac = after.custom || {};
+  for (const k of [...new Set([...Object.keys(bc), ...Object.keys(ac)])]) {
+    if (eq(bc[k], ac[k])) continue;
+    add({ kind: bc[k] === undefined ? 'added' : ac[k] === undefined ? 'removed' : 'changed', area: 'custom', key: k, field: k, label: `Section "${k}"`, before: show(bc[k]), after: show(ac[k]), beforeRaw: bc[k], afterRaw: ac[k] });
+  }
+
   // glossary and notes
   const bg = new Map(before.glossary.map(g => [g.term.toLowerCase(), g])), ag = new Map(after.glossary.map(g => [g.term.toLowerCase(), g]));
   for (const [k, g] of ag) { const w = bg.get(k); if (!w) add({ kind: 'added', area: 'glossary', key: k, field: '', label: `Term "${g.term}"`, before: '(not in the glossary)', after: g.definition, afterRaw: g }); else if (w.definition !== g.definition) add({ kind: 'changed', area: 'glossary', key: k, field: 'definition', label: `Term "${g.term}"`, before: w.definition, after: g.definition, beforeRaw: w.definition, afterRaw: g.definition }); }
@@ -143,6 +150,14 @@ export function applyChanges(current: DiscoveryDoc, changes: PlanChange[]): Appl
       if (c.area === 'brief') {
         if (!eq((doc.brief as any)[c.key], c.beforeRaw) && !eq((doc.brief as any)[c.key], c.afterRaw)) { bad(c, 'It was edited in the plan after this change was proposed.'); continue; }
         (doc.brief as any)[c.key] = c.afterRaw; applied.push(c.id); continue;
+      }
+      if (c.area === 'custom') {
+        const cur = doc.custom?.[c.key];
+        if (!eq(cur, c.beforeRaw) && !eq(cur, c.afterRaw)) { bad(c, 'It was edited in the plan after this change was proposed.'); continue; }
+        const next = { ...(doc.custom || {}) };
+        if (c.afterRaw === undefined || c.afterRaw === null || c.afterRaw === '') delete next[c.key]; else next[c.key] = String(c.afterRaw);
+        if (Object.keys(next).length) doc.custom = next; else delete doc.custom;
+        applied.push(c.id); continue;
       }
       if (c.area === 'requirements') {
         if (!eq((doc.requirements as any)[c.key], c.beforeRaw) && !eq((doc.requirements as any)[c.key], c.afterRaw)) { bad(c, 'It was edited in the plan after this change was proposed.'); continue; }
@@ -258,5 +273,5 @@ export function summarize(changes: PlanChange[]): string {
   return (['changed', 'added', 'removed', 'moved'] as const).filter(k => by[k]).map(k => `${by[k]} ${k}`).join(', ');
 }
 
-export type ChangeSource = 'sync-pull' | 'import' | 'ai' | 'lesson' | 'video' | 'mcp' | 'edit';
-export const SOURCE_NAMES: Record<ChangeSource, string> = { 'sync-pull': 'The course builder', import: 'An import', ai: 'The AI', lesson: 'A lesson edit', video: 'The video questions', mcp: 'An outside AI (MCP)', edit: 'A direct edit in the plan' };
+export type ChangeSource = 'sync-pull' | 'import' | 'ai' | 'lesson' | 'video' | 'mcp' | 'edit' | 'template' | 'extra';
+export const SOURCE_NAMES: Record<ChangeSource, string> = { 'sync-pull': 'The course builder', import: 'An import', ai: 'The AI', lesson: 'A lesson edit', video: 'The video questions', mcp: 'An outside AI (MCP)', edit: 'A direct edit in the plan', template: 'A filled discovery template', extra: 'A decision on an extra section' };
