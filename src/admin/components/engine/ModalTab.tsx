@@ -43,6 +43,9 @@ export function useWorkspaces() {
   return { data, rows, probes, error, reload: load, probeOne, probeAll };
 }
 
+/** A long random token made in the browser: 32 random bytes as 64 hex characters. It goes to the server with the form and is not shown. */
+export const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+
 const money = (n: number) => `$${n.toFixed(2)}`;
 
 function WorkerChip({ r, state }: { r: WorkspaceRow; state: WorkerProbe | 'checking' | undefined }) {
@@ -149,7 +152,12 @@ function AddWorkspace({ data, onSaved, prefill }: { data: Workspaces; onSaved: (
             <div className="grid md:grid-cols-2 gap-3">
               <Field label="Workspace name" htmlFor="ws-new-name" help="The first part of its Modal address"><input id="ws-new-name" className={INPUT} value={f.name} onChange={set('name')} placeholder="adiroy12266" autoComplete="off" /></Field>
               <Field label="Wake address" htmlFor="ws-new-address" help={known?.source === 'site' ? 'Set on the site already; leave empty' : 'Ends in .modal.run; it is not a secret'}><input id="ws-new-address" className={INPUT} value={f.address} onChange={set('address')} placeholder="https://adiroy12266--academy-video-web.modal.run" autoComplete="off" disabled={known?.source === 'site'} /></Field>
-              <Field label="Wake token" htmlFor="ws-new-jobs" help="The MODAL_JOBS_TOKEN in that workspace's academy-cloud secret. Empty keeps the stored one"><input id="ws-new-jobs" type="password" className={INPUT} value={f.jobsToken} onChange={set('jobsToken')} autoComplete="new-password" disabled={known?.source === 'site'} /></Field>
+              <Field label="Wake token" htmlFor="ws-new-jobs" help="A brand-new workspace: press Generate and the first deploy puts it in the workspace. A workspace that already has an academy-cloud secret: paste its MODAL_JOBS_TOKEN. Empty keeps the stored one">
+                <div className="flex gap-2">
+                  <input id="ws-new-jobs" type="password" className={INPUT} value={f.jobsToken} onChange={set('jobsToken')} autoComplete="new-password" disabled={known?.source === 'site'} />
+                  <button type="button" className={`${BTN_SMALL} shrink-0`} disabled={known?.source === 'site'} onClick={() => setF(x => ({ ...x, jobsToken: randomToken() }))}>Generate</button>
+                </div>
+                              </Field>
               <div />
               <Field label="Modal token ID" htmlFor="ws-new-tid" help="Optional. From Modal, Settings, API tokens (starts with ak-). Lets the site deploy the worker there"><input id="ws-new-tid" type="password" className={INPUT} value={f.modalTokenId} onChange={set('modalTokenId')} autoComplete="new-password" /></Field>
               <Field label="Modal token secret" htmlFor="ws-new-tsec" help="Starts with as-. It has full control of that workspace, so make it for this only"><input id="ws-new-tsec" type="password" className={INPUT} value={f.modalTokenSecret} onChange={set('modalTokenSecret')} autoComplete="new-password" /></Field>

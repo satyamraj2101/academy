@@ -145,4 +145,19 @@ describe('Modal workspaces tab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deploy all now/ }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The deploy was started.'));
   });
+
+  it('Generate fills the wake token with a long random value that is not shown, and it is sent with the form', async () => {
+    render(<T />);
+    await screen.findByText('Add a workspace or replace its tokens');
+    fireEvent.change(screen.getByLabelText('Workspace name'), { target: { value: 'newone' } });
+    fireEvent.change(screen.getByLabelText('Wake address'), { target: { value: 'https://newone--academy-video-web.modal.run' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    const v = (screen.getByLabelText('Wake token') as HTMLInputElement).value;
+    expect(v).toMatch(/^[0-9a-f]{64}$/); expect(screen.getByLabelText('Wake token')).toHaveAttribute('type', 'password'); expect(document.body.textContent).not.toContain(v);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    expect((screen.getByLabelText('Wake token') as HTMLInputElement).value).not.toBe(v);   // a new value each time
+    admin.fetch.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Save and test/ }));
+    await waitFor(() => expect(admin.fetch.mock.calls.some(c => c[1]?.method === 'POST' && /^[0-9a-f]{64}$/.test(JSON.parse(c[1].body).jobsToken || ''))).toBe(true));
+  });
 });
