@@ -45,6 +45,9 @@ export const LESSON_SPEC: Record<string, FieldSpec> = {
   wantAssignment: { type: 'yesno', label: 'Assignment', help: 'yes or no: the lesson gets an assignment.' },
 };
 
+/** A "max" entry only for a real limit: modules have none (Infinity would turn into null in JSON). */
+const maxOf = (n: number) => (Number.isFinite(n) ? { max: n } : {});
+
 /** The schema as JSON (D1, D2): every field, its type and its allowed values, with the template's version and the permanent sections. */
 export function templateSchema(sections: TemplateSection[]) {
   const spec = (o: Record<string, FieldSpec>) => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, { heading: f.label, type: f.type, help: f.help, required: !!f.required, ...(f.values ? { values: [...f.values] } : {}) }]));
@@ -53,7 +56,7 @@ export function templateSchema(sections: TemplateSection[]) {
     layout: 'One markdown file. "## " headings are parts, "### " headings are fields or lessons, "#### " headings are lesson fields. A module or lesson starts with an "id:" line; leave it out for a new one.',
     types: { line: 'one line of text', text: 'one or more paragraphs', list: 'one item per line, each starting with "- "', yesno: 'yes or no', choice: 'one of the listed values' },
     brief: spec(BRIEF_SPEC), requirements: spec(REQ_SPEC),
-    module: { heading: '## Module: <title>', idLine: 'id: <module id>', fields: spec(MODULE_SPEC), max: LIMITS.modules },
+    module: { heading: '## Module: <title>', idLine: 'id: <module id>', fields: spec(MODULE_SPEC), ...maxOf(LIMITS.modules) },
     lesson: { heading: '### Lesson: <title>', idLine: 'id: <lesson id>', fields: spec(LESSON_SPEC), maxPerModule: LIMITS.lessonsPerModule, max: LIMITS.lessons },
     note: { heading: '## Note: <title>', idLine: 'id: <note id>', body: 'text' },
     glossary: { heading: '## Glossary', item: '- <term>: <definition>', max: LIMITS.glossary },
