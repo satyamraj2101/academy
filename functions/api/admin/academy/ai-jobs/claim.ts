@@ -1,5 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse } from '../../middleware';
-import { claimTypes, claimAccount } from '../_videoEdit';
+import { claimTypesFor, claimAccountFor } from '../_videoEdit';
 import { isOn, PAUSE_ALL } from '../_engineSwitches';
 
 interface Env { DB?: D1Database }
@@ -42,8 +42,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   let asked: unknown, said: unknown;
   try { const b = (await request.json()) as any; asked = b?.types; said = b?.account; } catch { /* empty body: any kind */ }
   // A job pinned to a Modal account is taken only by a worker that says it runs in that account; a worker that says nothing takes only unpinned jobs.
-  const account = claimAccount(said);
-  const types = claimTypes(asked);
+  // A Colab-only service key (the Colab notebook's) always claims Colab jobs of the kinds Colab can do.
+  const account = claimAccountFor(admin.permissions || [], said);
+  const types = claimTypesFor(admin.permissions || [], asked);
   const typeFilter = types.length ? ` AND type IN (${types.map(() => '?').join(',')})` : '';
 
   const job = await db.prepare(`

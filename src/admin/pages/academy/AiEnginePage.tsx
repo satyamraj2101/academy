@@ -4,6 +4,7 @@ import { toast } from '../../../lib/toast';
 import { engineApi, errorText, PROVIDER_INFO, type Engine, type EngineAccount, type Provider, type SetupStep } from '../../components/engine/engineApi';
 import { BTN_PRIMARY } from '../../components/discovery/ui';
 import { ModalAccountSelect } from '../../components/builder/ModalAccountSelect';
+import { ColabWaiting } from '../../components/engine/ColabWaiting';
 import { FailuresPanel, useFailures } from '../../components/engine/FailuresPanel';
 import { OverviewTab } from '../../components/engine/OverviewTab';
 import { AccountsTab } from '../../components/engine/AccountsTab';
@@ -72,13 +73,14 @@ export default function AiEnginePage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-2 text-xs text-slate-500" role="status"><span className={`w-2 h-2 rounded-full ${!reported || stale ? 'bg-amber-500' : 'bg-emerald-500'}`} aria-hidden />{reported ? `Checked ${ago(reported)}${stale ? ', a long time ago' : ''}` : 'No worker has reported yet'}</span>
-          <ModalAccountSelect />
+          <ModalAccountSelect colab />
           <button type="button" className={BTN_PRIMARY} disabled={checking} onClick={() => void check()}>
             {checking ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <ShieldCheck className="w-4 h-4" aria-hidden />} {checking ? 'Checking' : 'Check everything'}
           </button>
         </div>
       </div>
 
+      <ColabWaiting />
       {!e.snapshot && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Nothing is known about the worker yet. Press "Check everything": the worker looks at the keys it holds, tries each account with a tiny request, and reports here. Keys are never shown or stored on this page.</p>}
       {!e.vault.ready && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Keys cannot be stored on this page yet. {e.vault.problem} Until then, keys go into the worker's secret from a terminal (the steps are shown when you add an account).</p>}
       {e.vault.ready && !e.vault.canEdit && <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">You can see which keys are stored and whether they work. Only a superadmin can add, replace or remove a key.</p>}

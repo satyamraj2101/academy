@@ -18,6 +18,7 @@ export default function ServiceKeysPage() {
   const { data, loading, error, mutate, refetch } = useD1Query<{ keys: ServiceKey[] }>('/service-keys');
   const [showForm, setShowForm] = useState(false);
   const [label, setLabel] = useState('');
+  const [colabOnly, setColabOnly] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -32,9 +33,11 @@ export default function ServiceKeysPage() {
     }
     setCreating(true);
     try {
-      const res = await mutate('POST', { label: label.trim(), permissions: ['academy'] }) as { key: string };
+      // A key for the Colab notebook can only claim Colab jobs (scripts, reviews, videos the admin sent to Colab), so it can never take Modal's work.
+      const res = await mutate('POST', { label: label.trim(), permissions: colabOnly ? ['academy', 'colab_only'] : ['academy'] }) as { key: string };
       setNewKey(res.key);
       setLabel('');
+      setColabOnly(false);
       setShowForm(false);
       await refetch();
     } catch (e: any) {
@@ -114,6 +117,10 @@ export default function ServiceKeysPage() {
               {creating ? 'Creating...' : 'Create'}
             </button>
           </div>
+          <label className="mt-3 flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" checked={colabOnly} onChange={e => setColabOnly(e.target.checked)} className="mt-1" />
+            <span>For the Google Colab notebook: this key can only take the jobs sent to Colab. Paste it into Colab's Secrets panel, never into the notebook itself.</span>
+          </label>
         </div>
       )}
 

@@ -92,17 +92,32 @@ export function modalAccounts(env: Record<string, unknown>): ModalAccount[] {
   const out: ModalAccount[] = [];
   for (const k of kickConfigs(env)) {
     const id = accountIdOf(k.url);
-    if (id && !out.some(a => a.id === id)) out.push({ id, slot: k.slot, label: id });
+    if (id && id !== COLAB_ACCOUNT && !out.some(a => a.id === id)) out.push({ id, slot: k.slot, label: id });
   }
   return out;
 }
 
-/** What a request may say about the account: nothing (or "any") means any account; otherwise it must be one that is configured. */
-export function cleanAccount(env: Record<string, unknown>, raw: unknown): { account: string } | { error: string } {
+// ---------------------------------------------------------------- Google Colab (spec C6 to C8)
+// "colab" is a reserved account name: a job pinned to it is never taken by Modal and never wakes Modal. It waits in the same queue until the
+// admin opens the Colab notebook (colab/academy_batch.ipynb), which claims only these jobs, runs them while the notebook is open, and stops.
+// One Colab account only, started by hand: the notebook never listens for requests and is never a standing worker.
+export const COLAB_ACCOUNT = 'colab';
+/** The jobs the Colab notebook can do: write a script, review it, render an approved one. Anything else asked for Colab goes to Modal. */
+export const COLAB_JOB_TYPES: readonly string[] = [SCRIPT_JOB, REVIEW_JOB, RENDER_JOB];
+/** The permission a service key gets when it is made for the Colab notebook: it can only ever claim Colab jobs. */
+export const COLAB_ONLY = 'colab_only';
+
+/**
+ * What a request may say about the account: nothing (or "any") means any account; otherwise it must be one that is configured, or "colab".
+ * "colab" is kept only when every job the request starts is one Colab can do (`jobTypes`); otherwise it means any Modal account, because the
+ * "Run on" choice is shared by every screen and an outline or a translation must not wait for a notebook that cannot do it.
+ */
+export function cleanAccount(env: Record<string, unknown>, raw: unknown, jobTypes: readonly string[] = []): { account: string } | { error: string } {
   if (raw === undefined || raw === null) return { account: '' };
   const v = typeof raw === 'string' ? raw.trim().toLowerCase() : null;
   if (v === null) return { error: 'account must be text' };
   if (v === '' || v === 'any' || v === 'auto') return { account: '' };
+  if (v === COLAB_ACCOUNT) return { account: jobTypes.length && jobTypes.every(t => COLAB_JOB_TYPES.includes(t)) ? COLAB_ACCOUNT : '' };
   const have = modalAccounts(env);
   if (have.some(a => a.id === v)) return { account: v };
   return { error: have.length ? `Unknown Modal account "${v.slice(0, 40)}". Choose one of: ${have.map(a => a.id).join(', ')}, or leave it out for any.` : 'No Modal account is set up on this site yet.' };
@@ -116,7 +131,18 @@ export const claimAccount = (raw: unknown): string => (typeof raw === 'string' &
 
 /** Wakes the configured workers without waiting for them (only the one account when the job is pinned to it). Returns how many were asked. */
 export function kickAll(env: Record<string, unknown>, waitUntil: (p: Promise<unknown>) => void, account = ''): number {
+  if (account === COLAB_ACCOUNT) return 0;   // a Colab job waits for the notebook: no Modal worker is woken for it
   const all = kickConfigs(env).filter(k => !account || accountIdOf(k.url) === account);
   for (const k of all) waitUntil(fetch(k.url, { method: 'POST', headers: { Authorization: `Bearer ${k.token}` }, signal: AbortSignal.timeout(15_000) }).then(() => {}, () => {}));
   return all.length;
 }
+
+/** The account a worker claims for. A Colab-only service key always claims Colab jobs, whatever it sends, so it can never take Modal's work. */
+export const claimAccountFor = (permissions: readonly string[], raw: unknown): string => (permissions.includes(COLAB_ONLY) ? COLAB_ACCOUNT : claimAccount(raw));
+/** The job types a worker claims. A Colab-only key gets only the jobs Colab can do. */
+export const claimTypesFor = (permissions: readonly string[], raw: unknown): string[] => {
+  const asked = claimTypes(raw);
+  if (!permissions.includes(COLAB_ONLY)) return asked;
+  const ok = asked.filter(t => COLAB_JOB_TYPES.includes(t));
+  return ok.length ? ok : [...COLAB_JOB_TYPES];
+};

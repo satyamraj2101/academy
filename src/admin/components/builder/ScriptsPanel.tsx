@@ -1,3 +1,4 @@
+import { COLAB_WAIT, onColab } from '../../modalAccount';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Play, TriangleAlert } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
@@ -60,7 +61,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
   };
   const writeOne = async (lessonId: string) => {
     setBusy(lessonId);
-    try { await post('/academy/video-drafts', { action: 'write', courseId, lessonId }); setGate(null); await load(); toast.success('Writing the script', 'It will be ready for your review in a few minutes. You can keep working.'); }
+    try { await post('/academy/video-drafts', { action: 'write', courseId, lessonId }); setGate(null); await load(); toast.success('Writing the script', onColab() ? COLAB_WAIT : 'It will be ready for your review in a few minutes. You can keep working.'); }
     catch (e) { if (!refuse(e)) toast.error('Could not start', errorText(e)); } finally { setBusy(''); }
   };
   const writeAll = async () => {
@@ -76,7 +77,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
     try {
       const r = await post<{ approved: number; refused: { why: string }[] }>('/academy/video-drafts', { action: 'approve', draftIds: [...ticked] });
       setTicked(new Set()); await load();
-      toast.success(`${r.approved} approved`, r.refused.length ? `${r.refused.length} could not be approved: ${r.refused[0].why}.` : 'The videos are being made. Each takes about 8 to 25 minutes.');
+      toast.success(`${r.approved} approved`, r.refused.length ? `${r.refused.length} could not be approved: ${r.refused[0].why}.` : (onColab() ? COLAB_WAIT : 'The videos are being made. Each takes about 8 to 25 minutes.'));
     } catch (e) { toast.error('Not approved', errorText(e)); } finally { setBusy(''); }
   };
 

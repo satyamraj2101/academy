@@ -79,7 +79,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     return errorResponse(`type must be one of: ${JOB_TYPES.join(', ')}`, 400);
   }
   if (!body.payload || typeof body.payload !== 'object') return errorResponse('payload object is required', 400);
-  const acct = cleanAccount(env as any, body.account);
+  const acct = cleanAccount(env as any, body.account, [body.type]);
   if ('error' in acct) return errorResponse(acct.error, 400);
   let jobPayload: unknown = body.payload;
   if (body.type === VIDEO_EDIT_JOB) {

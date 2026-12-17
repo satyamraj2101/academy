@@ -5,6 +5,7 @@ import { CourseBriefPanel } from './CourseBriefPanel';
 import { ScriptsPanel, type ModuleLite } from './ScriptsPanel';
 import { FeedbackInbox } from './FeedbackInbox';
 import { CourseVoicePanel } from './CourseVoicePanel';
+import { ModalAccountSelect } from './ModalAccountSelect';
 import type { BriefProgress } from './videoWorkflowApi';
 
 export type StudioTab = 'brief' | 'scripts' | 'feedback' | 'voice';
@@ -62,7 +63,10 @@ export function VideoStudioHost({ courseId, modules, onChanged }: { courseId: st
               </button>
             ))}
           </div>
-          <button ref={closeRef} type="button" onClick={() => setOpen(false)} aria-label="Close the video studio" className="p-2 text-slate-500 hover:text-slate-900"><X className="w-5 h-5" /></button>
+          <div className="flex items-start gap-2">
+            <ModalAccountSelect colab className="hidden sm:inline-flex pt-1" />
+            <button ref={closeRef} type="button" onClick={() => setOpen(false)} aria-label="Close the video studio" className="p-2 text-slate-500 hover:text-slate-900"><X className="w-5 h-5" /></button>
+          </div>
         </div>
         <div className="flex-1 min-h-0">
           {tab === 'brief' && <CourseBriefPanel courseId={courseId} onProgress={setBrief} focusLessonId={lessonId} />}

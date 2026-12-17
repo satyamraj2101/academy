@@ -1,3 +1,4 @@
+import { COLAB_WAIT, onColab } from '../../modalAccount';
 import { REASONS } from '../../../../functions/api/admin/academy/_memory';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2, MessageSquarePlus, Pencil, RefreshCw, Save, XCircle } from 'lucide-react';
@@ -112,7 +113,7 @@ export function DraftReview({ draftId, lessonTitle, onBack, onChanged, onOpen }:
     setBusy('approve');
     try {
       await post('/academy/video-drafts', { action: 'approve', draftId: d.id });
-      toast.success('Approved', 'The video is being made. This takes about 8 to 25 minutes.');
+      toast.success('Approved', onColab() ? COLAB_WAIT : 'The video is being made. This takes about 8 to 25 minutes.');
       onChanged(); onBack();
     } catch (e) { toast.error('Not approved', errorText(e)); } finally { setBusy(''); }
   };
