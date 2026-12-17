@@ -8,15 +8,15 @@ Project documentation, written from the code and checked against it. Each page s
 |---|---|
 | [Studio database: ERD](database/erd.md) | Entity-relationship diagrams of the studio D1 database (97 tables, split into 11 domains plus an overview), a purpose/key/foreign-key line for every table, a table index with the migration each came from, and known quirks. |
 | [Architecture overview](architecture.md) | Front end, Pages Functions, D1, R2, KV, Workers AI, the Modal engine, Cloudflare Access, the studio/school split, the AI course path and the environments, with one diagram. |
+| [API reference](api-reference.md) | Every route under `functions/api/**` with methods, build (studio/school), auth guard and tables touched, plus how the three kinds of sign-in work. Generated from the source tree. |
 
 ## Planned, in order of value
 
 | # | Document | What it will cover |
 |---|---|---|
-| 1 | API reference for `functions/api/**` | Every route with its methods, who may call it, which build ships it and which tables it touches; how learner, admin and service-key authentication work. |
-| 2 | The AI engine and review pipeline (`oracle-runner/`) | The job queue, provider routing and quota, the script → review → render → publish flow, the Modal workspaces and the review gates. |
-| 3 | Environments and deployment rules | Which Cloudflare account and database each environment is, how migrations are applied by hand, the studio/school checks, and what must never be run against production. |
-| 4 | Glossary | Studio, school, discovery, plan change, publish package, draft, lesson section, workspace, slot and the other words the code and the team use. |
+| 1 | The AI engine and review pipeline (`oracle-runner/`) | The job queue, provider routing and quota, the script → review → render → publish flow, the Modal workspaces and the review gates. |
+| 2 | Environments and deployment rules | Which Cloudflare account and database each environment is, how migrations are applied by hand, the studio/school checks, and what must never be run against production. |
+| 3 | Glossary | Studio, school, discovery, plan change, publish package, draft, lesson section, workspace, slot and the other words the code and the team use. |
 
 ## Keeping these pages true
 
