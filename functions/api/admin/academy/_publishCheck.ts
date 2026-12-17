@@ -7,6 +7,8 @@
 import type { CoursePackage } from './_publishPackage';
 import { checkButtons, parseVideoContent } from '../../academy/_interactiveVideo';
 import { legalFlags } from './_legalSafety';
+import { mediaProblems } from '../../academy/_placeholderMedia';
+import { rawMarkupIssues } from '../../academy/_lessonText';
 
 export type Level = 'block' | 'warn';
 export interface Finding { id: string; level: Level; area: 'course' | 'text' | 'quiz' | 'video' | 'assets' | 'media' | 'code'; text: string; lessons: string[] }
@@ -53,6 +55,10 @@ export function checkPackage(pkg: CoursePackage): Finding[] {
   if (noText.length) add({ id: 'no-text', level: 'block', area: 'text', text: `${noText.length} lesson${noText.length === 1 ? ' has' : 's have'} less than ${MIN_TEXT} characters of text. Every lesson needs written text with its video.`, lessons: names(noText) });
   const short = lessons.filter(l => !starter.includes(l) && !noText.includes(l) && textOf(l).length < SHORT_TEXT);
   if (short.length) add({ id: 'short-text', level: 'warn', area: 'text', text: `${short.length} lesson${short.length === 1 ? ' has' : 's have'} short text (under ${SHORT_TEXT} characters).`, lessons: names(short) });
+  // Preview check: text that would show raw markup to a learner (escaped line breaks, unknown callout or tag, a leftover template word)
+  const rawText = (l: any) => [String(l.content_body || ''), ...(byLesson.get(l.id) || []).filter(b => b.section_type === 'markdown' || b.section_type === 'text').map(b => String(b.content || ''))].join('\n');
+  const rough = lessons.map(l => ({ l, issues: rawMarkupIssues(rawText(l)) })).filter(x => x.issues.length);
+  if (rough.length) add({ id: 'raw-markup', level: 'warn', area: 'text', text: `${rough.length} lesson${rough.length === 1 ? ' shows' : 's show'} raw markup to learners: ${rough[0].issues[0]}.`, lessons: names(rough.map(x => x.l)) });
   // Q6, N8: the legal-safety pass over the lesson text itself (a lesson never states law as advice and never invents a case or a statute)
   const ground = [c.title, c.description, c.long_description].filter(Boolean).join(' ');
   const legal = lessons.map(l => ({ l, f: legalFlags([{ where: 'Text', text: textOf(l) }], ground) })).filter(x => x.f.length);
@@ -76,6 +82,10 @@ export function checkPackage(pkg: CoursePackage): Finding[] {
     }
   }
   for (const level of ['block', 'warn'] as const) { const list = buttonProblems.filter(p => p.level === level); if (list.length) add({ id: `buttons-${level}`, level, area: 'video', text: `${list.length} video button problem${list.length === 1 ? '' : 's'}: ${list[0].text}${list.length > 1 ? ` (and ${list.length - 1} more)` : ''}`, lessons: [...new Set(list.map(p => p.lesson))].slice(0, 6) }); }
+
+  // Placeholder media never reaches students: joke and sample videos, and video lessons or blocks with nothing in them.
+  const placeholder = lessons.map(l => ({ l, p: mediaProblems({ title: l.title, content_type: l.content_type, video_url: l.video_url, content_body: l.content_body, blocks: byLesson.get(l.id) || [] }) })).filter(x => x.p.length);
+  if (placeholder.length) add({ id: 'placeholder-media', level: 'block', area: 'media', text: `${placeholder.length} lesson${placeholder.length === 1 ? ' has' : 's have'} placeholder or empty media. ${placeholder[0].p[0]}`, lessons: names(placeholder.map(x => x.l)) });
 
   // videos: a file, a duration, and the file travels with the package
   const mediaKeys = new Set((pkg.media || []).map(m => m.key));

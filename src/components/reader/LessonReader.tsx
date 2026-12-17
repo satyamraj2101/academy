@@ -3,7 +3,7 @@ import { Check, Minus, Plus } from 'lucide-react';
 import { TEXT_STEPS, updateReadingPrefs, useReadingPrefs } from '../../lib/readingPrefs';
 import { ProgressRing } from '../ProgressRing';
 import { ReaderProse, HTML_CONTENT } from './ReaderProse';
-import { countWords, readingMinutes, splitChapters } from '../../lib/reader';
+import { countWords, readingMinutes, splitChapters, cleanLessonText } from '../../lib/reader';
 
 /** What the notes are made of: text to read, or something to do (an exercise, a quiz) that the page draws itself. */
 export type ReaderItem =
@@ -33,7 +33,8 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
     const out: ({ type: 'card'; card: Card } | { type: 'block'; key: string; node: ReactNode; anchorId?: string })[] = [];
     for (const it of items) {
       if (it.kind === 'block') { out.push({ type: 'block', key: it.key, node: it.node, anchorId: it.anchorId }); continue; }
-      const parts = HTML_CONTENT.test(it.content) ? [{ title: null, body: it.content }] : splitChapters(it.content);
+      const text = cleanLessonText(it.content);
+      const parts = HTML_CONTENT.test(text) ? [{ title: null, body: text }] : splitChapters(text);
       parts.forEach((c, i) => out.push({ type: 'card', card: { id: `${it.key}-${i}`, title: c.title, body: c.body, number: c.title ? ++n : null } }));
     }
     return out;

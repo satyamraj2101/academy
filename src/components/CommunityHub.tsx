@@ -4,13 +4,13 @@ import type { LucideIcon } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 
 // What a learner joins, drawn as a hub: the person at the centre and the five things the academy gives them around it.
-// Every spoke is a feature that exists on the site. One spoke is lit at a time, which is the only motion. It plays once through when the
+// Every spoke is a feature that exists on the site, or says "coming soon". One spoke is lit at a time, which is the only motion. It plays once through when the
 // diagram scrolls into view, never loops, can be paused, and does not start at all when the visitor asked for reduced motion (WCAG 2.2.2).
 interface Spoke { icon: LucideIcon; title: string; line: string; x: number; y: number }
 
 const SPOKES: Spoke[] = [
   { icon: MessagesSquare, title: 'Discussions', line: 'Ask on any lesson, read what others asked', x: 50, y: 8 },
-  { icon: UsersRound, title: 'Peer reviews', line: 'Review a classmate, get your work reviewed', x: 82, y: 36 },
+  { icon: UsersRound, title: 'Peer reviews', line: 'Coming soon: review a classmate, get reviewed', x: 82, y: 36 },
   { icon: Trophy, title: 'Leaderboard', line: 'Earn points as you learn', x: 70, y: 89 },
   { icon: Sparkles, title: 'Ask Soomy', line: 'Ask questions while you study', x: 30, y: 89 },
   { icon: Award, title: 'Certificates', line: 'Credentials anyone can verify', x: 18, y: 36 },

@@ -1,21 +1,32 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { getUnmetPrerequisites } from '../_prerequisites';
 import { completionRuleText } from '../_courseCompletion';
+import { liveCourseSql, resolveCourseKey } from '../_courseVisibility';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, params, env }) => {
   if (!env.DB) return errorResponse('Database not configured', 503);
   
-  const id = params.id as string;
-  if (!id) return errorResponse('Course ID is required', 400);
+  const key = decodeURIComponent(String(params.id || ''));
+  if (!key) return errorResponse('Course ID is required', 400);
+
+  // The address may be the id or the readable slug of the title (courses with a UUID id are linked by slug).
+  let id = key;
+  const direct = await env.DB.prepare(`SELECT id FROM academy_courses c WHERE c.id = ? AND ${liveCourseSql('c')}`).bind(key).first() as any;
+  if (!direct) {
+    const { results: live } = await env.DB.prepare(`SELECT c.id, c.title FROM academy_courses c WHERE ${liveCourseSql('c')}`).all();
+    const found = resolveCourseKey(key, (live || []) as any[]);
+    if (!found) return errorResponse('Course not found', 404);
+    id = found;
+  }
 
   // Fetch course
   const course = await env.DB.prepare(`
     SELECT c.*, u.full_name as instructor_name, u.bio as instructor_bio, u.avatar_url as instructor_avatar
     FROM academy_courses c
     LEFT JOIN academy_users u ON c.instructor_id = u.id
-    WHERE c.id = ? AND (c.status = 'published' OR c.is_published = 1)
+    WHERE c.id = ? AND ${liveCourseSql('c')}
   `).bind(id).first() as any;
 
   if (!course) {
@@ -26,6 +37,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
 
   const reviewStats = await env.DB.prepare('SELECT COUNT(*) as count FROM academy_course_reviews WHERE course_id = ?').bind(id).first() as any;
   course.review_count = reviewStats?.count || 0;
+  const quizStats = await env.DB.prepare('SELECT COUNT(*) as count FROM academy_quizzes WHERE course_id = ?').bind(id).first() as any;
+  course.quiz_count = quizStats?.count || 0;
 
   // Fetch modules
   const { results: modules } = await env.DB.prepare(`

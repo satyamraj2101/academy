@@ -13,6 +13,7 @@ import { PageBand } from '../../components/PageBand';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
 import { useAuthDialog } from '../../academy/AuthDialog';
+import { catalogCounts, catalogSummary, clmPlatforms, courseHref, formatDuration, pluralise } from '../../lib/courseMeta';
 import { BookOpen, Clock, Layers, Search, X, SlidersHorizontal, LayoutGrid, Rows3, Infinity as InfinityIcon, BadgeCheck, Gauge, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -37,11 +38,11 @@ const NONE: Filters = { category: 'All', level: 'All', price: 'All', rating: 'Al
 type Key = keyof Filters;
 
 function matches(c: any, f: Filters, skip?: Key): boolean {
-  if (skip !== 'category' && f.category !== 'All' && c.category !== f.category) return false;
+  if (skip !== 'category' && f.category !== 'All' && (c.category || '').trim().toLowerCase() !== f.category.toLowerCase()) return false;
   if (skip !== 'level' && f.level !== 'All' && c.level !== f.level) return false;
   if (skip !== 'price' && f.price !== 'All' && !PRICES.find(p => p.id === f.price)!.test(c)) return false;
   if (skip !== 'rating' && f.rating !== 'All' && !(c.review_count > 0 && c.avg_rating >= 4)) return false;
-  if (skip !== 'platform' && f.platform !== 'All' && !(c.platforms || []).includes(f.platform)) return false;
+  if (skip !== 'platform' && f.platform !== 'All' && !clmPlatforms(c.platforms).includes(f.platform)) return false;
   if (skip !== 'q' && f.q.trim() && !`${c.title} ${c.description} ${c.category}`.toLowerCase().includes(f.q.trim().toLowerCase())) return false;
   return true;
 }
@@ -116,10 +117,15 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   const enrolledIds = useMemo(() => new Set(enrollments.map(e => e.course_id)), [enrollments]);
   const catalog = useMemo(() => courses.filter(c => !enrolledIds.has(c.id)), [courses, enrolledIds]);
   // A course saved without a category would otherwise show up as a blank chip in the track list.
-  const categories: string[] = useMemo(() => Array.from(new Set(catalog.map(c => (c.category || '').trim()).filter(Boolean))), [catalog]);
+  const categories: string[] = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const c of catalog) { const t = (c.category || '').trim(); if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t); }
+    return [...seen.values()];
+  }, [catalog]);
   const platforms: string[] = useMemo(() => {
     const n: Record<string, number> = {};
-    for (const c of catalog) for (const p of c.platforms || []) if (p !== 'All Platforms') n[p] = (n[p] || 0) + 1;
+    // Only CLM platforms that a live course teaches: no AI vendors, no product release labels, no "All platforms".
+    for (const c of catalog) for (const p of clmPlatforms(c.platforms)) n[p] = (n[p] || 0) + 1;
     return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 8);
   }, [catalog]);
 
@@ -149,7 +155,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   const panelFilterCount = active.filter(a => a.key !== 'category' && a.key !== 'q').length;
 
   const enrolCourse = (course: any) => {
-    const target = course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}`;
+    const target = course.price_usd > 0 ? `/checkout/${course.id}` : courseHref(course);
     if (!user) openAuth('signup', { redirect: target });
     else navigate(target);
   };
@@ -173,7 +179,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
       <PageBand
         title="Courses"
-        subtitle={catalog.length > 0 ? `${catalog.length} course${catalog.length === 1 ? '' : 's'} across ${categories.length} track${categories.length === 1 ? '' : 's'}` : 'Contract lifecycle management, from contract basics to running the platform'}
+        subtitle={courses.length > 0 ? catalogSummary(catalog.length, catalogCounts(courses).tracks, courses.length - catalog.length) : 'Contract lifecycle management, from contract basics to running the platform'}
         aside={activeTab === 'catalog' ? search : undefined}
       >
         <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
@@ -256,7 +262,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   )}
                   {platforms.length > 0 && (
                     <Group title="Platform">
-                      {platforms.map(p => <Option key={p} label={p} count={countFor('platform', c => (c.platforms || []).includes(p))} on={filters.platform === p} onClick={() => set('platform', filters.platform === p ? 'All' : p)} />)}
+                      {platforms.map(p => <Option key={p} label={p} count={countFor('platform', c => clmPlatforms(c.platforms).includes(p))} on={filters.platform === p} onClick={() => set('platform', filters.platform === p ? 'All' : p)} />)}
                     </Group>
                   )}
                 </aside>
@@ -264,7 +270,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
               <div className="min-w-0">
                 <div className="mb-5 flex flex-wrap items-center gap-2">
-                  <p className="tabular mr-2 text-sm text-slate-600 dark:text-slate-400" aria-live="polite">{results.length} course{results.length === 1 ? '' : 's'}</p>
+                  <p className="tabular mr-2 text-sm text-slate-600 dark:text-slate-400" aria-live="polite">{pluralise(results.length, 'course')}</p>
                   {active.map(a => (
                     <button key={a.key} type="button" onClick={() => set(a.key, a.key === 'q' ? '' : 'All')} aria-label={`Remove filter ${a.label}`}
                       className="flex min-h-[32px] items-center gap-1.5 rounded-control border border-slate-300 bg-white px-2.5 text-sm text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
@@ -282,7 +288,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
                 {results.length > 0 ? (
                   <div className={view === 'list' ? 'grid gap-4' : panelOpen ? 'grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4' : 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}>
-                    {results.map(course => <CourseCard key={course.id} course={course} layout={view} onPreview={setSelectedCourseForModal} />)}
+                    {results.map(course => <CourseCard key={course.id} course={course} layout={view} onPreview={setSelectedCourseForModal} enrollment={enrollments.find(e => e.course_id === course.id) || null} />)}
                   </div>
                 ) : (
                   <div className="rounded-card border border-dashed border-slate-300 bg-white px-6 py-20 text-center dark:border-slate-700 dark:bg-slate-900/50">
@@ -372,7 +378,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   <Rating value={selectedCourseForModal.avg_rating} count={selectedCourseForModal.review_count} className="mt-3" />
                   <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
                     <span className="flex items-center gap-1.5"><Layers className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.level}</span>
-                    <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {selectedCourseForModal.duration}</span>
+                    <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> {formatDuration(selectedCourseForModal.duration) || 'Self-paced'}</span>
                   </p>
 
                   <h3 className="mt-8 text-sm font-medium text-slate-900 dark:text-white">About this course</h3>
@@ -381,7 +387,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   <div className="sticky bottom-0 mt-8 border-t border-slate-100 bg-white pt-6 dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex items-baseline justify-between">
                       <p className="tabular text-2xl font-semibold text-slate-900 dark:text-white">{formatPrice(selectedCourseForModal.price_usd)}</p>
-                      <button type="button" onClick={() => navigate(`/courses/${selectedCourseForModal.id}`)} className="text-sm font-medium text-link hover:underline">Full details</button>
+                      <button type="button" onClick={() => navigate(courseHref(selectedCourseForModal))} className="text-sm font-medium text-link hover:underline">Full details</button>
                     </div>
                     <HapticButton
                       onClick={() => enrolCourse(selectedCourseForModal)}

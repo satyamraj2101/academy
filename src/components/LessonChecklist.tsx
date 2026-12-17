@@ -69,7 +69,7 @@ export function LessonChecklist({ percent, rows, completed, ready, canClick, che
               </span>
               <div className="min-w-0 flex-1">
                 <p className={`text-sm font-medium leading-snug ${r.done ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'}`}>
-                  {r.label}{r.recommended && !r.done ? <> <span className="ml-1 text-xs font-normal text-slate-500">(recommended)</span></> : null}
+                  {r.label}{r.recommended && !r.done ? <>{' '}<span className="ml-1 text-xs font-normal text-slate-500">recommended</span></> : null}
                 </p>
                 <p className="font-mono text-xs tabular-nums text-slate-500">{r.detail}</p>
               </div>

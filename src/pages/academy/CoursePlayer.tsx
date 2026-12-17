@@ -35,6 +35,7 @@ import { LessonFeedback } from './LessonFeedback';
 import { ASK_IN_QA, requestSeek } from '../../lib/videoClock';
 import { AIAssistantPanel } from './AIAssistantPanel';
 import { useTheme } from '../../hooks/useTheme';
+import { stripModulePrefix } from '../../lib/courseMeta';
 
 // A lesson tool in the header: an icon, with its name beside it on wide screens.
 function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { icon: React.ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>; label: string; active: boolean; onClick: () => void; className?: string }) {
@@ -60,7 +61,6 @@ function scrollToId(id: string) {
 }
 
 /** "Module 1: Requirements" shown under a "Module 1" label would repeat itself: drop the leading label from the title. */
-const plainModuleTitle = (t: string) => String(t || '').replace(/^\s*module\s*\d+\s*[:.\-\u2013\u2014]\s*/i, '');
 
 export function CoursePlayerComponent() {
   const { courseId, lessonId } = useParams();
@@ -537,7 +537,7 @@ export function CoursePlayerComponent() {
               >
                 <div className="text-left">
                   <h4 className="font-mono text-[11px] text-slate-500 mb-0.5">Module {i + 1}</h4>
-                  <p className="font-medium text-sm text-slate-900 dark:text-white leading-tight line-clamp-1">{plainModuleTitle(mod.title)}</p>
+                  <p className="font-medium text-sm text-slate-900 dark:text-white leading-tight line-clamp-1">{stripModulePrefix(mod.title)}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`tabular text-xs ${modCompleted === modLessons.length && modLessons.length > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-500'}`}>
@@ -630,7 +630,7 @@ export function CoursePlayerComponent() {
             {curModule && (
               <span className="min-w-0 flex items-baseline gap-2">
                 <span className="shrink-0 font-mono text-xs text-slate-500">Module {curModuleIndex + 1}</span>
-                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{plainModuleTitle(curModule.title)}</span>
+                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{stripModulePrefix(curModule.title)}</span>
               </span>
             )}
           </nav>
