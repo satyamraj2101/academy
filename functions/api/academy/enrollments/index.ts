@@ -1,5 +1,6 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { getUnmetPrerequisites } from '../_prerequisites';
+import { courseProgress } from '../_courseCompletion';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -9,19 +10,30 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   const { user, db } = authResult.context;
 
-  // Get user's active enrollments
+  // Get user's active enrollments. Progress is derived from the lessons themselves (see _courseCompletion.ts), not read from the
+  // stored percent, so the dashboard, the player and the certificate can never disagree about how far along a course is.
   const { results } = await db.prepare(`
     SELECT e.id as enrollment_id, e.progress_percent, e.enrolled_at,
-           c.id as course_id, c.title, c.image_url, c.level, c.duration
+           c.id as course_id, c.title, c.image_url, c.level, c.duration, c.category, c.has_certification,
+           (SELECT COUNT(*) FROM academy_lessons l JOIN academy_modules m ON l.module_id = m.id
+             WHERE m.course_id = c.id AND l.is_published = 1 AND m.is_published = 1) AS lessons_total,
+           (SELECT COUNT(*) FROM academy_lessons l JOIN academy_modules m ON l.module_id = m.id
+             JOIN academy_lesson_progress p ON p.lesson_id = l.id AND p.user_id = e.user_id AND p.completed = 1
+             WHERE m.course_id = c.id AND l.is_published = 1 AND m.is_published = 1) AS lessons_done
     FROM academy_enrollments e
     JOIN academy_courses c ON e.course_id = c.id
     WHERE e.user_id = ? AND e.status = 'active'
     ORDER BY e.enrolled_at DESC
   `).bind(user.id).all();
 
+  const enrollments = ((results || []) as any[]).map(r => {
+    const p = courseProgress({ total: Number(r.lessons_total) || 0, done: Number(r.lessons_done) || 0 });
+    return { ...r, progress_percent: p.percent, lessons_total: p.total, lessons_done: p.done, course_status: p.status, progress_label: p.label };
+  });
+
   return new Response(JSON.stringify({
     success: true,
-    enrollments: results
+    enrollments
   }), { status: 200, headers: CORS_HEADERS });
 };
 

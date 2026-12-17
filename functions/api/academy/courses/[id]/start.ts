@@ -17,13 +17,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     return errorResponse('Not enrolled in this course', 403);
   }
 
-  // Find the first uncompleted lesson, or just the first lesson overall if all are completed
+  // "Continue where you left off": lessons open in order, so the lesson to resume is the first published lesson that is not
+  // complete yet. Unpublished lessons and modules are skipped (they used to send students to a lesson they could not see).
   const { results: lessons } = await db.prepare(`
-    SELECT l.id, lp.completed
+    SELECT l.id, l.title, lp.completed
     FROM academy_lessons l
     JOIN academy_modules m ON l.module_id = m.id
     LEFT JOIN academy_lesson_progress lp ON l.id = lp.lesson_id AND lp.user_id = ?
-    WHERE m.course_id = ?
+    WHERE m.course_id = ? AND l.is_published = 1 AND m.is_published = 1
     ORDER BY m.sort_order ASC, l.sort_order ASC
   `).bind(user.id, courseId).all();
 
@@ -31,16 +32,19 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     return errorResponse('Course has no lessons yet', 404);
   }
 
-  let targetLessonId = lessons[0].id; // Default to first lesson
-  
-  // Find first uncompleted
-  const uncompleted = lessons.find((l: any) => !l.completed);
-  if (uncompleted) {
-    targetLessonId = uncompleted.id;
-  }
+  const rows = lessons as any[];
+  const at = rows.findIndex(l => !l.completed);
+  const allComplete = at < 0;
+  // When everything is done there is nothing to resume: say so and point at the first lesson for review.
+  const target = allComplete ? rows[0] : rows[at];
 
   return new Response(JSON.stringify({
     success: true,
-    lessonId: targetLessonId
+    lessonId: target.id,
+    lessonTitle: target.title,
+    lessonNumber: (allComplete ? 0 : at) + 1,
+    lessonsDone: rows.filter(l => l.completed).length,
+    lessonsTotal: rows.length,
+    allComplete,
   }), { status: 200, headers: CORS_HEADERS });
 };

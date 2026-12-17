@@ -9,7 +9,7 @@ import { useAcademy } from '../../academy/context';
 import { useAuthDialog } from '../../academy/AuthDialog';
 import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
-import { LifecycleLine } from '../../components/LifecycleLine';
+import { courseProgress } from '../../../functions/api/academy/_courseCompletion';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { courseSeo, courseStructuredData, jsonLdText } from '../../lib/courseStructuredData';
 import { Loader2, ArrowLeft, Clock, Layers, Star, CheckCircle, Lock, PlayCircle, FileText, Users, MessageSquare, Award, Download, CircleDashed } from 'lucide-react';
@@ -135,7 +135,7 @@ function ReviewsSection({ courseId, isEnrolled }: { courseId: string; isEnrolled
   );
 }
 
-function CertificationSection({ course, modules, enrollment, isLoggedIn }: { course: any; modules: any[]; enrollment: any; isLoggedIn: boolean }) {
+function CertificationSection({ course, modules, enrollment, isLoggedIn, completion }: { course: any; modules: any[]; enrollment: any; isLoggedIn: boolean; completion?: { rule: string; offersCertificate: boolean } | null }) {
   const { user } = useAcademy();
   const { data } = useQuery({
     queryKey: ['certificates'],
@@ -143,20 +143,21 @@ function CertificationSection({ course, modules, enrollment, isLoggedIn }: { cou
     enabled: !!enrollment,
   });
 
-  if (!course.has_certification) return null;
-
   const totalLessons = modules.reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0);
   const completedLessons = modules.reduce((acc: number, m: any) => acc + (m.lessons?.filter((l: any) => l.completed).length || 0), 0);
-  const percent = enrollment?.progress_percent ?? (totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0);
+  const progress = courseProgress({ total: totalLessons, done: completedLessons });
+  const percent = enrollment?.progress_percent ?? progress.percent;
+  const offers = !!course.has_certification || !!completion?.offersCertificate;
   const certificate = data?.certificates?.find((c: any) => c.course_id === course.id);
 
   return (
     <section>
       <h2 className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white flex items-center gap-2">
-        <Award className="w-6 h-6 text-amber-500" /> Certification
+        <Award className="w-6 h-6 text-amber-500" /> {offers ? 'Completion and certificate' : 'Completion'}
       </h2>
+      {completion?.rule && <p className="mb-4 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{completion.rule}</p>}
 
-      {!isLoggedIn || !enrollment ? (
+      {!offers ? null : !isLoggedIn || !enrollment ? (
         <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-card p-6 flex items-start gap-4">
           <div className="p-3 rounded-control bg-amber-50 dark:bg-amber-900/20 text-amber-500 shrink-0"><Award className="w-6 h-6" /></div>
           <div>
@@ -176,7 +177,7 @@ function CertificationSection({ course, modules, enrollment, isLoggedIn }: { cou
               rel="noopener noreferrer"
               className="mt-4 inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-control bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm transition-colors"
             >
-              <Download className="w-4 h-4" strokeWidth={1.5} /> Download certificate
+              <Download className="w-4 h-4" strokeWidth={1.5} /> Download PDF
             </a>
           </div>
         </div>
@@ -186,7 +187,8 @@ function CertificationSection({ course, modules, enrollment, isLoggedIn }: { cou
             <h3 className="font-medium text-slate-900 dark:text-white">{course.certification_name || 'Certificate of Completion'}</h3>
             <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">{percent}%</span>
           </div>
-          <LifecycleLine percent={percent} className="mb-5" label="Progress toward the certificate" />
+          <div role="progressbar" aria-label="Progress toward the certificate" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mb-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>
+          <p className="mb-5 text-sm text-slate-600 dark:text-slate-400">{progress.label}</p>
           <p className="text-xs font-medium text-slate-400 mb-3">Milestones</p>
           <div className="space-y-2">
             {modules.map((mod: any, i: number) => {
@@ -202,7 +204,7 @@ function CertificationSection({ course, modules, enrollment, isLoggedIn }: { cou
               );
             })}
           </div>
-          <p className="text-xs text-slate-500 mt-5">Complete all {totalLessons} lessons to unlock your downloadable certificate.</p>
+          <p className="text-xs text-slate-500 mt-5">{progress.left} {progress.left === 1 ? 'lesson' : 'lessons'} to go before your certificate.</p>
         </div>
       )}
     </section>
@@ -217,6 +219,7 @@ export function CourseDetailComponent() {
   
   const [course, setCourse] = useState<any>(null);
   const [modules, setModules] = useState<any[]>([]);
+  const [completion, setCompletion] = useState<{ rule: string; offersCertificate: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showEnrollModal, setShowEnrollModal] = useState(false);
@@ -277,6 +280,7 @@ export function CourseDetailComponent() {
         if (resCourse?.success) {
           setCourse(resCourse.course);
           setModules(resCourse.modules);
+          setCompletion((resCourse as any).completion || null);
           setUnmetPrerequisites(resCourse.unmetPrerequisites || []);
         } else {
           setError('We couldn\'t load this course.');
@@ -381,6 +385,7 @@ export function CourseDetailComponent() {
                   return;
                 }
                 if (enrollment) {
+                   if ((enrollment.progress_percent ?? 0) >= 100) { navigate(`/courses/${course.id}/review`); return; }
                    try {
                      const startRes = await academyAPI.courses.start(course.id);
                      if (startRes?.lessonId) {
@@ -521,7 +526,7 @@ export function CourseDetailComponent() {
             </div>
           </section>
 
-          <CertificationSection course={course} modules={modules} enrollment={enrollment} isLoggedIn={!!user} />
+          <CertificationSection course={course} modules={modules} enrollment={enrollment} isLoggedIn={!!user} completion={completion} />
 
           <ReviewsSection courseId={course.id} isEnrolled={!!enrollment} />
 

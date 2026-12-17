@@ -1,3 +1,4 @@
+import { loadCertificateStatus } from '../_courseCompletion';
 import { Env, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -15,5 +16,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     ORDER BY c.issued_at DESC
   `).bind(user.id).all();
 
-  return corsResponse({ success: true, certificates: results }, 200, request);
+  // A certificate is derived from completion: it is listed only while the student's course is really complete.
+  // A stray row for a course shown at 0% (an old exam path) is kept in the database but never shown as earned.
+  const earned: any[] = [];
+  for (const row of (results || []) as any[]) {
+    const { status } = await loadCertificateStatus(db, user.id, row.course_id);
+    if (status.eligible) earned.push(row);
+  }
+
+  return corsResponse({ success: true, certificates: earned }, 200, request);
 };

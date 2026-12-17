@@ -7,6 +7,8 @@
 // and publish the public key at a well-known endpoint (e.g., /.well-known/jwks.json).
 // The signature would then be verifiable by any third party without needing the backend secret.
 
+import { loadCertificateStatus, type CertificateReason } from '../academy/_courseCompletion';
+
 export async function generateCredentialId(): Promise<string> {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const array = new Uint8Array(10);
@@ -52,21 +54,26 @@ export async function verifyCertificate(data: Record<string, any>, signature: st
   return expectedSignature === signature;
 }
 
-// Issues a signed certificate the first time a student reaches 100% completion
-// on a course flagged has_certification=1. Idempotent — safe to call every time
-// progress is recalculated; does nothing if a certificate already exists or the
-// course doesn't offer one, and silently no-ops if CERTIFICATE_SECRET isn't
-// configured yet (matches the fail-open pattern used for optional payment keys).
+// Issues a signed certificate the first time a student has really finished a course: every published lesson complete
+// (watch time, exercises, quizzes) and, when the course has a final assessment, that assessment passed. The rule lives in
+// _courseCompletion.ts and is re-derived here from the database on every call, so no caller can issue a certificate for a
+// course the student has not completed (a passed exam alone, or a stale stored percent, is not enough).
+// Idempotent: returns null when one already exists, when the course offers none, when it is not yet earned, or when
+// CERTIFICATE_SECRET is not configured. Use certificateOutcome() for the reason.
 export async function issueCertificateIfEligible(
   db: D1Database,
   userId: string,
   courseId: string,
-  certificateSecret: string | undefined
+  certificateSecret: string | undefined,
+  opts: { quizAttemptId?: string } = {}
 ): Promise<string | null> {
   if (!certificateSecret) return null;
 
-  const course = await db.prepare('SELECT title, has_certification, certification_name FROM academy_courses WHERE id = ?').bind(courseId).first() as any;
-  if (!course || !course.has_certification) return null;
+  const course = await db.prepare('SELECT title, certification_name FROM academy_courses WHERE id = ?').bind(courseId).first() as any;
+  if (!course) return null;
+
+  const { status } = await loadCertificateStatus(db, userId, courseId);
+  if (!status.eligible) return null;
 
   const existing = await db.prepare('SELECT id FROM academy_user_certificates WHERE user_id = ? AND course_id = ?').bind(userId, courseId).first();
   if (existing) return null;
@@ -76,7 +83,8 @@ export async function issueCertificateIfEligible(
 
   const credentialId = await generateCredentialId();
   const issuedAt = new Date().toISOString();
-  const metadata = { studentName: user.full_name, courseTitle: course.certification_name || course.title, issuedAt };
+  const metadata: Record<string, any> = { studentName: user.full_name, courseTitle: course.certification_name || course.title, issuedAt };
+  if (opts.quizAttemptId) metadata.quizAttemptId = opts.quizAttemptId;
   const signature = await signCertificate(metadata, certificateSecret);
 
   const legacyCertId = crypto.randomUUID();
@@ -86,9 +94,19 @@ export async function issueCertificateIfEligible(
   `).bind(legacyCertId, user.full_name, course.title, issuedAt).run();
 
   await db.prepare(`
-    INSERT INTO academy_user_certificates (id, user_id, certificate_id, course_id, issued_at, credential_id, signature, metadata_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).bind(crypto.randomUUID(), userId, legacyCertId, courseId, issuedAt, credentialId, signature, JSON.stringify(metadata)).run();
+    INSERT INTO academy_user_certificates (id, user_id, certificate_id, course_id, quiz_attempt_id, issued_at, credential_id, signature, metadata_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(crypto.randomUUID(), userId, legacyCertId, courseId, opts.quizAttemptId || null, issuedAt, credentialId, signature, JSON.stringify(metadata)).run();
 
   return credentialId;
+}
+
+/** What to tell the student about the certificate right after a lesson or quiz: issued, already had it, or why not. */
+export async function certificateOutcome(db: D1Database, userId: string, courseId: string, justIssued: string | null): Promise<{ state: 'issued' | 'have' | CertificateReason | 'unavailable'; message: string; credentialId: string | null }> {
+  if (justIssued) return { state: 'issued', message: 'Your certificate is ready.', credentialId: justIssued };
+  const { status } = await loadCertificateStatus(db, userId, courseId);
+  if (!status.eligible) return { state: status.reason, message: status.message, credentialId: null };
+  const row = await db.prepare('SELECT credential_id FROM academy_user_certificates WHERE user_id = ? AND course_id = ?').bind(userId, courseId).first() as any;
+  if (row) return { state: 'have', message: 'You already have this certificate.', credentialId: row.credential_id };
+  return { state: 'unavailable', message: 'Your certificate is being prepared. It will appear on the Certificates tab.', credentialId: null };
 }
