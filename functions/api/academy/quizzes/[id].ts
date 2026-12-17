@@ -2,6 +2,7 @@ import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, ve
 import { issueCertificateIfEligible, certificateOutcome } from '../../utils/certificates';
 import { onQuizPassed, onCertificateIssued } from '../_gamification';
 import { POINT_VALUES } from '../_courseCompletion';
+import { seedFromAttempt } from '../_reviewStore';
 import { gradeQuestion, allowsInstantFeedback } from '../_quizGrading';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -158,6 +159,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   if (shortAnswerInserts.length > 0) {
     await db.batch(shortAnswerInserts);
   }
+
+  // The questions go into the learner's review queue (a miss is due right away, a right answer returns in a few days). Never blocks the submit.
+  try { await seedFromAttempt(db, user.id, quizId, body.answers || {}, nowIso.slice(0, 10)); } catch (e) { console.error('review seed failed', e); }
 
   const firstPass = !!passed && !earlierPass;
   if (firstPass) {

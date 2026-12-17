@@ -4,6 +4,7 @@
 // instead of duplicating this logic at each call site.
 
 import { POINT_VALUES as POINTS } from './_courseCompletion';
+import { advanceStreak } from './_streakRules';
 
 const BADGE_SLUGS = {
   FIRST_LESSON: 'first_lesson_complete',
@@ -29,28 +30,22 @@ async function awardBadge(db: D1Database, userId: string, slug: string): Promise
   return true;
 }
 
-// Updates the user's daily activity streak — call once per "the user did
-// something" event per day. Consecutive calendar days increment the streak;
-// a gap of more than one day resets it to 1.
-async function touchStreak(db: D1Database, userId: string) {
+// Updates the user's daily activity streak: call once per "the user did something" event per day (a second call the same day changes
+// nothing). The rules (one missed day is forgiven, a longer gap starts again) live in _streakRules.ts, where they are unit-tested.
+export async function touchStreak(db: D1Database, userId: string) {
   const today = new Date().toISOString().slice(0, 10);
-  const streak = await db.prepare('SELECT current_streak, longest_streak, last_active_date FROM academy_streaks WHERE user_id = ?').bind(userId).first() as any;
+  const row = await db.prepare('SELECT current_streak, longest_streak, last_active_date FROM academy_streaks WHERE user_id = ?').bind(userId).first() as any;
+  const prev = row ? { current: row.current_streak, longest: row.longest_streak, lastActive: row.last_active_date as string | null } : null;
+  if (prev?.lastActive === today) return; // already counted today
 
-  if (!streak) {
-    await db.prepare('INSERT INTO academy_streaks (user_id, current_streak, longest_streak, last_active_date) VALUES (?, 1, 1, ?)').bind(userId, today).run();
-    return;
+  const next = advanceStreak(prev, today);
+  if (!row) {
+    await db.prepare('INSERT INTO academy_streaks (user_id, current_streak, longest_streak, last_active_date) VALUES (?, ?, ?, ?)').bind(userId, next.current, next.longest, today).run();
+  } else {
+    await db.prepare('UPDATE academy_streaks SET current_streak = ?, longest_streak = ?, last_active_date = ? WHERE user_id = ?').bind(next.current, next.longest, today, userId).run();
   }
 
-  if (streak.last_active_date === today) return; // already counted today
-
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const nextStreak = streak.last_active_date === yesterday ? streak.current_streak + 1 : 1;
-  const longest = Math.max(streak.longest_streak, nextStreak);
-
-  await db.prepare('UPDATE academy_streaks SET current_streak = ?, longest_streak = ?, last_active_date = ? WHERE user_id = ?')
-    .bind(nextStreak, longest, today, userId).run();
-
-  if (nextStreak >= 7) {
+  if (next.current >= 7) {
     await awardBadge(db, userId, BADGE_SLUGS.SEVEN_DAY_STREAK);
   }
 }
