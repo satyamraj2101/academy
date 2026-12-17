@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { requirementsOf, lessonBlockers, canCompleteLesson, lessonAvailable, firstOpenLesson, progressParts, lessonPercent, type LessonState } from '../../functions/api/academy/_lessonCompletion';
+import { lessonStatus, clock, requirementsOf, lessonBlockers, canCompleteLesson, lessonAvailable, firstOpenLesson, progressParts, lessonPercent, type LessonState } from '../../functions/api/academy/_lessonCompletion';
 
 const video = (over: Record<string, unknown> = {}) => JSON.stringify({
   v: 1, videoId: 'vid-1', title: 'Intro', src: '/api/assets/a.mp4', duration: 100, stations: [], chapters: [{ id: 'c1', title: 'A', start: 0, end: 100 }],
@@ -146,11 +146,40 @@ describe('the lesson ring', () => {
     expect(lessonPercent(progressParts(req, done, 1), false)).toBe(99);
     expect(lessonPercent(progressParts(req, done, 1), true)).toBe(100);
   });
+  it('is 100 when only the click is left, so the ring never sits at 99 next to a ready button', () => {
+    expect(lessonPercent(progressParts(req, done, 0.3), false, { ready: true })).toBe(100);
+  });
+  it('does not let unread notes hold the ring back', () => {
+    expect(lessonPercent(progressParts(req, done, 0), false, { waitFraction: 1 })).toBe(99);
+  });
+  it('rounds down, so 99.6% never shows as a finish', () => {
+    expect(lessonPercent([{ key: 'video', label: 'v', done: 0.996, total: 1 }], false)).toBe(99);
+  });
+  it('counts the minimum-time wait as a part while the gate is closed, and alone for a lesson with nothing else', () => {
+    expect(lessonPercent([], false, { waitFraction: 0.5 })).toBe(50);
+    const k = progressParts(req, done, null).length;
+    expect(lessonPercent(progressParts(req, done, null), false, { waitFraction: 0.5 })).toBe(Math.floor(((k + 0.5) / (k + 1)) * 100));
+  });
   it('is 100 for a completed lesson with nothing measurable and 0 for an open one', () => {
     expect(lessonPercent([], true)).toBe(100);
     expect(lessonPercent([], false)).toBe(0);
   });
   it('shows the knowledge check as a part', () => {
     expect(progressParts(requirementsOf([]), { ...empty, knowledgeCheck: 'open' })).toEqual([{ key: 'check', label: 'Answer the knowledge check', done: 0, total: 1 }]);
+  });
+});
+
+describe('lessonStatus: one answer for heading, ring, button and hint', () => {
+  it('is complete, checking, open, waiting or ready in that order of precedence', () => {
+    expect(lessonStatus({ completed: true, checking: true, blockers: 2, waitSeconds: 9 })).toBe('complete');
+    expect(lessonStatus({ completed: false, checking: true, blockers: 0, waitSeconds: 0 })).toBe('checking');
+    expect(lessonStatus({ completed: false, checking: false, blockers: 1, waitSeconds: 9 })).toBe('open');
+    expect(lessonStatus({ completed: false, checking: false, blockers: 0, waitSeconds: 9 })).toBe('waiting');
+    expect(lessonStatus({ completed: false, checking: false, blockers: 0, waitSeconds: 0 })).toBe('ready');
+  });
+  it('writes the time gate as m:ss', () => {
+    expect(clock(45)).toBe('0:45');
+    expect(clock(61.2)).toBe('1:02');
+    expect(clock(-3)).toBe('0:00');
   });
 });

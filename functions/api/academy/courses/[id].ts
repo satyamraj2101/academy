@@ -1,5 +1,6 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { getUnmetPrerequisites } from '../_prerequisites';
+import { completionRuleText } from '../_courseCompletion';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -74,9 +75,21 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, params, env })
     }))
   }));
 
+  // The completion rule, written once here from the course's own data so the course page, the player and the certificate agree.
+  const exam = await env.DB.prepare('SELECT title, passing_score FROM academy_quizzes WHERE course_id = ? AND is_certification_exam = 1 LIMIT 1').bind(id).first() as any;
+  const lessonCount = lessons.length;
+  const completion = {
+    lessonCount,
+    offersCertificate: !!course.has_certification || !!exam,
+    assessmentTitle: exam?.title || null,
+    passingScore: exam?.passing_score ?? null,
+    rule: completionRuleText({ lessonCount, offersCertificate: !!course.has_certification || !!exam, assessmentTitle: exam?.title || null, passingScore: exam?.passing_score ?? null }),
+  };
+
   return new Response(JSON.stringify({
     success: true,
     course,
+    completion,
     modules: fullModules,
     prerequisites: allPrereqs || [],
     unmetPrerequisites,

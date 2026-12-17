@@ -146,12 +146,37 @@ export function progressParts(req: LessonRequirements, state: LessonState, readi
 }
 
 /**
- * A whole number 0 to 100. Every part weighs the same. It stops at 99 until the lesson is marked complete, so a full ring
- * always means "done", never "done except the last click".
+ * A whole number 0 to 100 for the ring, from the same facts the checklist and the Mark complete button use.
+ *   - completed: 100.
+ *   - ready (all required work done and any waiting time over, only the click is left): 100, so the ring never sits at 99 next to
+ *     a heading that says everything is done.
+ *   - otherwise the mean of the required parts, rounded DOWN and held at 99, so rounding can never show a finish early.
+ * The notes are recommended reading and never hold the ring back. `waitFraction` (0 to 1) is how much of the minimum time on the
+ * lesson has passed; it counts as one more part while the time gate is still closed, and is the whole ring for a lesson with
+ * nothing else to measure.
  */
-export function lessonPercent(parts: ProgressPart[], completed: boolean): number {
-  if (completed) return 100;
-  if (!parts.length) return 0;
-  const mean = parts.reduce((n, p) => n + (p.total > 0 ? Math.min(1, p.done / p.total) : 1), 0) / parts.length;
-  return Math.min(99, Math.round(mean * 100));
+export function lessonPercent(parts: ProgressPart[], completed: boolean, opts: { ready?: boolean; waitFraction?: number } = {}): number {
+  if (completed || opts.ready) return 100;
+  const required = parts.filter(p => p.key !== 'notes');
+  const shares = required.map(p => (p.total > 0 ? Math.min(1, p.done / p.total) : 1));
+  if (opts.waitFraction !== undefined && opts.waitFraction < 1) shares.push(Math.max(0, opts.waitFraction));
+  if (!shares.length) return 0;
+  const mean = shares.reduce((n, x) => n + x, 0) / shares.length;
+  return Math.min(99, Math.floor(mean * 100 + 1e-9));
+}
+
+/** One status for the lesson, so the heading, the ring, the button and the hint can never contradict each other. */
+export type LessonStatus = 'checking' | 'open' | 'waiting' | 'ready' | 'complete';
+export function lessonStatus(i: { completed: boolean; checking: boolean; blockers: number; waitSeconds: number }): LessonStatus {
+  if (i.completed) return 'complete';
+  if (i.checking) return 'checking';
+  if (i.blockers > 0) return 'open';
+  if (i.waitSeconds > 0) return 'waiting';
+  return 'ready';
+}
+
+/** 0:45 style clock for the time gate. */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
