@@ -38,6 +38,7 @@ const CertificationsComponent = lazy(() => routeModules.certifications().then(m 
 const DashboardComponent = lazy(() => routeModules.dashboard().then(m => ({ default: m.DashboardComponent })));
 const LeaderboardComponent = lazy(() => routeModules.leaderboard().then(m => ({ default: m.LeaderboardComponent })));
 const PeerReviewsComponent = lazy(() => routeModules.peerReviews().then(m => ({ default: m.PeerReviewsComponent })));
+const CourseReviewComponent = lazy(() => import('./pages/academy/CourseReview').then(m => ({ default: m.CourseReviewComponent })));
 const WalletComponent = lazy(() => import('./pages/academy/Wallet').then(m => ({ default: m.WalletComponent })));
 // Instructors author courses, so that area is part of the studio build only.
 const InstructorDashboardComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorDashboard').then(m => ({ default: m.InstructorDashboardComponent }))) : null) as unknown as ComponentType;

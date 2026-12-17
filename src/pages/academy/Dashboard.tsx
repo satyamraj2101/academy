@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { DashboardSkeleton } from '../../components/skeletons';
+import { Bone, DashboardSkeleton } from '../../components/skeletons';
 import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
