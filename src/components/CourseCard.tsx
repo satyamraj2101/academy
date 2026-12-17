@@ -66,80 +66,83 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
     else navigate(target);
   };
 
+  // On a phone (under 640 px) the grid card becomes a row: a small cover on the left, the facts on the right, so a screen shows
+  // three or four courses instead of one. From 640 px it is the full card.
   return (
-    <article className={`group relative flex overflow-hidden rounded-card border border-slate-200 bg-white transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-raised focus-within:ring-2 focus-within:ring-sky-500 focus-within:ring-offset-2 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700 dark:focus-within:ring-offset-slate-950 ${list ? 'flex-col sm:flex-row' : 'flex-col'}`}>
-      <div className={`relative shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800 ${list ? 'aspect-[16/9] sm:aspect-auto sm:w-[340px]' : 'aspect-[16/9]'}`}>
+    <article className={`group relative flex overflow-hidden rounded-card border border-line bg-surface transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-strong hover:shadow-raised focus-within:ring-2 focus-within:ring-focus focus-within:ring-offset-2 focus-within:ring-offset-bg ${list ? 'flex-col sm:flex-row' : 'max-sm:flex-row sm:flex-col'}`}>
+      <div className={`relative shrink-0 overflow-hidden bg-surface-2 ${list ? 'aspect-[16/9] max-sm:w-28 max-sm:aspect-auto sm:aspect-auto sm:w-[340px]' : 'max-sm:w-28 sm:aspect-[16/9]'}`}>
         <CourseThumbnail imageUrl={course.image_url} title={course.title} category={course.category} />
         {badge && (
-          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-[#0a255c] shadow-rest">{badge}</span>
+          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-[#0a255c] shadow-rest max-sm:left-2 max-sm:right-auto max-sm:top-2 max-sm:px-1.5 max-sm:py-0.5">{badge}</span>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col p-5">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+      <div className="flex min-w-0 flex-1 flex-col p-5 max-sm:p-3">
+        <p className="truncate text-xs text-muted">
           {course.category}{course.instructor_name ? <> <span aria-hidden="true">·</span> {course.instructor_name}</> : null}
         </p>
 
-        <h3 className="mt-1.5 text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-white">
+        <h3 className="mt-1.5 text-lg font-semibold leading-snug tracking-tight text-ink max-sm:mt-0.5 max-sm:text-base max-sm:line-clamp-2">
           <Link to={href} className="outline-none after:absolute after:inset-0 after:content-['']">
             {course.title}
           </Link>
         </h3>
 
         {/* A new course shows no rating line at all, rather than a row of "Not rated yet" across the catalog. */}
-        {course.review_count > 0 && <Rating value={course.avg_rating} count={course.review_count} className="mt-2" />}
+        {course.review_count > 0 && <Rating value={course.avg_rating} count={course.review_count} className="mt-2 max-sm:mt-1" />}
 
         {course.description && (
-          <p className={`mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400 line-clamp-2`}>{course.description}</p>
+          <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-muted max-sm:hidden">{course.description}</p>
         )}
 
-        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+        <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted max-sm:mt-2 max-sm:gap-x-3">
           <span className="flex items-center gap-1.5"><Layers className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{course.level}</span>
           {duration && <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{duration}</span>}
-          {platforms.length > 0 && <span className="truncate">{platforms.slice(0, 2).join(', ')}{platforms.length > 2 ? ` +${platforms.length - 2}` : ''}</span>}
+          {platforms.length > 0 && <span className="truncate max-sm:hidden">{platforms.slice(0, 2).join(', ')}{platforms.length > 2 ? ` +${platforms.length - 2}` : ''}</span>}
         </p>
 
         {prereq && (
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted max-sm:hidden">
             <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
             <span className="truncate">After {prereq[0].title}{prereq.length > 1 ? ` and ${prereq.length - 1} more` : ''}</span>
           </p>
         )}
 
         {owned ? (
-          <div className="mt-auto pt-5">
-            <div className="mb-3 flex items-center gap-3">
-              <div role="progressbar" aria-label={`Your progress in ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={owned.percent} className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="mt-auto pt-5 max-sm:pt-3">
+            <div className="mb-3 flex items-center gap-3 max-sm:mb-2">
+              <div role="progressbar" aria-label={`Your progress in ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={owned.percent} className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
                 <div className="h-full rounded-full bg-sky-500" style={{ width: `${owned.percent}%` }} />
               </div>
-              <span className="tabular text-xs text-slate-600 dark:text-slate-400">{owned.kind === 'review' ? 'Completed' : `${owned.percent}%`}</span>
+              <span className="tabular text-xs text-muted">{owned.kind === 'review' ? 'Completed' : `${owned.percent}%`}</span>
             </div>
             <button
               type="button"
               onClick={openOwned}
-              className="relative z-10 min-h-[40px] w-full rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#071b45] active:scale-[0.98] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+              className="relative z-10 min-h-[44px] w-full rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98] sm:min-h-[40px]"
             >
               {ownershipLabel(owned)}
             </button>
           </div>
         ) : (
-        <div className="mt-auto flex items-center justify-between gap-3 pt-5">
-          <span className="tabular text-xl font-semibold text-slate-900 dark:text-white">{formatPrice(course.price_usd)}</span>
-          <div className="relative z-10 flex items-center gap-2">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-5 max-sm:gap-x-2 max-sm:pt-3">
+          <span className="tabular text-xl font-semibold text-ink max-sm:text-base">{formatPrice(course.price_usd)}</span>
+          <div className="relative z-10 flex items-center gap-2 max-sm:gap-1.5">
             {onPreview && (
               <button
                 type="button"
                 onClick={() => onPreview(course)}
                 aria-label={`Preview ${course.title}`}
-                className="flex h-10 w-10 items-center justify-center rounded-control border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-strong bg-surface px-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface-2 sm:min-h-[40px] max-sm:w-11 max-sm:px-0"
               >
                 <Eye className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+                <span className="max-sm:sr-only">Preview</span>
               </button>
             )}
             <button
               type="button"
               onClick={enrol}
-              className="min-h-[40px] rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
+              className="min-h-[44px] whitespace-nowrap rounded-control bg-primary px-3.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98] sm:min-h-[40px]"
             >
               {course.price_usd > 0 ? 'Enroll now' : 'Start free'}
             </button>

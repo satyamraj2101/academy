@@ -260,7 +260,7 @@ export function DashboardComponent() {
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
-                            <HapticButton onClick={() => resumeCourse(upNext.course_id)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">
+                            <HapticButton onClick={() => resumeCourse(upNext.course_id)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white dark:bg-primary dark:text-on-primary px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 dark:hover:bg-primary-hover">
                               {upNext.progress_percent > 0 ? 'Continue where you left off' : 'Start lesson 1'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                             </HapticButton>
                           </div>
@@ -274,7 +274,7 @@ export function DashboardComponent() {
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={0} labels label="No course in progress" />
-                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
+                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white dark:bg-primary dark:text-on-primary px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 dark:hover:bg-primary-hover">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
                           </div>
                         </>
                       )}
@@ -301,18 +301,19 @@ export function DashboardComponent() {
                   {loadingEnrollments ? (
                     <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : enrollments.length > 0 ? (
-                    <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4">
                       {enrollments.map((enr: any) => (
-                        <li key={enr.enrollment_id} className={`${card} flex flex-col overflow-hidden`}>
-                          <div className="relative aspect-[16/9] bg-slate-100 dark:bg-slate-800"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
-                          <div className="flex flex-1 flex-col gap-4 p-4">
+                        <li key={enr.enrollment_id} className={`${card} flex overflow-hidden max-sm:flex-row sm:flex-col`}>
+                          {/* On a phone each course is a row (small cover, title, progress, button) so the list is short; from 640 px it is a card. */}
+                          <div className="relative bg-surface-2 max-sm:w-24 max-sm:shrink-0 sm:aspect-[16/9]"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
+                          <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 max-sm:gap-2 max-sm:p-3">
                             <div>
-                              <h3 className="line-clamp-2 font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h3>
-                              <p className="mt-1 font-mono text-xs text-slate-500">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
+                              <h3 className="line-clamp-2 font-medium leading-snug text-ink">{enr.title}</h3>
+                              <p className="mt-1 text-xs text-muted max-sm:hidden">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
                             </div>
-                            <div className="mt-auto space-y-3">
+                            <div className="mt-auto space-y-3 max-sm:space-y-2">
                               <ProgressBar percent={enr.progress_percent || 0} label={`Progress in ${enr.title}`} />
-                              <HapticButton onClick={() => resumeCourse(enr.course_id)} className={`${secondaryBtn} w-full`}>
+                              <HapticButton onClick={() => resumeCourse(enr.course_id)} className={`${secondaryBtn} w-full max-sm:min-h-[44px]`}>
                                 {enr.progress_percent === 100 ? 'Review course' : enr.progress_percent > 0 ? 'Resume course' : 'Start course'}
                               </HapticButton>
                             </div>
