@@ -292,6 +292,31 @@
       "why": "Shared admin: dashboard, users, audit, settings, keys, export"
     },
     {
+      "match": "functions/api/academy/_path*.ts",
+      "target": "both",
+      "why": "Onboarding path rules, config and the one-line reason: the school serves the student's path, the studio's preview shares the rules"
+    },
+    {
+      "match": "functions/api/academy/_onboardingState.ts",
+      "target": "both",
+      "why": "First-sign-in questions as a state machine, shared by the school API and the screen"
+    },
+    {
+      "match": "functions/api/academy/onboarding.ts",
+      "target": "both",
+      "why": "Student onboarding answers"
+    },
+    {
+      "match": "functions/api/academy/my-path.ts",
+      "target": "both",
+      "why": "Student's recommended path"
+    },
+    {
+      "match": "functions/api/academy/certifications/**",
+      "target": "both",
+      "why": "Notify-me for certifications that are not open yet"
+    },
+    {
       "match": "functions/api/academy/_courseVisibility.ts",
       "target": "both",
       "why": "One rule for which courses students may see (published only), notification clean-up and course slugs: the school's student API and the studio's preview both use it"
