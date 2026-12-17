@@ -9,6 +9,17 @@ export const VIDEO_EDIT_JOB = 'lesson_video_edit';
 export const COURSE_JOB_TYPES = ['course_from_prompt', 'course_from_document', 'course_from_transcript'] as const;
 export const MAX_VIDEO_REQUEST = 1500;
 
+/** Writes the study aids (quiz explanations, lesson recap and recall questions, checkpoint hints) for one lesson or a whole course, as DRAFTS for an author to review. Text only: nothing is rendered. */
+export const STUDY_AIDS_JOB = 'lesson_study_aids';
+export interface StudyAidsPayload { courseId: string; lessonId?: string; /** write again the items that were rejected or are still drafts (approved items are never replaced) */ redo?: boolean }
+export function validateStudyAids(payload: any): { ok: true; payload: StudyAidsPayload } | { ok: false; error: string } {
+  const courseId = typeof payload?.courseId === 'string' && /^[\w-]{1,80}$/.test(payload.courseId) ? payload.courseId : '';
+  const lessonId = typeof payload?.lessonId === 'string' && /^[\w-]{1,80}$/.test(payload.lessonId) ? payload.lessonId : '';
+  if (!courseId) return { ok: false, error: 'courseId is required' };
+  if (payload?.lessonId !== undefined && !lessonId) return { ok: false, error: 'lessonId is not valid' };
+  return { ok: true, payload: { courseId, ...(lessonId ? { lessonId } : {}), ...(payload?.redo === true ? { redo: true } : {}) } };
+}
+
 export const MAX_SCRIPT_BYTES = 200_000;
 export const MAX_SCENES = 10;
 
@@ -41,7 +52,7 @@ export function validateVideoEdit(payload: any): { ok: true; payload: VideoEditP
 
 /** Which job types a caller may ask to claim. Anything unknown is dropped; an empty result means "any" (the old behaviour). */
 export function claimTypes(raw: unknown): string[] {
-  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, TRANSLATE_JOB, VOICE_JOB, 'discovery_draft', 'ai_engine_check']);
+  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, TRANSLATE_JOB, VOICE_JOB, 'discovery_draft', 'ai_engine_check', STUDY_AIDS_JOB]);
   return (Array.isArray(raw) ? raw : []).filter((t): t is string => typeof t === 'string' && known.has(t));
 }
 

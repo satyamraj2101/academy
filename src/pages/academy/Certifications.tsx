@@ -226,7 +226,7 @@ export function CertificationsComponent() {
               );
             })}
             <li>
-              <Link to="/courses" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">
+              <Link to="/courses" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-[#0a255c] px-5 text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
                 Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </li>

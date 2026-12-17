@@ -2,6 +2,11 @@
   "_about": "Which function files go to which build. 'studio' is the dev account (authoring, AI engine). 'school' is the prod account (students, payments, running the school). 'both' ships in both. The first rule that matches a file wins, so keep the specific rules above the general ones. Every file under functions/ must match a rule: scripts/lib/targets.mjs and src/test/targets.test.ts fail the build if one does not, or if a school or both file imports a studio file. A file named name.school.ts is the school build's own version of name.ts (copied over it when staging); name.studio.ts likewise.",
   "rules": [
     {
+      "match": "functions/api/admin/academy/study-aids.ts",
+      "target": "studio",
+      "why": "Authors write, review and approve the AI study aids on dev; only approved ones travel to the school in the course package"
+    },
+    {
       "match": "functions/api/admin/academy/_modal*.ts",
       "target": "studio",
       "why": "Real Modal spend per workspace (AI Engine page)"

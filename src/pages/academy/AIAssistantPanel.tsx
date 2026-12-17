@@ -19,11 +19,13 @@ interface PracticeQuestion {
 interface AIAssistantPanelProps {
   lessonId: string;
   lessonTitle: string;
+  /** A question to put in the box (not send), from a quiz explanation's "Still confused?" link. `n` changes each time so the same question can be loaded again. */
+  preset?: { q: string; n: number } | null;
 }
 
 const SUGGESTED_QUESTIONS = ['Explain this lesson in simple words', 'Give me a real example from a contract', 'What are the most important points to remember?'];
 
-export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProps) {
+export function AIAssistantPanel({ lessonId, lessonTitle, preset }: AIAssistantPanelProps) {
   const [mode, setMode] = useState<'chat' | 'quiz_me'>('chat');
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -34,6 +36,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (preset?.q) { setMode('chat'); setInput(preset.q); } }, [preset?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [practiceQuestions, setPracticeQuestions] = useState<PracticeQuestion[] | null>(null);
   const [practiceAnswers, setPracticeAnswers] = useState<Record<number, string>>({});
@@ -225,7 +228,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
                     })}
                   </div>
                   {practiceAnswers[i] && q.explanation && (
-                    <p className="text-xs text-slate-500 mt-2">{q.explanation}</p>
+                    <p className="text-[11px] text-slate-500 mt-2">{q.explanation}</p>
                   )}
                 </div>
               ))}

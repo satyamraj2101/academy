@@ -38,6 +38,9 @@ import { ShortcutsDialog } from '../../components/player/ShortcutsDialog';
 import { BookmarkList } from '../../components/player/BookmarkList';
 import { finishFirstText, loadOutlineOpen, loadSpeed, nextUnlocksIn, saveOutlineOpen, saveSpeed, sectionMinutes, shortcutFor, type SectionKind } from '../../lib/playerPrefs';
 import { AIAssistantPanel } from './AIAssistantPanel';
+import { useStudyAids } from '../../components/studyAids/useStudyAids';
+import { LastTimeCard, LessonRecap } from '../../components/studyAids/StudyAidParts';
+import { onAskSoomy } from '../../lib/studyAids';
 import { useTheme } from '../../hooks/useTheme';
 import { stripModulePrefix } from '../../lib/courseMeta';
 
@@ -94,6 +97,11 @@ export function CoursePlayerComponent() {
   const [quizOpen, setQuizOpen] = useState<string | null>(null);
   // "Ask in Q&A" in the player opens the panel with the video's current moment attached.
   const [qaAsk, setQaAsk] = useState<AskMoment | null>(null);
+  // Approved AI study aids for this lesson (recap, recall questions, hints, "Last time"). None approved = nothing shown.
+  const studyAids = useStudyAids(lessonId);
+  // "Still confused? Ask Soomy": the quiz explanation hands its question over here; the panel opens with the question typed in the box, not sent.
+  const [soomyPreset, setSoomyPreset] = useState<{ q: string; n: number } | null>(null);
+  useEffect(() => onAskSoomy(d => { setSoomyPreset(p => ({ q: d.question, n: (p?.n || 0) + 1 })); setSidePanel('ai'); }), []);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
@@ -597,7 +605,7 @@ export function CoursePlayerComponent() {
                           <div className="flex-1 min-w-0">
                             <p className={`text-sm truncate leading-tight ${isActive ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}>{l.title}</p>
                             <p className="font-mono text-xs text-slate-500 mt-0.5">
-                              {locked ? 'Finish the lesson before it first' : l.completed ? 'Complete' : pct > 0 ? `${pct}% done` : (l.video_duration_minutes ? `${l.video_duration_minutes} min` : 'Not started')}
+                              {locked ? 'Locked' : l.completed ? 'Complete' : pct > 0 ? `${pct}% done` : (l.video_duration_minutes ? `${l.video_duration_minutes} min` : 'Not started')}
                               {!locked && !l.completed && pct > 0 && l.video_duration_minutes ? ` · ${l.video_duration_minutes} min` : ''}
                             </p>
                           </div>
@@ -757,6 +765,8 @@ export function CoursePlayerComponent() {
               </p>
             </div>
 
+            {!lesson.completed && <LastTimeCard aids={studyAids} />}
+
             {/* 1. Watch: the lesson's own video comes first, sized to fit the screen. */}
             {ivSections.length > 0 && (
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
@@ -898,6 +908,9 @@ export function CoursePlayerComponent() {
               </section>
               </SectionFrame></div>
             )}
+
+            {/* 5. Recap: three points and two practice questions, only when an author approved them. */}
+            <LessonRecap aids={studyAids} lessonId={lessonId!} />
           </div>
         </div>
 
@@ -1078,7 +1091,7 @@ export function CoursePlayerComponent() {
           {sidePanel === 'ai' && (
             <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 380, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[23.75rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} aria-label="Close Ask Soomy" className="absolute top-1 right-1 inline-flex h-11 w-11 items-center justify-center text-white/70 hover:text-white z-10"><X className="w-5 h-5" /></button>
-              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} />
+              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} preset={soomyPreset} />
             </motion.div>
           )}
         </AnimatePresence>

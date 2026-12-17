@@ -88,6 +88,11 @@ export const academyAPI = {
         fetchAPI('/lessons/exercise-progress', { method: 'POST', body: JSON.stringify(body) }),
     },
   },
+  studyAids: {
+    get: (lessonId: string) => fetchAPI(`/study-aids?lessonId=${encodeURIComponent(lessonId)}`),
+    event: (body: { lessonId: string; aidId: string; event: 'why_open' | 'hint_step' | 'hint_answer' | 'recall_answer'; detail?: Record<string, unknown> }) =>
+      fetchAPI('/study-aids', { method: 'POST', body: JSON.stringify(body), keepalive: true }),
+  },
   quizzes: {
     get: (id: string) => fetchAPI(`/quizzes/${id}`),
     start: (id: string) => fetchAPI(`/quizzes/${id}/start`, { method: 'POST' }),
