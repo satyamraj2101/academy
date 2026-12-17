@@ -25,7 +25,7 @@ const variants: Record<Variant, string> = {
   primary: 'bg-primary text-on-primary hover:bg-primary-hover shadow-rest',
   secondary: 'border border-strong bg-surface text-ink hover:bg-surface-2',
   ghost: 'text-link hover:bg-surface-2',
-  accent: 'bg-gradient-to-r from-[#0A255C] to-[#0070B8] text-white shadow-raised hover:shadow-floating',
+  accent: 'bg-gradient-to-r from-navy to-brand-blue text-white shadow-raised hover:shadow-floating',
   danger: 'bg-danger text-white hover:opacity-90',
 };
 

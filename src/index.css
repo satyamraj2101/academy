@@ -22,6 +22,10 @@
   --text-h1: 2.25rem;        --text-h1--line-height: 2.75rem;
   --text-display: 3rem;      --text-display--line-height: 3.5rem;
 
+  /* Fixed brand colours (same in light and dark) for the hero gradient. */
+  --color-navy: #0A255C;
+  --color-brand-blue: #0070B8;
+
   --shadow-sm: 0 1px 2px rgb(10 37 92 / 0.06);
   --shadow-md: 0 4px 12px -2px rgb(10 37 92 / 0.10);
   --shadow-lg: 0 16px 40px -12px rgb(10 37 92 / 0.20);
