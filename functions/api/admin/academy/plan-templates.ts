@@ -7,7 +7,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanDoc } from './_discovery';
 import { parseDoc, logPlan } from './_planChangeDb';
-import { BUILT_IN, MAX_SAVED, skeletonOf, startFrom, templateSummary, type PlanTemplate } from './_planTemplates';
+import { builtIn, MAX_SAVED, skeletonOf, startFrom, templateSummary, type PlanTemplate } from './_planTemplates';
 
 interface Env { DB?: D1Database }
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -21,7 +21,7 @@ async function saved(db: D1Database): Promise<PlanTemplate[]> {
     return ((results || []) as any[]).map(r => ({ id: r.id, name: r.name, description: r.description || '', builtIn: false, doc: parseDoc(r.doc), createdBy: r.created_by, createdAt: r.created_at }));
   } catch { return []; /* before migration 0059 */ }
 }
-const find = async (db: D1Database, id: string) => BUILT_IN.find(t => t.id === id) || (await saved(db)).find(t => t.id === id) || null;
+const find = async (db: D1Database, id: string) => builtIn().find(t => t.id === id) || (await saved(db)).find(t => t.id === id) || null;
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const auth = await verifyAdminRequest(request, env);
@@ -33,7 +33,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const t = ID.test(id) ? await find(db, id) : null;
     return t ? corsResponse({ ...templateSummary(t), doc: skeletonOf(t.doc) }) : errorResponse('Template not found', 404);
   }
-  return corsResponse({ templates: [...BUILT_IN, ...(await saved(db))].map(templateSummary) });
+  return corsResponse({ templates: [...builtIn(), ...(await saved(db))].map(templateSummary) });
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {

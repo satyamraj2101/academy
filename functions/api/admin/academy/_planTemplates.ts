@@ -40,8 +40,12 @@ function built(id: string, name: string, description: string, fill: (d: Discover
   return { id, name, description, builtIn: true, doc };
 }
 
-/** Built-in templates. Their ids start with "builtin-", which a saved template's id never does. */
-export const BUILT_IN: PlanTemplate[] = [
+/**
+ * Built-in templates. Their ids start with "builtin-", which a saved template's id never does. Made on first use, not when the file loads: the items get random ids, and a Worker
+ * may not generate random values while its code is loading (the deploy is refused).
+ */
+let cache: PlanTemplate[] | null = null;
+export const builtIn = (): PlanTemplate[] => (cache ??= [
   built('builtin-vendor-tool', 'Vendor tool walkthrough', 'Teaches one CLM tool (DocuSign CLM, Icertis and the like) from first login to daily work and admin.', d => {
     d.brief.level = 'Beginner'; d.brief.tone = 'Practical and calm, showing the real screens';
     d.requirements.must = ['Every screen shown matches the current version of the tool', 'Each task is shown start to finish on a real example contract'];
@@ -68,6 +72,6 @@ export const BUILT_IN: PlanTemplate[] = [
     d.brief.level = 'Intermediate'; d.brief.duration = 'About 30 minutes'; d.brief.tone = 'Brief and direct';
     d.modules = [mod('What changed', 'The change and what it means for the learner.', ['What changed and why', 'What you do differently now', 'Questions people ask', 'Check yourself'], { wantQuiz: true })];
   }),
-];
+]);
 
 export const MAX_SAVED = 100;
