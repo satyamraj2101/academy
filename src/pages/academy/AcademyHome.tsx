@@ -11,6 +11,7 @@ import { CommunityHub } from '../../components/CommunityHub';
 import { useAuthDialog } from '../../academy/AuthDialog';
 import { JourneySteps } from '../../components/JourneySteps';
 import { CourseCard } from '../../components/CourseCard';
+import { catalogCounts, pluralise, resumeCandidate, starterCourses } from '../../lib/courseMeta';
 
 const JOURNEY_STEPS = [
   { icon: UserPlus, title: 'Enroll', desc: 'Pick a course from the catalog. Many start with the basics, so you need no CLM background.' },
@@ -27,25 +28,25 @@ const AUDIENCES = [
 
 const PATHWAYS = [
   {
-    id: 'live', title: 'Live sessions', icon: Video,
-    heading: 'Expert-led cohorts',
-    desc: 'Hands-on CLM configuration in small cohorts. Build real workflows in sandbox environments with certified architects guiding you live.',
-    bullets: ['Small cohorts', 'Live Q&A and troubleshooting', 'Sandbox environment access', 'Direct feedback from architects'],
+    id: 'live', title: 'Live sessions', icon: Video, soon: true,
+    heading: 'Expert-led cohorts, coming soon',
+    desc: 'We are planning small live cohorts for hands-on CLM configuration, guided by certified architects. They are not open yet. The recorded courses cover the same ground today.',
+    bullets: ['Planned: small cohorts', 'Planned: live Q&A and troubleshooting', 'Planned: practice environments', 'Planned: direct feedback from architects'],
   },
   {
-    id: 'job', title: 'Job ready', icon: Briefcase,
+    id: 'job', title: 'Job ready', icon: Briefcase, soon: false,
     heading: 'Move into legal operations',
     desc: 'The bootcamps teach what enterprise employers look for in a CLM administrator or platform manager.',
     bullets: ['Real-world implementation scenarios', 'Resume and interview preparation'],
   },
   {
-    id: 'cert', title: 'Certifications', icon: Award,
+    id: 'cert', title: 'Certifications', icon: Award, soon: false,
     heading: 'Credentials anyone can verify',
     desc: 'Show you can deploy and manage enterprise CLM platforms such as Leah, Ironclad and Sirion.',
     bullets: ['Proctored online examinations', 'Shareable digital badges', 'Administrator track', 'Workflow architect track'],
   },
   {
-    id: 'role', title: 'Role based', icon: Users,
+    id: 'role', title: 'Role based', icon: Users, soon: false,
     heading: 'Each team learns what it uses',
     desc: 'Learning paths for end users, legal administrators and IT workflow architects.',
     bullets: ['Role-specific curriculum', 'Post-launch refresher courses'],
@@ -57,15 +58,29 @@ export function AcademyHomeComponent(_props: any) {
   const { openAuth } = useAuthDialog();
   const [activePath, setActivePath] = useState(0);
   const [courses, setCourses] = useState<any[]>([]);
+  const [enrollments, setEnrollments] = useState<any[]>([]);
 
   useEffect(() => {
     academyAPI.courses.list()
       .then((res: any) => { if (res?.success && Array.isArray(res.courses)) setCourses(res.courses); })
       .catch(() => {});
   }, []);
+  // What the student already owns decides what the home page offers: never "Enroll now" for a course they have.
+  useEffect(() => {
+    if (!user) { setEnrollments([]); return; }
+    academyAPI.enrollments.list()
+      .then((res: any) => { if (res?.success) setEnrollments(res.enrollments || []); })
+      .catch(() => {});
+  }, [user]);
 
-  const stats = courses.length ? { courses: courses.length, tracks: new Set(courses.map((c: any) => c.category)).size } : null;
-  const featured = courses.slice(0, 4);
+  const counts = catalogCounts(courses);
+  const stats = courses.length ? counts : null;
+  const ownedIds = new Set<string>(enrollments.map((e: any) => e.course_id));
+  const enrollmentOf = (id: string) => enrollments.find((e: any) => e.course_id === id) || null;
+  const resume = resumeCandidate(enrollments);
+  const resumeCourse = resume ? courses.find((c: any) => c.id === resume.course_id) || { id: resume.course_id, title: resume.title, image_url: resume.image_url, level: resume.level, duration: resume.duration, price_usd: resume.price_usd ?? 0, category: resume.category } : null;
+  const featured = starterCourses(courses, ownedIds, 4);
+  const startsFree = featured.some((c: any) => !c.price_usd);
   const path = PATHWAYS[activePath];
   const go = (to: string) => { playPremiumHapticSound('click'); window.location.href = to; };
 
@@ -98,9 +113,9 @@ export function AcademyHomeComponent(_props: any) {
             </div>
             {stats && (
               <p className="tabular mt-10 font-mono text-sm text-slate-500">
-                {stats.courses} course{stats.courses === 1 ? '' : 's'}
+                {pluralise(stats.courses, 'course')}
                 <span className="mx-3 text-slate-300 dark:text-slate-700" aria-hidden="true">/</span>
-                {stats.tracks} track{stats.tracks === 1 ? '' : 's'}
+                {pluralise(stats.tracks, 'track')}
               </p>
             )}
           </div>
@@ -128,17 +143,27 @@ export function AcademyHomeComponent(_props: any) {
         </ul>
       </section>
 
-      {/* Courses to start with */}
+      {/* Where you left off: a signed-in student who has started a course picks it up here, instead of being offered it for sale */}
+      {user && resume && resumeCourse && (
+        <section className="page-frame pt-20" aria-labelledby="resume-heading">
+          <h2 id="resume-heading" className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white md:text-4xl">Continue where you left off</h2>
+          <div className="mt-8 max-w-md">
+            <CourseCard course={resumeCourse} enrollment={resume} />
+          </div>
+        </section>
+      )}
+
+      {/* Courses to start with: free and beginner courses first, and never one the student already owns */}
       {featured.length > 0 && (
         <section className="page-frame pt-20">
           <div className="flex items-end justify-between gap-6">
-            <h2 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white md:text-4xl">Start with a course</h2>
+            <h2 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white md:text-4xl">{user && enrollments.length > 0 ? 'More to explore' : startsFree ? 'Start with a free course' : 'Start with a course'}</h2>
             <Link to="/courses" className="hidden items-center gap-1.5 text-sm font-medium text-link hover:underline sm:inline-flex">
               View the catalog <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
           <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {featured.map((course: any) => <CourseCard key={course.id} course={course} />)}
+            {featured.map((course: any) => <CourseCard key={course.id} course={course} enrollment={enrollmentOf(course.id)} />)}
           </div>
         </section>
       )}
@@ -169,7 +194,7 @@ export function AcademyHomeComponent(_props: any) {
                   className={`flex min-h-[88px] flex-col items-start justify-between gap-4 rounded-card border p-4 text-left transition-colors ${on ? 'border-[#0a255c] bg-[#0a255c] text-white dark:border-sky-400 dark:bg-sky-400 dark:text-[#0a255c]' : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900 dark:text-white dark:hover:border-slate-700'}`}
                 >
                   <Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-                  <span className="text-sm font-medium">{p.title}</span>
+                  <span className="text-sm font-medium">{p.title}{p.soon && <span className="mt-1 block text-xs font-normal opacity-80">Coming soon</span>}</span>
                 </button>
               );
             })}

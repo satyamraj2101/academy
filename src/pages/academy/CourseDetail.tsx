@@ -11,8 +11,9 @@ import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
-import { courseSeo, courseStructuredData, jsonLdText } from '../../lib/courseStructuredData';
-import { Loader2, ArrowLeft, Clock, Layers, Star, CheckCircle, Lock, PlayCircle, FileText, Users, MessageSquare, Award, Download, CircleDashed } from 'lucide-react';
+import { courseSeo, courseStructuredData, jsonLdText, coursePage } from '../../lib/courseStructuredData';
+import { canonicalCourseHref, clmPlatforms, courseIncludes, curriculumReady, formatDuration, lessonCount, pluralise, stripModulePrefix } from '../../lib/courseMeta';
+import { Loader2, ArrowLeft, Clock, Layers, Target, ListChecks, LifeBuoy, Hourglass, Star, CheckCircle, Lock, PlayCircle, FileText, Users, MessageSquare, Award, Download, CircleDashed } from 'lucide-react';
 
 function StarRow({ value, size = 'w-4 h-4' }: { value: number; size?: string }) {
   return (
@@ -196,7 +197,7 @@ function CertificationSection({ course, modules, enrollment, isLoggedIn }: { cou
               return (
                 <div key={mod.id} className="flex items-center gap-3 text-sm">
                   {done ? <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" /> : <CircleDashed className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />}
-                  <span className={`flex-1 font-semibold ${done ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'}`}>Module {i + 1}: {mod.title}</span>
+                  <span className={`flex-1 font-semibold ${done ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'}`}>Module {i + 1}: {stripModulePrefix(mod.title)}</span>
                   <span className="text-xs font-medium text-slate-400">{modCompleted}/{modLessons.length}</span>
                 </div>
               );
@@ -223,6 +224,7 @@ export function CourseDetailComponent() {
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [enrollment, setEnrollment] = useState<any>(null);
   const [unmetPrerequisites, setUnmetPrerequisites] = useState<any[]>([]);
+  const [prerequisites, setPrerequisites] = useState<any[]>([]);
 
   const hardBlocked = unmetPrerequisites.find(p => p.enforcement === 'hard');
   const softUnmet = unmetPrerequisites.filter(p => p.enforcement === 'soft');
@@ -273,17 +275,21 @@ export function CourseDetailComponent() {
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
     
     Promise.all([fetchCourse, fetchEnrollments])
-      .then(([resCourse, resEnrollments]) => {
+      .then(([resCourse, resEnrollments]: any[]) => {
         if (resCourse?.success) {
           setCourse(resCourse.course);
           setModules(resCourse.modules);
           setUnmetPrerequisites(resCourse.unmetPrerequisites || []);
+          setPrerequisites(resCourse.prerequisites || []);
+          // A link by id (a UUID) is replaced by the readable address of the course.
+          const better = canonicalCourseHref(id, resCourse.course);
+          if (better) navigate(better, { replace: true });
         } else {
           setError('We couldn\'t load this course.');
         }
         
         if (resEnrollments?.success) {
-          const enrolled = resEnrollments.enrollments?.find((e: any) => e.course_id === id);
+          const enrolled = resEnrollments.enrollments?.find((e: any) => e.course_id === (resCourse?.course?.id ?? id));
           setEnrollment(enrolled || null);
         }
         setLoading(false);
@@ -293,6 +299,11 @@ export function CourseDetailComponent() {
         setLoading(false);
       });
   }, [id, user]);
+
+  // A course whose curriculum is not finished is not for sale: no price, no buy button, until every module has lessons.
+  const notReady = !!course && !enrollment && !curriculumReady(modules);
+  const outcomes = course ? (coursePage(course).outcomes || []) : [];
+  const platformTags = course ? clmPlatforms(course.platforms) : [];
 
   if (loading) return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
   if (error || !course) return (
@@ -332,18 +343,18 @@ export function CourseDetailComponent() {
               {course.description}
             </p>
             <div className="flex flex-wrap items-center gap-6 text-sm font-semibold text-slate-400">
-              <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-slate-400" /> {course.duration}</div>
+              {formatDuration(course.duration) && <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-slate-400" /> {formatDuration(course.duration)}</div>}
               {course.review_count > 0 ? (
                 <div className="flex items-center gap-2">
                   <StarRow value={course.avg_rating} />
                   <span className="text-white font-medium">{course.avg_rating.toFixed(1)}</span>
-                  <span>({course.review_count} review{course.review_count === 1 ? '' : 's'})</span>
+                  <span>({pluralise(course.review_count, 'review')})</span>
                 </div>
               ) : (
                 <div className="flex items-center gap-2"><Star className="w-4 h-4 text-slate-400" /> No reviews yet</div>
               )}
               {course.enrollment_count > 0 && (
-                <div className="flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {course.enrollment_count.toLocaleString()} enrolled</div>
+                <div className="flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {pluralise(course.enrollment_count, 'student')} enrolled</div>
               )}
             </div>
           </div>
@@ -367,12 +378,18 @@ export function CourseDetailComponent() {
               </>
             ) : (
               <>
-                <h3 className="text-2xl font-semibold mb-2">{formatPrice(course.price_usd)}</h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">{course.price_usd > 0 ? 'One-time payment, no subscription' : 'Free to enroll with a free account'}</p>
+                <h3 className="text-2xl font-semibold mb-2">{notReady ? 'Coming soon' : formatPrice(course.price_usd)}</h3>
+                {!notReady && <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">{course.price_usd > 0 ? 'One-time payment, no subscription' : 'Free to enroll with a free account'}</p>}
               </>
             )}
             
-            <HapticButton
+            {notReady && (
+              <div role="status" className="mb-4 flex gap-3 rounded-control border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                <Hourglass className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                <p>We are still writing the lessons for this course, so enrolment is closed for now. It opens when every module is ready. <button type="button" onClick={() => navigate('/courses')} className="font-medium underline">See courses you can start today</button>.</p>
+              </div>
+            )}
+            {!notReady && <HapticButton
               className="w-full py-4 rounded-control bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-raised flex items-center justify-center gap-2 transition-colors mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={!enrollment && !!hardBlocked}
               onClick={async () => {
@@ -402,7 +419,7 @@ export function CourseDetailComponent() {
               }}
             >
               {user ? (enrollment ? (enrollment.progress_percent === 100 ? 'Review the course' : (enrollment.progress_percent ?? 0) > 0 ? 'Continue learning' : 'Start lesson 1') : hardBlocked ? 'Finish the required course first' : (course.price_usd > 0 ? 'Enroll now' : 'Enroll for free')) : 'Sign up to enroll'}
-            </HapticButton>
+            </HapticButton>}
             {!enrollment && hardBlocked && (
               <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 mb-4 -mt-2">
                 Complete "{hardBlocked.title}" first to unlock this course.
@@ -411,14 +428,13 @@ export function CourseDetailComponent() {
 
             <p className="text-xs font-medium text-slate-500">What's included</p>
             <ul className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-400">
-              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Video lessons and readings</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Quizzes to check what you've learned</li>
+              {courseIncludes({ lesson_count: lessonCount(modules), quiz_count: course.quiz_count, has_certification: course.has_certification, duration: course.duration }).map(line => (
+                <li key={line} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> {line}</li>
+              ))}
               <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Learn at your own pace, on any device</li>
-              {course.has_certification ? <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> A certificate anyone can verify</li> : null}
             </ul>
-            {(course.enrollment_count > 0 || course.review_count > 0) && (
+            {course.review_count > 0 && (
               <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-medium text-slate-500">
-                {course.enrollment_count > 0 && <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-slate-500" /> {course.enrollment_count.toLocaleString()} students</span>}
                 {course.review_count > 0 && <span className="flex items-center gap-1.5"><Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" /> {course.avg_rating.toFixed(1)} rating</span>}
               </div>
             )}
@@ -433,8 +449,42 @@ export function CourseDetailComponent() {
           <section>
             <h2 className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white">About this course</h2>
             <div className="prose dark:prose-invert max-w-none text-slate-600 dark:text-slate-400">
-              {course.long_description || course.description}
+              {course.long_description && course.long_description.trim() !== String(course.description || '').trim()
+                ? course.long_description
+                : <p>This course covers: {modules.length > 0 ? modules.map((m: any) => stripModulePrefix(m.title)).join(', ') : 'the topics listed in the curriculum once it is ready'}.</p>}
             </div>
+            {platformTags.length > 0 && (
+              <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+                <span className="font-medium text-slate-900 dark:text-white">Platforms taught:</span>
+                {platformTags.map(t => <span key={t} className="rounded-full border border-slate-200 bg-white px-3 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-900">{t}</span>)}
+              </p>
+            )}
+          </section>
+
+          {outcomes.length > 0 && (
+            <section aria-labelledby="outcomes-heading">
+              <h2 id="outcomes-heading" className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white flex items-center gap-2"><Target className="w-6 h-6 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> What you will learn</h2>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {outcomes.map((o: string) => (
+                  <li key={o} className="flex gap-2 text-sm text-slate-700 dark:text-slate-300"><CheckCircle className="mt-0.5 w-4 h-4 shrink-0 text-emerald-500" strokeWidth={1.5} aria-hidden="true" /> {o}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section aria-labelledby="prereq-heading">
+            <h2 id="prereq-heading" className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white flex items-center gap-2"><ListChecks className="w-6 h-6 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Before you start</h2>
+            {prerequisites.length > 0 ? (
+              <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                {prerequisites.map((p: any) => (
+                  <li key={p.courseId} className="flex gap-2"><Lock className="mt-0.5 w-4 h-4 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{p.enforcement === 'hard' ? 'Required first: ' : 'Recommended first: '}<button type="button" onClick={() => navigate(`/courses/${p.courseId}`)} className="font-medium text-indigo-600 underline dark:text-indigo-400">{p.title}</button></span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-600 dark:text-slate-400">No other course is needed first. {course.level === 'Beginner' ? 'This course starts from the basics.' : `This course is pitched at the ${String(course.level || '').toLowerCase()} level.`}</p>
+            )}
           </section>
 
           {/* Curriculum */}
@@ -466,7 +516,7 @@ export function CourseDetailComponent() {
                 <div key={mod.id} className="bg-white dark:bg-slate-900 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card overflow-hidden">
                   <div className="px-6 py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b border-slate-200/50 dark:border-slate-800/50">
                     <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">Module {i + 1}</div>
-                    <h3 className="font-medium text-slate-900 dark:text-white">{mod.title}</h3>
+                    <h3 className="font-medium text-slate-900 dark:text-white">{stripModulePrefix(mod.title)}</h3>
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
                     {mod.lessons?.map((lesson: any) => {
@@ -488,7 +538,7 @@ export function CourseDetailComponent() {
                             ) : (
                               <FileText className="w-5 h-5 text-slate-400" />
                             )}
-                            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{lesson.title}</span>
+                            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{lesson.title}<span className="ml-2 text-xs font-normal text-slate-500">{lesson.content_type === 'video' ? 'Video' : 'Reading'}</span></span>
                           </div>
                           <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
                             {enrollment ? (
@@ -516,7 +566,7 @@ export function CourseDetailComponent() {
                 </div>
               ))}
               {!modules.length && (
-                <p className="text-slate-500">The lesson list for this course is still being finalized.</p>
+                <p className="text-slate-500">The lessons for this course are still being written. We will open enrolment once every module is ready.</p>
               )}
             </div>
           </section>
@@ -529,6 +579,18 @@ export function CourseDetailComponent() {
         
         {/* Sidebar Info */}
         <div className="space-y-8">
+          <div className="bg-white/80 dark:bg-surface-900/40 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card p-6 text-sm text-slate-600 dark:text-slate-400">
+            <h3 className="text-lg font-semibold mb-3 text-slate-900 dark:text-white flex items-center gap-2"><Award className="w-5 h-5 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Certificate</h3>
+            <p>{course.has_certification ? `Finish every lesson to earn "${course.certification_name || 'a certificate of completion'}". Anyone can check it with its credential code.` : 'This course does not issue a certificate.'}</p>
+            <h3 className="text-lg font-semibold mt-6 mb-3 text-slate-900 dark:text-white flex items-center gap-2"><LifeBuoy className="w-5 h-5 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Refunds and questions</h3>
+            <p>Have a question about a refund before you pay? Ask on the <a href="/help" className="font-medium text-indigo-600 underline dark:text-indigo-400">Help page</a> and we will answer.</p>
+          </div>
+          {!course.instructor_name && (
+            <div className="bg-white/80 dark:bg-surface-900/40 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card p-6">
+              <h3 className="text-lg font-semibold mb-2 text-slate-900 dark:text-white">Instructor</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400">Taught by the SpotCLM Academy team.</p>
+            </div>
+          )}
           {course.instructor_name && (
             <div className="bg-white/80 dark:bg-surface-900/40 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card p-6">
               <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">Instructor</h3>

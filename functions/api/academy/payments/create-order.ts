@@ -28,7 +28,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     // 1. Fetch course details
-    const course = await session.prepare('SELECT price_usd, price_inr, title FROM academy_courses WHERE id = ? AND (status = \'published\' OR is_published = 1)').bind(courseId).first() as any;
+    const course = await session.prepare('SELECT price_usd, price_inr, title FROM academy_courses WHERE id = ? AND status = \'published\'').bind(courseId).first() as any;
     if (!course) return errorResponse('Course not found or not available', 404);
 
     // Each currency has its own authoritative price on the course row — INR checkout
