@@ -6,6 +6,7 @@ import { generateJson, generateText, complete, reviewEnabled, stripFences } from
 import { fetchSource, toText, cleanTranscript } from './parse.mjs';
 import { DISCOVERY_JOB, runDiscoveryJob } from './discovery/draft.mjs';
 import { runEngineCheck } from './engine-report.mjs';
+import { STUDY_AIDS_JOB, runStudyAidsJob } from './study-aids.mjs';
 
 const OUTLINE_SHAPE = `{
   "title": "a compelling course title",
@@ -92,6 +93,7 @@ function validateOutline(o) {
 export async function runJob(job, report) {
   if (job.type === DISCOVERY_JOB) return runDiscoveryJob(job, report);
   if (job.type === 'ai_engine_check') return runEngineCheck(job, report);
+  if (job.type === STUDY_AIDS_JOB) return runStudyAidsJob(job, report);
   const p = job.payload || {};
   report.setStep('Reading source');
 

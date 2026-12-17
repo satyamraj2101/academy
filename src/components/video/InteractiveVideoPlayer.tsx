@@ -1,3 +1,5 @@
+import { CheckpointHint } from '../studyAids/StudyAidParts';
+import type { StudyAids } from '../../lib/studyAids';
 import { VideoButtonsOverlay } from './VideoButtons';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bird, BookOpen, Captions, Languages, MessageCircle, Minus, Plus, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
@@ -14,6 +16,8 @@ export interface SavePayload { position: number; watched: [number, number][]; an
 interface Props {
   content: IVContent;
   lessonId: string;
+  /** Approved AI hints for the checkpoints. Absent or empty: no "Need a hint?". */
+  studyAids?: StudyAids;
   initial: IVProgress | null;
   /** false for previews / not enrolled: the video still plays, nothing is saved. */
   tracking: boolean;
@@ -86,7 +90,7 @@ const SHORTCUTS: [string, string[]][] = [['Play', ['Space']], ['Mute', ['M']], [
 
 type Side = { open: boolean; pinned: boolean; tab: 'chapters' | 'terms' };
 
-export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, onSave, onNext, nextLocked, onShowChecklist, enrolled = true, enrollUrl }: Props) {
+export function InteractiveVideoPlayer({ content, lessonId, studyAids, initial, tracking, onSave, onNext, nextLocked, onShowChecklist, enrolled = true, enrollUrl }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -636,6 +640,8 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                   );
                 })}
               </div>
+
+              {!quizAnswer && studyAids && <CheckpointHint aids={studyAids} sceneId={quiz.cp.sceneId} answerText={quiz.cp.options[quiz.cp.answer]} lessonId={lessonId} />}
 
               {!quizAnswer && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2">

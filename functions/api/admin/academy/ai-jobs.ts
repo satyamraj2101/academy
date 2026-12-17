@@ -1,14 +1,14 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { MAX_ATTEMPTS } from './_failures';
 
-import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, cleanAccount, kickAll, validateVideoEdit, withAccount } from './_videoEdit';
+import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, STUDY_AIDS_JOB, cleanAccount, kickAll, validateVideoEdit, validateStudyAids, withAccount } from './_videoEdit';
 import { withWorkspaces } from './_workspaceVault';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
 
-const JOB_TYPES: string[] = [...COURSE_JOB_TYPES, VIDEO_EDIT_JOB];
+const JOB_TYPES: string[] = [...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, STUDY_AIDS_JOB];
 const MAX_PAYLOAD_BYTES = 900_000; // D1 row limit is 1MB; leave headroom for the other columns
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -96,6 +96,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!create && !hasVideo) return errorResponse('That video is not in this lesson any more. Reload the lesson and try again.', 404);
     const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type IN (?, ?, ?, ?, ?) AND status IN ('queued','running') AND json_extract(payload, '$.lessonId') = ?").bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, TRANSLATE_JOB, VOICE_JOB, lessonId).first();
     if (busy) return errorResponse('This video is already being rebuilt. Wait for it to finish.', 409);
+    jobPayload = v.payload;
+  }
+  if (body.type === STUDY_AIDS_JOB) {
+    const v = validateStudyAids(body.payload);
+    if ('error' in v) return errorResponse(v.error, 400);
+    const course = await db.prepare('SELECT id FROM academy_courses WHERE id = ?').bind(v.payload.courseId).first();
+    if (!course) return errorResponse('Course not found', 404);
+    const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type = ? AND status IN ('queued','running') AND json_extract(payload, '$.courseId') = ?").bind(STUDY_AIDS_JOB, v.payload.courseId).first();
+    if (busy) return errorResponse('The study aids of this course are already being written. Wait for that to finish.', 409);
     jobPayload = v.payload;
   }
   const payload = JSON.stringify(withAccount(jobPayload as object, acct.account));

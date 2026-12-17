@@ -2,6 +2,7 @@ import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, ve
 import { issueCertificateIfEligible, certificateOutcome } from '../../utils/certificates';
 import { onQuizPassed, onCertificateIssued } from '../_gamification';
 import { POINT_VALUES } from '../_courseCompletion';
+import { approvedExplanations } from '../_studyAids';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -189,6 +190,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
   const bestRow = await db.prepare('SELECT MAX(score) AS best FROM academy_quiz_attempts WHERE user_id = ? AND quiz_id = ?').bind(user.id, quizId).first() as any;
   const bestScore = Math.max(scorePercentage, Number(bestRow?.best) || 0);
+
+  // The AI-written "Why?" for each question, only if an author approved it. It is shown after the attempt is saved and scored, never during it.
+  const aiWhy = await approvedExplanations(db, review.filter(r => !r.pendingGrading).map(r => r.questionId));
+  for (const r of review) if (aiWhy[r.questionId]) r.aiExplanation = aiWhy[r.questionId];
 
   return new Response(JSON.stringify({
     success: true,

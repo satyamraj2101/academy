@@ -32,6 +32,9 @@ import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
 import { LessonFeedback } from './LessonFeedback';
 import { ASK_IN_QA, requestSeek } from '../../lib/videoClock';
 import { AIAssistantPanel } from './AIAssistantPanel';
+import { useStudyAids } from '../../components/studyAids/useStudyAids';
+import { LastTimeCard, LessonRecap } from '../../components/studyAids/StudyAidParts';
+import { onAskSoomy } from '../../lib/studyAids';
 import { useTheme } from '../../hooks/useTheme';
 
 // A lesson tool in the header: an icon, with its name beside it on wide screens.
@@ -82,6 +85,11 @@ export function CoursePlayerComponent() {
   const [quizOpen, setQuizOpen] = useState<string | null>(null);
   // "Ask in Q&A" in the player opens the panel with the video's current moment attached.
   const [qaAsk, setQaAsk] = useState<AskMoment | null>(null);
+  // Approved AI study aids for this lesson (recap, recall questions, hints, "Last time"). None approved = nothing shown.
+  const studyAids = useStudyAids(lessonId);
+  // "Still confused? Ask Soomy": the quiz explanation hands its question over here; the panel opens with the question typed in the box, not sent.
+  const [soomyPreset, setSoomyPreset] = useState<{ q: string; n: number } | null>(null);
+  useEffect(() => onAskSoomy(d => { setSoomyPreset(p => ({ q: d.question, n: (p?.n || 0) + 1 })); setSidePanel('ai'); }), []);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
@@ -713,6 +721,8 @@ export function CoursePlayerComponent() {
               </p>
             </div>
 
+            {!lesson.completed && <LastTimeCard aids={studyAids} />}
+
             {/* 1. Watch: the lesson's own video comes first, sized to fit the screen. */}
             {ivSections.length > 0 && (
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
@@ -854,6 +864,9 @@ export function CoursePlayerComponent() {
                 </div>
               </section>
             )}
+
+            {/* 5. Recap: three points and two practice questions, only when an author approved them. */}
+            <LessonRecap aids={studyAids} lessonId={lessonId!} />
           </div>
         </div>
 
@@ -1017,7 +1030,7 @@ export function CoursePlayerComponent() {
           {sidePanel === 'ai' && (
             <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-3 right-3 p-1 text-white/70 hover:text-white z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
-              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} />
+              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} preset={soomyPreset} />
             </motion.div>
           )}
         </AnimatePresence>

@@ -49,7 +49,18 @@ export async function applyPackage(db: D1Database, pkg: CoursePackage, o: ApplyO
   for (const a of pkg.assignments) stmts.push(upsert(db, 'academy_assignments', COLS.ASSIGNMENT_COLS, a));
   stmts.push(db.prepare('DELETE FROM academy_course_prerequisites WHERE course_id = ?').bind(courseId));
   for (const p of pkg.prerequisites) stmts.push(db.prepare('INSERT INTO academy_course_prerequisites (id, course_id, prerequisite_course_id, enforcement) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), courseId, p.prerequisite_course_id, p.enforcement ?? 'required'));
+  // Approved study aids: stored as approved (an author already approved them on dev). Their lesson, kind and ref id decide the row, so a second apply updates it.
+  for (const a of pkg.studyAids || []) {
+    stmts.push(db.prepare(`INSERT INTO academy_study_aids (id, course_id, lesson_id, kind, ref_id, body, source_hash, model, status, reviewed_by, reviewed_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?)
+      ON CONFLICT (lesson_id, kind, ref_id) DO UPDATE SET id = excluded.id, body = excluded.body, source_hash = excluded.source_hash, model = excluded.model, status = 'approved', reviewed_by = excluded.reviewed_by, reviewed_at = excluded.reviewed_at`)
+      .bind(a.id, courseId, a.lesson_id, a.kind, a.ref_id ?? '', a.body, a.source_hash ?? '', a.model ?? '', a.reviewed_by ?? null, a.reviewed_at ?? null, a.created_at ?? now));
+  }
   await run(db, stmts);
+  // an aid that was taken back on dev (rejected or edited back to a draft) is removed from the live course; a failure here (no table yet) never stops a publish
+  if (pkg.studyAids) {
+    const keep = pkg.studyAids.map(a => a.id as string);
+    try { await db.prepare(`DELETE FROM academy_study_aids WHERE course_id = ?${keep.length ? ` AND id NOT IN (${keep.map(() => '?').join(',')})` : ''}`).bind(courseId, ...keep).run(); } catch { /* table not there */ }
+  }
 
   // what the course had that the package does not: hidden, not deleted (P9)
   const keepM = new Set(pkg.modules.map(m => m.id)), keepL = new Set(pkg.lessons.map(l => l.id));
