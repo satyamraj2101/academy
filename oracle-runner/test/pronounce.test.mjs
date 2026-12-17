@@ -49,3 +49,46 @@ test('the voice is given the full words, the captions and the card keep what is 
   const other = planVoice({ scenes: [{ ...sc, narration: 'Harbor Print Limited is the supplier. It pays 30% early.' }] }, mkdtempSync(join(tmpdir(), 'pr-')));
   assert.equal(other.items[0].key, first.key, 'written either way, it is spoken the same, so it is not spoken again');
 });
+
+
+const steps = (narration, cues) => ({
+  id: 's1', narration, mood: 'warm', soomy: { pose: 'point' }, cues,
+  card: { type: 'steps', data: {
+    title: 'Keeping records clean',
+    panels: [
+      { id: 'p1', name: 'Identify', l1: 'Find duplicates', l2: 'or errors', icon: 'doc' },
+      { id: 'p2', name: 'Agree name', l1: 'Ask for the spelling', l2: '', icon: 'people' },
+      { id: 'p3', name: 'Merge', l1: 'Combine records', l2: 'into one', icon: 'check' },
+    ],
+    details: {
+      p1: { label: 'Identify', h1: 'Find duplicate records', h2: 'or spelling errors' },
+      p2: { label: 'Agree name', h1: 'Ask how the company', h2: 'wants names written' },
+      p3: { label: 'Merge', h1: 'Combine duplicate records', h2: 'into one clean entry' },
+    },
+  } },
+});
+
+test("a course's pronunciation list (X1) changes only what the voice says, whole words, longest first", async () => {
+  const { withCourseWords, cleanCourseWords } = await import('../src/stage/pronounce.mjs');
+  const { validateScript } = await import('../src/stage/schema.mjs');
+  const { repairScript } = await import('../src/stage/repair.mjs');
+  const list = [{ written: 'SAP', say: 'S A P' }, { written: 'SAP Ariba', say: 'sap a ree ba' }, { written: 'Icertis', say: 'eye sir tis' }];
+  assert.equal(withCourseWords('Icertis and SAP Ariba, then SAP.', list), 'eye sir tis and sap a ree ba, then S A P.');
+  assert.equal(withCourseWords('sapling and icertis', list), 'sapling and icertis');
+  assert.equal(forVoice('Icertis Ltd signs.', list), 'eye sir tis Limited signs.');
+  assert.equal(forVoice('Icertis Ltd signs.'), 'Icertis Limited signs.');
+  assert.deepEqual(cleanCourseWords([{ written: 'A', say: 'ay' }, { written: 'A', say: 'x' }, { written: '', say: 'y' }, { written: 'B', say: '<b>' }, 'z']), [{ written: 'A', say: 'ay' }, { written: 'B', say: 'b' }]);
+  assert.deepEqual(cleanCourseWords('nope'), []);
+
+  const narration = 'Icertis keeps one record per supplier. First, you find duplicates in Icertis. Then you agree the name with the team. Finally you merge the records into one entry.';
+  const fixed = repairScript({ title: 'T', scenes: [steps(narration, [])] }).script;
+  const v = validateScript({ ...fixed, pronounce: list });
+  assert.equal(v.ok, true, (v.errors || []).join('; '));
+  assert.deepEqual(v.script.pronounce.map(e => e.written), ['SAP', 'SAP Ariba', 'Icertis'], 'the list is kept for the voice step');
+  assert.equal(validateScript(fixed).script.pronounce, undefined, 'a script without a list has none');
+  const plan = planVoice(v.script, mkdtempSync(join(tmpdir(), 'pr-')));
+  assert.equal(plan.items[0].text, 'Icertis keeps one record per supplier.', 'captions keep the written word');
+  assert.equal(plan.items[0].say, 'eye sir tis keeps one record per supplier.');
+  const without = planVoice(fixed, mkdtempSync(join(tmpdir(), 'pr-')));
+  assert.notEqual(without.items[0].key, plan.items[0].key, 'a new pronunciation is spoken again, not taken from the cache');
+});

@@ -2,7 +2,7 @@ import { VideoButtonsOverlay } from './VideoButtons';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bird, BookOpen, Captions, Languages, MessageCircle, Minus, Plus, Check, CheckCircle2, ChevronLeft, ChevronRight, HelpCircle, List, Lock, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
-  SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, skipTo, timeAtPointer,
+  SPEEDS, WatchTracker, captionAt, chapterAt, clamp, formatSpeed, formatTime, hintFor, pct, posterOf, skipTo, timeAtPointer,
   type IVAnswer, type IVCheckpoint, type IVContent, type IVProgress,
 } from '../../lib/interactiveVideo';
 import { ASK_IN_QA, SEEK_VIDEO, clearVideoClock, setVideoClock } from '../../lib/videoClock';
@@ -430,7 +430,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
       >
         <div className={`group/stage relative overflow-hidden bg-black ${fullscreen ? 'flex-1 min-h-0' : 'aspect-video'}`}>
           <video
-            ref={videoRef} src={activeSrc} playsInline preload="metadata" className="w-full h-full object-contain"
+            ref={videoRef} src={activeSrc} poster={posterOf(content)} playsInline preload="metadata" className="w-full h-full object-contain"
             onLoadedMetadata={onLoaded} aria-label={content.title} onClick={togglePlay}
             onPlay={() => { setPlaying(true); setEnded(false); }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setEnded(true); }}
             onRateChange={e => setRate(e.currentTarget.playbackRate)}

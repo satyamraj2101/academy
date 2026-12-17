@@ -148,6 +148,12 @@ function uniqueId(raw: unknown, prefix: string, seen: Set<string>): string {
 
 export interface CleanResult { doc: DiscoveryDoc; problems: string[] }
 
+/** The cut lengths of the brief and of a lesson's long texts, so a cut can be reported instead of happening silently. */
+const BRIEF_MAX = [['audience', 'audience', LIMITS.line * 2], ['goal', 'goal', 1500], ['duration', 'duration', 300], ['tone', 'tone', 600]] as const;
+const LESSON_MAX = [['summary', 1500], ['mistake', 1500], ['example', 3000], ['include', 1500], ['notes', 5000]] as const;
+/** True when cleaning would cut this text (control characters and outer spaces do not count). */
+const cutBy = (v: unknown, max: number) => typeof v === 'string' && v.replace(/\r\n?/g, '\n').replace(CTRL, '').trim().length > max;
+
 /** Makes any input a valid document: unknown fields dropped, text trimmed and cut to its limit, ids unique, limits kept. Never throws. */
 export function cleanDoc(raw: unknown): CleanResult {
   const problems: string[] = [];
@@ -155,6 +161,7 @@ export function cleanDoc(raw: unknown): CleanResult {
   const doc = emptyDoc();
   const b = r.brief || {};
   doc.brief = { topic: oneLine(b.topic, LIMITS.title), audience: oneLine(b.audience, LIMITS.line * 2), level: oneLine(b.level, 40) || 'Beginner', goal: str(b.goal, 1500), duration: oneLine(b.duration, 300), tone: oneLine(b.tone, 600) };
+  for (const [k, label, max] of BRIEF_MAX) if (cutBy(b[k], max)) problems.push(`The brief's ${label} was cut to ${max} characters.`);
   const q = r.requirements || {};
   doc.requirements = { must: list(q.must), avoid: list(q.avoid), examples: list(q.examples), facts: list(q.facts, 1500) };
 
@@ -162,13 +169,17 @@ export function cleanDoc(raw: unknown): CleanResult {
   let lessonCount = 0;
   const mods = Array.isArray(r.modules) ? r.modules : [];
   if (mods.length > LIMITS.modules) problems.push(`Only the first ${LIMITS.modules} modules are kept.`);
-  for (const m of mods.slice(0, LIMITS.modules)) {
+  const cutFields: string[] = [];
+  for (const [mi, m] of mods.slice(0, LIMITS.modules).entries()) {
     const lessons: DLesson[] = [];
     const ls = Array.isArray(m?.lessons) ? m.lessons : [];
+    // A module whose lessons no longer fit is left out whole, not kept as an empty module.
+    if (lessonCount >= LIMITS.lessons && ls.length) { problems.push(`A course holds at most ${LIMITS.lessons} lessons, so ${mods.length - mi} modules from "${oneLine(m?.title, 60)}" on were left out.`); break; }
     if (ls.length > LIMITS.lessonsPerModule) problems.push(`Module "${oneLine(m?.title, 60)}" keeps its first ${LIMITS.lessonsPerModule} lessons.`);
     for (const l of ls.slice(0, LIMITS.lessonsPerModule)) {
-      if (lessonCount >= LIMITS.lessons) { problems.push(`A course holds at most ${LIMITS.lessons} lessons; the rest were dropped.`); break; }
+      if (lessonCount >= LIMITS.lessons) { problems.push(`A course holds at most ${LIMITS.lessons} lessons; the rest of module "${oneLine(m?.title, 60)}" was dropped.`); break; }
       lessonCount++;
+      for (const [k, max] of LESSON_MAX) if (cutBy(l?.[k], max)) cutFields.push(`"${oneLine(l?.title, 60)}" (${k})`);
       lessons.push({
         id: uniqueId(l?.id, 'les', seen),
         ...(typeof l?.lessonId === 'string' && ID.test(l.lessonId) ? { lessonId: l.lessonId } : {}),
@@ -188,6 +199,7 @@ export function cleanDoc(raw: unknown): CleanResult {
       ...(typeof m?.wantQuiz === 'boolean' ? { wantQuiz: m.wantQuiz } : {}),
     });
   }
+  if (cutFields.length) problems.push(`${cutFields.length} lesson ${cutFields.length === 1 ? 'text was' : 'texts were'} cut to the length limit: ${cutFields.slice(0, 5).join(', ')}${cutFields.length > 5 ? ' and more' : ''}.`);
   const notes = Array.isArray(r.notes) ? r.notes : [];
   if (notes.length > LIMITS.notes) problems.push(`Only the first ${LIMITS.notes} notes are kept.`);
   for (const n of notes.slice(0, LIMITS.notes)) {
@@ -195,7 +207,9 @@ export function cleanDoc(raw: unknown): CleanResult {
     if (title || text) doc.notes.push({ id: uniqueId(n?.id, 'note', seen), title: title || 'Note', text });
   }
   const termSeen = new Set<string>();
-  for (const g of (Array.isArray(r.glossary) ? r.glossary : []).slice(0, LIMITS.glossary)) {
+  const terms = Array.isArray(r.glossary) ? r.glossary : [];
+  if (terms.length > LIMITS.glossary) problems.push(`Only the first ${LIMITS.glossary} glossary terms are kept; ${terms.length - LIMITS.glossary} were dropped.`);
+  for (const g of terms.slice(0, LIMITS.glossary)) {
     const term = oneLine(g?.term, 80), definition = str(g?.definition, 600);
     if (!term || !definition || termSeen.has(term.toLowerCase())) continue;
     termSeen.add(term.toLowerCase()); doc.glossary.push({ term, definition });
@@ -457,7 +471,7 @@ export function parseList(text: string): string[] {
 
 const KNOWN_LESSON = new Map<string, keyof DLesson | 'resources'>([
   ['summary', 'summary'], ['objectives', 'objectives'], ['learning objectives', 'objectives'], ['key points', 'keyPoints'], ['key takeaways', 'keyPoints'],
-  ['common mistake', 'mistake'], ['common mistakes', 'mistake'], ['example', 'example'], ['examples', 'example'],
+  ['common mistake', 'mistake'], ['common mistakes', 'mistake'], ['mistake', 'mistake'], ['mistakes', 'mistake'], ['example', 'example'], ['examples', 'example'],
   ['must include or leave out', 'include'], ['must include', 'include'], ['notes', 'notes'], ['resources', 'resources'],
 ]);
 
@@ -546,6 +560,9 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
       const t = /^#\s+(.+)$/m.exec(head);
       if (t) mod.title = t[1].trim();
       mod.description = head.replace(/^#\s+.*$/m, '').trim();
+      // A "## Description" (or "## Overview") section is read as the description too, so an edited file does not lose it.
+      const ds = secs.find(s => ['description', 'overview', 'about this module'].includes(s.title.toLowerCase()));
+      if (ds?.text) mod.description = [mod.description, ds.text].filter(Boolean).join('\n\n');
       const o = secs.find(s => s.title.toLowerCase().startsWith('objective')); if (o) mod.objectives = parseList(o.text);
       if (fm.id && ID.test(fm.id)) { mod.id = fm.id; fileId = true; }
     } else out.issues.push(`The folder "${d.name}" has no module.md; it is read as a new module called "${mod.title}".`);
@@ -591,7 +608,7 @@ const LESSON_FIELDS: { k: keyof DLesson; label: string }[] = [
 ];
 
 export interface MergeOptions { applyRemovals: boolean; resourceIds: string[] }
-export interface MergeResult { doc: DiscoveryDoc; changes: Change[]; resourceTextUpdates: { id: string; text: string }[]; resourceNoteUpdates: { id: string; note: string }[]; newResources: { name: string; text: string }[]; unknownResourceLinks: string[] }
+export interface MergeResult { doc: DiscoveryDoc; changes: Change[]; /** What cleaning the result dropped or cut (limits, lengths), so the preview shows it before anything is saved. */ problems: string[]; resourceTextUpdates: { id: string; text: string }[]; resourceNoteUpdates: { id: string; note: string }[]; newResources: { name: string; text: string }[]; unknownResourceLinks: string[] }
 
 /** Applies an import on top of the current document and lists every difference. Removals are only applied when asked; ids and links to real lessons are kept. */
 export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOptions, currentResources: DResource[] = []): MergeResult {
@@ -704,7 +721,7 @@ export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOp
     return true;
   });
   for (const nr of p.newResources) changes.push({ kind: 'added', area: 'resource', label: nr.name });
-  return { doc: linkResources(cleaned.doc, opt.resourceIds), changes, resourceTextUpdates, resourceNoteUpdates, newResources: p.newResources, unknownResourceLinks: [] };
+  return { doc: linkResources(cleaned.doc, opt.resourceIds), changes, problems: cleaned.problems, resourceTextUpdates, resourceNoteUpdates, newResources: p.newResources, unknownResourceLinks: [] };
 }
 
 // ---------------------------------------------------------------- what the agent may change

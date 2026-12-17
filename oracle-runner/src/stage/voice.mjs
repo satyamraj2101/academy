@@ -29,9 +29,9 @@ export function planVoice(script, outDir, engine = 'chatterbox') {
   const items = [];
   for (const sc of script.scenes) {
     const [ex, cfg] = MOODS[sc.mood];
-    splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, say: forVoice(s.text), exaggeration: ex, cfg }));
+    splitSentences(sc.narration).forEach((s, j) => items.push({ id: `${sc.id}__${j}`, scene: sc.id, kind: 'sentence', text: s.text, say: forVoice(s.text, script.pronounce), exaggeration: ex, cfg }));
     // Lily's question is read aloud by Soomy, in his own voice, so a student who is not looking at the bubble never misses it
-    if (sc.lily?.say) items.push({ id: `${sc.id}__lily`, scene: sc.id, kind: 'lily', text: String(sc.lily.say).trim(), say: forVoice(String(sc.lily.say).trim()), exaggeration: Math.min(0.62, ex + 0.05), cfg });
+    if (sc.lily?.say) items.push({ id: `${sc.id}__lily`, scene: sc.id, kind: 'lily', text: String(sc.lily.say).trim(), say: forVoice(String(sc.lily.say).trim(), script.pronounce), exaggeration: Math.min(0.62, ex + 0.05), cfg });
   }
   for (const it of items) it.key = key(engine, it);
   const manifestPath = join(vdir, `keys-${engine}.json`);

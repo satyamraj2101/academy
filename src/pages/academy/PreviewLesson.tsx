@@ -61,6 +61,7 @@ export function PreviewLessonComponent() {
             return parsed ? <div key={s.id}><InteractiveVideoPlayer content={parsed} lessonId={lesson.id} initial={null} tracking={false} onSave={async () => undefined} enrolled={false} enrollUrl={course.enroll_url} /><VideoButtonList buttons={parsed.buttons} enrolled={false} enrollUrl={course.enroll_url} /></div> : null;
           }
           if (s.section_type === 'video') return <VideoSection key={s.id} content={s.content} />;
+          if (s.section_type === 'summary') return null; // X13: the summary download is for enrolled learners, under the lesson text
           return <MarkdownSection key={s.id} content={s.content} />;
         })}
         <div className="lg:hidden">{enroll}</div>

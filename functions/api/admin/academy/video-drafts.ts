@@ -14,6 +14,7 @@ import { parseDoc } from './_planChangeDb';
 import { cleanTags } from './_memory';
 import { cleanReason, recordOverride, REASON_NEEDED } from './_overrides';
 import { legalFlags, scriptParts, withLegalFlags } from './_legalSafety';
+import { forRunner, getCourseVoice, lockIfFirst } from './_videoVoice';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string }
 
@@ -118,7 +119,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (id) {
     if (!ID.test(id)) return errorResponse('Bad id', 400);
     const row = await db.prepare('SELECT * FROM academy_video_drafts WHERE id = ?').bind(id).first() as any;
-    return row ? corsResponse({ ...full(row), video: await liveVideo(db, row.lesson_id, row.video_id) }) : errorResponse('Draft not found', 404);
+    // X1, X2: the course's voice, style and pronunciation list go with every draft, so the video engine speaks it the course's way
+    return row ? corsResponse({ ...full(row), video: await liveVideo(db, row.lesson_id, row.video_id), courseVoice: forRunner(await getCourseVoice(db, row.course_id)) }) : errorResponse('Draft not found', 404);
   }
   if (lessonId) {
     if (!ID.test(lessonId)) return errorResponse('Bad lessonId', 400);
@@ -243,6 +245,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         db.prepare("INSERT INTO academy_ai_jobs (id, type, status, payload, progress, created_by, created_at) VALUES (?, ?, 'queued', ?, '{\"step\":\"queued\",\"done\":0,\"total\":0}', ?, ?)")
           .bind(jobId, RENDER_JOB, JSON.stringify(withAccount({ courseId: d.course_id, lessonId: d.lesson_id, draftId, videoId: info?.videoId || '' }, account)), admin.email, now),
       ]);
+      await lockIfFirst(db, d.course_id, draftId, admin.email);   // X2: the first approved script fixes the course's voice and style
       done.push(draftId); approvedUsd += nextCost.get(draftId) ?? 0;
     }
     if (done.length) await logAdminAction(db, admin.email, 'academy.video_draft.approve', 'draft', done.join(','), { count: done.length }, request);

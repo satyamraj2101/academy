@@ -181,7 +181,9 @@ export async function loadApprovedDraft(job) {
   if (!draftId) throw new Error('The job is missing the draft.');
   const d = await api(`/academy/video-drafts?id=${encodeURIComponent(draftId)}`);
   if (d?.status !== 'rendering' || !d?.approved_by || !d?.script?.scenes?.length) throw new Error('This script has not been approved, so it will not be rendered.');
-  return { script: { ...d.script, engine: 'stage' }, info: { title: d.script.title, scenes: d.script.scenes.length, warnings: d.review?.warnings || [], ai: `approved draft v${d.version}`, engine: 'stage', draftId, usedSavedScript: true } };
+  // X1: the course's pronunciation list comes with the draft (courseVoice); the voice step says those words the course's way
+  const pronounce = Array.isArray(d.courseVoice?.pronunciations) ? d.courseVoice.pronunciations : [];
+  return { script: { ...d.script, engine: 'stage', ...(pronounce.length ? { pronounce } : {}) }, info: { title: d.script.title, scenes: d.script.scenes.length, warnings: d.review?.warnings || [], ai: `approved draft v${d.version}`, engine: 'stage', draftId, usedSavedScript: true } };
 }
 
 /**
