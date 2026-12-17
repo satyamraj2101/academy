@@ -11,12 +11,11 @@ Project documentation, written from the code and checked against it. Each page s
 | [API reference](api-reference.md) | Every route under `functions/api/**` with methods, build (studio/school), auth guard and tables touched, plus how the three kinds of sign-in work. Generated from the source tree. |
 | [AI engine and review pipeline](ai-engine.md) | The `academy_ai_jobs` queue (claim, lease, attempts), the course runner and Modal worker, the "Run on" account choice, providers and quota, plan to published video, and the one-pass script review. |
 | [Environments and deployment rules](environments.md) | The written-down rules, the studio and school builds, local development, bindings and secret names, how migrations are applied, the Modal workflows, and the open items that the repo does not settle (including which environment is which account). |
+| [Glossary](glossary.md) | The words the code, the database and the team use: sites and builds, people and accounts, courses, planning, the AI engine and video, publishing, and the item codes in migration comments. |
 
-## Planned, in order of value
+## Planned
 
-| # | Document | What it will cover |
-|---|---|---|
-| 1 | Glossary | Studio, school, discovery, plan change, publish package, draft, lesson section, workspace, slot and the other words the code and the team use. |
+Nothing is queued. Candidates for later: a runbook for the studio admin screens, a data-flow page for payments and referral commissions, and a page on the learner player and its progress tracking.
 
 ## Keeping these pages true
 
