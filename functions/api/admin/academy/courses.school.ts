@@ -110,7 +110,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
       await db.prepare(`
         INSERT INTO academy_notifications (id, user_id, title, message, action_url, is_read, created_at)
         SELECT lower(hex(randomblob(16))), id, ?, ?, ?, 0, ? FROM academy_users WHERE is_active = 1
-      `).bind('New course available', `"${existing.title}" just went live — check it out.`, `/courses/${clean.id}`, new Date().toISOString()).run();
+          AND NOT EXISTS (SELECT 1 FROM academy_notifications n WHERE n.user_id = academy_users.id AND n.title = ? AND n.action_url = ?)
+      `).bind('New course available', `"${existing.title}" just went live — check it out.`, `/courses/${clean.id}`, new Date().toISOString(), 'New course available', `/courses/${clean.id}`).run();
     }
 
     return corsResponse({ success: true });

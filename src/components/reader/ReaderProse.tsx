@@ -4,9 +4,9 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import DOMPurify from 'dompurify';
-import { Lightbulb, TriangleAlert, Sparkles, Compass } from 'lucide-react';
+import { Lightbulb, TriangleAlert, Sparkles, Compass, Info } from 'lucide-react';
 import { MermaidDiagram, hydrateDiagrams, useIsDark } from '../MermaidDiagram';
-import { remarkReader, type CalloutKind } from '../../lib/reader';
+import { remarkReader, cleanLessonText, type CalloutKind } from '../../lib/reader';
 
 // Older lessons were authored as HTML; those are sanitised and drawn as they are.
 export const HTML_CONTENT = /^\s*<(?:h[1-6]|p|div|ul|ol|table|section|article|blockquote|figure)[\s>]/i;
@@ -15,6 +15,7 @@ const CALLOUT: Record<CalloutKind, { icon: typeof Lightbulb; box: string; label:
   idea: { icon: Lightbulb, box: 'border-indigo-500/40 bg-indigo-50 dark:border-indigo-400/40 dark:bg-indigo-400/10', label: 'text-indigo-700 dark:text-indigo-300' },
   tip: { icon: Sparkles, box: 'border-emerald-500/40 bg-emerald-50 dark:border-emerald-400/40 dark:bg-emerald-400/10', label: 'text-emerald-700 dark:text-emerald-300' },
   warning: { icon: TriangleAlert, box: 'border-amber-500/50 bg-amber-50 dark:border-amber-400/40 dark:bg-amber-400/10', label: 'text-amber-800 dark:text-amber-300' },
+  important: { icon: Info, box: 'border-sky-500/40 bg-sky-50 dark:border-sky-400/40 dark:bg-sky-400/10', label: 'text-sky-800 dark:text-sky-300' },
   example: { icon: Compass, box: 'border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-800/60', label: 'text-slate-700 dark:text-slate-300' },
 };
 
@@ -79,7 +80,8 @@ function Html({ content }: { content: string }) {
 }
 
 /** One chapter's text. Markdown by default, sanitised HTML for older lessons. */
-export function ReaderProse({ content }: { content: string }) {
+export function ReaderProse({ content: stored }: { content: string }) {
+  const content = useMemo(() => cleanLessonText(stored), [stored]);
   if (HTML_CONTENT.test(content)) return <Html content={content} />;
   return (
     <div className={PROSE}>

@@ -1,5 +1,6 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { getUnmetPrerequisites } from '../_prerequisites';
+import { liveCourseSql } from '../_courseVisibility';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -12,10 +13,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   // Get user's active enrollments
   const { results } = await db.prepare(`
     SELECT e.id as enrollment_id, e.progress_percent, e.enrolled_at,
-           c.id as course_id, c.title, c.image_url, c.level, c.duration
+           c.id as course_id, c.title, c.image_url, c.level, c.duration, c.price_usd, c.category
     FROM academy_enrollments e
     JOIN academy_courses c ON e.course_id = c.id
-    WHERE e.user_id = ? AND e.status = 'active'
+    WHERE e.user_id = ? AND e.status = 'active' AND ${liveCourseSql('c')}
     ORDER BY e.enrolled_at DESC
   `).bind(user.id).all();
 
@@ -42,7 +43,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!courseId) return errorResponse('courseId is required', 400);
 
   // Check if course exists and get price
-  const course = await db.prepare('SELECT id, price_inr FROM academy_courses WHERE id = ?').bind(courseId).first();
+  const course = await db.prepare('SELECT id, price_inr FROM academy_courses WHERE id = ? AND status = \'published\'').bind(courseId).first();
   if (!course) return errorResponse('Course not found', 404);
 
   const existing = await db.prepare('SELECT id FROM academy_enrollments WHERE user_id = ? AND course_id = ?').bind(user.id, courseId).first();
