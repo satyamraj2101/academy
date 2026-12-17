@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { freshDb } from './helpers/sqliteDb';
 import { emptyDoc, newModule, newLesson } from '../../functions/api/admin/academy/_discovery';
-import { BUILT_IN, skeletonOf, startFrom } from '../../functions/api/admin/academy/_planTemplates';
+import { builtIn, skeletonOf, startFrom } from '../../functions/api/admin/academy/_planTemplates';
 
 const ctx = vi.hoisted(() => ({ admin: null as any, db: null as any }));
 vi.mock('../../functions/api/admin/middleware', async (orig) => ({ ...(await orig<any>()), verifyAdminRequest: async () => ({ context: { admin: ctx.admin, db: ctx.db } }), hasPermission: () => true, logAdminAction: async () => {} }));
@@ -32,11 +32,11 @@ describe('course templates (ST10)', () => {
     expect(l.lessonId).toBeFalsy();
   });
   it('gives two plans from one template different ids, and sets the topic', () => {
-    const a = startFrom(BUILT_IN[0], ' DocuSign  CLM '), b = startFrom(BUILT_IN[0], 'Icertis');
+    const a = startFrom(builtIn()[0], ' DocuSign  CLM '), b = startFrom(builtIn()[0], 'Icertis');
     expect(a.brief.topic).toBe('DocuSign CLM');
     expect(a.modules[0].id).not.toBe(b.modules[0].id);
     expect(a.modules[0].lessons[0].id).not.toBe(b.modules[0].lessons[0].id);
-    for (const t of BUILT_IN) expect(t.id.startsWith('builtin-') && t.doc.modules.length > 0).toBe(true);
+    for (const t of builtIn()) expect(t.id.startsWith('builtin-') && t.doc.modules.length > 0).toBe(true);
   });
 });
 
@@ -50,7 +50,7 @@ describe('plan templates endpoint', () => {
     h.sqlite.prepare("INSERT INTO academy_discovery (id, title, status, doc, version, created_at, updated_at) VALUES ('D1', 'Icertis', 'draft', ?, 3, 'now', 'now')").run(JSON.stringify(plan()));
   });
   it('saves a plan as a template, starts a new plan from it and logs where it came from', async () => {
-    expect((await get()).body.templates.length).toBe(BUILT_IN.length);
+    expect((await get()).body.templates.length).toBe(builtIn().length);
     const saved = await post({ action: 'save', discoveryId: 'D1', name: 'Vendor tool, our way', description: 'For each vendor' });
     expect(saved.status).toBe(201);
     const list = (await get()).body.templates;
@@ -74,7 +74,7 @@ describe('plan templates endpoint', () => {
     expect((await post({ action: 'delete', id: saved.body.id })).status).toBe(403);
     ctx.admin = { role: 'superadmin', email: 'boss@x.com', permissions: ['academy'] };
     expect((await post({ action: 'delete', id: saved.body.id })).status).toBe(200);
-    expect((await get()).body.templates.length).toBe(BUILT_IN.length);
+    expect((await get()).body.templates.length).toBe(builtIn().length);
   });
   it('refuses a plan with no modules and a template with no name', async () => {
     h.sqlite.prepare("INSERT INTO academy_discovery (id, title, status, doc, version, created_at, updated_at) VALUES ('D2', 'Empty', 'draft', ?, 1, 'now', 'now')").run(JSON.stringify(emptyDoc()));
