@@ -3,6 +3,8 @@ import { Clock, Eye, Layers, Lock, Star } from 'lucide-react';
 import { CourseThumbnail } from './CourseThumbnail';
 import { useAcademy } from '../academy/context';
 import { useAuthDialog } from '../academy/AuthDialog';
+import { academyAPI } from '../academy/api';
+import { courseHref, clmPlatforms, formatDuration, ownership, ownershipLabel } from '../lib/courseMeta';
 
 export function formatPrice(cents: number): string {
   return cents > 0 ? `$${(cents / 100).toLocaleString()}` : 'Free';
@@ -37,14 +39,26 @@ export function courseBadge(course: any): string | null {
  * good is it, how long, how much. Enroll goes straight to checkout (or sign up first). The whole card is also one link to the
  * course page, and Preview opens the side panel, neither nested inside the other.
  */
-export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any; onPreview?: (course: any) => void; layout?: 'grid' | 'list' }) {
+export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: { course: any; onPreview?: (course: any) => void; layout?: 'grid' | 'list'; enrollment?: { progress_percent?: number | null } | null }) {
   const navigate = useNavigate();
   const { user } = useAcademy();
   const { openAuth } = useAuthDialog();
   const prereq = course.prerequisites?.length > 0 ? course.prerequisites : null;
   const badge = courseBadge(course);
-  const platforms: string[] = Array.isArray(course.platforms) ? course.platforms : [];
+  const platforms = clmPlatforms(course.platforms);
+  const duration = formatDuration(course.duration);
+  const owned = ownership(enrollment);
+  const href = courseHref(course);
   const list = layout === 'list';
+
+  // A course the student already owns never offers "Enroll now": it goes back into the course, or to its page when it is finished.
+  const openOwned = async () => {
+    if (owned?.kind === 'review') { navigate(href); return; }
+    try {
+      const res: any = await academyAPI.courses.start(course.id);
+      navigate(res?.lessonId ? `/course-player/${course.id}/lesson/${res.lessonId}` : href);
+    } catch { navigate(href); }
+  };
 
   const enrol = () => {
     const target = course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}`;
@@ -67,7 +81,7 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
         </p>
 
         <h3 className="mt-1.5 text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-white">
-          <Link to={`/courses/${course.id}`} className="outline-none after:absolute after:inset-0 after:content-['']">
+          <Link to={href} className="outline-none after:absolute after:inset-0 after:content-['']">
             {course.title}
           </Link>
         </h3>
@@ -81,7 +95,7 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
 
         <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400">
           <span className="flex items-center gap-1.5"><Layers className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{course.level}</span>
-          <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{course.duration}</span>
+          {duration && <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />{duration}</span>}
           {platforms.length > 0 && <span className="truncate">{platforms.slice(0, 2).join(', ')}{platforms.length > 2 ? ` +${platforms.length - 2}` : ''}</span>}
         </p>
 
@@ -92,6 +106,23 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
           </p>
         )}
 
+        {owned ? (
+          <div className="mt-auto pt-5">
+            <div className="mb-3 flex items-center gap-3">
+              <div role="progressbar" aria-label={`Your progress in ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={owned.percent} className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="h-full rounded-full bg-sky-500" style={{ width: `${owned.percent}%` }} />
+              </div>
+              <span className="tabular text-xs text-slate-600 dark:text-slate-400">{owned.kind === 'review' ? 'Completed' : `${owned.percent}%`}</span>
+            </div>
+            <button
+              type="button"
+              onClick={openOwned}
+              className="relative z-10 min-h-[40px] w-full rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#071b45] active:scale-[0.98] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+            >
+              {ownershipLabel(owned)}
+            </button>
+          </div>
+        ) : (
         <div className="mt-auto flex items-center justify-between gap-3 pt-5">
           <span className="tabular text-xl font-semibold text-slate-900 dark:text-white">{formatPrice(course.price_usd)}</span>
           <div className="relative z-10 flex items-center gap-2">
@@ -114,6 +145,7 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
             </button>
           </div>
         </div>
+        )}
       </div>
     </article>
   );

@@ -27,6 +27,7 @@ function timeAgo(iso: string): string {
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -52,8 +53,18 @@ export function NotificationBell() {
         setOpen(false);
       }
     };
+    // Escape closes the list and puts the focus back on the bell, as keyboard users expect from a popup.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); buttonRef.current?.focus(); }
+    };
     document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('touchstart', onClickOutside as any);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      document.removeEventListener('touchstart', onClickOutside as any);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const handleNotificationClick = (n: AcademyNotification) => {
@@ -65,6 +76,9 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={containerRef}>
       <button
+        ref={buttonRef}
+        aria-expanded={open}
+        aria-haspopup="true"
         onClick={() => setOpen(o => !o)}
         className="relative p-1.5 border border-slate-200 dark:border-slate-800 rounded-control hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
         aria-label="Notifications"

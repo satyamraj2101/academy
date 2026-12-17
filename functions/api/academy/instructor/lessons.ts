@@ -1,4 +1,5 @@
 import { Env, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
+import { mediaProblems } from '../_placeholderMedia';
 import { requireInstructor, assertOwnsModule, assertOwnsLesson } from './_helpers';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -65,6 +66,12 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
   if (!id) return errorResponse('Missing lesson id', 400, request);
 
   if (!(await assertOwnsLesson(db, id, user.id))) return errorResponse('Lesson not found or not owned by you', 404, request);
+
+  if (is_published === undefined || Number(is_published) !== 0) {
+    const { results: blocks } = await db.prepare('SELECT section_type, content FROM academy_lesson_sections WHERE lesson_id = ?').bind(id).all();
+    const problems = mediaProblems({ title, content_type, video_url, content_body: content_body ?? null, blocks: (blocks || []) as any[] });
+    if (problems.length) return errorResponse(`${problems[0]} The lesson was not published.`, 422, request);
+  }
 
   await db.prepare(`
     UPDATE academy_lessons SET
