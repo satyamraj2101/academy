@@ -1,6 +1,7 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
-import { generateCredentialId, signCertificate } from '../../utils/certificates';
-import { onQuizPassed } from '../_gamification';
+import { issueCertificateIfEligible, certificateOutcome } from '../../utils/certificates';
+import { onQuizPassed, onCertificateIssued } from '../_gamification';
+import { POINT_VALUES } from '../_courseCompletion';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -49,11 +50,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     ORDER BY attempted_at DESC
   `).bind(user.id, quizId).all();
 
+  const bestScore = (attempts as any[]).reduce((m, a) => Math.max(m, Number(a.score) || 0), 0);
+
   return new Response(JSON.stringify({
     success: true,
     quiz,
     questions: formattedQuestions,
-    attempts
+    attempts,
+    bestScore
   }), { status: 200, headers: CORS_HEADERS });
 };
 
@@ -152,6 +156,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   const scorePercentage = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
   const passed = scorePercentage >= quiz.passing_score ? 1 : 0;
 
+  // Points are for the first pass only, so a retake to improve the score cannot be farmed.
+  const earlierPass = !!(await db.prepare('SELECT 1 AS ok FROM academy_quiz_attempts WHERE user_id = ? AND quiz_id = ? AND passed = 1 LIMIT 1').bind(user.id, quizId).first());
+
   await db.prepare(`
     INSERT INTO academy_quiz_attempts (id, user_id, quiz_id, score, answers, passed, attempted_at, time_taken_seconds, session_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -161,53 +168,27 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     await db.batch(shortAnswerInserts);
   }
 
-  if (passed) {
+  const firstPass = !!passed && !earlierPass;
+  if (firstPass) {
     await onQuizPassed(db, user.id, scorePercentage);
   }
 
   await db.prepare('UPDATE academy_quiz_sessions SET status = "completed", completed_at = ? WHERE id = ?')
     .bind(nowIso, body.sessionId).run();
 
-  let credentialId = null;
-
-  // Issue certificate if passed and it's a certification exam
+  // A passed certification exam does not grant a certificate on its own: the course's lessons must be complete too.
+  // issueCertificateIfEligible re-derives that from the database, and certificateOutcome says why when it is not yet earned.
+  let credentialId: string | null = null;
+  let certificate: Awaited<ReturnType<typeof certificateOutcome>> | null = null;
   if (passed && quiz.is_certification_exam) {
-    // Check if they already have one
-    const existingCert = await db.prepare('SELECT id FROM academy_user_certificates WHERE user_id = ? AND course_id = ?')
-      .bind(user.id, quiz.course_id).first();
-
-    if (!existingCert && env.CERTIFICATE_SECRET) {
-      const [userRow, courseRow] = await Promise.all([
-        db.prepare('SELECT full_name FROM academy_users WHERE id = ?').bind(user.id).first() as Promise<any>,
-        db.prepare('SELECT title FROM academy_courses WHERE id = ?').bind(quiz.course_id).first() as Promise<any>,
-      ]);
-
-      credentialId = await generateCredentialId();
-      const certId = crypto.randomUUID();
-      const legacyCertId = crypto.randomUUID();
-
-      const metadata = {
-        studentName: userRow?.full_name,
-        courseTitle: courseRow?.title,
-        quizAttemptId: attemptId,
-        issuedAt: nowIso
-      };
-      const signature = await signCertificate(metadata, env.CERTIFICATE_SECRET);
-
-      await db.prepare(`
-        INSERT INTO certificates (id, student_name, course_name, issue_date, status)
-        VALUES (?, ?, ?, ?, 'valid')
-      `).bind(legacyCertId, userRow?.full_name, courseRow?.title, nowIso).run();
-
-      await db.prepare(`
-        INSERT INTO academy_user_certificates (id, user_id, certificate_id, course_id, quiz_attempt_id, issued_at, credential_id, signature, metadata_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        certId, user.id, legacyCertId, quiz.course_id, attemptId, nowIso,
-        credentialId, signature, JSON.stringify(metadata)
-      ).run();
-    }
+    credentialId = await issueCertificateIfEligible(db, user.id, quiz.course_id, env.CERTIFICATE_SECRET, { quizAttemptId: attemptId });
+    if (credentialId) await onCertificateIssued(db, user.id);
+    certificate = await certificateOutcome(db, user.id, quiz.course_id, credentialId);
+    credentialId = certificate.credentialId;
   }
+
+  const bestRow = await db.prepare('SELECT MAX(score) AS best FROM academy_quiz_attempts WHERE user_id = ? AND quiz_id = ?').bind(user.id, quizId).first() as any;
+  const bestScore = Math.max(scorePercentage, Number(bestRow?.best) || 0);
 
   return new Response(JSON.stringify({
     success: true,
@@ -215,6 +196,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     passed: !!passed,
     attemptId,
     credentialId,
+    certificate,
+    pointsAwarded: firstPass ? POINT_VALUES.QUIZ_PASS : 0,
+    bestScore,
     review
   }), { status: 200, headers: CORS_HEADERS });
 };
