@@ -1,8 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { academyAPI } from '../../academy/api';
+import { useAcademy } from '../../academy/context';
+import { formatDate } from '../../lib/format';
 import { Helmet } from 'react-helmet-async';
 import { ACADEMY_CERTIFICATIONS } from '../../academy-data';
-import { Search, Loader2, Check, XCircle, BookOpen, FileCheck2, Award, ArrowRight, ShieldCheck, X } from 'lucide-react';
+import { Search, Loader2, Check, XCircle, BookOpen, FileCheck2, Award, ArrowRight, ShieldCheck, X, Linkedin, Download, CircleDashed } from 'lucide-react';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { PageBand } from '../../components/PageBand';
 
@@ -12,6 +16,7 @@ interface VerifyResult {
   studentName?: string;
   courseTitle?: string;
   issuedAt?: string;
+  courseCompleted?: boolean;
 }
 
 const STEPS = [
@@ -19,6 +24,14 @@ const STEPS = [
   { icon: FileCheck2, title: 'Practice', desc: 'Work through the hands-on exercises' },
   { icon: Award, title: 'Get certified', desc: 'Pass the exam and get a certificate anyone can verify' },
 ];
+
+/** LinkedIn's "add to profile" form, filled in with the certificate and a link anyone can use to verify it. */
+function linkedInUrl(v: VerifyResult, fallbackId: string): string {
+  const id = v.credentialId || fallbackId;
+  const d = v.issuedAt ? new Date(v.issuedAt) : new Date();
+  const verify = `${window.location.origin}/certifications?verify=${encodeURIComponent(id)}`;
+  return `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(v.courseTitle || 'Certificate')}&organizationName=${encodeURIComponent('SpotCLM Academy')}&issueYear=${d.getFullYear()}&issueMonth=${d.getMonth() + 1}&certId=${encodeURIComponent(id)}&certUrl=${encodeURIComponent(verify)}`;
+}
 
 /** The credential as an object: a seal on the brand navy. */
 function Seal() {
@@ -36,8 +49,14 @@ function Seal() {
   );
 }
 
-function CertificationCard({ cert }: { cert: any }) {
-  const prereq: string | undefined = cert.prerequisites?.[0];
+/** Required course titles matched to real courses, so each one links straight to its page and shows how far along the student is. */
+function CertificationCard({ cert, courses, enrollments, signedIn }: { cert: any; courses: any[]; enrollments: any[]; signedIn: boolean }) {
+  const required = ((cert.prerequisites || []) as string[]).map(title => {
+    const course = courses.find(c => String(c.title).trim().toLowerCase() === title.trim().toLowerCase());
+    const enr = course ? enrollments.find(e => e.course_id === course.id) : null;
+    return { title, course, done: !!enr && (enr.progress_percent || 0) >= 100 };
+  });
+  const doneCount = required.filter(r => r.done).length;
   return (
     <article className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
       <div className="flex items-center gap-4 bg-[#0a255c] p-5 text-white dark:bg-surface-800">
@@ -52,12 +71,18 @@ function CertificationCard({ cert }: { cert: any }) {
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">{cert.description}</p>
 
         <ul className="mt-4 space-y-2 text-sm text-slate-700 dark:text-slate-300">
-          {prereq && (
-            <li className="flex items-start gap-2">
-              <Check className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={1.75} aria-hidden="true" />
-              <span>Complete <Link to={`/courses?q=${encodeURIComponent(prereq)}`} className="font-medium text-link hover:underline">{prereq}</Link></span>
+          {required.map(r => (
+            <li key={r.title} className="flex items-start gap-2">
+              {r.done ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={1.75} aria-hidden="true" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
+              <span>Complete{' '}
+                {r.course
+                  ? <Link to={`/courses/${r.course.id}`} className="font-medium text-link hover:underline dark:text-sky-300">{r.title}</Link>
+                  : <Link to={`/courses?q=${encodeURIComponent(r.title)}`} className="font-medium text-link hover:underline dark:text-sky-300">{r.title}</Link>}
+                {r.done && <span className="ml-1 text-emerald-700 dark:text-emerald-400">(done)</span>}
+              </span>
             </li>
-          )}
+          ))}
+          {signedIn && required.length > 0 && <li className="pl-6 text-xs text-slate-600 dark:text-slate-400">{doneCount} of {required.length} required {required.length === 1 ? 'course' : 'courses'} done</li>}
           <li className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={1.5} aria-hidden="true" />
             <span>An online exam, and a certificate with a code anyone can check</span>
@@ -84,6 +109,11 @@ function CertificationCard({ cert }: { cert: any }) {
 
 export function CertificationsComponent() {
   const [searchParams] = useSearchParams();
+  const { user } = useAcademy();
+  const { data: courseList } = useQuery({ queryKey: ['academy', 'courses', 'titles'], queryFn: () => academyAPI.courses.list() as Promise<{ courses?: any[] }>, staleTime: 5 * 60_000 });
+  const { data: enrollmentList } = useQuery({ queryKey: ['academy', 'enrollments'], queryFn: () => academyAPI.enrollments.list() as Promise<{ enrollments: any[] }>, enabled: !!user });
+  const allCourses = (courseList as any)?.courses || [];
+  const myEnrollments = enrollmentList?.enrollments || [];
   const [credentialId, setCredentialId] = useState(searchParams.get('verify') || '');
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState<VerifyResult | 'not_found' | null>(null);
@@ -112,11 +142,12 @@ export function CertificationsComponent() {
   const verifyForm = (
     <form id="verify" onSubmit={e => { e.preventDefault(); runVerify(credentialId); }} aria-label="Verify a certificate">
       <label htmlFor="credential" className="mb-2 block text-sm text-slate-300">Verify a certificate</label>
+      <p className="mb-2 text-xs text-slate-400">Codes look like CERT- followed by 10 letters and numbers. This is a sample format, not a real certificate.</p>
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" strokeWidth={1.5} aria-hidden="true" />
           <input
-            id="credential" type="text" value={credentialId} onChange={e => setCredentialId(e.target.value)} placeholder="CERT-7K2Q9XWM4B"
+            id="credential" type="text" value={credentialId} onChange={e => setCredentialId(e.target.value)} placeholder="Paste your certificate code"
             className="min-h-[52px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 font-mono text-sm text-slate-900 outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
           />
         </div>
@@ -151,7 +182,7 @@ export function CertificationsComponent() {
         )}
         {result && result !== 'not_found' && !result.valid && (
           <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <p className="page-frame py-4 text-sm text-slate-700 dark:text-slate-300">This certificate could not be verified.</p>
+            <p className="page-frame py-4 text-sm text-slate-700 dark:text-slate-300">{result.courseCompleted === false ? 'This certificate is not valid: the course it was issued for is not complete.' : 'This certificate could not be verified.'}</p>
           </div>
         )}
         {valid && (
@@ -162,6 +193,11 @@ export function CertificationsComponent() {
                 <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Verified by SpotCLM Academy</p>
                 <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{valid.studentName}</p>
                 <p className="mt-1 text-slate-600 dark:text-slate-400">{valid.courseTitle}</p>
+                <p className="mt-1 text-sm text-slate-500">Issued {formatDate(valid.issuedAt)} · Code <span className="font-mono">{valid.credentialId || credentialId}</span></p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <a href={`/api/certificates/download/${encodeURIComponent(valid.credentialId || credentialId)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c]"><Download className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Download PDF</a>
+                  <a href={linkedInUrl(valid, credentialId)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-control border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"><Linkedin className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Add to LinkedIn</a>
+                </div>
               </div>
             </div>
           </div>
@@ -170,7 +206,7 @@ export function CertificationsComponent() {
 
       <div className="page-frame py-10 md:py-12">
         <div className="grid gap-5 md:grid-cols-2">
-          {ACADEMY_CERTIFICATIONS.map(cert => <CertificationCard key={cert.id} cert={cert} />)}
+          {ACADEMY_CERTIFICATIONS.map(cert => <CertificationCard key={cert.id} cert={cert} courses={allCourses} enrollments={myEnrollments} signedIn={!!user} />)}
         </div>
 
         <section aria-label="How certification works" className="mt-10 rounded-card border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 md:p-6">

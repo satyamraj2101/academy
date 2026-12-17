@@ -1,3 +1,4 @@
+import { publicName } from '../_displayName';
 import { Env, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -22,5 +23,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     ORDER BY pr.assigned_at DESC
   `).bind(user.id).all();
 
-  return corsResponse({ success: true, reviews: results }, 200, request);
+  // Reviewers see the author as first name and last initial only.
+  const reviews = ((results || []) as any[]).map(r => ({ ...r, author_name: publicName(r.author_name) }));
+  return corsResponse({ success: true, reviews }, 200, request);
 };

@@ -123,7 +123,7 @@ export const academyAPI = {
   },
   gamification: {
     me: () => fetchAPI('/gamification/me'),
-    leaderboard: () => fetchAPI('/gamification/leaderboard'),
+    leaderboard: (period: 'all' | 'week' = 'all') => fetchAPI(`/gamification/leaderboard?period=${period}`),
   },
   peerReviews: {
     list: () => fetchAPI('/peer-reviews'),
