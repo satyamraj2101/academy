@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Bone, DashboardSkeleton } from '../../components/skeletons';
 import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
@@ -48,9 +49,16 @@ function ProgressBar({ percent, label }: { percent: number; label: string }) {
 
 export function DashboardComponent() {
   const navigate = useNavigate();
-  const { user, loading } = useAcademy();
-  const [params] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<Tab>(params.get('tab') === 'certificates' ? 'certificates' : 'courses');
+  const { user, loading, logout } = useAcademy();
+  // The section lives in the address (?tab=certificates), so Back, refresh and a shared link all keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const setActiveTab = (tab: Tab) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (tab === 'courses') next.delete('tab'); else next.set('tab', tab);
+    return next;
+  });
+  const queryClient = useQueryClient();
 
   // Auth is enforced by <ProtectedRoute> at the route level (App.tsx).
 
@@ -74,9 +82,16 @@ export function DashboardComponent() {
     enabled: !!user,
   });
 
-  if (loading || !user) {
-    return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>;
-  }
+  const applyPartnerMutation = useMutation({
+    mutationFn: () => academyAPI.referrals.applyPartner(),
+    onSuccess: () => {
+      toast.success('Application submitted');
+      queryClient.invalidateQueries({ queryKey: ['academy', 'referrals', 'tree'] });
+    },
+    onError: (err: any) => toast.error(err.message || 'Could not apply'),
+  });
+
+  if (loading || !user) return <DashboardSkeleton />;
 
   // Opens the player where the student left off. A finished course opens its review overview instead, and the course page is the
   // fallback if the start endpoint has nothing to resume.
@@ -100,8 +115,20 @@ export function DashboardComponent() {
   const upNext = inProgress[0] || notStarted[0];
   const upNextLesson = upNext ? Math.min((upNext.lessons_done || 0) + 1, upNext.lessons_total || 1) : 0;
 
-  const tabs: Tab[] = ['courses', 'certificates'];
-  const count = (t: Tab) => (t === 'courses' ? enrollments.length : certificates.length);
+  // "Continue learning" prefers the course furthest along that is not finished, then a course not yet
+  // started. When everything is complete there is nothing to resume, so the card invites a new course.
+  const upNext =
+    [...enrollments]
+      .filter((e: any) => (e.progress_percent || 0) > 0 && (e.progress_percent || 0) < 100)
+      .sort((a: any, b: any) => (b.progress_percent || 0) - (a.progress_percent || 0))[0] ||
+    enrollments.find((e: any) => !(e.progress_percent > 0));
+
+  // Only partners have the Partner portal tab; a link to it from anyone else (or before we know) falls back to My courses.
+  const activeTab: Tab = (['courses', 'certificates', 'referrals'] as string[]).includes(requestedTab || '') ? (requestedTab as Tab)
+    : requestedTab === 'partner' && (isApprovedPartner || loadingReferrals) ? 'partner' : 'courses';
+  const tabs: Tab[] = ['courses', 'certificates', 'referrals', ...(isApprovedPartner ? (['partner'] as Tab[]) : [])];
+  const month = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const count = (t: Tab) => (t === 'courses' ? enrollments.length : t === 'certificates' ? certificates.length : null);
   const badges = game?.badges || [];
 
   const stats = [
@@ -237,7 +264,7 @@ export function DashboardComponent() {
                     {enrollments.length > 0 && <span className="text-sm text-slate-500">{formatNumber(enrollments.length)} enrolled</span>}
                   </div>
                   {loadingEnrollments ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : enrollments.length > 0 ? (
                     <div className="space-y-10">
                       {([['In progress', inProgress], ['Not started', notStarted], ['Completed', completed]] as const).filter(([, list]) => list.length > 0).map(([title, list]) => (
@@ -296,7 +323,7 @@ export function DashboardComponent() {
                   <h1 className="mb-2 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
                   <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">A certificate is issued when you finish every lesson of a course that offers one. Each has a code anyone can verify.</p>
                   {loadingCertificates ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : certificates.length > 0 ? (
                     <ul className="grid gap-6 sm:grid-cols-2">
                       {certificates.map((cert: any) => {
@@ -323,6 +350,87 @@ export function DashboardComponent() {
                       <button onClick={() => navigate('/certifications')} className={`${secondaryBtn} mt-5`}>About certificates</button>
                     </div>
                   )}
+                </div>
+              )}
+
+              {activeTab === 'referrals' && (
+                <div>
+                  <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Referrals</h1>
+                  <section className={`${card} p-6 md:p-8`}>
+                    {loadingReferrals ? (
+                      <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
+                    ) : (
+                      <div className="space-y-8">
+                        <div>
+                          <p className="mb-2 text-sm text-slate-500">Your referral link</p>
+                          <div className="flex items-center gap-2 rounded-control border border-slate-200 bg-slate-50 py-1 pl-3 pr-1 dark:border-slate-700 dark:bg-slate-950/40">
+                            <span className="truncate font-mono text-xs text-slate-700 dark:text-slate-300">{window.location.origin}/signup?ref={user.referralCode}</span>
+                            <HapticButton aria-label="Copy referral link" className="shrink-0 rounded-control p-2.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onClick={copyReferralLink}>
+                              <Copy className="h-4 w-4" strokeWidth={1.5} />
+                            </HapticButton>
+                          </div>
+                          <p className="mt-3 text-xs leading-relaxed text-slate-500">You earn 15% in coins on every course your referrals buy. Coins can be used to unlock advanced features.</p>
+                        </div>
+
+                        <dl className="grid grid-cols-2 gap-4">
+                          <div className="rounded-control border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+                            <dt className="text-sm text-slate-500">Direct referrals</dt>
+                            <dd className="tabular mt-2 text-2xl font-medium text-slate-900 dark:text-white">{referralData?.l1?.length || 0}</dd>
+                          </div>
+                          <div className="rounded-control border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+                            <dt className="text-sm text-slate-500">Total earned</dt>
+                            <dd className="tabular mt-2 text-2xl font-medium text-slate-900 dark:text-white">{referralData?.totalCreditsEarned || 0} coins</dd>
+                          </div>
+                        </dl>
+
+                        <ReferralWallet creditBalance={user.creditBalance} />
+
+                        {!isApprovedPartner && (
+                          <div className="rounded-control border border-slate-200 p-5 dark:border-slate-800">
+                            <h3 className="font-medium text-slate-900 dark:text-white">Become a partner</h3>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                              Refer at least 2 people to unlock level 2 commissions and the partner portal. You have {referralData?.l1?.length || 0} so far.
+                            </p>
+                            {referralData?.partnerStatus === 'pending' ? (
+                              <p className="mt-4 inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> Application pending</p>
+                            ) : (
+                              <button onClick={() => applyPartnerMutation.mutate()} disabled={!hasEnoughReferrals || applyPartnerMutation.isPending} className={`${primaryBtn} mt-4 disabled:cursor-not-allowed disabled:opacity-40`}>
+                                {applyPartnerMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply for partner status'}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div>
+                          <h3 className="mb-3 border-b border-slate-200 pb-2 text-sm font-medium text-slate-900 dark:border-slate-800 dark:text-white">Direct referrals, level 1</h3>
+                          {referralData?.l1?.length > 0 ? (
+                            <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+                              {referralData.l1.map((ref: any) => <ReferralRow key={ref.id} person={ref} />)}
+                            </ul>
+                          ) : (
+                            <p className="py-3 text-sm text-slate-500">No referrals yet. Share your link to start.</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                </div>
+              )}
+
+              {activeTab === 'partner' && (
+                <div>
+                  <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Partner portal</h1>
+                  <section className={`${card} p-6 md:p-8`}>
+                    <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">Level 2 commissions are unlocked: you earn coins from purchases made by your extended network.</p>
+                    <h3 className="mb-3 border-b border-slate-200 pb-2 text-sm font-medium text-slate-900 dark:border-slate-800 dark:text-white">Extended network, level 2</h3>
+                    {referralData?.l2?.length > 0 ? (
+                      <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+                        {referralData.l2.map((ref: any) => <ReferralRow key={ref.id} person={ref} />)}
+                      </ul>
+                    ) : (
+                      <p className="py-3 text-sm text-slate-500">No extended referrals yet.</p>
+                    )}
+                  </section>
                 </div>
               )}
             </motion.div>
