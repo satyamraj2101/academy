@@ -2,7 +2,7 @@
 // The same rules run in the worker (oracle-runner/src/discovery/shape.mjs); src/test/discoveryDraft.test.ts compares the two on a table of cases.
 export const DISCOVERY_JOB = 'discovery_draft';
 
-export const LIMITS = { modules: 12, lessonsPerModule: 15, lessons: 80 } as const;
+export const LIMITS = { modules: 16, lessonsPerModule: 15, lessons: 80 } as const;
 export const DEPTHS = ['overview', 'standard', 'deep'] as const;
 export const APPROACHES = ['concepts', 'hands-on', 'cases'] as const;
 export const MODES = ['replace', 'append'] as const;

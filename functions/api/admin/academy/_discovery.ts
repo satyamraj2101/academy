@@ -20,14 +20,89 @@ export interface DLesson {
   title: string; summary: string; objectives: string[]; keyPoints: string[];
   mistake: string; example: string; include: string; notes: string; resourceIds: string[];
   wantVideo?: boolean; wantAssignment?: boolean;   // what the plan expects this lesson to have (video: yes unless false, assignment: only if true)
+  /** A lesson whose video may run past the normal 4 to 6 minutes (Q11): the target, why, and the admin who approved it. Without approvedBy it is only a request. */
+  longer?: DLonger;
+}
+/** Q11: videos normally run 4 to 6 minutes; a lesson runs longer only with a reason and an admin's approval. */
+export const NORMAL_MINUTES = { min: 4, max: 6 } as const;
+export const LONGER_MINUTES = { min: 7, max: 15 } as const;
+export interface DLonger { minutes: number; reason: string; approvedBy?: string; approvedAt?: string }
+/** The cleaned longer mark, or undefined when it is missing. A mark without a reason is kept (so it survives an autosave while being typed) but is never approved. */
+export function cleanLonger(v: any): DLonger | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const minutes = Math.round(Number(v.minutes));
+  const reason = typeof v.reason === 'string' ? v.reason.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  if (!Number.isFinite(minutes)) return undefined;
+  const out: DLonger = { minutes: Math.max(LONGER_MINUTES.min, Math.min(LONGER_MINUTES.max, minutes)), reason };
+  if (typeof v.approvedBy === 'string' && v.approvedBy.trim()) { out.approvedBy = v.approvedBy.trim().slice(0, 200); if (typeof v.approvedAt === 'string') out.approvedAt = v.approvedAt.slice(0, 40); }
+  return out;
+}
+/** True when the lesson has a longer mark that an admin approved. */
+export const longerApproved = (l: Pick<DLesson, 'longer'>) => !!l.longer?.approvedBy;
+/**
+ * Who approved each longer mark is decided here, never by what a client sent: an unchanged mark keeps its approval; a new or changed mark is
+ * approved by `actor` (the admin who saved it, or who approved the proposal that brought it), or stays a request when actor is null.
+ */
+export function stampLonger(before: DiscoveryDoc | null, next: DiscoveryDoc, actor: string | null, now: string): DiscoveryDoc {
+  const old = new Map<string, DLonger | undefined>();
+  if (before) for (const m of before.modules) for (const l of m.lessons) old.set(l.id, l.longer);
+  for (const m of next.modules) for (const l of m.lessons) {
+    if (!l.longer) continue;
+    const was = old.get(l.id);
+    const same = !!was && was.minutes === l.longer.minutes && was.reason === l.longer.reason;
+    if (same && was!.approvedBy && l.longer.reason) { l.longer = { ...l.longer, approvedBy: was!.approvedBy, approvedAt: was!.approvedAt }; continue; }
+    const { approvedBy: _a, approvedAt: _b, ...rest } = l.longer;
+    l.longer = actor && rest.reason ? { ...rest, approvedBy: actor, approvedAt: now } : rest;
+  }
+  return next;
 }
 export interface DModule { id: string; moduleId?: string; title: string; description: string; objectives: string[]; lessons: DLesson[]; wantQuiz?: boolean }
 export interface DNote { id: string; title: string; text: string }
 export interface DTerm { term: string; definition: string }
 export interface DBrief { topic: string; audience: string; level: string; goal: string; duration: string; tone: string }
 export interface DRequirements { must: string[]; avoid: string[]; examples: string[]; facts: string[] }
+/** The course's example world, edited as fields (read from "Real examples" when empty): companies, recurring people, the asking character (Lily by default), running examples, a blocklist. */
+/** The looks the asking character can have (the same names as oracle-runner/src/stage/lily.mjs; a test keeps them equal). */
+export const ASKER_LOOKS = ['lily', 'priya', 'ananya', 'omar', 'mei', 'sam'] as const;
+export interface DWorld {
+  companies: { name: string; about: string }[]; people: { name: string; role: string; appears: string }[];
+  asker: { name: string; role: string; how: string; look: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
+  /** The course rules as switches (F5): a rule set here decides; a rule left out is read from the plan's "Must avoid" lines and tone. */
+  rules?: Partial<Record<RuleKey, boolean>>;
+}
+/** The course rules the video engine enforces (the same keys as oracle-runner/src/stage/course-rules.mjs RULE_SWITCHES; a test keeps them equal). */
+export const RULE_SWITCHES = [
+  ['noExclamation', 'No exclamation marks'], ['noMarketing', 'No marketing language'], ['noProductClaims', 'No product or vendor names, rankings or claims'],
+  ['noCountryLegal', 'No legal advice for one country'], ['noRealPrices', 'No real prices'], ['noRealDates', 'No real dates'],
+  ['noRealCompanies', 'Only the example companies, no real ones'], ['noRealWording', 'No real contract wording'], ['termOrder', 'Use a term only after the lesson that teaches it'],
+  ['unbuiltFeatures', 'Never describe platform features that are not built'],
+] as const;
+export type RuleKey = typeof RULE_SWITCHES[number][0];
+const RULE_KEYS = new Set<string>(RULE_SWITCHES.map(r => r[0]));
+const lines = (v: unknown) => (Array.isArray(v) ? v : []).map(x => String(x));
+/** What the plan's words suggest for each rule, before anyone sets a switch (the same guess as the engine's guessSwitches). */
+export function guessRules(doc: Pick<DiscoveryDoc, 'brief' | 'requirements' | 'world'>): Record<RuleKey, boolean> {
+  const avoidText = lines(doc.requirements?.avoid).join('\n'), tone = String(doc.brief?.tone || '');
+  const has = (re: RegExp) => re.test(avoidText) || tone.split(/[.\n]/).some(sn => re.test(sn) && /\b(no|never|avoid|don'?t|do not|without)\b/i.test(sn));
+  const examples = lines(doc.requirements?.examples).join('\n');
+  return {
+    noExclamation: has(/exclamation/i), noMarketing: has(/marketing|promotional|hype/i),
+    noProductClaims: has(/\b(vendor|product)s?\b|ranking/i) && has(/\b(naming|ranking|claims?)\b/i),
+    noCountryLegal: has(/legal advice for a specific country|specific country/i), noRealPrices: has(/real prices?/i), noRealDates: has(/real dates?/i),
+    noRealCompanies: has(/real compan/i) || (doc.world?.companies?.length || 0) > 0 || /made-up compan|fictional compan/i.test(examples),
+    noRealWording: has(/real contract wording|copy(?:ing)? text/i),
+    termOrder: has(/before the lesson that teaches|using a term before/i) || /teach each term before/i.test(`${tone}\n${avoidText}`),
+    unbuiltFeatures: has(/platform features? that are not built/i),
+  };
+}
+export function cleanRules(v: unknown): Partial<Record<RuleKey, boolean>> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => RULE_KEYS.has(k) && typeof x === 'boolean')) as Partial<Record<RuleKey, boolean>>;
+  return Object.keys(out).length ? out : undefined;
+}
 export interface DiscoveryDoc {
   schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[];
+  world?: DWorld;
   /** D11: the values of the permanent sections admins added to the discovery template, by the section's key. */
   custom?: Record<string, string>;
 }
@@ -114,6 +189,7 @@ export function cleanDoc(raw: unknown): CleanResult {
         resourceIds: (Array.isArray(l?.resourceIds) ? l.resourceIds : []).filter((x: unknown) => typeof x === 'string' && ID.test(x)).slice(0, 10),
         ...(typeof l?.wantVideo === 'boolean' ? { wantVideo: l.wantVideo } : {}),
         ...(typeof l?.wantAssignment === 'boolean' ? { wantAssignment: l.wantAssignment } : {}),
+        ...(cleanLonger(l?.longer) ? { longer: cleanLonger(l?.longer) } : {}),
       });
     }
     doc.modules.push({
@@ -137,6 +213,18 @@ export function cleanDoc(raw: unknown): CleanResult {
     const term = oneLine(g?.term, 80), definition = str(g?.definition, 600);
     if (!term || !definition || termSeen.has(term.toLowerCase())) continue;
     termSeen.add(term.toLowerCase()); doc.glossary.push({ term, definition });
+  }
+  if (r.world && typeof r.world === 'object') {
+    const w = r.world, arr = (v: unknown, n: number) => (Array.isArray(v) ? v : []).slice(0, n);
+    const world: DWorld = {
+      companies: arr(w.companies, 30).map((c: any) => ({ name: oneLine(c?.name, 80), about: oneLine(c?.about, 160) })).filter(c => c.name),
+      people: arr(w.people, 30).map((p: any) => ({ name: oneLine(p?.name, 80), role: oneLine(p?.role, 80), appears: oneLine(p?.appears, 200) })).filter(p => p.name),
+      asker: w.asker && oneLine(w.asker.name, 40) ? { name: oneLine(w.asker.name, 40), role: oneLine(w.asker.role, 80), how: oneLine(w.asker.how, 200), look: (ASKER_LOOKS as readonly string[]).includes(w.asker.look) ? w.asker.look : 'lily' } : null,
+      running: arr(w.running, 12).map((x: any) => ({ fromModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.fromModule)) || 1)), toModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.toModule)) || 1)), text: oneLine(x?.text, 200) })).filter(x => x.text && x.toModule >= x.fromModule),
+      blocklist: arr(w.blocklist, 60).map((x: unknown) => oneLine(x, 60)).filter(Boolean),
+      ...(cleanRules(w.rules) ? { rules: cleanRules(w.rules) } : {}),
+    };
+    doc.world = world;
   }
   if (r.custom && typeof r.custom === 'object' && !Array.isArray(r.custom)) {
     const custom: Record<string, string> = {};
@@ -211,6 +299,30 @@ export const resourceFilePath = (r: Pick<DResource, 'id' | 'name'>) => {
   return `resources/files/${r.id}-${slug(r.name.replace(/\.[^.]+$/, ''), 'file')}.${ext}`;
 };
 
+/** world.md: the example world as readable sections (the same field names as DWorld). One item per line, parts separated by " | ". */
+export function worldMarkdown(w: DWorld): string {
+  const a = w.asker;
+  return `# Example world\n\n${section('Companies', bullets(w.companies.map(c => `${c.name} | ${c.about}`)))}\n${section('People', bullets(w.people.map(p => [p.name, p.role, p.appears].filter((x, i) => i < 2 || x).join(' | '))))}\n`
+    + `${section('Asking character', a ? bullets([`Name: ${a.name}`, `Role: ${a.role}`, `How they ask: ${a.how}`, `Look: ${a.look}`]) : '')}\n${section('Running examples', bullets(w.running.map(r => `${r.fromModule}-${r.toModule} | ${r.text}`)))}\n${section('Never use', bullets(w.blocklist))}`
+    + (w.rules ? `\n${section('Course rules', bullets(RULE_SWITCHES.filter(([k]) => typeof w.rules![k] === 'boolean').map(([k, label]) => `${label} | ${w.rules![k] ? 'on' : 'off'}`)))}` : '');
+}
+export function parseWorld(text: string): DWorld {
+  const { secs } = sections(text), by = (n: string) => parseList(secs.find(s => s.title.toLowerCase() === n)?.text || '');
+  const bar = (s: string) => s.split('|').map(x => x.trim());
+  const ask = Object.fromEntries(by('asking character').map(l => { const m = /^([^:]+):\s*(.*)$/.exec(l); return m ? [m[1].trim().toLowerCase(), m[2].trim()] : ['', '']; }));
+  return {
+    companies: by('companies').map(bar).filter(p => p[0]).map(p => ({ name: p[0], about: p[1] || '' })),
+    people: by('people').map(bar).filter(p => p[0]).map(p => ({ name: p[0], role: p[1] || '', appears: p[2] || '' })),
+    asker: ask.name ? { name: ask.name, role: ask.role || '', how: ask['how they ask'] || '', look: ask.look || 'lily' } : null,
+    running: by('running examples').map(bar).map(p => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(p[0] || ''); return m && p[1] ? { fromModule: Number(m[1]), toModule: Number(m[2]), text: p[1] } : null; }).filter((x): x is DWorld['running'][number] => !!x),
+    blocklist: by('never use'),
+    ...(() => {
+      const rules: Partial<Record<RuleKey, boolean>> = {};
+      for (const [label, val] of by('course rules').map(bar)) { const k = RULE_SWITCHES.find(r => r[1].toLowerCase() === String(label).toLowerCase() || r[0].toLowerCase() === String(label).toLowerCase())?.[0]; if (k && /^(on|off)$/i.test(val || '')) rules[k] = /^on$/i.test(val); }
+      return Object.keys(rules).length ? { rules } : {};
+    })(),
+  };
+}
 const bullets = (items: string[]) => items.length ? items.map(i => `- ${i}`).join('\n') : '';
 const section = (title: string, body: string) => `## ${title}\n\n${body.trim()}\n`;
 
@@ -232,6 +344,7 @@ export function exportFiles(doc: DiscoveryDoc, resources: DResource[], meta: { d
   f['brief.md'] = `# Course brief\n\n${section('Topic', b.topic)}\n${section('Audience', b.audience)}\n${section('Level', b.level)}\n${section('Goal', b.goal)}\n${section('Duration', b.duration)}\n${section('Tone', b.tone)}`;
   const q = doc.requirements;
   f['requirements.md'] = `# Requirements\n\n${section('Must cover', bullets(q.must))}\n${section('Must avoid', bullets(q.avoid))}\n${section('Real examples', bullets(q.examples))}\n${section('Facts to rely on', bullets(q.facts))}`;
+  if (doc.world) f['world.md'] = worldMarkdown(doc.world);
   f['glossary.md'] = `# Glossary\n\n${doc.glossary.map(g => `- **${g.term}**: ${g.definition}`).join('\n')}\n`;
   doc.notes.forEach((n, i) => { f[`notes/${pad(i + 1)}-${slug(n.title, 'note')}.md`] = `---\nid: ${n.id}\n---\n\n# ${n.title}\n\n${n.text}\n`; });
   doc.modules.forEach((m, mi) => {
@@ -273,6 +386,7 @@ Exported ${m.exportedAt} (version ${m.version}) from the SpotCLM Academy course 
 | modules/NN-name/module.md | A module: title, description, objectives | yes |
 | modules/NN-name/NN-lesson.md | A lesson: summary, objectives, key points, mistake, example, notes | yes |
 | notes/ | Free notes about the requirements | yes |
+| world.md | The example world: companies, recurring people, the asking character and its look, running examples, names never to use | yes |
 | glossary.md | Terms and their definitions | yes |
 | resources/ | The material you attached, with its text, and index.md | text files yes |
 | outline.md | A generated overview | no, it is ignored |
@@ -364,7 +478,7 @@ const KNOWN_LESSON = new Map<string, keyof DLesson | 'resources'>([
 export interface ParsedLesson { id: string; moduleKey: string; order: number; lesson: DLesson; resourceRefs: string[]; fileId: boolean }
 export interface ParsedModule { key: string; id: string; order: number; module: DModule; fileId: boolean }
 export interface ParsedImport {
-  brief: Partial<DBrief> | null; requirements: Partial<DRequirements> | null; glossary: DTerm[] | null;
+  brief: Partial<DBrief> | null; requirements: Partial<DRequirements> | null; glossary: DTerm[] | null; world: DWorld | null;
   modules: ParsedModule[]; lessons: ParsedLesson[]; notes: (DNote & { fileId: boolean })[];
   resourceTexts: { id: string; name: string; text: string }[]; newResources: { name: string; text: string }[]; resourceNotes: { id: string; note: string }[];
   manifest: { discoveryId?: string; version?: number } | null; issues: string[];
@@ -394,7 +508,7 @@ export function parseLesson(text: string, fallbackTitle: string): { id: string; 
 
 /** Reads an unzipped export (path -> text) back into a document, tolerating what a person or an AI is likely to change. */
 export function parseFiles(files: Record<string, string>): ParsedImport {
-  const out: ParsedImport = { brief: null, requirements: null, glossary: null, modules: [], lessons: [], notes: [], resourceTexts: [], newResources: [], resourceNotes: [], manifest: null, issues: [] };
+  const out: ParsedImport = { brief: null, requirements: null, glossary: null, world: null, modules: [], lessons: [], notes: [], resourceTexts: [], newResources: [], resourceNotes: [], manifest: null, issues: [] };
   const norm: Record<string, string> = {};
   for (const [p, t] of Object.entries(files)) norm[stripRoot(p)] = t;
 
@@ -417,6 +531,8 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
     const m = by(['must cover', 'must']), a = by(['must avoid', 'avoid']), e = by(['real examples', 'examples']), f = by(['facts to rely on', 'facts']);
     if (m) out.requirements.must = m; if (a) out.requirements.avoid = a; if (e) out.requirements.examples = e; if (f) out.requirements.facts = f;
   }
+  const wd = get('world.md');
+  if (wd !== undefined) out.world = parseWorld(wd);
   const gl = get('glossary.md');
   if (gl !== undefined) {
     out.glossary = [];
@@ -483,7 +599,7 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
 }
 
 // ---------------------------------------------------------------- differences and merging an import
-export interface Change { kind: 'added' | 'changed' | 'removed'; area: 'brief' | 'requirements' | 'module' | 'lesson' | 'note' | 'glossary' | 'resource'; label: string; detail?: string }
+export interface Change { kind: 'added' | 'changed' | 'removed'; area: 'brief' | 'requirements' | 'world' | 'module' | 'lesson' | 'note' | 'glossary' | 'resource'; label: string; detail?: string }
 
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const LESSON_FIELDS: { k: keyof DLesson; label: string }[] = [
@@ -506,6 +622,10 @@ export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOp
   if (p.requirements) for (const k of ['must', 'avoid', 'examples', 'facts'] as const) {
     const v = p.requirements[k];
     if (v && !eq(doc.requirements[k], v)) { changes.push({ kind: 'changed', area: 'requirements', label: k }); doc.requirements[k] = v; }
+  }
+  if (p.world) {
+    const nw = cleanDoc({ world: p.world }).doc.world!;
+    if (JSON.stringify(nw) !== JSON.stringify(doc.world || null)) { changes.push({ kind: doc.world ? 'changed' : 'added', area: 'world', label: 'example world' }); doc.world = nw; }
   }
   if (p.glossary) {
     const before = new Map(doc.glossary.map(g => [g.term.toLowerCase(), g]));

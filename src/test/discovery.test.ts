@@ -370,3 +370,65 @@ describe('what the video engine receives', () => {
     expect(digest(d, [], 16000)).toMatch(/LESSON 1\.1 \[les_1\]: Indemnity/);
   });
 });
+
+describe('a big plan: 14 modules, 78 lessons, 352 glossary terms', () => {
+  const big = (): DiscoveryDoc => {
+    const d = emptyDoc();
+    d.brief = { topic: 'Big course', audience: 'Everyone', level: 'Beginner', goal: 'Learn it all', duration: 'Lessons run 8 to 12 minutes', tone: 'Plain' };
+    const per = [5, 6, 4, 4, 5, 4, 6, 8, 8, 4, 5, 6, 10, 3];                       // 78
+    d.modules = per.map((n, mi) => ({ ...newModule(`Module ${mi + 1}`), id: `m${mi}`, lessons: Array.from({ length: n }, (_, li) => lesson(`l${mi}-${li}`, `Lesson ${mi + 1}.${li + 1}`)) }));
+    d.glossary = Array.from({ length: 352 }, (_, i) => ({ term: `Term ${i}`, definition: `Meaning of term ${i}.` }));
+    return d;
+  };
+  it('is exported with the right counts in the manifest (the export does not miscount)', () => {
+    const d = big();
+    expect(lessonsOf(d).length).toBe(78);
+    const f = exportFiles(d, [], { discoveryId: 'x', title: 'Big', exportedAt: '2026-12-16T00:00:00Z', version: 2 });
+    expect(JSON.parse(f['manifest.json'])).toMatchObject({ modules: 14, lessons: 78, resources: 0 });
+    expect(Object.keys(f).filter(k => /^modules\/[^/]+\/\d+-/.test(k)).length).toBe(78);
+  });
+  it('is kept whole when it is read back: no module and no glossary term is dropped', () => {
+    const d = big();
+    const f = exportFiles(d, [], { discoveryId: 'x', title: 'Big', exportedAt: '2026-12-16T00:00:00Z', version: 2 });
+    const r = cleanDoc(JSON.parse(JSON.stringify(mergeImport(emptyDoc(), parseFiles(f), { applyRemovals: false, resourceIds: [] }, []).doc)));
+    expect(r.doc.modules.length).toBe(14);
+    expect(lessonsOf(r.doc).length).toBe(78);
+    expect(r.doc.glossary.length).toBe(352);
+    expect(r.problems).toEqual([]);
+  });
+  it('has no module cap: 20 modules are kept whole, and the lesson total is what bounds a plan (reported, never silent)', () => {
+    const r = cleanDoc({ modules: Array.from({ length: 20 }, (_, i) => ({ title: `M${i}`, lessons: [{ title: 'L' }] })) });
+    expect(r.doc.modules.length).toBe(20); expect(r.problems).toEqual([]);
+    const big = cleanDoc({ modules: Array.from({ length: 20 }, (_, i) => ({ title: `M${i}`, lessons: Array.from({ length: 30 }, (_, j) => ({ title: `L${j}` })) })) });
+    expect(lessonsOf(big.doc).length).toBeLessThanOrEqual(LIMITS.lessons); expect(big.problems.length).toBeGreaterThan(0);
+  });
+  it('keeps the whole duration and tone of the brief (the plan states minutes per lesson and the tone rules there)', () => {
+    const duration = 'About 9 hours of core lessons (10 modules, 54 lessons), then one role path of 5 to 10 lessons and a 3-lesson finale. Lessons run 8 to 12 minutes, and each has a practice task.';
+    const tone = 'Plain, friendly and patient, written for complete beginners. Explain why before how, teach each term before using it, and use everyday examples before business ones. Knowledge only: no marketing language, no product names or rankings, and no exclamation marks.';
+    const r = cleanDoc({ brief: { topic: 'T', duration, tone } });
+    expect(r.doc.brief.duration).toBe(duration);
+    expect(r.doc.brief.tone).toBe(tone);
+  });
+  it('carries the example world in the zip (world.md) and reads it back, with no change when nothing was edited', () => {
+    const d = big();
+    d.world = { companies: [{ name: 'Northfield Foods', about: 'food maker' }], people: [{ name: 'Meera Nair', role: 'contract manager', appears: 'in module 5' }], asker: { name: 'Priya', role: 'new buyer', how: 'asks one short question', look: 'priya' }, running: [{ fromModule: 5, toModule: 7, text: 'Brightline sells to Northfield.' }], blocklist: ['Zentora', 'Globex'] };
+    const f = exportFiles(d, [], { discoveryId: 'x', title: 'Big', exportedAt: '2026-12-16T00:00:00Z', version: 2 });
+    expect(f['world.md']).toContain('## Asking character');
+    expect(f['world.md']).toMatch(/- Name: Priya\n- Role: new buyer\n- How they ask: asks one short question\n- Look: priya/);
+    expect(f['README.md']).toContain('world.md');
+    const parsed = parseFiles(f);
+    expect(parsed.world).toEqual(d.world);
+    const same = mergeImport(d, parsed, { applyRemovals: false, resourceIds: [] }, []);
+    expect(same.changes.filter(c => c.area === 'world')).toEqual([]);
+    // an outside editor changes a name: it is one visible change to the world
+    const edited = { ...f, 'world.md': f['world.md'].replace('Zentora', 'Contoso') };
+    const out = mergeImport(d, parseFiles(edited), { applyRemovals: false, resourceIds: [] }, []);
+    expect(out.changes.filter(c => c.area === 'world')).toEqual([{ kind: 'changed', area: 'world', label: 'example world' }]);
+    expect(out.doc.world!.blocklist).toEqual(['Contoso', 'Globex']);
+    // a zip from before world.md existed leaves the world as it is
+    const old = { ...f }; delete old['world.md'];
+    expect(mergeImport(d, parseFiles(old), { applyRemovals: false, resourceIds: [] }, []).doc.world).toEqual(d.world);
+    // and a plan with no world has no world.md
+    expect(exportFiles(big(), [], { discoveryId: 'x', title: 'Big', exportedAt: '', version: 1 })['world.md']).toBeUndefined();
+  });
+});

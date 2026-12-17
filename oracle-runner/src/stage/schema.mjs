@@ -1,3 +1,4 @@
+import { LOOK_NAMES } from './lily.mjs';
 // The studio script: what an AI (or a person) writes for a lesson video. validateScript() checks it and explains every problem in plain words,
 // so a wrong script is caught before any rendering starts.
 //
@@ -30,6 +31,8 @@ const has = (text, phrase) => String(text).toLowerCase().includes(String(phrase)
 const LETTER = 'ABC';
 export const FOCUS = ['screen', 'soomy', 'indoo'];   // what the camera looks at: the big screen (zoom in), or Soomy / Indoo (zoom out to the room)
 
+/** The course's asking character when it is not the default Lily: { name, role, look } (look is one of the Open Peeps looks in lily.mjs). */
+const askerOf = (a) => (a && typeof a === 'object' && String(a.name || '').trim() ? { name: String(a.name).trim().slice(0, 40), role: String(a.role || 'CLM analyst').trim().slice(0, 60), look: LOOK_NAMES.includes(a.look) ? a.look : 'lily' } : null);
 export function validateScript(input) {
   const errors = [];
   const err = (where, msg) => errors.push(`${where}: ${msg}`);
@@ -61,7 +64,7 @@ export function validateScript(input) {
       // so they can be edited later without making the video again, and what plays after the hold is the same whatever the student answers.
       sc.quiz = { question, options, answer: q.answer, explanation, answerNarration: '' };
       sc.card = { type: 'quiz', data: {} };
-      sc.narration = 'Quiz time!';
+      sc.narration = s.courseRules?.noExclamation ? 'Quiz time.' : 'Quiz time!';     // a course that forbids exclamation marks has its own quiz line (course-rules.mjs)
       sc.focus = 'screen';
       sc.camera = 'teach';
     }
@@ -98,5 +101,5 @@ export function validateScript(input) {
   });
   if (errors.length) return { ok: false, errors };
   const pronounce = cleanCourseWords(s.pronounce);    // X1: the course's pronunciation list, kept for the voice step
-  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), ...(pronounce.length ? { pronounce } : {}), scenes } };
+  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), ...(s.courseRules?.noExclamation ? { courseRules: { noExclamation: true } } : {}), ...(askerOf(s.asker) ? { asker: askerOf(s.asker) } : {}), ...(pronounce.length ? { pronounce } : {}), scenes } };
 }

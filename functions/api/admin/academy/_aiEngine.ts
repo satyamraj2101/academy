@@ -81,6 +81,24 @@ export const MODAL_GPU_LIMIT = 10, GPUS_PER_VIDEO = 10;
  *  GPUs, 128 frame pieces; measured 2026-12-15 on three lessons: 284 s, 258 s). A workspace still on the old render code takes about 16 minutes. */
 export const RENDER = { usd: 0.62, minutes: 4.5, parallelPerWorkspace: Math.max(1, Math.floor(MODAL_GPU_LIMIT / GPUS_PER_VIDEO)) } as const;
 
+/**
+ * F4: what one render costs, by the video's length. The $0.62 was measured on videos of about 4.5 minutes; a normal lesson (Q11: 4 to 6 minutes) is
+ * counted at that, and a longer one in proportion to its minutes, so the credit left and the number of renders it covers stay true.
+ */
+export function renderUsdFor(minutes?: number | null): number {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m <= 6) return RENDER.usd;
+  return Math.round((RENDER.usd * m / RENDER.minutes) * 100) / 100;
+}
+/** The length of a video from its script, the same way the engine measures it (oracle-runner/src/batch.mjs estimateMinutes, voice speed 1.3). */
+export function scriptMinutes(script: any): number | null {
+  const scenes = Array.isArray(script?.scenes) ? script.scenes : null;
+  if (!scenes || !scenes.length) return null;
+  const words = scenes.reduce((a: number, s: any) => a + String(s?.narration || '').split(/\s+/).filter(Boolean).length, 0);
+  const pauses = scenes.reduce((a: number, s: any) => a + (s?.quiz ? 8 : 0) + (Number(s?.pause) || 0), 0);
+  return Math.round(((words * 0.5 / 1.3 + pauses + scenes.length * 1.2) / 60) * 10) / 10;
+}
+
 export interface AccountRow { provider: Provider; slot: number; enabled: boolean; cap?: number | null; healthy?: boolean | null }
 
 export interface AccountCapacity { provider: Provider; slot: number; lessonsPerDay: number; limitedBy: string }
@@ -119,10 +137,15 @@ export function renderCapacity(workspaces: number, creditLeftUsd: number | null)
 }
 
 /** How long a batch of lessons takes and what it costs, from the capacity above. */
-export function planBatch(lessons: number, freePerDay: number, render: RenderCapacity) {
+export function planBatch(lessons: number, freePerDay: number, render: RenderCapacity, longerMinutes: number[] = []) {
   const scriptDays = freePerDay > 0 ? Math.ceil(lessons / freePerDay) : null;
-  const renderHours = render.perHour > 0 ? Math.round((lessons / render.perHour) * 10) / 10 : null;
-  return { scriptDays, renderHours, renderUsd: Math.round(lessons * RENDER.usd * 100) / 100 };
+  // a longer lesson (Q11) renders for longer and costs more, in proportion to its minutes
+  const longer = longerMinutes.slice(0, lessons), normal = lessons - longer.length;
+  const units = normal + longer.reduce((a, m) => a + renderUsdFor(m) / RENDER.usd, 0);
+  const renderHours = render.perHour > 0 ? Math.round((units / render.perHour) * 10) / 10 : null;
+  const renderUsd = Math.round((normal * RENDER.usd + longer.reduce((a, m) => a + renderUsdFor(m), 0)) * 100) / 100;
+  // a whole course is many days of free quota: the requests it needs, and how many daily limits (resets) it crosses
+  return { scriptDays, requests: lessons * LESSON.calls, resets: scriptDays === null ? null : Math.max(0, scriptDays - 1), renderHours, renderUsd };
 }
 
 /** How many more lesson scripts an account can write today, from the calls it has already made. */

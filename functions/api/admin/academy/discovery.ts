@@ -1,7 +1,7 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { batched, seed } from './_briefStore';
 import { RES_META } from './_discoveryDb';
-import { cleanDoc, emptyDoc, linkResources, readiness, lessonsOf, briefAnswersFrom, lessonBody, type DiscoveryDoc } from './_discovery';
+import { cleanDoc, emptyDoc, linkResources, stampLonger, readiness, lessonsOf, briefAnswersFrom, lessonBody, type DiscoveryDoc } from './_discovery';
 import { comparePlan, planToCourse, courseToPlan, type SyncOp } from './_plan';
 import { collectPlanFacts } from './_planDb';
 import { propose, logEdit, isConnector } from './_planChangeDb';
@@ -241,7 +241,9 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
 
   const resIds = ((await db.prepare('SELECT id FROM academy_discovery_resources WHERE discovery_id = ?').bind(id).all()).results || []).map((r: any) => r.id as string);
   const clean = cleanDoc(body?.doc);
-  const doc = linkResources(keepLinks(parseDoc(row.doc), clean.doc), resIds);
+  const old = parseDoc(row.doc);
+  // Q11: a new or changed longer-lesson mark is approved by the admin who saves it; a connector's edit only asks for it (propose strips the approval)
+  const doc = stampLonger(old, linkResources(keepLinks(old, clean.doc), resIds), isConnector(request, admin) ? null : admin.email, new Date().toISOString());
   const title = typeof body?.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 200) : row.title;
   // T8: an outside AI never changes the plan by itself. Its edit is checked and cleaned the same way, then kept as a proposal for a person to approve; the plan, its version and
   // its title stay as they are until then (the title is part of the plan, so a new title is not applied here either).

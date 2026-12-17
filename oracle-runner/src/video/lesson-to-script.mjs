@@ -88,9 +88,9 @@ export async function fetchLesson(courseId, lessonId) {
     if (lesson) {
       const n = all.findIndex(l => l.id === lessonId) + 1;
       // the lesson record in the course plan (older servers and courses without a plan answer nothing: then only the text counts)
-      let planRecord = null, memory = null;
-      try { const rec = await api(`/academy/lesson-record?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}`); planRecord = rec?.record || null; memory = rec?.memory?.text ? rec.memory : null; } catch { /* no plan record, no memory */ }
-      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson: planRecord || memory ? { ...lesson, ...(planRecord ? { planRecord } : {}), ...(memory ? { memory } : {}) } : lesson, position: { n, total: all.length, first: n === 1, prev: all[n - 2]?.title || '', next: all[n]?.title || '' } };
+      let planRecord = null, memory = null, coursePlan = null;
+      try { const rec = await api(`/academy/lesson-record?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}`); planRecord = rec?.record || null; memory = rec?.memory?.text ? rec.memory : null; coursePlan = rec?.plan || null; } catch { /* no plan record, no memory */ }
+      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson: planRecord || memory || coursePlan ? { ...lesson, ...(planRecord ? { planRecord } : {}), ...(memory ? { memory } : {}), ...(coursePlan ? { coursePlan } : {}) } : lesson, position: { n, total: all.length, first: n === 1, prev: all[n - 2]?.title || '', next: all[n]?.title || '' } };
     }
   }
   throw new Error(`Lesson "${lessonId}" was not found in course "${courseId}"`);

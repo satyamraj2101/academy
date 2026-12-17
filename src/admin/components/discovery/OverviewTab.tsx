@@ -1,5 +1,6 @@
 import { LEVELS, type DiscoveryDoc } from './discoveryApi';
 import { CARD, Field, INPUT, LinesField } from './ui';
+import { WorldSection } from './WorldSection';
 
 interface Props { doc: DiscoveryDoc; update: (fn: (d: DiscoveryDoc) => DiscoveryDoc) => void }
 
@@ -45,6 +46,7 @@ export function OverviewTab({ doc, update }: Props) {
           <LinesField label="Facts to rely on" help="Definitions, numbers or statements you vouch for. The videos may state these as true." value={q.facts} onChange={v => setReq({ facts: v })} />
         </div>
       </section>
+      <div className="2xl:col-span-2"><WorldSection doc={doc} update={update} /></div>
     </div>
   );
 }
