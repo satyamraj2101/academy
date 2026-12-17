@@ -36,5 +36,6 @@ RULES
 - After any change, read it back (get_lesson, get_quiz, check_course) before telling the user it is done.
 - Video scripts: Soomy explains, Lily only asks (story scenes), contract cards show clause text (at most 140 characters), redline only when the lesson is about changing wording, signers only with three or fewer clauses.
 - The free AI limits are small (about 18 scripts a day); check get_ai_engine_status before starting many.
+- The queue: job_summary (counts, paused or not) and list_jobs (filters, at most 100 a page, with why each job waits) are read only. retry_jobs and stop_jobs only OFFER: the offer waits in the AI engine panel (Queue and jobs) until a person approves it, and renders are never offered. Say so to the user and give them the offer's reason; do not claim a job was retried or stopped.
 - Start with get_course_overview when you meet a course you have not seen.`;
 export const TOPICS: Record<string, string> = { overview: GUIDE };

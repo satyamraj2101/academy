@@ -157,6 +157,16 @@
       "why": "Failures view and pause"
     },
     {
+      "match": "functions/api/admin/academy/_jobQueue.ts",
+      "target": "studio",
+      "why": "Queue manager rules and SQL (list, count, retry, stop, delay, delete engine jobs)"
+    },
+    {
+      "match": "functions/api/admin/academy/job-queue.ts",
+      "target": "studio",
+      "why": "Queue manager endpoint (AI engine > Queue and jobs)"
+    },
+    {
       "match": "functions/api/admin/academy/_board.ts",
       "target": "studio",
       "why": "Lesson board"

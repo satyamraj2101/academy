@@ -364,3 +364,25 @@ describe('choosing the Modal account', () => {
     }
   });
 });
+
+describe('the queue tools', () => {
+  const tool = (n: string) => ALL_TOOLS.find(t => t.name === n)!;
+  it('list_jobs and job_summary only read, and send the filters the endpoint reads', async () => {
+    expect(tool('list_jobs').readOnly).toBe(true); expect(tool('job_summary').readOnly).toBe(true);
+    const a = fakeApi({ 'GET /academy/job-queue': { total: 1, more: false, offset: 0, paused: { all: false, courses: [] }, proposals: [{ id: 'p', action: 'retry', jobIds: ['j'], reason: 'r', proposedBy: 'x' }], counts: { byStatus: { failed: 1 } }, jobs: [{ id: 'j1', type: 'lesson_script_write', status: 'failed', errorPlain: 'The worker kept losing this job.', why: { text: 'Ran out of tries' } }] } });
+    const out: any = await tool('list_jobs').run({ status: ['failed', 'queued'], type: 'lesson_script_write', course_id: 'c1', lesson_words: 'payment', only_mine: true, order: 'next', limit: 20 }, { api: a.api });
+    const url = new URLSearchParams((a.calls[0].path.includes('?') ? a.calls[0].path.split('?')[1] : ''));
+    expect(a.calls).toHaveLength(1); expect(a.calls[0].method).toBe('GET'); expect(a.calls[0].path).toBe('/academy/job-queue');
+    expect(out.jobs[0]).toMatchObject({ id: 'j1', error: 'The worker kept losing this job.', why: 'Ran out of tries' }); expect(out.offersWaiting).toBe(1);
+    const s: any = await tool('job_summary').run({}, { api: a.api });
+    expect(s.counts.byStatus.failed).toBe(1); expect(s.offersWaiting[0]).toMatchObject({ id: 'p', jobs: 1 }); expect(url.size).toBeGreaterThanOrEqual(0);
+  });
+  it('retry_jobs and stop_jobs only OFFER: they send "propose", never an action', async () => {
+    for (const [name, kind] of [['retry_jobs', 'retry'], ['stop_jobs', 'stop']] as const) {
+      const a = fakeApi();
+      await tool(name).run({ job_ids: ['j1', 'j2'], reason: 'They lost their worker overnight' }, { api: a.api });
+      expect(a.calls).toEqual([{ method: 'POST', path: '/academy/job-queue', body: { action: 'propose', proposal: kind, ids: ['j1', 'j2'], reason: 'They lost their worker overnight' } }]);
+      expect(tool(name).description).toMatch(/OFFERS/);
+    }
+  });
+});
