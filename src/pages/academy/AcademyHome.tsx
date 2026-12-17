@@ -12,6 +12,8 @@ import { useAuthDialog } from '../../academy/AuthDialog';
 import { JourneySteps } from '../../components/JourneySteps';
 import { CourseCard } from '../../components/CourseCard';
 import { catalogCounts, pluralise, resumeCandidate, starterCourses } from '../../lib/courseMeta';
+import { courseListQuery } from '../../lib/routeLoaders';
+import { queryClient } from '../../lib/queryClient';
 
 const JOURNEY_STEPS = [
   { icon: UserPlus, title: 'Enroll', desc: 'Pick a course from the catalog. Many start with the basics, so you need no CLM background.' },
@@ -61,7 +63,7 @@ export function AcademyHomeComponent(_props: any) {
   const [enrollments, setEnrollments] = useState<any[]>([]);
 
   useEffect(() => {
-    academyAPI.courses.list()
+    queryClient.fetchQuery(courseListQuery)
       .then((res: any) => { if (res?.success && Array.isArray(res.courses)) setCourses(res.courses); })
       .catch(() => {});
   }, []);

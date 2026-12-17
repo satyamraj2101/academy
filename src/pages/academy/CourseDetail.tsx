@@ -9,6 +9,9 @@ import { useAcademy } from '../../academy/context';
 import { useAuthDialog } from '../../academy/AuthDialog';
 import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
+import { CourseDetailSkeleton } from '../../components/skeletons';
+import { courseQuery } from '../../lib/routeLoaders';
+import { queryClient as appQueryClient } from '../../lib/queryClient';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { courseSeo, courseStructuredData, jsonLdText, coursePage } from '../../lib/courseStructuredData';
@@ -271,7 +274,8 @@ export function CourseDetailComponent() {
   useEffect(() => {
     if (!id) return;
     
-    const fetchCourse = academyAPI.courses.get(id);
+    // Same cache entry the hover prefetch and the lesson player use, so a hovered course opens with its data already in.
+    const fetchCourse = appQueryClient.fetchQuery(courseQuery(id)) as Promise<any>;
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
     
     Promise.all([fetchCourse, fetchEnrollments])
@@ -305,7 +309,7 @@ export function CourseDetailComponent() {
   const outcomes = course ? (coursePage(course).outcomes || []) : [];
   const platformTags = course ? clmPlatforms(course.platforms) : [];
 
-  if (loading) return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
+  if (loading) return <CourseDetailSkeleton />;
   if (error || !course) return (
     <div className="min-h-screen px-4 pt-40 text-center">
       <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{error || 'We couldn\'t find this course.'}</h1>

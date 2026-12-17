@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Bone, DashboardSkeleton } from '../../components/skeletons';
 import { Helmet } from 'react-helmet-async';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
@@ -50,7 +51,14 @@ function ProgressBar({ percent, label }: { percent: number; label: string }) {
 export function DashboardComponent() {
   const navigate = useNavigate();
   const { user, loading, logout } = useAcademy();
-  const [activeTab, setActiveTab] = useState<Tab>('courses');
+  // The section lives in the address (?tab=certificates), so Back, refresh and a shared link all keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const setActiveTab = (tab: Tab) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (tab === 'courses') next.delete('tab'); else next.set('tab', tab);
+    return next;
+  });
   const queryClient = useQueryClient();
 
   // Auth is enforced by <ProtectedRoute> at the route level (App.tsx).
@@ -91,9 +99,7 @@ export function DashboardComponent() {
     onError: (err: any) => toast.error(err.message || 'Could not apply'),
   });
 
-  if (loading || !user) {
-    return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>;
-  }
+  if (loading || !user) return <DashboardSkeleton />;
 
   const copyReferralLink = () => {
     const link = `${window.location.origin}/signup?ref=${user.referralCode}`;
@@ -126,6 +132,9 @@ export function DashboardComponent() {
       .sort((a: any, b: any) => (b.progress_percent || 0) - (a.progress_percent || 0))[0] ||
     enrollments.find((e: any) => !(e.progress_percent > 0));
 
+  // Only partners have the Partner portal tab; a link to it from anyone else (or before we know) falls back to My courses.
+  const activeTab: Tab = (['courses', 'certificates', 'referrals'] as string[]).includes(requestedTab || '') ? (requestedTab as Tab)
+    : requestedTab === 'partner' && (isApprovedPartner || loadingReferrals) ? 'partner' : 'courses';
   const tabs: Tab[] = ['courses', 'certificates', 'referrals', ...(isApprovedPartner ? (['partner'] as Tab[]) : [])];
   const month = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const count = (t: Tab) => (t === 'courses' ? enrollments.length : t === 'certificates' ? certificates.length : null);
@@ -290,7 +299,7 @@ export function DashboardComponent() {
                     {enrollments.length > 0 && <span className="text-sm text-slate-500">{enrollments.length} enrolled</span>}
                   </div>
                   {loadingEnrollments ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : enrollments.length > 0 ? (
                     <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                       {enrollments.map((enr: any) => (
@@ -338,7 +347,7 @@ export function DashboardComponent() {
                 <div>
                   <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
                   {loadingCertificates ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : certificates.length > 0 ? (
                     <ul className="grid gap-6 sm:grid-cols-2">
                       {certificates.map((cert: any) => (
@@ -366,7 +375,7 @@ export function DashboardComponent() {
                   <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Referrals</h1>
                   <section className={`${card} p-6 md:p-8`}>
                     {loadingReferrals ? (
-                      <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                      <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                     ) : (
                       <div className="space-y-8">
                         <div>
