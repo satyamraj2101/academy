@@ -66,6 +66,12 @@ export const academyAPI = {
     submitReview: (id: string, rating: number, reviewText?: string) =>
       fetchAPI(`/courses/${id}/reviews`, { method: 'POST', body: JSON.stringify({ rating, reviewText }) }),
   },
+  search: {
+    /** Live courses and the lessons this student can open now (visitors: free previews). Matched in the browser. */
+    index: () => fetchAPI('/search'),
+    /** A plain-language question: ranked lesson sections and a two-line answer. `courseId` limits it to one course. */
+    ask: (question: string, courseId?: string) => fetchAPI('/ai/ask-course', { method: 'POST', body: JSON.stringify({ question, courseId }) }),
+  },
   enrollments: {
     list: () => fetchAPI('/enrollments'),
     create: (courseId: string) => fetchAPI('/enrollments', { method: 'POST', body: JSON.stringify({ courseId }) }),

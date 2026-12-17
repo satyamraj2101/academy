@@ -46,7 +46,7 @@ const SupportComponent = lazy(() => routeModules.support().then(m => ({ default:
 const CheckoutComponent = lazy(() => routeModules.checkout());
 const NotFoundComponent = lazy(() => import('./pages/NotFound').then(m => ({ default: m.NotFoundComponent })));
 const AdminAppComponent = lazy(() => import('./admin/AdminApp').then(m => ({ default: m.AdminApp })));
-import { CommandPalette } from './components/CommandPalette';
+import { CommandPalette, openPalette } from './components/CommandPalette';
 import { RouteSkeleton, AvatarBone } from './components/skeletons';
 import { RouteProgress } from './components/RouteProgress';
 import { routeModules, installPrefetchOnIntent } from './lib/routeLoaders';
@@ -208,6 +208,11 @@ function AppLayout() {
                 </nav>
 
                 <div className="flex items-center gap-2">
+                  <button type="button" onClick={openPalette} aria-label="Search courses, lessons and settings (Ctrl K)" className="flex min-h-[40px] items-center gap-2 rounded-control border border-line bg-surface px-3 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink">
+                    <Search className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="hidden lg:inline">Search</span>
+                    <kbd className="hidden rounded border border-line px-1 text-xs lg:inline">Ctrl K</kbd>
+                  </button>
                   <HapticButton onClick={toggleTheme} aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="p-2 border border-line rounded-control hover:bg-surface-2 text-ink transition-colors cursor-pointer">
                     {themeMode === 'dark' ? <Moon className="w-4 h-4 text-slate-400" strokeWidth={1.5} /> : <Sun className="w-4 h-4 text-muted" strokeWidth={1.5} />}
                   </HapticButton>
@@ -316,8 +321,13 @@ function AppLayout() {
           {([
             { id: 'home', to: '/', label: 'Home', Icon: Home, on: activePage === 'academy' },
             { id: 'learn', to: user ? '/dashboard' : '/courses', label: 'Learn', Icon: BookOpen, on: user ? activePage === 'dashboard' || (activePage === 'courses' && !searchFocused) : activePage === 'courses' && !searchFocused },
-            { id: 'search', to: '/courses?focus=search', label: 'Search', Icon: Search, on: activePage === 'courses' && searchFocused },
-          ]).map(({ id, to, label, Icon, on }) => (
+            { id: 'search', to: '', label: 'Search', Icon: Search, on: false },
+          ]).map(({ id, to, label, Icon, on }) => id === 'search' ? (
+            <button key={id} type="button" onClick={() => { playPremiumHapticSound('click'); setMobileMenuOpen(false); openPalette(); }} aria-haspopup="dialog" className="flex min-h-[44px] min-w-[64px] flex-col items-center p-2 rounded-control text-muted transition-colors hover:text-ink">
+              <Icon className="w-5 h-5 mb-1" strokeWidth={1.5} aria-hidden="true" />
+              <span className="text-xs font-medium">{label}</span>
+            </button>
+          ) : (
             <Link key={id} to={to} aria-current={on ? 'page' : undefined} onClick={() => { playPremiumHapticSound('click'); setMobileMenuOpen(false); }} className={`flex min-h-[44px] min-w-[64px] flex-col items-center p-2 rounded-control transition-colors ${on ? 'text-primary' : 'text-muted hover:text-ink'}`}>
               <Icon className="w-5 h-5 mb-1" strokeWidth={on ? 2 : 1.5} aria-hidden="true" />
               <span className="text-xs font-medium">{label}</span>

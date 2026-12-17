@@ -1,3 +1,4 @@
+import { AskCourseBox } from '../../components/AskCourse';
 import { useState, useEffect, Fragment } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -496,6 +497,9 @@ export function CourseDetailComponent() {
               <p className="text-sm text-slate-600 dark:text-slate-400">No other course is needed first. {course.level === 'Beginner' ? 'This course starts from the basics.' : `This course is pitched at the ${String(course.level || '').toLowerCase()} level.`}</p>
             )}
           </section>
+
+          {/* Search inside this course (same retrieval as Ctrl+K "Ask the course", limited to this course) */}
+          <section className="mb-12"><AskCourseBox courseId={course.id} courseTitle={course.title} /></section>
 
           {/* Curriculum */}
           <section>

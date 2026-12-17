@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { User, Shield, Palette, Loader2, ShieldCheck, Copy, Check } from 'lucide-react';
 import { useAcademy } from '../../academy/context';
@@ -11,7 +12,10 @@ import { useTheme } from '../../hooks/useTheme';
 export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
   const { user, refreshUser } = useAcademy();
   const { theme, toggleTheme } = useTheme();
-  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences'>('profile');
+  // Ctrl+K links straight to a tab: /settings?tab=security
+  const [params] = useSearchParams();
+  const firstTab = ['profile', 'security', 'preferences'].includes(params.get('tab') || '') ? (params.get('tab') as 'profile' | 'security' | 'preferences') : 'profile';
+  const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences'>(firstTab);
 
   // Profile
   const [fullName, setFullName] = useState(user?.fullName || '');
