@@ -30,6 +30,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     WHERE status = 'running' AND locked_until < ? AND attempts >= ?
   `).bind(nowIso, nowIso, MAX_ATTEMPTS).run();
 
+  // A job whose runner died keeps a note of it (when and which try), so a slow job can be explained afterwards: the next try starts as if nothing happened otherwise.
+  await db.prepare(`
+    UPDATE academy_ai_jobs SET payload = json_set(payload, '$.lostRunner', COALESCE(json_extract(payload, '$.lostRunner'), '') || 'try ' || attempts || ' lost its runner (lease ended ' || locked_until || '); ')
+    WHERE status = 'running' AND locked_until < ? AND attempts < ? AND json_valid(payload)
+      AND COALESCE(json_extract(payload, '$.lostRunner'), '') NOT LIKE '%try ' || attempts || ' lost%'
+  `).bind(nowIso, MAX_ATTEMPTS).run();
+
   // A worker may ask for only some kinds of job ({ types: [...] }) so the course writer and the video builder never take each
   // other's work. No list means any kind.
   let asked: unknown, said: unknown;

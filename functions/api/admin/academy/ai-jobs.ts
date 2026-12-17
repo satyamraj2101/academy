@@ -1,4 +1,5 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
+import { MAX_ATTEMPTS } from './_failures';
 
 import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, cleanAccount, kickAll, validateVideoEdit, withAccount } from './_videoEdit';
 import { withWorkspaces } from './_workspaceVault';
@@ -24,10 +25,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { db } = auth.context;
 
   const params = new URL(request.url).searchParams;
-  // GET /ai-jobs?due=1 -> how many jobs that were waiting for the free AI limit are ready to start again (for the worker's half-hourly wake-up)
+  // GET /ai-jobs?due=1 -> how many jobs are ready to start again: waiting for the free AI limit and due, or left running by a dead runner (for the worker's half-hourly wake-up)
   if (params.get('due') === '1') {
     if (auth.context.admin.role !== 'service' && auth.context.admin.role !== 'superadmin') return errorResponse('Forbidden — workers only', 403);
-    const row = await db.prepare("SELECT COUNT(*) AS n FROM academy_ai_jobs WHERE status = 'queued' AND run_after IS NOT NULL AND run_after <= ?").bind(new Date().toISOString()).first() as any;
+    // Two kinds of job are ready for a worker without anyone queueing anything new: one that waited for the free AI limit and its time has come, and one whose
+    // runner died (status running, lease expired, tries left). The second used to be missed: a render that lost its runner sat stuck until something else woke a worker.
+    const now = new Date().toISOString();
+    const row = await db.prepare("SELECT COUNT(*) AS n FROM academy_ai_jobs WHERE (status = 'queued' AND run_after IS NOT NULL AND run_after <= ?) OR (status = 'running' AND locked_until < ? AND attempts < ?)").bind(now, now, MAX_ATTEMPTS).first() as any;
     return corsResponse({ due: row?.n || 0 });
   }
   const id = params.get('id');
