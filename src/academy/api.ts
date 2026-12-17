@@ -92,6 +92,7 @@ export const academyAPI = {
     get: (id: string) => fetchAPI(`/quizzes/${id}`),
     start: (id: string) => fetchAPI(`/quizzes/${id}/start`, { method: 'POST' }),
     submit: (id: string, answers: Record<string, string | string[]>, sessionId: string) => fetchAPI(`/quizzes/${id}`, { method: 'POST', body: JSON.stringify({ answers, sessionId }) }),
+    check: (id: string, questionId: string, answer: string | string[], sessionId: string) => fetchAPI(`/quizzes/${id}/check`, { method: 'POST', body: JSON.stringify({ questionId, answer, sessionId }) }),
   },
   assignments: {
     get: (id: string) => fetchAPI(`/assignments/${id}`),
@@ -123,7 +124,7 @@ export const academyAPI = {
   },
   gamification: {
     me: () => fetchAPI('/gamification/me'),
-    leaderboard: () => fetchAPI('/gamification/leaderboard'),
+    leaderboard: (period: 'all' | 'week' = 'all') => fetchAPI(`/gamification/leaderboard?period=${period}`),
   },
   peerReviews: {
     list: () => fetchAPI('/peer-reviews'),

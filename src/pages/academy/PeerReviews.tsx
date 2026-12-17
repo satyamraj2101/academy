@@ -49,14 +49,23 @@ export function PeerReviewsComponent() {
       <div className="page-frame [&>*]:max-w-4xl">
         <div className="flex items-center gap-3 mb-2">
           <Users className="w-7 h-7 text-slate-500" />
-          <h1 className="text-3xl font-semibold text-slate-900 dark:text-white">Peer Reviews</h1>
+          <h1 className="text-3xl font-semibold text-slate-900 dark:text-white">Peer reviews</h1>
         </div>
         <p className="text-slate-600 dark:text-slate-400 mb-8">Review assignments submitted by fellow students.</p>
 
         {isLoading ? (
           <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>
         ) : reviews.length === 0 ? (
-          <p className="text-center text-slate-400 py-16">No peer reviews assigned to you yet.</p>
+          <section className="rounded-card border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900" aria-labelledby="pr-empty">
+            <h2 id="pr-empty" className="text-lg font-medium text-slate-900 dark:text-white">Nothing to review right now</h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Some courses have assignments that other learners read and comment on. When you submit one of those assignments, we ask a few fellow learners to give you feedback, and we ask you to do the same for someone else.</p>
+            <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-slate-600 dark:text-slate-400">
+              <li>Submit an assignment in a course that uses peer review.</li>
+              <li>Reviews for other learners appear here, usually within a few days.</li>
+              <li>Write short, kind, specific feedback, then submit it.</li>
+            </ol>
+            <p className="mt-4 text-sm text-slate-500">You will see a review here when one is assigned to you.</p>
+          </section>
         ) : (
           <div className="space-y-6">
             {pending.length > 0 && (
