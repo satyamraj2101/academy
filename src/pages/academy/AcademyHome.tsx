@@ -89,7 +89,7 @@ export function AcademyHomeComponent(_props: any) {
               Practical courses on contract lifecycle management (CLM), from how a contract moves from request to renewal to running the platforms that manage it. Video lessons, quizzes and graded assignments, and a certificate anyone can verify.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <HapticButton onClick={() => go('/courses')} className="min-h-[52px] rounded-control bg-[#0a255c] px-7 text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
+              <HapticButton onClick={() => go('/courses')} className="min-h-[52px] rounded-control bg-primary px-7 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">
                 Explore courses
               </HapticButton>
               <HapticButton onClick={() => (user ? go('/dashboard') : openAuth('signin'))} className="min-h-[52px] rounded-control border border-slate-300 bg-white px-7 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">
@@ -133,7 +133,7 @@ export function AcademyHomeComponent(_props: any) {
         <section className="page-frame pt-20">
           <div className="flex items-end justify-between gap-6">
             <h2 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white md:text-4xl">Start with a course</h2>
-            <Link to="/courses" className="hidden items-center gap-1.5 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300 sm:inline-flex">
+            <Link to="/courses" className="hidden items-center gap-1.5 text-sm font-medium text-link hover:underline sm:inline-flex">
               View the catalog <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
@@ -186,7 +186,7 @@ export function AcademyHomeComponent(_props: any) {
               <div>
                 <h3 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{path.heading}</h3>
                 <p className="mt-4 max-w-[34rem] leading-relaxed text-slate-600 dark:text-slate-400">{path.desc}</p>
-                <HapticButton onClick={() => go('/courses')} className="mt-8 min-h-[44px] rounded-control bg-[#0a255c] px-5 text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
+                <HapticButton onClick={() => go('/courses')} className="mt-8 min-h-[44px] rounded-control bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">
                   View the catalog
                 </HapticButton>
               </div>

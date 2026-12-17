@@ -441,7 +441,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
             return cue ? (
               <div aria-live="off" className="pointer-events-none absolute inset-x-0 bottom-[76px] z-[6] flex justify-center px-4 sm:px-10">
                 <p style={{ fontSize: `calc(var(--cap) * ${captionScale})` }} className="max-w-[min(54rem,94%)] rounded-lg bg-[#0D1F4A]/90 px-4 py-2 text-center font-semibold leading-snug text-white [--cap:15px] sm:[--cap:19px]">
-                  {cue.who === 'lily' && <span className="mr-2 rounded-full bg-sky-400 px-2 py-0.5 align-middle text-[11px] font-bold text-slate-950 sm:text-xs">Lily</span>}{cue.text}
+                  {cue.who === 'lily' && <span className="mr-2 rounded-full bg-sky-400 px-2 py-0.5 align-middle text-xs font-bold text-slate-950 sm:text-xs">Lily</span>}{cue.text}
                 </p>
               </div>
             ) : null;
@@ -538,7 +538,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                     const done = now >= c.end - 0.25, on = here?.id === c.id;
                     return (
                       <Fragment key={c.id}>
-                        {stop && <li role="presentation" className="px-4 pb-1 pt-3 text-[11px] text-white/40">{stop}</li>}
+                        {stop && <li role="presentation" className="px-4 pb-1 pt-3 text-xs text-white/40">{stop}</li>}
                         <li>
                           <button onClick={() => jump(c.start)} aria-current={on ? 'step' : undefined} aria-label={`Jump to chapter ${i + 1}: ${c.title}${done && !on ? ', watched' : ''}`}
                             className={`flex h-10 w-full items-center gap-3 px-4 text-left text-sm transition-colors hover:bg-white/10 focus-visible:outline-sky-400 ${on ? 'bg-white/10 text-white' : 'text-white/80'}`}>
@@ -557,7 +557,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                     const reached = now >= c.start - 0.25, on = here?.id === c.id;
                     return (
                       <Fragment key={c.id}>
-                        <li role="presentation" className="px-2.5 pb-1 pt-3 text-[11px] text-white/40"><span className="font-mono tabular-nums">{content.chapters.indexOf(c) + 1}.</span> {c.title}</li>
+                        <li role="presentation" className="px-2.5 pb-1 pt-3 text-xs text-white/40"><span className="font-mono tabular-nums">{content.chapters.indexOf(c) + 1}.</span> {c.title}</li>
                         {(c.terms || []).map(t => (
                           <li key={t.term}>
                             <button onClick={() => jump(c.start)} aria-label={`${t.term}. ${t.meaning}. Jump to where it is explained.`}
@@ -825,7 +825,7 @@ export function InteractiveVideoPlayer({ content, lessonId, initial, tracking, o
                         {SHORTCUTS.filter(([what]) => what !== 'Key terms' || allTerms.length > 0).map(([what, keys]) => (
                           <li key={what} className="flex items-center justify-between gap-3">
                             <span>{what}</span>
-                            <span className="flex gap-1">{keys.map(k => <kbd key={k} className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-white/10 px-1.5 font-mono text-[11px] ring-1 ring-white/10">{k}</kbd>)}</span>
+                            <span className="flex gap-1">{keys.map(k => <kbd key={k} className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-white/10 px-1.5 font-mono text-xs ring-1 ring-white/10">{k}</kbd>)}</span>
                           </li>
                         ))}
                       </ul>

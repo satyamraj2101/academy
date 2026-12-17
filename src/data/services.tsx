@@ -120,14 +120,14 @@ export const interactiveServices: InteractiveService[] = [
       <RefreshCw className="w-4 h-4 text-sky-600 mt-0.5" />
       <div>
         <h5 className="font-bold text-slate-800 dark:text-slate-200 text-xs">Bi-Directional Sync</h5>
-        <p className="text-[11px] text-slate-500 mt-1">No manual double-entry across Salesforce and your CLM.</p>
+        <p className="text-xs text-slate-500 mt-1">No manual double-entry across Salesforce and your CLM.</p>
       </div>
     </div>
     <div className="p-3 border border-slate-200 dark:border-slate-800 rounded-control flex items-start gap-2">
       <Cpu className="w-4 h-4 text-indigo-600 mt-0.5" />
       <div>
         <h5 className="font-bold text-slate-800 dark:text-slate-200 text-xs">AI Monitors</h5>
-        <p className="text-[11px] text-slate-500 mt-1">Agents track obligations and auto-route approvals.</p>
+        <p className="text-xs text-slate-500 mt-1">Agents track obligations and auto-route approvals.</p>
       </div>
     </div>
   </div>
@@ -246,14 +246,14 @@ export const interactiveServices: InteractiveService[] = [
       <Users className="w-4 h-4 text-sky-600 mt-0.5" />
       <div>
         <h5 className="font-bold text-slate-800 dark:text-slate-200 text-xs">Corporate Training</h5>
-        <p className="text-[11px] text-slate-500 mt-1">Structured curriculum and sandbox environments for entire departments.</p>
+        <p className="text-xs text-slate-500 mt-1">Structured curriculum and sandbox environments for entire departments.</p>
       </div>
     </div>
     <div className="p-3 border border-slate-200 dark:border-slate-800 rounded-control flex items-start gap-2">
       <Award className="w-4 h-4 text-indigo-600 mt-0.5" />
       <div>
         <h5 className="font-bold text-slate-800 dark:text-slate-200 text-xs">Admin Certification</h5>
-        <p className="text-[11px] text-slate-500 mt-1">1-on-1 coaching to build certified internal power-users.</p>
+        <p className="text-xs text-slate-500 mt-1">1-on-1 coaching to build certified internal power-users.</p>
       </div>
     </div>
   </div>

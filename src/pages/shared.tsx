@@ -90,7 +90,7 @@ export const getIconComponent = (icon: string) => {
    ========================================================================== */
 
 export const CertifiedPartnerBanner: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div className={`w-full bg-slate-900 dark:bg-slate-950 py-4 border-y border-slate-800/50 flex flex-wrap items-center justify-center gap-6 md:gap-12 text-[11px] md:text-xs font-bold uppercase tracking-[0.2em] text-slate-500 ${className}`}>
+  <div className={`w-full bg-slate-900 dark:bg-slate-950 py-4 border-y border-slate-800/50 flex flex-wrap items-center justify-center gap-6 md:gap-12 text-xs md:text-xs font-bold uppercase tracking-[0.2em] text-slate-500 ${className}`}>
     <span className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span> Certified Leah Partner</span>
     <span className="hidden md:block text-slate-700">•</span>
     <span className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span> Ironclad Specialists</span>
@@ -123,11 +123,11 @@ export const PremiumHero: React.FC<{
       <div className="relative w-full mx-auto px-4 sm:px-8 md:px-12 lg:px-16 pt-[140px] pb-16 md:pt-[180px] md:pb-24">
         <div className="max-w-4xl space-y-6">
           <div className="flex flex-wrap items-center gap-4">
-            <span className={`px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-[11px] md:text-xs uppercase tracking-[0.2em] font-extrabold text-white`}>
+            <span className={`px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-xs md:text-xs uppercase tracking-[0.2em] font-extrabold text-white`}>
               {kicker}
             </span>
             {metric && (
-              <span className="px-4 py-1.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-500/30 text-[11px] md:text-xs uppercase tracking-widest font-extrabold text-emerald-300 flex items-center gap-2">
+              <span className="px-4 py-1.5 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-500/30 text-xs md:text-xs uppercase tracking-widest font-extrabold text-emerald-300 flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> {metric}
               </span>
             )}

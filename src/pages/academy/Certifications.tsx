@@ -55,7 +55,7 @@ function CertificationCard({ cert }: { cert: any }) {
           {prereq && (
             <li className="flex items-start gap-2">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" strokeWidth={1.75} aria-hidden="true" />
-              <span>Complete <Link to={`/courses?q=${encodeURIComponent(prereq)}`} className="font-medium text-[#0a255c] hover:underline dark:text-sky-300">{prereq}</Link></span>
+              <span>Complete <Link to={`/courses?q=${encodeURIComponent(prereq)}`} className="font-medium text-link hover:underline">{prereq}</Link></span>
             </li>
           )}
           <li className="flex items-start gap-2">
@@ -190,7 +190,7 @@ export function CertificationsComponent() {
               );
             })}
             <li>
-              <Link to="/courses" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-[#0a255c] px-5 text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
+              <Link to="/courses" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">
                 Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </li>

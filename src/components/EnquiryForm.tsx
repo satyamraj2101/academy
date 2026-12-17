@@ -198,7 +198,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
             className="mb-4 p-3 rounded-control bg-indigo-600 text-white font-medium text-xs flex items-center justify-between border border-transparent shadow-rest shadow-indigo-500/10"
           >
             <span className="inline-flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 shrink-0" /> {syncMessage}</span>
-            <button onClick={() => setSyncMessage(null)} className="font-bold text-[11px] uppercase cursor-pointer hover:opacity-80">Dismiss</button>
+            <button onClick={() => setSyncMessage(null)} className="font-bold text-xs uppercase cursor-pointer hover:opacity-80">Dismiss</button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -223,7 +223,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
           {queuedCount > 0 && (
             <HapticButton
               onClick={triggerSynchronization}
-              className="flex items-center gap-1 px-2.5 py-1 bg-amber-100/60 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 rounded-control font-bold text-[11px]"
+              className="flex items-center gap-1 px-2.5 py-1 bg-amber-100/60 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 rounded-control font-bold text-xs"
             >
               <RefreshCw className={`w-3 h-3 ${submitting ? 'animate-spin' : ''}`} />
               <span>Sync Queued ({queuedCount})</span>
@@ -261,7 +261,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
                   setDesc('');
                   setAgree(false);
                 }}
-                className="px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-[11px] uppercase tracking-wider rounded-control shadow-rest cursor-pointer hover:opacity-90"
+                className="px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs uppercase tracking-wider rounded-control shadow-rest cursor-pointer hover:opacity-90"
               >
                 Submit New Inquiry
               </HapticButton>
@@ -284,7 +284,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
                     errors.fullName ? 'border-red-500 bg-red-50 dark:bg-red-950/20' : 'border-slate-300 dark:border-slate-600'
                   }`}
                 />
-                {errors.fullName && <span className="text-[11px] text-red-600 dark:text-red-400 font-bold mt-1 block">{errors.fullName}</span>}
+                {errors.fullName && <span className="text-xs text-red-600 dark:text-red-400 font-bold mt-1 block">{errors.fullName}</span>}
               </div>
 
               <div>
@@ -299,7 +299,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
                     errors.email ? 'border-red-500 bg-red-50 dark:bg-red-950/20' : 'border-slate-300 dark:border-slate-600'
                   }`}
                 />
-                {errors.email && <span className="text-[11px] text-red-600 dark:text-red-400 font-bold mt-1 block">{errors.email}</span>}
+                {errors.email && <span className="text-xs text-red-600 dark:text-red-400 font-bold mt-1 block">{errors.email}</span>}
               </div>
             </div>
 
@@ -318,7 +318,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
               <div>
                 <div className="flex justify-between items-center mb-1.5">
                   <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider">{lang === 'es' ? 'SITUACIÓN / DETALLES' : 'Project Description'} *</label>
-                  <span className={`text-[11px] font-bold ${desc.length > 500 ? 'text-rose-500' : 'text-slate-400'}`}>{desc.length}/500</span>
+                  <span className={`text-xs font-bold ${desc.length > 500 ? 'text-rose-500' : 'text-slate-400'}`}>{desc.length}/500</span>
                 </div>
                 <textarea
                   required
@@ -332,7 +332,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
               </div>
             </div>
 
-            <button type="button" onClick={() => setShowOptional(!showOptional)} className="text-indigo-600 dark:text-indigo-400 text-[11px] font-bold uppercase hover:underline cursor-pointer">
+            <button type="button" onClick={() => setShowOptional(!showOptional)} className="text-indigo-600 dark:text-indigo-400 text-xs font-bold uppercase hover:underline cursor-pointer">
               {showOptional ? '- Hide Optional Details' : '+ Add Optional Details (Company, Budget, Timeline)'}
             </button>
 
@@ -357,7 +357,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
                           errors.companyName ? 'border-red-500 bg-red-50 dark:bg-red-950/20' : 'border-slate-300 dark:border-slate-600'
                         }`}
                       />
-                      {errors.companyName && <span className="text-[11px] text-red-600 dark:text-red-400 font-bold mt-1 block">{errors.companyName}</span>}
+                      {errors.companyName && <span className="text-xs text-red-600 dark:text-red-400 font-bold mt-1 block">{errors.companyName}</span>}
                     </div>
                     <div>
                       <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1.5 uppercase tracking-wider">Service of Interest</label>
@@ -432,7 +432,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ onSuccess, preselected
                   )}
                 </label>
               </div>
-              {errors.agree && <span className="text-[11px] text-red-600 dark:text-red-400 font-bold block">{errors.agree}</span>}
+              {errors.agree && <span className="text-xs text-red-600 dark:text-red-400 font-bold block">{errors.agree}</span>}
 
               <HapticButton
                 type="submit"

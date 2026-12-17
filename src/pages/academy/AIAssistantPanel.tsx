@@ -94,7 +94,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
         </div>
         <div>
           <h3 className="font-medium text-white text-sm">AI Learning Assistant</h3>
-          <p className="text-[11px] text-indigo-200">Expert Tutor for {lessonTitle}</p>
+          <p className="text-xs text-indigo-200">Expert Tutor for {lessonTitle}</p>
         </div>
       </div>
 
@@ -210,7 +210,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
                     })}
                   </div>
                   {practiceAnswers[i] && q.explanation && (
-                    <p className="text-[11px] text-slate-500 mt-2">{q.explanation}</p>
+                    <p className="text-xs text-slate-500 mt-2">{q.explanation}</p>
                   )}
                 </div>
               ))}

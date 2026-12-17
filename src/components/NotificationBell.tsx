@@ -71,7 +71,7 @@ export function NotificationBell() {
       >
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-indigo-600 rounded-full text-[9px] font-medium text-white flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-indigo-600 rounded-full text-xs font-medium text-white flex items-center justify-center">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -105,7 +105,7 @@ export function NotificationBell() {
                   <div className={n.is_read ? 'pl-4' : ''}>
                     <p className="text-sm font-medium text-slate-900 dark:text-white leading-snug">{n.title}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{n.message}</p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-600 mt-1 font-semibold">{timeAgo(n.created_at)}</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-600 mt-1 font-semibold">{timeAgo(n.created_at)}</p>
                   </div>
                 </button>
               ))}

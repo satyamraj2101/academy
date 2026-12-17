@@ -2,14 +2,15 @@ import React from 'react';
 import { HapticButton } from './HapticButton';
 
 /* ==========================================================================
-   Button — the one true CTA.
-   Three variants, two sizes. Primary = navy→sky gradient (the brand action
-   color), secondary = outline, ghost = text-level. All share the control
-   radius, elevation behavior, and focus treatment from the design tokens.
+   Button — the one true CTA (docs/design-system.md).
+   Variants: primary = solid navy (one per view), secondary = surface fill with
+   a strong edge, ghost = link-coloured text, accent = the navy-to-blue gradient
+   (the hero CTA only, one per page), danger = destructive actions.
+   Sizes: sm 32 (dense desktop only), md 40, lg 48. Sentence case, never uppercase.
    ========================================================================== */
 
-type Variant = 'primary' | 'secondary' | 'ghost';
-type Size = 'md' | 'lg';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'accent' | 'danger';
+type Size = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -18,20 +19,20 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const base =
-  'inline-flex items-center justify-center gap-2 font-bold uppercase tracking-wider rounded-control transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex items-center justify-center gap-2 font-semibold rounded-control transition-colors duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 const variants: Record<Variant, string> = {
-  primary:
-    'bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white shadow-raised hover:shadow-floating',
-  secondary:
-    'border-2 border-indigo-600 text-indigo-600 dark:text-indigo-300 dark:border-indigo-400 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-500 dark:hover:border-indigo-500 dark:hover:text-white',
-  ghost:
-    'text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40',
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover shadow-rest',
+  secondary: 'border border-strong bg-surface text-ink hover:bg-surface-2',
+  ghost: 'text-link hover:bg-surface-2',
+  accent: 'bg-gradient-to-r from-navy to-brand-blue text-white shadow-raised hover:shadow-floating',
+  danger: 'bg-danger text-white hover:opacity-90',
 };
 
 const sizes: Record<Size, string> = {
-  md: 'px-6 py-3 text-xs',
-  lg: 'px-8 py-4 text-xs',
+  sm: 'min-h-[32px] px-3 text-sm',
+  md: 'min-h-[40px] px-5 text-sm',
+  lg: 'min-h-[48px] px-7 text-base',
 };
 
 export const Button: React.FC<ButtonProps> = ({ variant = 'primary', size = 'md', className = '', children, ...rest }) => (

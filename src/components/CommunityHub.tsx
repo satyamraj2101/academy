@@ -21,7 +21,7 @@ function Chip({ spoke, lit }: { spoke: Spoke; lit: boolean }) {
   const Icon = spoke.icon;
   return (
     <div className={`flex w-[196px] items-start gap-3 rounded-card border bg-white p-3 shadow-raised transition-colors duration-300 dark:bg-surface-900 ${lit ? 'border-sky-400' : 'border-slate-200 dark:border-slate-700'}`}>
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-control transition-colors duration-300 ${lit ? 'bg-[#0a255c] text-white dark:bg-sky-400 dark:text-[#0a255c]' : 'bg-slate-100 text-[#0a255c] dark:bg-slate-800 dark:text-sky-300'}`}>
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-control transition-colors duration-300 ${lit ? 'bg-primary text-on-primary' : 'bg-slate-100 text-[#0a255c] dark:bg-slate-800 dark:text-sky-300'}`}>
         <Icon className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
       </span>
       <span className="min-w-0">
@@ -45,7 +45,7 @@ export function CommunityHub({ className = '' }: { className?: string }) {
   return (
     <div className={`mx-auto w-full max-w-[560px] ${className}`}>
       <div className="relative mx-auto aspect-square w-full max-w-[460px] md:max-w-none">
-        <svg viewBox="0 0 100 100" role="img" aria-label="A learner at the centre of the academy: discussions, peer reviews, a leaderboard, a study assistant and certificates" className="absolute inset-0 h-full w-full overflow-visible text-[#0a255c] dark:text-sky-100">
+        <svg viewBox="0 0 100 100" role="img" aria-label="A learner at the centre of the academy: discussions, peer reviews, a leaderboard, a study assistant and certificates" className="absolute inset-0 h-full w-full overflow-visible text-primary">
           <circle cx="50" cy="50" r="42" className="fill-white stroke-slate-200 dark:fill-surface-900 dark:stroke-slate-700" strokeWidth="0.3" />
           <circle cx="50" cy="50" r="31" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="0.3" />
           <circle cx="50" cy="50" r="20" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="0.3" />
@@ -63,7 +63,7 @@ export function CommunityHub({ className = '' }: { className?: string }) {
           })}
         </svg>
 
-        <div className="absolute left-1/2 top-1/2 flex aspect-square w-[20%] -translate-x-1/2 -translate-y-[66%] items-center justify-center rounded-full bg-[#0a255c] shadow-raised dark:bg-sky-400">
+        <div className="absolute left-1/2 top-1/2 flex aspect-square w-[20%] -translate-x-1/2 -translate-y-[66%] items-center justify-center rounded-full bg-primary shadow-raised">
           <GraduationCap className="h-[50%] w-[50%] text-white dark:text-[#0a255c]" strokeWidth={1.5} aria-hidden="true" />
         </div>
         <p className="absolute left-1/2 top-[57%] w-[28%] -translate-x-1/2 text-center text-[13px] font-medium leading-tight text-[#0a255c] dark:text-white">
