@@ -469,12 +469,18 @@ function QuestionForm({ quizId, existing, onDone, onCancel }: { quizId: string; 
         <p className="text-[11px] text-slate-500">No answer options needed. Student responses are routed to the Grading Desk for manual scoring.</p>
       )}
 
-      <input
-        value={explanation}
-        onChange={e => setExplanation(e.target.value)}
-        placeholder="Why this is the answer (shown after answering, optional)"
-        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500"
-      />
+      <div>
+        <label htmlFor="quiz-explanation" className="mb-1 block text-xs font-medium text-slate-500">Explanation (optional)</label>
+        <textarea
+          id="quiz-explanation"
+          value={explanation}
+          onChange={e => setExplanation(e.target.value)}
+          rows={2}
+          maxLength={600}
+          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500"
+        />
+        <p className="mt-1 text-[11px] text-slate-500">Why this is the answer. Students see it behind a "Why?" link after they answer. Leave it empty and the link is hidden.</p>
+      </div>
 
       <div className="flex items-center gap-2">
         <label className="text-xs font-medium text-slate-500">Points</label>
