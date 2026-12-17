@@ -1,7 +1,8 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
-import { issueCertificateIfEligible } from '../../utils/certificates';
+import { issueCertificateIfEligible, certificateOutcome } from '../../utils/certificates';
 import { onLessonCompleted, onCourseCompleted, onCertificateIssued } from '../_gamification';
 import { lessonGate } from '../_lessonGate';
+import { courseProgress, loadCourseCounts, POINT_VALUES } from '../_courseCompletion';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -61,48 +62,44 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     ON CONFLICT(user_id, lesson_id) DO UPDATE SET completed = 1, completed_at = ?
   `).bind(progressId, user.id, lessonId, now, now).run();
 
+  // Points come back in the response so the student's screen shows them only once the server has confirmed them.
+  let pointsAwarded = 0;
   if (!wasAlreadyCompleted) {
+    pointsAwarded += POINT_VALUES.LESSON_COMPLETE;
     await onLessonCompleted(db, user.id);
   }
 
-  // Recalculate progress percent (rough calculation)
-  // Get total lessons
-  const totalLessonsRes = await db.prepare(`
-    SELECT COUNT(l.id) as total
-    FROM academy_lessons l
-    JOIN academy_modules m ON l.module_id = m.id
-    WHERE m.course_id = ? AND l.is_published = 1
-  `).bind(courseId).first() as any;
-  
-  // Get completed lessons
-  const completedLessonsRes = await db.prepare(`
-    SELECT COUNT(p.id) as completed
-    FROM academy_lesson_progress p
-    JOIN academy_lessons l ON p.lesson_id = l.id
-    JOIN academy_modules m ON l.module_id = m.id
-    WHERE m.course_id = ? AND p.user_id = ? AND p.completed = 1
-  `).bind(courseId, user.id).first() as any;
-
-  const total = totalLessonsRes?.total || 1;
-  const completed = completedLessonsRes?.completed || 0;
-  let percent = Math.round((completed / total) * 100);
-  if (percent > 100) percent = 100;
+  // One source of truth for "how far along": published lessons done out of published lessons (see _courseCompletion.ts).
+  const progress = courseProgress(await loadCourseCounts(db, user.id, courseId));
 
   const enrollmentRow = await db.prepare('SELECT progress_percent FROM academy_enrollments WHERE id = ?').bind(enrollment.id).first() as any;
   const wasAlreadyDone = (enrollmentRow?.progress_percent || 0) >= 100;
 
-  await db.prepare('UPDATE academy_enrollments SET progress_percent = ? WHERE id = ?').bind(percent, enrollment.id).run();
+  await db.prepare('UPDATE academy_enrollments SET progress_percent = ? WHERE id = ?').bind(progress.percent, enrollment.id).run();
 
   let credentialId: string | null = null;
-  if (percent === 100) {
+  let certificate: Awaited<ReturnType<typeof certificateOutcome>> | null = null;
+  if (progress.status === 'complete') {
     if (!wasAlreadyDone) {
+      pointsAwarded += POINT_VALUES.COURSE_COMPLETE;
       await onCourseCompleted(db, user.id);
     }
     credentialId = await issueCertificateIfEligible(db, user.id, courseId, env.CERTIFICATE_SECRET);
     if (credentialId) {
       await onCertificateIssued(db, user.id);
     }
+    certificate = await certificateOutcome(db, user.id, courseId, credentialId);
+    credentialId = certificate.credentialId;
   }
 
-  return new Response(JSON.stringify({ success: true, progress_percent: percent, credentialId }), { status: 200, headers: CORS_HEADERS });
+  return new Response(JSON.stringify({
+    success: true,
+    progress_percent: progress.percent,
+    lessonsDone: progress.done,
+    lessonsTotal: progress.total,
+    courseComplete: progress.status === 'complete',
+    pointsAwarded,
+    credentialId,
+    certificate,
+  }), { status: 200, headers: CORS_HEADERS });
 };
