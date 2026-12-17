@@ -10,7 +10,7 @@ interface Spoke { icon: LucideIcon; title: string; line: string; x: number; y: n
 
 const SPOKES: Spoke[] = [
   { icon: MessagesSquare, title: 'Discussions', line: 'Ask on any lesson, read what others asked', x: 50, y: 8 },
-  { icon: UsersRound, title: 'Peer reviews', line: 'Review a classmate, get your work reviewed', x: 82, y: 36 },
+  { icon: UsersRound, title: 'Peer reviews', line: 'Coming soon: review a classmate, get reviewed', x: 82, y: 36 },
   { icon: Trophy, title: 'Leaderboard', line: 'Earn points as you learn', x: 70, y: 89 },
   { icon: Sparkles, title: 'Study assistant', line: 'Ask questions while you study', x: 30, y: 89 },
   { icon: Award, title: 'Certificates', line: 'Credentials anyone can verify', x: 18, y: 36 },
