@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import { PlayerSkeleton, LessonAreaSkeleton } from '../../components/skeletons';
+import { lessonQuery } from '../../lib/routeLoaders';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
 import { Dialog, DialogPanel, DialogBackdrop } from '@headlessui/react';
@@ -102,8 +104,7 @@ export function CoursePlayerComponent() {
 
   // Queries
   const { data: lessonData, isLoading: lessonLoading, error: lessonError } = useQuery({
-    queryKey: ['lesson', lessonId],
-    queryFn: () => academyAPI.lessons.get(lessonId!),
+    ...lessonQuery(lessonId!),
     enabled: !!lessonId && !!user,
   });
 
@@ -335,9 +336,7 @@ export function CoursePlayerComponent() {
     return () => clearTimeout(autoplayTimerRef.current);
   }, [autoplayCountdown, nextLessonInfo, navigate, courseId]);
 
-  if (courseLoading || userLoading) {
-    return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
-  }
+  if (courseLoading || userLoading) return <PlayerSkeleton />;
 
 
   // Mark Complete stays disabled until the student has done every piece of the lesson (see the rules above) and has spent a little time on it,
@@ -537,6 +536,8 @@ export function CoursePlayerComponent() {
                           title={locked ? 'Opens when you finish the lessons before it' : undefined}
                           aria-current={isActive ? 'page' : undefined}
                           onClick={() => { navigate(`/course-player/${courseId}/lesson/${l.id}`); setMobileMenuOpen(false); }}
+                          onPointerEnter={() => { if (!locked) void queryClient.prefetchQuery(lessonQuery(l.id)); }}
+                          onFocus={() => { if (!locked) void queryClient.prefetchQuery(lessonQuery(l.id)); }}
                           className={`w-full text-left px-4 py-2.5 flex items-center gap-3 transition-colors border-l-2 disabled:cursor-not-allowed ${
  isActive ? 'bg-white dark:bg-slate-800/70 border-indigo-600 dark:border-indigo-400' : locked ? 'border-transparent opacity-60' : 'hover:bg-white/70 dark:hover:bg-slate-800/40 border-transparent'
  }`}
@@ -568,7 +569,7 @@ export function CoursePlayerComponent() {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <Helmet><title>{lesson?.title || 'Loading'} | SpotCLM Academy</title></Helmet>
+      <Helmet><title>{lesson?.title || allLessons.find((l: any) => l.id === lessonId)?.title || 'Lesson'} | SpotCLM Academy</title></Helmet>
 
       {/* Desktop Sidebar */}
       {!theaterMode && (
@@ -631,9 +632,7 @@ export function CoursePlayerComponent() {
         </header>
 
         {lessonLoading ? (
-          <div className="flex-1 flex justify-center items-center">
-            <Loader2 className="w-8 h-8 animate-spin text-slate-500" />
-          </div>
+          <LessonAreaSkeleton />
         ) : (lessonError as any)?.status === 423 ? (
           <div className="flex-1 overflow-y-auto px-6 pt-24 text-center">
             <div className="mx-auto flex max-w-md flex-col items-center">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Bone, DashboardSkeleton } from '../../components/skeletons';
 import { Helmet } from 'react-helmet-async';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
@@ -50,7 +51,14 @@ function ProgressBar({ percent, label }: { percent: number; label: string }) {
 export function DashboardComponent() {
   const navigate = useNavigate();
   const { user, loading, logout } = useAcademy();
-  const [activeTab, setActiveTab] = useState<Tab>('courses');
+  // The section lives in the address (?tab=certificates), so Back, refresh and a shared link all keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const setActiveTab = (tab: Tab) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (tab === 'courses') next.delete('tab'); else next.set('tab', tab);
+    return next;
+  });
   const queryClient = useQueryClient();
 
   // Auth is enforced by <ProtectedRoute> at the route level (App.tsx).
@@ -91,9 +99,7 @@ export function DashboardComponent() {
     onError: (err: any) => toast.error(err.message || 'Could not apply'),
   });
 
-  if (loading || !user) {
-    return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>;
-  }
+  if (loading || !user) return <DashboardSkeleton />;
 
   const copyReferralLink = () => {
     const link = `${window.location.origin}/signup?ref=${user.referralCode}`;
@@ -126,6 +132,9 @@ export function DashboardComponent() {
       .sort((a: any, b: any) => (b.progress_percent || 0) - (a.progress_percent || 0))[0] ||
     enrollments.find((e: any) => !(e.progress_percent > 0));
 
+  // Only partners have the Partner portal tab; a link to it from anyone else (or before we know) falls back to My courses.
+  const activeTab: Tab = (['courses', 'certificates', 'referrals'] as string[]).includes(requestedTab || '') ? (requestedTab as Tab)
+    : requestedTab === 'partner' && (isApprovedPartner || loadingReferrals) ? 'partner' : 'courses';
   const tabs: Tab[] = ['courses', 'certificates', 'referrals', ...(isApprovedPartner ? (['partner'] as Tab[]) : [])];
   const month = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const count = (t: Tab) => (t === 'courses' ? enrollments.length : t === 'certificates' ? certificates.length : null);
@@ -251,7 +260,7 @@ export function DashboardComponent() {
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
-                            <HapticButton onClick={() => resumeCourse(upNext.course_id)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">
+                            <HapticButton onClick={() => resumeCourse(upNext.course_id)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white dark:bg-primary dark:text-on-primary px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 dark:hover:bg-primary-hover">
                               {upNext.progress_percent > 0 ? 'Continue where you left off' : 'Start lesson 1'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                             </HapticButton>
                           </div>
@@ -265,7 +274,7 @@ export function DashboardComponent() {
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={0} labels label="No course in progress" />
-                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
+                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white dark:bg-primary dark:text-on-primary px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 dark:hover:bg-primary-hover">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
                           </div>
                         </>
                       )}
@@ -290,20 +299,21 @@ export function DashboardComponent() {
                     {enrollments.length > 0 && <span className="text-sm text-slate-500">{enrollments.length} enrolled</span>}
                   </div>
                   {loadingEnrollments ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : enrollments.length > 0 ? (
-                    <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4">
                       {enrollments.map((enr: any) => (
-                        <li key={enr.enrollment_id} className={`${card} flex flex-col overflow-hidden`}>
-                          <div className="relative aspect-[16/9] bg-slate-100 dark:bg-slate-800"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
-                          <div className="flex flex-1 flex-col gap-4 p-4">
+                        <li key={enr.enrollment_id} className={`${card} flex overflow-hidden max-sm:flex-row sm:flex-col`}>
+                          {/* On a phone each course is a row (small cover, title, progress, button) so the list is short; from 640 px it is a card. */}
+                          <div className="relative bg-surface-2 max-sm:w-24 max-sm:shrink-0 sm:aspect-[16/9]"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
+                          <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 max-sm:gap-2 max-sm:p-3">
                             <div>
-                              <h3 className="line-clamp-2 font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h3>
-                              <p className="mt-1 font-mono text-xs text-slate-500">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
+                              <h3 className="line-clamp-2 font-medium leading-snug text-ink">{enr.title}</h3>
+                              <p className="mt-1 text-xs text-muted max-sm:hidden">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
                             </div>
-                            <div className="mt-auto space-y-3">
+                            <div className="mt-auto space-y-3 max-sm:space-y-2">
                               <ProgressBar percent={enr.progress_percent || 0} label={`Progress in ${enr.title}`} />
-                              <HapticButton onClick={() => resumeCourse(enr.course_id)} className={`${secondaryBtn} w-full`}>
+                              <HapticButton onClick={() => resumeCourse(enr.course_id)} className={`${secondaryBtn} w-full max-sm:min-h-[44px]`}>
                                 {enr.progress_percent === 100 ? 'Review course' : enr.progress_percent > 0 ? 'Resume course' : 'Start course'}
                               </HapticButton>
                             </div>
@@ -338,7 +348,7 @@ export function DashboardComponent() {
                 <div>
                   <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
                   {loadingCertificates ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : certificates.length > 0 ? (
                     <ul className="grid gap-6 sm:grid-cols-2">
                       {certificates.map((cert: any) => (
@@ -366,7 +376,7 @@ export function DashboardComponent() {
                   <h1 className="mb-6 text-2xl font-medium text-slate-900 dark:text-white">Referrals</h1>
                   <section className={`${card} p-6 md:p-8`}>
                     {loadingReferrals ? (
-                      <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                      <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                     ) : (
                       <div className="space-y-8">
                         <div>

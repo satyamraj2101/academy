@@ -9,6 +9,9 @@ import { useAcademy } from '../../academy/context';
 import { useAuthDialog } from '../../academy/AuthDialog';
 import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
+import { CourseDetailSkeleton } from '../../components/skeletons';
+import { courseQuery } from '../../lib/routeLoaders';
+import { queryClient as appQueryClient } from '../../lib/queryClient';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { courseSeo, courseStructuredData, jsonLdText, coursePage } from '../../lib/courseStructuredData';
@@ -271,7 +274,8 @@ export function CourseDetailComponent() {
   useEffect(() => {
     if (!id) return;
     
-    const fetchCourse = academyAPI.courses.get(id);
+    // Same cache entry the hover prefetch and the lesson player use, so a hovered course opens with its data already in.
+    const fetchCourse = appQueryClient.fetchQuery(courseQuery(id)) as Promise<any>;
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
     
     Promise.all([fetchCourse, fetchEnrollments])
@@ -304,13 +308,19 @@ export function CourseDetailComponent() {
   const notReady = !!course && !enrollment && !curriculumReady(modules);
   const outcomes = course ? (coursePage(course).outcomes || []) : [];
   const platformTags = course ? clmPlatforms(course.platforms) : [];
-
-  if (loading) return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
+  if (loading) return <CourseDetailSkeleton />;
   if (error || !course) return (
-    <div className="min-h-screen px-4 pt-40 text-center">
-      <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{error || 'We couldn\'t find this course.'}</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-400">It may have moved or been taken down. The catalog has every course that's open now.</p>
-      <button type="button" onClick={() => navigate('/courses')} className="mt-6 min-h-[44px] rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">See all courses</button>
+    <div className="min-h-[70vh] px-4 pb-16 pt-40 text-center">
+      <Helmet>
+        <title>Course not found | SpotCLM Academy</title>
+        <meta name="robots" content="noindex" />
+      </Helmet>
+      <h1 className="text-2xl font-semibold text-ink">We couldn't find this course</h1>
+      <p className="mx-auto mt-2 max-w-md text-muted">It may have moved or been taken down. Search the catalogue, or open the list of courses that are open now.</p>
+      <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <button type="button" onClick={() => navigate('/courses?focus=search')} className="min-h-[44px] rounded-control bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">Search courses</button>
+        <button type="button" onClick={() => navigate('/courses')} className="min-h-[44px] rounded-control border border-strong bg-surface px-5 text-sm font-medium text-ink transition-colors hover:bg-surface-2">See all courses</button>
+      </div>
     </div>
   );
 

@@ -11,6 +11,8 @@ import { CommunityHub } from '../../components/CommunityHub';
 import { useAuthDialog } from '../../academy/AuthDialog';
 import { JourneySteps } from '../../components/JourneySteps';
 import { CourseCard } from '../../components/CourseCard';
+import { courseListQuery } from '../../lib/routeLoaders';
+import { queryClient } from '../../lib/queryClient';
 import { catalogCounts, pluralise, resumeCandidate, starterCourses } from '../../lib/courseMeta';
 
 const JOURNEY_STEPS = [
@@ -61,7 +63,7 @@ export function AcademyHomeComponent(_props: any) {
   const [enrollments, setEnrollments] = useState<any[]>([]);
 
   useEffect(() => {
-    academyAPI.courses.list()
+    queryClient.fetchQuery(courseListQuery)
       .then((res: any) => { if (res?.success && Array.isArray(res.courses)) setCourses(res.courses); })
       .catch(() => {});
   }, []);
