@@ -97,3 +97,123 @@ export function resumeCandidate<T extends { progress_percent?: number | null }>(
   const open = enrollments.filter(e => (Number(e.progress_percent) || 0) < 100);
   return open.slice().sort((a, b) => (Number(b.progress_percent) || 0) - (Number(a.progress_percent) || 0))[0] ?? null;
 }
+
+// ---- course landing page ----------------------------------------------------------------------------------------------------------
+
+/** Reviews needed before a rating is shown as a number. One or two reviews say nothing about a course, so the page says nothing about them. */
+export const MIN_REVIEWS_FOR_RATING = 3;
+export const ratingShown = (c: { review_count?: number | null; avg_rating?: number | null }) =>
+  (Number(c.review_count) || 0) >= MIN_REVIEWS_FOR_RATING && Number(c.avg_rating) > 0;
+
+/** "Updated March 2026", or null when the course has no usable date. */
+export function lastUpdatedLabel(raw: unknown): string | null {
+  const t = typeof raw === 'string' || typeof raw === 'number' ? new Date(raw) : null;
+  if (!t || Number.isNaN(t.getTime())) return null;
+  return `Updated ${t.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`;
+}
+
+export type LessonKind = 'video' | 'reading' | 'interactive';
+/** What kind of lesson a row is, for its icon and its label. Video lessons play, "blocks" lessons are built from sections, the rest are readings. */
+export function lessonKind(lesson: { content_type?: string | null }): { kind: LessonKind; label: string } {
+  const t = String(lesson.content_type || '').toLowerCase();
+  if (t === 'video') return { kind: 'video', label: 'Video' };
+  if (t === 'blocks' || t === 'interactive') return { kind: 'interactive', label: 'Interactive' };
+  return { kind: 'reading', label: 'Reading' };
+}
+
+/** "8 min", "1 h 5 min"; null when the lesson has no length to show. */
+export function lessonLength(minutes: unknown): string | null {
+  const m = Math.round(Number(minutes));
+  if (!(m > 0)) return null;
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
+export type CurriculumLesson = { id: string; title?: string; content_type?: string | null; video_duration_minutes?: number | null; is_preview?: number | boolean | null; completed?: boolean };
+export type CurriculumModule = { id: string; title?: string; lessons?: CurriculumLesson[] };
+export type LessonAccess =
+  | { state: 'open'; note?: string }
+  | { state: 'preview'; note: string }
+  | { state: 'locked'; reason: string }
+  | { state: 'done' };
+
+/**
+ * What a visitor can do with each lesson, with the reason when they cannot. Lessons open in order for an enrolled student (the server
+ * refuses a lesson until every one before it is done), so the reason names the lesson to finish. Someone who has not enrolled sees a free
+ * preview as open and everything else locked behind enrolling.
+ */
+export function lessonAccess(modules: CurriculumModule[], enrolled: boolean): Map<string, LessonAccess> {
+  const out = new Map<string, LessonAccess>();
+  const flat = modules.flatMap(m => m.lessons || []);
+  const firstOpen = flat.findIndex(l => !l.completed);
+  flat.forEach((l, i) => {
+    if (enrolled) {
+      if (l.completed) out.set(l.id, { state: 'done' });
+      else if (i === firstOpen) out.set(l.id, { state: 'open', note: 'Up next' });
+      else out.set(l.id, { state: 'locked', reason: `Finish lesson ${firstOpen + 1} to unlock` });
+    } else if (l.is_preview) out.set(l.id, { state: 'preview', note: 'Free preview' });
+    else out.set(l.id, { state: 'locked', reason: 'Enroll to unlock' });
+  });
+  return out;
+}
+
+/** The lesson number (1-based) an enrolled student should open next: the first one not done. */
+export function nextLessonNumber(modules: CurriculumModule[]): number | null {
+  const flat = modules.flatMap(m => m.lessons || []);
+  const i = flat.findIndex(l => !l.completed);
+  return i < 0 ? null : i + 1;
+}
+
+/** The lesson a signed-out visitor can try: the first lesson marked as a free preview, with its number. */
+export function previewLesson(modules: CurriculumModule[]): { lesson: CurriculumLesson; number: number } | null {
+  const flat = modules.flatMap(m => m.lessons || []);
+  const i = flat.findIndex(l => l.is_preview);
+  return i < 0 ? null : { lesson: flat[i], number: i + 1 };
+}
+
+/** Total minutes of video in a list of lessons (the only lessons that carry a length). */
+export const totalMinutes = (lessons: CurriculumLesson[]) => lessons.reduce((n, l) => n + (Number(l.video_duration_minutes) > 0 ? Number(l.video_duration_minutes) : 0), 0);
+
+/** The one-line "Continue, lesson 3" label for an owned course, or the plain one when the next lesson is not known. */
+export function continueLabel(o: Ownership, lessonNo?: number | null): string {
+  if (o.kind === 'review') return 'Review';
+  if (o.kind === 'continue' && lessonNo && lessonNo > 0) return `Continue, lesson ${lessonNo}`;
+  return ownershipLabel(o);
+}
+
+/** Questions every course page answers, from what the course really has. Nothing here is invented: each answer comes from course data or points to Help. */
+export function courseFaq(c: { has_certification?: unknown; certification_name?: string | null; duration?: unknown; price_usd?: number | null; level?: string | null }, o: { prerequisites?: number; lessons?: number } = {}): { q: string; a: string }[] {
+  const d = formatDuration(c.duration);
+  const faq: { q: string; a: string }[] = [
+    { q: 'How long do I have access?', a: 'Once you enroll, the course stays in your account and you learn at your own pace, on any device.' },
+    { q: 'How long does it take?', a: d ? `Plan on about ${d}${o.lessons ? ` across ${pluralise(o.lessons, 'lesson')}` : ''}. You can stop and pick up where you left off.` : `${o.lessons ? `There are ${pluralise(o.lessons, 'lesson')}. ` : ''}You can stop and pick up where you left off.` },
+    { q: 'Do I get a certificate?', a: c.has_certification ? `Yes. Finish every lesson to earn "${c.certification_name || 'a certificate of completion'}". Anyone can check it with its credential code.` : 'This course does not issue a certificate.' },
+    { q: 'What do I need to know first?', a: o.prerequisites ? 'Another course is listed under "Before you start". Finish it first.' : `No other course is needed first.${c.level === 'Beginner' ? ' This course starts from the basics.' : ''}` },
+    { q: 'Can I ask for a refund?', a: 'Ask on the Help page before you pay and we will answer.' },
+  ];
+  return faq;
+}
+
+/** The one-sentence promise under the title: the course's subtitle, or the first sentence of its description, cut at a word if it runs long. */
+export function promiseLine(c: { subtitle?: string | null; description?: string | null }, max = 170): string {
+  const text = String(c.subtitle || c.description || '').replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const first = /^.+?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+  if (first.length <= max) return first;
+  return `${first.slice(0, max).replace(/\s+\S*$/, '')}…`;
+}
+
+/** "What you'll learn": the course's own outcomes (at most six); when it has none yet, the module titles, which is what the student works through. */
+export function learnPoints(outcomes: string[] | undefined, modules: { title?: string }[]): string[] {
+  const own = (outcomes || []).map(o => o.trim()).filter(Boolean);
+  if (own.length > 0) return own.slice(0, 6);
+  return modules.map(m => stripModulePrefix(m.title)).filter(Boolean).slice(0, 6);
+}
+
+/** The label on the main button of the course page and its sticky copies. */
+export function enrollCtaLabel(s: { signedIn: boolean; enrollment: { progress_percent?: number | null } | null | undefined; nextLesson?: number | null; hardBlocked?: boolean; priceCents: number }): string {
+  const o = ownership(s.enrollment);
+  if (o) return continueLabel(o, s.nextLesson);
+  if (s.hardBlocked) return 'Finish the required course first';
+  if (!s.signedIn) return s.priceCents > 0 ? 'Sign up to enroll' : 'Sign up to start free';
+  return s.priceCents > 0 ? 'Enroll now' : 'Enroll for free';
+}

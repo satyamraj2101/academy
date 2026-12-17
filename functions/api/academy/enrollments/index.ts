@@ -13,7 +13,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   // Get user's active enrollments
   const { results } = await db.prepare(`
     SELECT e.id as enrollment_id, e.progress_percent, e.enrolled_at,
-           c.id as course_id, c.title, c.image_url, c.level, c.duration, c.price_usd, c.category
+           c.id as course_id, c.title, c.image_url, c.level, c.duration, c.price_usd, c.category,
+           (SELECT COUNT(*) FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id
+              WHERE m.course_id = c.id AND l.is_published = 1 AND m.is_published = 1) AS lessons_total,
+           (SELECT COUNT(*) FROM academy_lessons l JOIN academy_modules m ON m.id = l.module_id
+              JOIN academy_lesson_progress p ON p.lesson_id = l.id AND p.user_id = e.user_id AND p.completed = 1
+              WHERE m.course_id = c.id AND l.is_published = 1 AND m.is_published = 1) AS lessons_done
     FROM academy_enrollments e
     JOIN academy_courses c ON e.course_id = c.id
     WHERE e.user_id = ? AND e.status = 'active' AND ${liveCourseSql('c')}

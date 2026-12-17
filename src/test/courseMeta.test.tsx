@@ -102,7 +102,7 @@ describe('the course card for a course the student owns', () => {
   const show = (enrollment: any) => render(<MemoryRouter><CourseCard course={course()} enrollment={enrollment} /></MemoryRouter>);
   it('says Review course for a finished course and never Enroll now', () => {
     show({ progress_percent: 100 });
-    expect(screen.getByRole('button', { name: 'Review course' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enroll now' })).toBeNull();
     expect(screen.queryByText('$8,000')).toBeNull();
     expect(screen.getByText('Completed')).toBeInTheDocument();
@@ -111,6 +111,10 @@ describe('the course card for a course the student owns', () => {
     show({ progress_percent: 35 });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '35');
+  });
+  it('says which lesson Continue opens, from the lessons finished so far', () => {
+    render(<MemoryRouter><CourseCard course={course()} enrollment={{ progress_percent: 40, lessons_done: 2, lessons_total: 5 }} /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Continue, lesson 3' })).toBeInTheDocument();
   });
   it('shows the price and Enroll now for a course that is not owned, with one duration format', () => {
     show(null);

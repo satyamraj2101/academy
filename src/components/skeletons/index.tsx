@@ -129,24 +129,23 @@ export function DashboardSkeleton() {
 /** Course page: hero, then the two-column body (outline on the left, enroll card on the right). */
 export function CourseDetailSkeleton() {
   return (
-    <div role="status" aria-label="Loading the course" className="min-h-screen pb-16">
-      <div aria-hidden="true" className="bg-slate-200 pb-16 pt-[104px] dark:bg-slate-900 md:pt-[128px]">
-        <div className="page-frame flex flex-col items-center gap-12 md:flex-row">
-          <div className="w-full flex-1">
-            <Bone className="mb-6 h-5 w-28 bg-slate-300 dark:bg-slate-800" />
-            <Bone className="mb-4 h-7 w-44 bg-slate-300 dark:bg-slate-800" />
-            <Bone className="h-[120px] w-full max-w-2xl bg-slate-300 dark:bg-slate-800" />
-            <Bone className="mt-4 h-16 w-full max-w-xl bg-slate-300 dark:bg-slate-800" />
+    <div role="status" aria-label="Loading the course" className="min-h-screen bg-bg pb-44 lg:pb-16">
+      <div aria-hidden="true" className="page-frame flex items-start gap-12 pt-[104px] md:pt-[128px]">
+        <div className="min-w-0 flex-1 space-y-12">
+          <div>
+            <Bone className="mb-5 h-5 w-28" />
+            <Bone className="h-4 w-40" />
+            <Bone className="mt-3 h-[48px] w-3/4 md:h-[60px]" />
+            <Bone className="mt-4 h-14 w-full max-w-2xl" />
+            <Bone className="mt-5 h-7 w-full max-w-md" />
           </div>
-          <Bone className="aspect-video w-full max-w-md bg-slate-300 dark:bg-slate-800 md:w-[380px]" />
+          <Bone className="h-52 w-full rounded-card" />
+          <div className="space-y-3">
+            <Bone className="h-8 w-40" />
+            {[0, 1, 2, 3].map(i => <Bone key={i} className="h-14 w-full rounded-card" />)}
+          </div>
         </div>
-      </div>
-      <div aria-hidden="true" className="page-frame mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-4">
-          <Bone className="h-8 w-56" />
-          {[0, 1, 2, 3, 4].map(i => <Bone key={i} className="h-16 w-full rounded-card" />)}
-        </div>
-        <Bone className="hidden h-72 w-full rounded-card lg:block" />
+        <Bone className="hidden h-[520px] w-[360px] shrink-0 rounded-card lg:block" />
       </div>
     </div>
   );
