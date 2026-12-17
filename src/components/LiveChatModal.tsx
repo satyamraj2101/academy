@@ -163,7 +163,7 @@ export const LiveChatModal: React.FC<LiveChatProps> = ({ lang, onClose, onOpenPr
             </div>
             <div>
               <h4 className="font-extrabold text-sm tracking-wide">Marcus Vance</h4>
-              <span className="text-[11px] text-indigo-100 uppercase tracking-widest block font-medium">SpotCLM Senior Consultant</span>
+              <span className="text-xs text-indigo-100 uppercase tracking-widest block font-medium">SpotCLM Senior Consultant</span>
             </div>
           </div>
           <button
@@ -196,7 +196,7 @@ export const LiveChatModal: React.FC<LiveChatProps> = ({ lang, onClose, onOpenPr
                   }`}>
                     {m.text}
                   </div>
-                  <span className="text-[10px] text-slate-400 mt-1 block px-1 self-end">
+                  <span className="text-xs text-slate-400 mt-1 block px-1 self-end">
                     {m.timestamp}
                   </span>
                 </div>
@@ -224,7 +224,7 @@ export const LiveChatModal: React.FC<LiveChatProps> = ({ lang, onClose, onOpenPr
             <button
               key={tag}
               onClick={() => handleSend(tag)}
-              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-700 dark:text-slate-300 rounded-control cursor-pointer transition-colors max-w-full truncate font-medium"
+              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 rounded-control cursor-pointer transition-colors max-w-full truncate font-medium"
             >
               {tag}
             </button>

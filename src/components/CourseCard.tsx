@@ -108,7 +108,7 @@ export function CourseCard({ course, onPreview, layout = 'grid' }: { course: any
             <button
               type="button"
               onClick={enrol}
-              className="min-h-[40px] rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#071b45] active:scale-[0.98] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+              className="min-h-[40px] rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
             >
               {course.price_usd > 0 ? 'Enroll now' : 'Start free'}
             </button>

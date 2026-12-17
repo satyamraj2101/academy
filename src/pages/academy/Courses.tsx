@@ -10,7 +10,7 @@ import { PageBand } from '../../components/PageBand';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
 import { useAuthDialog } from '../../academy/AuthDialog';
-import { Loader2, BookOpen, Clock, Layers, Search, X, SlidersHorizontal, LayoutGrid, Rows3, Infinity as InfinityIcon, BadgeCheck, Gauge } from 'lucide-react';
+import { Loader2, BookOpen, Clock, Layers, Search, X, SlidersHorizontal, LayoutGrid, Rows3, Infinity as InfinityIcon, BadgeCheck, Gauge, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
@@ -58,7 +58,7 @@ function Option({ label, count, on, onClick }: { label: string; count: number; o
     <li>
       <button
         type="button" aria-pressed={on} onClick={onClick}
-        className={`flex min-h-[36px] w-full items-center justify-between rounded-control px-3 text-left text-sm transition-colors ${on ? 'bg-[#0a255c] font-medium text-white dark:bg-sky-400 dark:text-[#0a255c]' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
+        className={`flex min-h-[36px] w-full items-center justify-between rounded-control px-3 text-left text-sm transition-colors ${on ? 'bg-primary font-medium text-on-primary' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
       >
         <span className="truncate">{label}</span>
         <span className="tabular ml-3 font-mono text-xs opacity-70">{count}</span>
@@ -196,7 +196,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
             <div className="page-frame flex items-center gap-3 py-3">
               <button
                 type="button" onClick={() => setPanelOpen(o => !o)} aria-expanded={panelOpen} aria-controls="filter-panel"
-                className={`flex min-h-[40px] shrink-0 items-center gap-2 rounded-control border px-3 text-sm font-medium transition-colors ${panelOpen ? 'border-[#0a255c] bg-[#0a255c] text-white dark:border-sky-400 dark:bg-sky-400 dark:text-[#0a255c]' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800'}`}
+                className={`flex min-h-[40px] shrink-0 items-center gap-2 rounded-control border px-3 text-sm font-medium transition-colors ${panelOpen ? 'border-primary bg-surface-2 text-primary' : 'border-strong bg-surface text-ink hover:bg-surface-2'}}`}
               >
                 <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 Filters{panelFilterCount > 0 && <span className="tabular font-mono text-xs">{panelFilterCount}</span>}
@@ -207,9 +207,9 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   return (
                     <button
                       key={cat} type="button" aria-pressed={on} onClick={() => set('category', cat)}
-                      className={`min-h-[40px] shrink-0 rounded-control px-3.5 text-sm transition-colors ${on ? 'bg-slate-900 font-medium text-white dark:bg-white dark:text-slate-900' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}
+                      className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-sm transition-colors ${on ? 'border border-primary bg-surface-2 font-medium text-primary dark:text-link dark:border-link' : 'border border-line bg-surface text-muted hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                     >
-                      {cat}
+                      {on && <Check className="mr-1.5 inline h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />}{cat}
                     </button>
                   );
                 })}
@@ -262,7 +262,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                       {a.label} <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
                     </button>
                   ))}
-                  {active.length > 1 && <button type="button" onClick={() => setFilters(NONE)} className="ml-1 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear all</button>}
+                  {active.length > 1 && <button type="button" onClick={() => setFilters(NONE)} className="ml-1 text-sm font-medium text-link hover:underline">Clear all</button>}
                   <label className="ml-auto flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400 md:hidden">
                     Sort
                     <select value={sort} onChange={e => setSort(e.target.value)} className="min-h-[36px] rounded-control border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
@@ -280,7 +280,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                     <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
                     <h3 className="text-lg font-medium text-slate-900 dark:text-white">No courses match</h3>
                     <p className="mt-1 text-sm text-slate-500">Try another search word, or remove a filter.</p>
-                    <button type="button" onClick={() => setFilters(NONE)} className="mt-5 text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Clear all filters</button>
+                    <button type="button" onClick={() => setFilters(NONE)} className="mt-5 text-sm font-medium text-link hover:underline">Clear all filters</button>
                   </div>
                 )}
               </div>
@@ -314,7 +314,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                         navigate(`/courses/${enr.course_id}`);
                       }
                     }}
-                    className="flex min-h-[44px] w-full items-center justify-center rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+                    className="flex min-h-[44px] w-full items-center justify-center rounded-control bg-primary text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
                   >
                     {enr.progress_percent === 100 ? 'Review course' : 'Resume course'}
                   </HapticButton>
@@ -327,7 +327,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
               <BookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" strokeWidth={1.5} aria-hidden="true" />
               <h3 className="text-lg font-medium text-slate-900 dark:text-white">You haven't enrolled in a course yet</h3>
               <p className="mb-4 mt-1 text-sm text-slate-500">When you do, it shows up here with your progress.</p>
-              <button type="button" onClick={() => setActiveTab('catalog')} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Explore the catalog</button>
+              <button type="button" onClick={() => setActiveTab('catalog')} className="text-sm font-medium text-link hover:underline">Explore the catalog</button>
             </div>
           )}
         </div>
@@ -371,11 +371,11 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   <div className="sticky bottom-0 mt-8 border-t border-slate-100 bg-white pt-6 dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex items-baseline justify-between">
                       <p className="tabular text-2xl font-semibold text-slate-900 dark:text-white">{formatPrice(selectedCourseForModal.price_usd)}</p>
-                      <button type="button" onClick={() => navigate(`/courses/${selectedCourseForModal.id}`)} className="text-sm font-medium text-[#0a255c] hover:underline dark:text-sky-300">Full details</button>
+                      <button type="button" onClick={() => navigate(`/courses/${selectedCourseForModal.id}`)} className="text-sm font-medium text-link hover:underline">Full details</button>
                     </div>
                     <HapticButton
                       onClick={() => enrolCourse(selectedCourseForModal)}
-                      className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+                      className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-control bg-primary text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover"
                     >
                       {selectedCourseForModal.price_usd > 0 ? 'Enroll now' : 'Start free'}
                     </HapticButton>

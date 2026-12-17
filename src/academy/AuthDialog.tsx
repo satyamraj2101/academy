@@ -31,8 +31,8 @@ export function useAuthDialog(): AuthDialogApi {
 
 const FIELD = 'min-h-[48px] w-full rounded-control border border-slate-300 bg-white px-4 text-base text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[#0a255c] focus:ring-2 focus:ring-sky-400/40 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:border-sky-400';
 const LABEL = 'mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300';
-const PRIMARY = 'flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] disabled:opacity-60 dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300';
-const LINK = 'font-medium text-[#0a255c] hover:underline dark:text-sky-300';
+const PRIMARY = 'flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-primary text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-60';
+const LINK = 'font-medium text-link hover:underline';
 
 const strongEnough = (p: string) => p.length >= 8 && /[A-Z]/.test(p) && /[a-z]/.test(p) && /[0-9]/.test(p);
 

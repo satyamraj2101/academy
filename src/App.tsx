@@ -307,35 +307,35 @@ function AppLayout() {
           {user ? (
             <button onClick={() => handlePageNavigation('dashboard')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'dashboard' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
               <LayoutDashboard className="w-5 h-5 mb-1" />
-              <span className="text-[11px] font-medium">Dashboard</span>
+              <span className="text-xs font-medium">Dashboard</span>
             </button>
           ) : (
             <button onClick={() => handlePageNavigation('academy')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'academy' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
               <Home className="w-5 h-5 mb-1" />
-              <span className="text-[11px] font-medium">Home</span>
+              <span className="text-xs font-medium">Home</span>
             </button>
           )}
           <button onClick={() => handlePageNavigation('courses')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'courses' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
             <BookOpen className="w-5 h-5 mb-1" />
-            <span className="text-[11px] font-medium">Courses</span>
+            <span className="text-xs font-medium">Courses</span>
           </button>
           <button onClick={() => handlePageNavigation('certifications')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'certifications' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
             <Award className="w-5 h-5 mb-1" />
-            <span className="text-[11px] font-medium">Certs</span>
+            <span className="text-xs font-medium">Certs</span>
           </button>
           <button onClick={() => handlePageNavigation('help')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'help' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
             <LifeBuoy className="w-5 h-5 mb-1" />
-            <span className="text-[11px] font-medium">Help</span>
+            <span className="text-xs font-medium">Help</span>
           </button>
           {user ? (
             <button onClick={() => setMobileMenuOpen(true)} className="flex flex-col items-center p-2 rounded-control transition-colors text-slate-500 hover:text-slate-900 dark:hover:text-white">
               <Menu className="w-5 h-5 mb-1" />
-              <span className="text-[11px] font-medium">More</span>
+              <span className="text-xs font-medium">More</span>
             </button>
           ) : (
             <button onClick={() => openAuth('signin')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'login' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
               <User className="w-5 h-5 mb-1" />
-              <span className="text-[11px] font-medium">Sign in</span>
+              <span className="text-xs font-medium">Sign in</span>
             </button>
           )}
         </div>

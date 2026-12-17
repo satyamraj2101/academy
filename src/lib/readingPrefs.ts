@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 
 /** Lesson text sizes in px. The middle one is the default. */
-export const TEXT_STEPS = [15, 16, 17, 19, 21, 24] as const;
+export const TEXT_STEPS = [16, 17, 18, 20, 22, 24] as const;
 export const DEFAULT_TEXT_STEP = 2;
 /** Caption size as a multiple of the player's normal caption size. */
 export const CAPTION_STEPS = [0.8, 1, 1.25, 1.5, 1.8] as const;

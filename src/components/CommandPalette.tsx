@@ -102,7 +102,7 @@ export function CommandPalette() {
                     </div>
                     <span className="font-semibold text-slate-900 dark:text-white">{item.title}</span>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 group-hover:text-indigo-400">
+                  <span className="text-xs font-bold uppercase tracking-widest text-slate-400 group-hover:text-indigo-400">
                     {item.category}
                   </span>
                 </button>
@@ -110,12 +110,12 @@ export function CommandPalette() {
             </div>
           )}
         </div>
-        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-[11px] font-semibold text-slate-500 flex justify-between items-center">
+        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-xs font-semibold text-slate-500 flex justify-between items-center">
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] border border-slate-300 dark:border-slate-700">↑↓</kbd> to navigate</span>
-            <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] border border-slate-300 dark:border-slate-700">Enter</kbd> to select</span>
+            <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-xs border border-slate-300 dark:border-slate-700">↑↓</kbd> to navigate</span>
+            <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-xs border border-slate-300 dark:border-slate-700">Enter</kbd> to select</span>
           </div>
-          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] border border-slate-300 dark:border-slate-700">Esc</kbd> to close</span>
+          <span className="flex items-center gap-1"><kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-xs border border-slate-300 dark:border-slate-700">Esc</kbd> to close</span>
         </div>
       </motion.div>
     </div>,

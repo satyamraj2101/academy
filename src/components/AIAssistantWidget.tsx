@@ -98,7 +98,7 @@ export function AIAssistantWidget({ context }: AIAssistantWidgetProps) {
                 </div>
                 <div>
                   <h3 className="font-bold text-white text-sm">Course Design Assistant</h3>
-                  <p className="text-[10px] text-indigo-200">Powered by Gemini 2.5 Pro</p>
+                  <p className="text-xs text-indigo-200">Powered by Gemini 2.5 Pro</p>
                 </div>
               </div>
               <button 

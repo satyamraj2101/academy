@@ -347,7 +347,7 @@ export const AssessmentTool: React.FC<AssessmentToolProps> = ({ onClose, lang })
                         <div className={`w-4.5 h-4.5 rounded flex items-center justify-center border transition-all ${
                           isSelected ? 'bg-indigo-600 border-transparent text-white' : 'border-slate-300 bg-white'
                         }`}>
-                          {isSelected && <span className="block text-[11px] font-bold">✓</span>}
+                          {isSelected && <span className="block text-xs font-bold">✓</span>}
                         </div>
                         <span className="text-xs font-bold">{i.name}</span>
                       </HapticButton>
@@ -401,7 +401,7 @@ export const AssessmentTool: React.FC<AssessmentToolProps> = ({ onClose, lang })
                       }`}
                     >
                       <span className="block text-xs font-bold mb-0.5">{p.name}</span>
-                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">{p.desc}</span>
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">{p.desc}</span>
                     </HapticButton>
                   ))}
                 </div>
@@ -463,13 +463,13 @@ export const AssessmentTool: React.FC<AssessmentToolProps> = ({ onClose, lang })
               </div>
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
                 <div>
-                  <span className="text-[11px] uppercase font-bold tracking-widest text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
+                  <span className="text-xs uppercase font-bold tracking-widest text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                     <Sparkles className="w-3 h-3" /> Gen AI Action Plan Document
                   </span>
                   <h4 className="text-lg font-black tracking-tight text-slate-900 dark:text-white mt-1">SpotCLM Strategy & Architecture</h4>
                 </div>
                 <div className="text-right">
-                  <span className="block text-[11px] text-slate-500 uppercase tracking-wider">Readiness Score</span>
+                  <span className="block text-xs text-slate-500 uppercase tracking-wider">Readiness Score</span>
                   <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{result.readinessScore}%</span>
                 </div>
               </div>
@@ -485,11 +485,11 @@ export const AssessmentTool: React.FC<AssessmentToolProps> = ({ onClose, lang })
             {/* Recommended Platform & Timeline */}
             <div className="grid grid-cols-2 gap-4 font-mono">
               <div className="p-4 bg-indigo-50/50 dark:bg-indigo-900/10 rounded-control border border-indigo-100 dark:border-indigo-800/30">
-                <span className="block text-[11px] uppercase font-bold text-indigo-500 tracking-wider">Target Platform</span>
+                <span className="block text-xs uppercase font-bold text-indigo-500 tracking-wider">Target Platform</span>
                 <span className="block font-black text-sm text-indigo-900 dark:text-indigo-100 mt-1">{result.recommendedPlatform}</span>
               </div>
               <div className="p-4 bg-indigo-50/50 dark:bg-indigo-900/10 rounded-control border border-indigo-100 dark:border-indigo-800/30">
-                <span className="block text-[11px] uppercase font-bold text-indigo-500 tracking-wider">Estimated Delivery</span>
+                <span className="block text-xs uppercase font-bold text-indigo-500 tracking-wider">Estimated Delivery</span>
                 <span className="block font-black text-sm text-indigo-900 dark:text-indigo-100 mt-1">{result.timelineEstimate}</span>
               </div>
             </div>

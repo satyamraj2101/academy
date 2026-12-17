@@ -87,7 +87,7 @@ function ContactForm() {
           <span>That did not send. Try again, or email <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</span>
         </p>
       )}
-      <button disabled={state === 'sending'} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-[#0a255c] text-sm font-medium text-white transition-colors hover:bg-[#071b45] disabled:opacity-60 dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
+      <button disabled={state === 'sending'} className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-control bg-primary text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover disabled:opacity-60">
         {state === 'sending' ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Sending" /> : 'Send message'}
       </button>
     </form>
