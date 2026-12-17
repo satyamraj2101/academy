@@ -21,12 +21,14 @@ interface AIAssistantPanelProps {
   lessonTitle: string;
 }
 
+const SUGGESTED_QUESTIONS = ['Explain this lesson in simple words', 'Give me a real example from a contract', 'What are the most important points to remember?'];
+
 export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProps) {
   const [mode, setMode] = useState<'chat' | 'quiz_me'>('chat');
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
-      content: "I'm your AI learning assistant. I'm here to help you master this lesson. Ask me anything about the content, but remember, I'll guide you to the answer rather than just giving it away."
+      content: "I'm Soomy, your study helper. Ask me anything about this lesson and I'll guide you to the answer rather than just giving it away."
     }
   ]);
   const [input, setInput] = useState('');
@@ -45,11 +47,12 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
     scrollToBottom();
   }, [messages]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); void ask(input); };
 
-    const userMessage = input.trim();
+  const ask = async (text: string) => {
+    if (!text.trim() || isLoading) return;
+
+    const userMessage = text.trim();
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
@@ -93,8 +96,8 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
           <Sparkles className="w-4 h-4 text-indigo-50" />
         </div>
         <div>
-          <h3 className="font-medium text-white text-sm">AI Learning Assistant</h3>
-          <p className="text-xs text-indigo-200">Expert Tutor for {lessonTitle}</p>
+          <h3 className="font-medium text-white text-sm">Ask Soomy</h3>
+          <p className="text-[11px] text-indigo-200">Your study helper for {lessonTitle}</p>
         </div>
       </div>
 
@@ -152,6 +155,18 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
             <div ref={messagesEndRef} />
           </div>
 
+          {/* Suggested questions: shown until the first question is asked */}
+          {messages.length === 1 && !isLoading && (
+            <div className="px-4 pb-3">
+              <p className="mb-2 text-xs text-slate-500">Try one of these</p>
+              <div className="flex flex-col gap-2">
+                {SUGGESTED_QUESTIONS.map(q => (
+                  <button key={q} type="button" onClick={() => ask(q)} className="min-h-[40px] rounded-control border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">{q}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Input Area */}
           <form onSubmit={handleSubmit} className="p-3 pb-6 lg:pb-3 border-t border-slate-200/50 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-900/50">
             <div className="relative flex items-center">
@@ -159,7 +174,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about this lesson..."
+                placeholder="Ask Soomy about this lesson" aria-label="Ask Soomy about this lesson"
                 disabled={isLoading}
                 className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full py-2.5 pl-4 pr-12 text-sm focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500 transition-colors disabled:opacity-50"
               />
@@ -210,7 +225,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
                     })}
                   </div>
                   {practiceAnswers[i] && q.explanation && (
-                    <p className="text-xs text-slate-500 mt-2">{q.explanation}</p>
+                    <p className="text-[11px] text-slate-500 mt-2">{q.explanation}</p>
                   )}
                 </div>
               ))}
