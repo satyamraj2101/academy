@@ -13,12 +13,13 @@ import { Flag,
   Loader2, ArrowLeft, CheckCircle2, PlayCircle, FileText, ChevronRight,
   ChevronLeft, ChevronDown, ChevronUp, StickyNote, X,
   AlertCircle, CheckCheck, Lightbulb, Menu, MessageCircle, Sun, Moon,
-  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock
+  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock, Ellipsis
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { LESSON_PROSE, MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
 import { ExerciseSection, EXERCISE_PROGRESS_KEY, type ExerciseProgressData } from '../../components/exercises/ExerciseSection';
-import { requirementsOf, lessonBlockers, progressParts, lessonPercent, lessonAvailable, firstOpenLesson, type LessonState } from '../../../functions/api/academy/_lessonCompletion';
+import { requirementsOf, lessonBlockers, progressParts, lessonPercent, lessonStatus, clock, lessonAvailable, firstOpenLesson, type LessonState } from '../../../functions/api/academy/_lessonCompletion';
+import { courseProgress as courseProgressOf } from '../../../functions/api/academy/_courseCompletion';
 import { ProgressRing } from '../../components/ProgressRing';
 import { LessonChecklist, type ChecklistRow } from '../../components/LessonChecklist';
 import { LessonReader, type ReaderItem } from '../../components/reader/LessonReader';
@@ -26,7 +27,6 @@ import { QuizRunner } from '../../components/quiz/QuizRunner';
 import { setReadingUser } from '../../lib/readingPrefs';
 import { parseContent, firstUnwatched, formatTime, type IVContent } from '../../lib/interactiveVideo';
 import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlayer';
-import { LifecycleLine } from '../../components/LifecycleLine';
 import { SUMMARY_BLOCK, summaryFileName, summaryHtml, summaryOf } from '../../../functions/api/academy/_lessonSummary';
 import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
 import { LessonFeedback } from './LessonFeedback';
@@ -39,10 +39,10 @@ function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { ic
   return (
     <button
       onClick={onClick} aria-pressed={active} aria-label={label} title={label}
-      className={`inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2 xl:px-2.5 rounded-control text-[13px] font-medium transition-colors ${active ? 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2 @4xl:px-2.5 rounded-control text-[13px] font-medium transition-colors ${active ? 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
     >
       <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden={true} />
-      <span className="hidden xl:inline">{label}</span>
+      <span className="hidden @4xl:inline">{label}</span>
     </button>
   );
 }
@@ -57,6 +57,9 @@ function scrollToId(id: string) {
   box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12, behavior: 'smooth' });
 }
 
+/** "Module 1: Requirements" shown under a "Module 1" label would repeat itself: drop the leading label from the title. */
+const plainModuleTitle = (t: string) => String(t || '').replace(/^\s*module\s*\d+\s*[:.\-\u2013\u2014]\s*/i, '');
+
 export function CoursePlayerComponent() {
   const { courseId, lessonId } = useParams();
   const navigate = useNavigate();
@@ -68,7 +71,10 @@ export function CoursePlayerComponent() {
   const [notes, setNotes] = useState('');
   const [selectedAnswer, setSelectedAnswer] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [engagedEnough, setEngagedEnough] = useState(false);
+  // The minimum time on a lesson before Mark complete opens: seconds left, and the whole length (for the small ring).
+  const [gate, setGate] = useState({ left: 1, total: 1 });
+  const engagedEnough = gate.left <= 0;
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
   const [readFraction, setReadFraction] = useState(0);
@@ -146,15 +152,23 @@ export function CoursePlayerComponent() {
 
   // Mutations
   const markCompleteMutation = useMutation({
-    mutationFn: () => academyAPI.lessons.markComplete(lessonId!) as Promise<{ credentialId?: string | null }>,
+    mutationFn: () => academyAPI.lessons.markComplete(lessonId!) as Promise<{ credentialId?: string | null; pointsAwarded?: number; courseComplete?: boolean; certificate?: { state: string; message: string } | null }>,
+    // Nothing on screen changes until the server confirms, so there is nothing to roll back if it refuses: the lesson stays open and
+    // the reason is shown. Points appear only from the server's answer.
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['lesson', lessonId] });
       queryClient.invalidateQueries({ queryKey: ['course', courseId] });
       queryClient.invalidateQueries({ queryKey: ['course-progress', courseId] });
-      if (res?.credentialId) {
-        toast.success('Course complete: certificate earned', res.credentialId);
+      queryClient.invalidateQueries({ queryKey: ['academy', 'enrollments'] });
+      queryClient.invalidateQueries({ queryKey: ['academy', 'certificates'] });
+      queryClient.invalidateQueries({ queryKey: ['academy', 'gamification'] });
+      const pts = res?.pointsAwarded ? `+${res.pointsAwarded} points` : undefined;
+      if (res?.courseComplete) {
+        toast.success(res.credentialId ? 'Course complete: certificate earned' : 'Course complete', res.credentialId || res.certificate?.message || pts);
+      } else {
+        toast.success('Lesson complete', pts);
       }
-      
+
       // The countdown (and the "Up next" card that shows it) lives on a plain video lesson. Elsewhere there is nothing on screen to
       // explain a sudden jump, so the student opens the next lesson themselves from the checklist or the bar below.
       if (nextLessonInfo && lessonData?.lesson?.content_type === 'video' && lessonData?.lesson?.video_url) {
@@ -220,20 +234,26 @@ export function CoursePlayerComponent() {
     touchStartX.current = null;
   };
 
-  // Require a minimum dwell time on the lesson before "Mark Complete" unlocks —
-  // otherwise a student can click it the instant the page loads without ever
-  // engaging with the content (video, slides, reading, etc). Video lessons get
-  // a longer minimum based on their estimated duration; everything else gets a
-  // short flat floor just to prevent an instant reflex click.
+  // Require a minimum dwell time on the lesson before "Mark complete" unlocks, so it cannot be clicked the instant the page loads.
+  // Video lessons get a longer minimum from their length; everything else a short floor. Plain embedded videos report no play
+  // events, so time is the only measure there (interactive videos are gated on real watch time by the server). The time left is
+  // always shown ("Available in 0:45"), never a silent disabled button.
+  const gateLesson = (lessonData as any)?.lesson;
   useEffect(() => {
-    setEngagedEnough(false);
-    const durationMinutes = lessonData?.lesson?.video_duration_minutes;
-    const requiredSeconds = lessonData?.lesson?.content_type === 'video' && durationMinutes
+    const durationMinutes = gateLesson?.video_duration_minutes;
+    const total = gateLesson?.completed ? 0 : gateLesson?.content_type === 'video' && durationMinutes
       ? Math.min(Math.max(durationMinutes * 60 * 0.6, 20), 600)
       : 12;
-    const timer = setTimeout(() => setEngagedEnough(true), requiredSeconds * 1000);
-    return () => clearTimeout(timer);
-  }, [lessonId, lessonData?.lesson?.content_type, lessonData?.lesson?.video_duration_minutes]);
+    const t0 = Date.now();
+    setGate({ left: total, total });
+    if (total <= 0) return;
+    const id = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil(total - (Date.now() - t0) / 1000));
+      setGate({ left, total });
+      if (left === 0) window.clearInterval(id);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [lessonId, gateLesson?.content_type, gateLesson?.video_duration_minutes, gateLesson?.completed]);
 
 
   const lesson = lessonData?.lesson;
@@ -341,21 +361,23 @@ export function CoursePlayerComponent() {
 
   // Mark Complete stays disabled until the student has done every piece of the lesson (see the rules above) and has spent a little time on it,
   // so a lesson cannot be completed (and a certificate cannot be earned) by clicking through.
-  const canMarkComplete = engagedEnough && !checkingProgress && blockers.length === 0;
+  const status = lessonStatus({ completed: !!lesson?.completed, checking: checkingProgress, blockers: blockers.length, waitSeconds: gate.left });
+  const canMarkComplete = status === 'ready';
   const blockerText = blockers.map(b => b.message).join(' ');
   const markCompleteBlockedReason = checkingProgress
     ? 'Checking your progress'
     : blockers.length
     ? blockers[0].message + (blockers.length > 1 ? ` ${blockers.length - 1} more to go.` : '')
     : !engagedEnough
-    ? 'Spend a little more time on this lesson to unlock Mark complete'
+    ? `Available in ${clock(gate.left)}`
     : '';
   // Why the next lesson is still closed. Empty once this lesson is complete.
   const nextLockedReason = lesson?.completed ? '' : (blockerText || 'Mark this lesson complete first.');
 
   const totalLessons = allLessons.length;
   const completedLessons = allLessons.filter((l: any) => l.completed).length;
-  const progressPercent = totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
+  const courseProg = courseProgressOf({ total: totalLessons, done: completedLessons });
+  const progressPercent = courseProg.percent;
 
   const toggleModule = (modId: string) => {
     setCollapsedModules(prev => {
@@ -445,8 +467,9 @@ export function CoursePlayerComponent() {
   const hasReadableText = readerItems.some(i => i.kind === 'text');
 
   // The lesson's own ring, and the list of what is left.
-  const parts = progressParts(req, lessonState, hasReadableText ? readFraction : null);
-  const lessonPct = lessonPercent(parts, !!lesson?.completed);
+  // A finished lesson counts its notes as read (the ring and the checklist must not say "0 read" on a complete lesson).
+  const parts = progressParts(req, lessonState, hasReadableText ? (lesson?.completed ? 1 : readFraction) : null);
+  const lessonPct = lessonPercent(parts, !!lesson?.completed, { ready: status === 'ready', waitFraction: gate.total > 0 ? 1 - gate.left / gate.total : 1 });
   const firstUndone = (prefix: string, ids: string[], done: string[]) => { const id = ids.find(i => !done.includes(i)); return id ? `${prefix}-${id}` : null; };
   // The first stretch of a required video that has not been played yet (a seek or a resume can leave a few seconds out).
   const unwatchedGap = (() => {
@@ -494,10 +517,12 @@ export function CoursePlayerComponent() {
         </div>
         <div>
           <div className="flex justify-between items-baseline text-xs mb-2">
-            <span className="text-slate-500">Your progress</span>
-            <span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span>
+            <span className="tabular text-slate-900 dark:text-white">{courseProg.label}</span>
+            <span className="tabular text-slate-500">{progressPercent}%</span>
           </div>
-          <LifecycleLine percent={progressPercent} label="Your progress in this course" />
+          <div role="progressbar" aria-label="Your progress in this course" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent} className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            <div className="h-full rounded-full bg-indigo-500 transition-[width] duration-700 dark:bg-indigo-400" style={{ width: `${progressPercent}%` }} />
+          </div>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto pb-4">
@@ -513,7 +538,7 @@ export function CoursePlayerComponent() {
               >
                 <div className="text-left">
                   <h4 className="font-mono text-[11px] text-slate-500 mb-0.5">Module {i + 1}</h4>
-                  <p className="font-medium text-sm text-slate-900 dark:text-white leading-tight line-clamp-1">{mod.title}</p>
+                  <p className="font-medium text-sm text-slate-900 dark:text-white leading-tight line-clamp-1">{plainModuleTitle(mod.title)}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`tabular text-xs ${modCompleted === modLessons.length && modLessons.length > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-500'}`}>
@@ -594,29 +619,30 @@ export function CoursePlayerComponent() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col h-full overflow-clip relative min-w-0">
         {/* Header: where you are, how far along, and the lesson tools */}
-        <header className="relative shrink-0 h-[52px] flex items-center gap-2 pl-2 pr-2 sm:pl-4 sm:pr-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+        <header className="@container relative shrink-0 h-[52px] flex items-center gap-2 pl-2 pr-2 sm:pl-4 sm:pr-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
           <button onClick={() => setMobileMenuOpen(true)} aria-label="Open lesson list" className="lg:hidden inline-flex items-center justify-center h-10 w-10 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
             <Menu className="w-5 h-5" strokeWidth={1.5} />
           </button>
           <nav aria-label="Where you are" className="min-w-0 flex-1 flex items-center gap-2 text-sm">
-            <span className="hidden md:block truncate max-w-[16rem] text-slate-500">{course?.title}</span>
-            {curModule && <ChevronRight className="hidden md:block w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
+            <span className="hidden @2xl:block truncate max-w-[16rem] text-slate-500">{course?.title}</span>
+            {curModule && <ChevronRight className="hidden @2xl:block w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
             {curModule && (
               <span className="min-w-0 flex items-baseline gap-2">
                 <span className="shrink-0 font-mono text-xs text-slate-500">Module {curModuleIndex + 1}</span>
-                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{curModule.title}</span>
+                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{plainModuleTitle(curModule.title)}</span>
               </span>
             )}
           </nav>
           {lesson && (
             <button onClick={() => scrollToId('lesson-progress')} aria-label={`This lesson: ${lessonPct}% done. Show what is left.`} title="This lesson" className="inline-flex shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-xs text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800">
               <ProgressRing percent={lessonPct} size={30} stroke={3} decorative />
-              <span className="hidden md:block"><span className="tabular text-slate-900 dark:text-white">{lessonPct}%</span> of this lesson</span>
+              <span className="hidden @3xl:block"><span className="tabular text-slate-900 dark:text-white">{lessonPct}%</span> of this lesson</span>
             </button>
           )}
-          <p className="hidden 2xl:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{progressPercent}%</span> of the course</p>
-          <div role="toolbar" aria-label="Lesson tools" className="flex shrink-0 items-center gap-0.5">
-            <ToolButton icon={Lightbulb} label="AI tutor" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
+          <p className="hidden @6xl:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{courseProg.label}</span></p>
+          {/* Wide: one row of labelled tools. Phones: one "Tools" button that opens a sheet where every tool has its name. */}
+          <div role="toolbar" aria-label="Lesson tools" className="hidden shrink-0 items-center gap-0.5 sm:flex">
+            <ToolButton icon={Lightbulb} label="Ask Soomy" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
             <ToolButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
             <ToolButton icon={MessageCircle} label="Q&A" active={sidePanel === 'discussion'} onClick={() => setSidePanel(sidePanel === 'discussion' ? 'none' : 'discussion')} />
             <ToolButton icon={Flag} label="Feedback" active={sidePanel === 'feedback'} onClick={() => setSidePanel(sidePanel === 'feedback' ? 'none' : 'feedback')} />
@@ -624,6 +650,9 @@ export function CoursePlayerComponent() {
             <ToolButton className="hidden lg:inline-flex" icon={theaterMode ? Minimize : Maximize} label="Theater" active={theaterMode} onClick={() => setTheaterMode(!theaterMode)} />
             <ToolButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light' : 'Dark'} active={false} onClick={toggleTheme} />
           </div>
+          <button onClick={() => setToolsOpen(true)} aria-haspopup="dialog" className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:hidden">
+            <Ellipsis className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /> Tools
+          </button>
           <div className="absolute inset-x-0 -bottom-px h-0.5" aria-hidden="true">
             <div className="h-full bg-indigo-500 dark:bg-indigo-400 transition-[width] duration-700" style={{ width: `${progressPercent}%` }} />
           </div>
@@ -671,37 +700,6 @@ export function CoursePlayerComponent() {
                 }} />
               )}
               
-              {/* Autoplay Overlay */}
-              <AnimatePresence>
-                {autoplayCountdown !== null && (
-                  <motion.div 
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="absolute inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex flex-col items-center justify-center text-white"
-                  >
-                    <MonitorPlay className="w-16 h-16 text-slate-400 mb-6" />
-                    <h3 className="text-2xl font-medium mb-2">Up next: {nextLessonInfo?.title}</h3>
-                    <p className="text-slate-300 font-semibold mb-8 flex items-center gap-2">
-                      <Timer className="w-5 h-5 text-slate-400" /> Playing in {autoplayCountdown} seconds
-                    </p>
-                    <div className="flex gap-4">
-                      <HapticButton 
-                        onClick={() => { setAutoplayCountdown(0); }}
-                        className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 font-medium rounded-control shadow-raised transition-transform"
-                      >
-                        Play now
-                      </HapticButton>
-                      <HapticButton 
-                        onClick={() => { setAutoplayCountdown(null); }}
-                        className="px-6 py-3 bg-slate-700 hover:bg-slate-600 font-medium rounded-control transition-colors"
-                      >
-                        Cancel
-                      </HapticButton>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
           )}
           <div className="page-frame page-frame--wide pb-16 pt-6 sm:pt-8">
@@ -731,8 +729,7 @@ export function CoursePlayerComponent() {
               <div className={hasWatch ? 'mt-8' : ''}>
                 <LessonChecklist
                   percent={lessonPct} rows={checklistRows} completed={!!lesson.completed} checking={checkingProgress}
-                  ready={!checkingProgress && blockers.length === 0} canClick={canMarkComplete}
-                  onComplete={() => markCompleteMutation.mutate()} completing={markCompleteMutation.isPending}
+                  ready={status === 'ready'} canClick={canMarkComplete} waitSeconds={blockers.length === 0 ? gate.left : 0}
                   next={nextLessonInfo ? { title: nextLessonInfo.title, onGo: () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) } : undefined}
                 />
               </div>
@@ -860,6 +857,22 @@ export function CoursePlayerComponent() {
           </div>
         </div>
 
+        {/* "Up next": always in view, above the action bar, with a way to cancel */}
+        <AnimatePresence>
+          {autoplayCountdown !== null && nextLessonInfo && (
+            <motion.div role="alertdialog" aria-live="polite" aria-label="Up next" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}
+              className="absolute inset-x-3 bottom-[4.5rem] z-40 mx-auto flex max-w-xl items-center gap-4 rounded-card border border-slate-200 bg-white p-4 shadow-floating dark:border-slate-700 dark:bg-slate-900">
+              <ProgressRing percent={Math.round(((5 - autoplayCountdown) / 5) * 100)} size={40} stroke={4} decorative />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-slate-500">Lesson complete. Up next in {autoplayCountdown} seconds</p>
+                <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{nextLessonInfo.title}</p>
+              </div>
+              <HapticButton onClick={() => setAutoplayCountdown(0)} className="inline-flex h-10 items-center rounded-control bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700">Play now</HapticButton>
+              <HapticButton onClick={() => setAutoplayCountdown(null)} className="inline-flex h-10 items-center rounded-control border border-slate-200 px-4 text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</HapticButton>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Actions: one slim row. A locked "Mark complete" explains itself in the same row. */}
         <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
           {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
@@ -896,7 +909,7 @@ export function CoursePlayerComponent() {
                 aria-describedby={!canMarkComplete ? 'mark-complete-hint' : undefined}
                 className="inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:cursor-not-allowed"
               >
-                {markCompleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> Mark complete</>}
+                {markCompleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : status === 'waiting' ? <><ProgressRing percent={Math.round((1 - gate.left / gate.total) * 100)} size={18} stroke={2.5} decorative /> Available in {clock(gate.left)}</> : <><CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> Mark complete</>}
               </HapticButton>
             )}
 
@@ -905,7 +918,7 @@ export function CoursePlayerComponent() {
               title={!lesson.completed ? 'Finish this lesson to open the next one' : undefined}
               onClick={() => {
                 if (nextLessonInfo) navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
-                else navigate(`/courses/${courseId}`);
+                else navigate(`/courses/${courseId}/review`);
               }}
               className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${!lesson.completed ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}`}
             >
@@ -928,6 +941,32 @@ export function CoursePlayerComponent() {
           </>
         )}
       </div>
+
+      {/* Phone tools sheet: every tool with its name */}
+      <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} className="relative z-50 sm:hidden">
+        <DialogBackdrop className="fixed inset-0 bg-black/50" />
+        <div className="fixed inset-x-0 bottom-0">
+          <DialogPanel className="rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-slate-900">
+            <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-medium text-slate-900 dark:text-white">Lesson tools</h2><button onClick={() => setToolsOpen(false)} aria-label="Close tools" className="inline-flex h-10 w-10 items-center justify-center rounded-control text-slate-500"><X className="h-5 w-5" /></button></div>
+            <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+              {([
+                { icon: Lightbulb, label: 'Ask Soomy', hint: 'Ask a question about this lesson', on: () => setSidePanel('ai') },
+                { icon: StickyNote, label: 'Notes', hint: 'Your private notes for this lesson', on: () => setSidePanel('notes') },
+                { icon: MessageCircle, label: 'Q&A', hint: 'Questions and answers from learners', on: () => setSidePanel('discussion') },
+                { icon: Flag, label: 'Feedback', hint: 'Tell us what to improve', on: () => setSidePanel('feedback') },
+                { icon: theme === 'dark' ? Sun : Moon, label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: 'Change the colour theme', on: () => toggleTheme() },
+              ] as const).map(t => (
+                <li key={t.label}>
+                  <button onClick={() => { t.on(); setToolsOpen(false); }} className="flex min-h-[56px] w-full items-center gap-4 text-left">
+                    <t.icon className="h-5 w-5 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden={true} />
+                    <span><span className="block text-sm font-medium text-slate-900 dark:text-white">{t.label}</span><span className="block text-xs text-slate-500">{t.hint}</span></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </DialogPanel>
+        </div>
+      </Dialog>
 
       {/* Side Panels */}
       <div className="flex shrink-0 z-40 lg:z-10 absolute lg:relative inset-0 lg:inset-auto pointer-events-none lg:pointer-events-auto">

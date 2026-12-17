@@ -149,7 +149,10 @@ export function DiscussionPanel({ lessonId, hasVideo = false, ask = null }: { le
     <div className="flex flex-col h-full">
       <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
         <MessageCircle className="w-4 h-4 text-slate-500" />
-        <h4 className="font-medium text-sm text-slate-900 dark:text-white">Lesson Q&amp;A</h4>
+        <div>
+          <h4 className="font-medium text-sm text-slate-900 dark:text-white">Lesson Q&amp;A</h4>
+          <p className="text-xs text-slate-500">Visible to all learners in this course</p>
+        </div>
       </div>
       {timedCount > 0 && (
         <div role="group" aria-label="Order questions" className="flex items-center gap-1 border-b border-slate-200 px-4 py-2 dark:border-slate-800">
@@ -217,7 +220,7 @@ export function DiscussionPanel({ lessonId, hasVideo = false, ask = null }: { le
             ref={composerRef}
             value={message}
             onChange={e => setMessage(e.target.value)}
-            placeholder="Ask a question about this lesson..."
+            placeholder="Ask a question about this lesson..." aria-label="Your question. Visible to all learners in this course."
             rows={2}
             className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:border-indigo-500"
           />

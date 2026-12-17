@@ -6,7 +6,7 @@ import { toast } from '../../lib/toast';
 import { isAnswered, answeredCount, type QuizAnswer } from '../../lib/quizFlow';
 
 type Answers = Record<string, QuizAnswer>;
-interface Result { score: number; passed: boolean; credentialId?: string | null; review?: any[] }
+interface Result { score: number; passed: boolean; credentialId?: string | null; review?: any[]; bestScore?: number; pointsAwarded?: number; certificateNote?: string | null }
 
 interface Props {
   quizId: string;
@@ -40,12 +40,14 @@ export function QuizRunner({ quizId, onBack, backLabel = 'Back', onReturn, retur
   const [expiresAt, setExpiresAt] = useState<Date | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
+  // The best score from every earlier attempt: a retake can only improve it.
+  const [priorBest, setPriorBest] = useState<number | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    academyAPI.quizzes.get(quizId).then((res: any) => { if (alive) { setQuiz(res.quiz); setQuestions(res.questions || []); } })
+    academyAPI.quizzes.get(quizId).then((res: any) => { if (alive) { setQuiz(res.quiz); setQuestions(res.questions || []); setPriorBest((res.attempts || []).length ? Number(res.bestScore ?? Math.max(...res.attempts.map((a: any) => Number(a.score) || 0))) : null); } })
       .catch((e: any) => { if (alive) setError(e.message || 'Failed to load quiz'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -73,8 +75,10 @@ export function QuizRunner({ quizId, onBack, backLabel = 'Back', onReturn, retur
     try {
       setSubmitting(true);
       const res: any = await academyAPI.quizzes.submit(quizId, answers as any, sessionId);
-      const r: Result = { score: res.score, passed: res.passed, credentialId: res.credentialId, review: res.review };
+      const best = Math.max(Number(res.bestScore) || 0, res.score, priorBest ?? 0);
+      const r: Result = { score: res.score, passed: res.passed, credentialId: res.credentialId, review: res.review, bestScore: best, pointsAwarded: res.pointsAwarded, certificateNote: !res.credentialId && res.certificate?.state && res.certificate.state !== 'issued' && res.certificate.state !== 'have' ? res.certificate.message : null };
       setResult(r);
+      setPriorBest(best);
       if (res.credentialId) toast.success('Certificate earned');
       onSubmitted?.(r);
     } catch (e: any) { toast.error(e.message || 'Failed to submit quiz'); } finally { setSubmitting(false); }
@@ -138,7 +142,9 @@ export function QuizRunner({ quizId, onBack, backLabel = 'Back', onReturn, retur
         <>
           <div className={`${card} mb-8 p-8 text-center`}>
             <h2 className={`mb-2 text-2xl font-medium ${result.passed ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>{result.passed ? 'You passed' : 'Not passed yet'}</h2>
-            <p className="mb-6 text-slate-600 dark:text-slate-400">Your score <span className="tabular text-slate-900 dark:text-white">{result.score}%</span>, required <span className="tabular">{quiz.passing_score}%</span></p>
+            <p className="mb-6 text-slate-600 dark:text-slate-400">This attempt <span className="tabular text-slate-900 dark:text-white">{result.score}%</span>, required <span className="tabular">{quiz.passing_score}%</span>{result.bestScore !== undefined && <> · Best score kept <span className="tabular text-slate-900 dark:text-white">{result.bestScore}%</span></>}</p>
+            {!!result.pointsAwarded && <p className="mb-4 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200">+{result.pointsAwarded} points</p>}
+            {result.certificateNote && <p className="mx-auto mb-6 max-w-md text-sm text-slate-600 dark:text-slate-400">{result.certificateNote}</p>}
             {result.credentialId && (
               <div className="mx-auto mb-6 flex max-w-md items-center justify-center gap-3 rounded-control border border-slate-200 px-5 py-4 dark:border-slate-700">
                 <Award className="h-5 w-5 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" />
@@ -147,7 +153,7 @@ export function QuizRunner({ quizId, onBack, backLabel = 'Back', onReturn, retur
             )}
             <div className="flex flex-wrap justify-center gap-3">
               <HapticButton onClick={() => onReturn(quiz)} className="min-h-[44px] rounded-control bg-indigo-600 px-6 font-medium text-white hover:bg-indigo-700">{returnLabel}</HapticButton>
-              {!result.passed && <HapticButton onClick={reset} className="min-h-[44px] rounded-control border border-slate-200 bg-white px-6 font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Try again</HapticButton>}
+              <HapticButton onClick={reset} className="min-h-[44px] rounded-control border border-slate-200 bg-white px-6 font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">{result.passed ? 'Retake to improve your score' : 'Try again'}</HapticButton>
             </div>
           </div>
           {result.review && result.review.length > 0 && (
@@ -182,6 +188,7 @@ export function QuizRunner({ quizId, onBack, backLabel = 'Back', onReturn, retur
             {quiz.time_limit_minutes && <li>{quiz.time_limit_minutes} minutes</li>}
             {quiz.max_attempts && <li>{quiz.max_attempts} attempts at most</li>}
             <li>Pass mark {quiz.passing_score}%</li>
+            <li>You can retake it. Your best score is kept.{priorBest !== null ? ` Best so far: ${priorBest}%.` : ''}</li>
           </ul>
           <HapticButton onClick={start} disabled={submitting || n === 0} className="mx-auto flex min-h-[48px] min-w-[200px] items-center justify-center gap-3 rounded-control bg-indigo-600 px-8 text-base font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-60">
             {submitting ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : 'Start quiz'}

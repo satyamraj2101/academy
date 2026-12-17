@@ -8,6 +8,7 @@ import { HapticButton, playPremiumHapticSound, hapticSettings } from './componen
 import { AcademyProvider, useAcademy } from './academy/context';
 import { AuthDialogProvider, AuthRoute, useAuthDialog } from './academy/AuthDialog';
 import { CookieConsentBanner, getStoredCookieConsent } from './components/CookieConsent';
+import { AccountMenu } from './components/AccountMenu';
 import { SpotLogoLight, SpotLogoDark } from './components/SpotLogo';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { NotificationBell } from './components/NotificationBell';
@@ -34,6 +35,8 @@ const CoursePlayerComponent = lazy(() => import('./pages/academy/CoursePlayer').
 const PreviewLessonComponent = lazy(() => import('./pages/academy/PreviewLesson').then(m => ({ default: m.PreviewLessonComponent })));
 const QuizPlayerComponent = lazy(() => import('./pages/academy/QuizPlayer').then(m => ({ default: m.QuizPlayerComponent })));
 const CertificationsComponent = lazy(() => import('./pages/academy/Certifications').then(m => ({ default: m.CertificationsComponent })));
+const WalletComponent = lazy(() => import('./pages/academy/Wallet').then(m => ({ default: m.WalletComponent })));
+const CourseReviewComponent = lazy(() => import('./pages/academy/CourseReview').then(m => ({ default: m.CourseReviewComponent })));
 const DashboardComponent = lazy(() => import('./pages/academy/Dashboard').then(m => ({ default: m.DashboardComponent })));
 const LeaderboardComponent = lazy(() => import('./pages/academy/Leaderboard').then(m => ({ default: m.LeaderboardComponent })));
 const PeerReviewsComponent = lazy(() => import('./pages/academy/PeerReviews').then(m => ({ default: m.PeerReviewsComponent })));
@@ -188,9 +191,7 @@ function AppLayout() {
                   {user ? (
                     <>
                       <NotificationBell />
-                      <HapticButton onClick={handleLogout} className="px-3 py-1.5 text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors">
-                        Sign out
-                      </HapticButton>
+                      <AccountMenu user={user} onLogout={handleLogout} />
                     </>
                   ) : (
                     <>
@@ -244,6 +245,7 @@ function AppLayout() {
                     )}
                     <HapticButton onClick={() => handlePageNavigation('courses')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><BookOpen className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Courses</HapticButton>
                     <HapticButton onClick={() => handlePageNavigation('certifications')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><Award className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Certifications</HapticButton>
+                    {user && <HapticButton onClick={() => handlePageNavigation('wallet')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><User className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Wallet and referrals</HapticButton>}
                     <HapticButton onClick={() => handlePageNavigation('help')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><LifeBuoy className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Help and contact</HapticButton>
                     
                     {user ? (
@@ -272,6 +274,8 @@ function AppLayout() {
                 <Route path="/" element={<AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} />} />
                 <Route path="/courses" element={<CoursesComponent onOpenProposalModal={openProposalModal} />} />
                 <Route path="/courses/:id" element={<CourseDetailComponent />} />
+                <Route path="/courses/:id/review" element={<ProtectedRoute><CourseReviewComponent /></ProtectedRoute>} />
+                <Route path="/wallet" element={<ProtectedRoute><WalletComponent /></ProtectedRoute>} />
                 <Route path="/preview/:lessonId" element={<PreviewLessonComponent />} />
                 <Route path="/course-player/:courseId/lesson/:lessonId" element={<ProtectedRoute><CoursePlayerComponent /></ProtectedRoute>} />
                 <Route path="/quiz-player/:id" element={<ProtectedRoute><QuizPlayerComponent /></ProtectedRoute>} />
