@@ -581,3 +581,7 @@ body {
    lesson reader keeps its own type. */
 .academy-ui :where(h1, h2, h3, h4):not(.reader-prose *) { font-family: var(--font-sans); letter-spacing: -0.02em; }
 
+
+/* While the cookie banner is open the footer keeps room under its last row, so the Help links are never covered. */
+body.cookie-banner-open footer { padding-bottom: 15rem; }
+@media (min-width: 768px) { body.cookie-banner-open footer { padding-bottom: 13rem; } }

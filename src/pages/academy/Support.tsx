@@ -111,7 +111,7 @@ export function SupportComponent({ onOpenProposalModal }: { onOpenProposalModal:
           <input
             type="search" value={search} aria-label="Search answers" placeholder="Search answers"
             onChange={e => { setSearch(e.target.value); setOpenFaq(null); }}
-            className="min-h-[56px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 text-base text-slate-900 shadow-raised outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
+            className="min-h-[56px] w-full rounded-control border border-strong bg-surface pl-12 pr-4 text-base text-ink shadow-raised outline-none placeholder:text-muted focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
           />
         </div>
       </PageBand>

@@ -148,7 +148,7 @@ export function CertificationsComponent() {
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" strokeWidth={1.5} aria-hidden="true" />
           <input
             id="credential" type="text" value={credentialId} onChange={e => setCredentialId(e.target.value)} placeholder="Paste your certificate code"
-            className="min-h-[52px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 font-mono text-sm text-slate-900 outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
+            className="min-h-[52px] w-full rounded-control border border-strong bg-surface pl-12 pr-4 font-mono text-sm text-ink outline-none placeholder:text-muted focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
           />
         </div>
         <button type="submit" disabled={verifying} className="flex min-h-[52px] min-w-[96px] items-center justify-center rounded-control bg-sky-400 px-5 text-sm font-medium text-[#0a255c] transition-colors hover:bg-sky-300 disabled:opacity-60">

@@ -25,7 +25,7 @@ const BARE_LAYOUT_ROUTES = [
 ];
 
 import {
-  Menu, X, Volume2, VolumeX, Sun, Moon, User, Home, BookOpen, LayoutDashboard, Award, LifeBuoy
+  Menu, X, Volume2, VolumeX, Sun, Moon, User, Home, BookOpen, LayoutDashboard, Award, LifeBuoy, Search
 } from 'lucide-react';
 
 const AcademyHomeComponent = lazy(() => routeModules.home().then(m => ({ default: m.AcademyHomeComponent })));
@@ -81,6 +81,7 @@ function AppLayout() {
   };
 
   const activePage = getActivePageFromPath(location.pathname);
+  const searchFocused = new URLSearchParams(location.search).get('focus') === 'search';
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -173,24 +174,24 @@ function AppLayout() {
 
       {!isBareLayout && (
         <div className="fixed top-0 z-50 w-full flex flex-col">
-          <header className={`w-full border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
+          <header className={`w-full border-b border-line bg-surface/80 backdrop-blur-md supports-[not(backdrop-filter)]:bg-surface transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
             <div className="page-frame flex items-center justify-between z-10 relative">
               <HapticButton onClick={() => handlePageNavigation('/')} className="flex items-center gap-2">
                 <SpotLogoLight className="h-8 md:h-10 w-auto block dark:hidden" />
                 <SpotLogoDark className="h-8 md:h-10 w-auto hidden dark:block" />
-                <span className="ml-2 border-l border-slate-300 pl-3 text-sm text-slate-500 dark:border-slate-700">Academy</span>
+                <span className="ml-2 hidden border-l border-line pl-3 text-sm text-muted lg:inline">Academy</span>
               </HapticButton>
 
-              <div className="hidden lg:flex items-center gap-6">
-                <nav className="flex items-center gap-2">
+              <div className="hidden md:flex items-center gap-3 lg:gap-6">
+                <nav className="flex items-center gap-1 whitespace-nowrap lg:gap-2">
                   {user && (
-                    <Link to="/dashboard" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'dashboard' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Dashboard</Link>
+                    <Link to="/dashboard" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'dashboard' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>My learning</Link>
                   )}
-                  <Link to="/courses" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'courses' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Courses</Link>
-                  <Link to="/certifications" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'certifications' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Certifications</Link>
-                  <Link to="/help" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'help' ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>Help</Link>
+                  <Link to="/courses" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'courses' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Catalogue</Link>
+                  <Link to="/certifications" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'certifications' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Certifications</Link>
+                  <Link to="/help" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'help' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Help</Link>
                   
-                  <div className="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-2" />
+                  <div className="w-px h-4 bg-line mx-1 lg:mx-2" />
                   
                   {authUnknown ? (
                     <AvatarBone className="mx-3 h-8 w-8" />
@@ -201,67 +202,67 @@ function AppLayout() {
                     </>
                   ) : (
                     <>
-                      <HapticButton onClick={() => openAuth('signin')} className="px-3 py-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors">Sign in</HapticButton>
-                      <HapticButton onClick={() => openAuth('signup')} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-control transition-colors">Sign up</HapticButton>
+                      <HapticButton onClick={() => openAuth('signin')} className="px-3 py-1.5 text-sm text-muted hover:text-ink transition-colors">Sign in</HapticButton>
+                      <HapticButton onClick={() => openAuth('signup')} className="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary text-sm font-medium rounded-control transition-colors">Sign up</HapticButton>
                     </>
                   )}
                 </nav>
 
                 <div className="flex items-center gap-2">
-                  <HapticButton onClick={toggleTheme} aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="p-2 border border-slate-200 dark:border-slate-800 rounded-control hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer">
-                    {themeMode === 'dark' ? <Moon className="w-4 h-4 text-slate-400" strokeWidth={1.5} /> : <Sun className="w-4 h-4 text-slate-500" strokeWidth={1.5} />}
+                  <HapticButton onClick={toggleTheme} aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="p-2 border border-line rounded-control hover:bg-surface-2 text-ink transition-colors cursor-pointer">
+                    {themeMode === 'dark' ? <Moon className="w-4 h-4 text-slate-400" strokeWidth={1.5} /> : <Sun className="w-4 h-4 text-muted" strokeWidth={1.5} />}
                   </HapticButton>
                 </div>
               </div>
 
               {/* Mobile menu trigger is handled by the bottom bar now, but we keep the theme toggle visible on top */}
-              <div className="lg:hidden flex items-center gap-2">
-                <HapticButton onClick={toggleTheme} aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="p-2.5 text-slate-700 dark:text-slate-200">
-                  {themeMode === 'dark' ? <Moon className="w-5 h-5 text-slate-400" strokeWidth={1.5} /> : <Sun className="w-5 h-5 text-slate-500" strokeWidth={1.5} />}
+              <div className="md:hidden flex items-center gap-2">
+                <HapticButton onClick={toggleTheme} aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className="p-2.5 text-ink">
+                  {themeMode === 'dark' ? <Moon className="w-5 h-5 text-slate-400" strokeWidth={1.5} /> : <Sun className="w-5 h-5 text-muted" strokeWidth={1.5} />}
                 </HapticButton>
               </div>
             </div>
           </header>
           
           <AnimatePresence>
-            <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} className="relative z-[60] lg:hidden">
+            <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} className="relative z-[60] md:hidden">
               <DialogBackdrop className="fixed inset-0 bg-black/40" />
               <div className="fixed inset-0 flex justify-end">
-                <DialogPanel className="relative flex w-full max-w-xs flex-col overflow-y-auto bg-slate-50 dark:bg-slate-950 shadow-floating h-full">
-                  <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800">
-                    <span className="font-medium text-slate-900 dark:text-white">Menu</span>
-                    <button type="button" onClick={() => setMobileMenuOpen(false)} className="p-2 text-slate-500 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800">
+                <DialogPanel className="relative flex w-full max-w-xs flex-col overflow-y-auto border-l border-line bg-raised shadow-floating h-full">
+                  <div className="flex items-center justify-between p-4 border-b border-line">
+                    <span className="font-medium text-ink">Menu</span>
+                    <button type="button" onClick={() => setMobileMenuOpen(false)} className="p-2 text-muted rounded-full hover:bg-surface-2">
                       <X className="h-6 w-6" aria-hidden="true" />
                     </button>
                   </div>
                   <div className="p-4 space-y-4">
                     {user && (
-                      <div className="pb-4 mb-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-indigo-400 flex items-center justify-center font-semibold">
+                      <div className="pb-4 mb-4 border-b border-line flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-surface-2 text-primary flex items-center justify-center font-semibold">
                           {user.fullName ? user.fullName.charAt(0).toUpperCase() : <User className="w-5 h-5" />}
                         </div>
                         <div>
-                          <p className="font-medium text-sm text-slate-900 dark:text-white">{user.fullName}</p>
-                          <p className="text-xs text-slate-500">{user.email}</p>
+                          <p className="font-medium text-sm text-ink">{user.fullName}</p>
+                          <p className="text-xs text-muted">{user.email}</p>
                         </div>
                       </div>
                     )}
                     {user && (
-                      <HapticButton onClick={() => handlePageNavigation('dashboard')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><LayoutDashboard className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Dashboard</HapticButton>
+                      <HapticButton onClick={() => handlePageNavigation('dashboard')} className="w-full p-3 bg-surface-2 text-sm font-medium text-ink rounded-control text-left flex items-center gap-3"><LayoutDashboard className="w-5 h-5 text-muted" strokeWidth={1.5} /> My learning</HapticButton>
                     )}
-                    <HapticButton onClick={() => handlePageNavigation('courses')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><BookOpen className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Courses</HapticButton>
-                    <HapticButton onClick={() => handlePageNavigation('certifications')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><Award className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Certifications</HapticButton>
-                    {user && <HapticButton onClick={() => handlePageNavigation('wallet')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><User className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Wallet and referrals</HapticButton>}
-                    <HapticButton onClick={() => handlePageNavigation('help')} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3"><LifeBuoy className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Help and contact</HapticButton>
+                    <HapticButton onClick={() => handlePageNavigation('courses')} className="w-full p-3 bg-surface-2 text-sm font-medium text-ink rounded-control text-left flex items-center gap-3"><BookOpen className="w-5 h-5 text-muted" strokeWidth={1.5} /> Catalogue</HapticButton>
+                    <HapticButton onClick={() => handlePageNavigation('certifications')} className="w-full p-3 bg-surface-2 text-sm font-medium text-ink rounded-control text-left flex items-center gap-3"><Award className="w-5 h-5 text-muted" strokeWidth={1.5} /> Certifications</HapticButton>
+                    <HapticButton onClick={() => handlePageNavigation('help')} className="w-full p-3 bg-surface-2 text-sm font-medium text-ink rounded-control text-left flex items-center gap-3"><LifeBuoy className="w-5 h-5 text-muted" strokeWidth={1.5} /> Help and contact</HapticButton>
+                    {user && <HapticButton onClick={() => handlePageNavigation('wallet')} className="w-full p-3 bg-surface-2 text-sm font-medium text-ink rounded-control text-left flex items-center gap-3"><User className="w-5 h-5 text-slate-500" strokeWidth={1.5} /> Wallet and referrals</HapticButton>}
                     
                     {user ? (
                       <>
-                        <HapticButton onClick={handleLogout} className="w-full p-3 text-sm font-medium text-slate-600 dark:text-slate-400 rounded-control text-left flex items-center gap-3 mt-8 border border-slate-200 dark:border-slate-800">Sign out</HapticButton>
+                        <HapticButton onClick={handleLogout} className="w-full p-3 text-sm font-medium text-muted rounded-control text-left flex items-center gap-3 mt-8 border border-strong">Sign out</HapticButton>
                       </>
                     ) : (
                       <>
-                        <HapticButton onClick={() => { setMobileMenuOpen(false); openAuth('signin'); }} className="w-full p-3 bg-slate-50 dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 rounded-control text-left flex items-center gap-3 mt-4">Sign in</HapticButton>
-                        <HapticButton onClick={() => { setMobileMenuOpen(false); openAuth('signup'); }} className="w-full p-3 bg-indigo-600 text-sm font-medium text-white rounded-control text-left flex items-center gap-3">Create account</HapticButton>
+                        <HapticButton onClick={() => { setMobileMenuOpen(false); openAuth('signin'); }} className="w-full p-3 bg-surface-2 text-sm font-medium text-ink rounded-control text-left flex items-center gap-3 mt-4">Sign in</HapticButton>
+                        <HapticButton onClick={() => { setMobileMenuOpen(false); openAuth('signup'); }} className="w-full p-3 bg-primary text-sm font-medium text-on-primary rounded-control text-left flex items-center gap-3">Create account</HapticButton>
                       </>
                     )}
                   </div>
@@ -313,36 +314,28 @@ function AppLayout() {
       </main>
 
       {!isBareLayout && (
-        <nav aria-label="Main" className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-slate-950/90 border-t border-slate-200 dark:border-slate-800 pb-safe z-50 flex items-center justify-around px-2 pt-2 pb-2">
-          {/* While we do not yet know who is signed in, the first slot is Home (right for everyone) and the last is a placeholder, never "Sign in". */}
+        <nav aria-label="Main" className="md:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur-md border-t border-line pb-safe z-50 flex items-center justify-around px-2 pt-2 pb-2">
+          {/* Four labelled items. While we do not yet know who is signed in, "Me" is a placeholder, never "Sign in":
+              the Me item opens the menu, where sign in, sign out, certifications and help live. */}
           {([
-            ...(user ? [{ page: 'dashboard' as const, to: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard }] : [{ page: 'academy' as const, to: '/', label: 'Home', Icon: Home }]),
-            { page: 'courses' as const, to: '/courses', label: 'Courses', Icon: BookOpen },
-            { page: 'certifications' as const, to: '/certifications', label: 'Certs', Icon: Award },
-            { page: 'help' as const, to: '/help', label: 'Help', Icon: LifeBuoy },
-          ]).map(({ page, to, label, Icon }) => {
-            const on = activePage === page;
-            return (
-              <Link key={page} to={to} aria-current={on ? 'page' : undefined} onClick={() => { playPremiumHapticSound('click'); setMobileMenuOpen(false); }} className={`flex flex-col items-center p-2 rounded-control transition-colors ${on ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-                <Icon className="w-5 h-5 mb-1" />
-                <span className="text-xs font-medium">{label}</span>
-              </Link>
-            );
-          })}
+            { id: 'home', to: '/', label: 'Home', Icon: Home, on: activePage === 'academy' },
+            { id: 'learn', to: user ? '/dashboard' : '/courses', label: 'Learn', Icon: BookOpen, on: user ? activePage === 'dashboard' || (activePage === 'courses' && !searchFocused) : activePage === 'courses' && !searchFocused },
+            { id: 'search', to: '/courses?focus=search', label: 'Search', Icon: Search, on: activePage === 'courses' && searchFocused },
+          ]).map(({ id, to, label, Icon, on }) => (
+            <Link key={id} to={to} aria-current={on ? 'page' : undefined} onClick={() => { playPremiumHapticSound('click'); setMobileMenuOpen(false); }} className={`flex min-h-[44px] min-w-[64px] flex-col items-center p-2 rounded-control transition-colors ${on ? 'text-primary' : 'text-muted hover:text-ink'}`}>
+              <Icon className="w-5 h-5 mb-1" strokeWidth={on ? 2 : 1.5} aria-hidden="true" />
+              <span className="text-xs font-medium">{label}</span>
+            </Link>
+          ))}
           {authUnknown ? (
-            <div className="flex flex-col items-center p-2" aria-hidden="true">
+            <div className="flex min-h-[44px] min-w-[64px] flex-col items-center p-2" aria-hidden="true">
               <AvatarBone className="mb-1 h-5 w-5" />
-              <span className="h-[11px] w-8 rounded bg-slate-200 motion-safe:animate-pulse dark:bg-slate-800" />
+              <span className="h-3 w-6 rounded bg-slate-200 motion-safe:animate-pulse dark:bg-slate-800" />
             </div>
-          ) : user ? (
-            <button onClick={() => setMobileMenuOpen(true)} className="flex flex-col items-center p-2 rounded-control transition-colors text-slate-500 hover:text-slate-900 dark:hover:text-white">
-              <Menu className="w-5 h-5 mb-1" />
-              <span className="text-xs font-medium">More</span>
-            </button>
           ) : (
-            <button onClick={() => openAuth('signin')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'login' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-              <User className="w-5 h-5 mb-1" />
-              <span className="text-xs font-medium">Sign in</span>
+            <button type="button" onClick={() => setMobileMenuOpen(true)} aria-haspopup="dialog" className={`flex min-h-[44px] min-w-[64px] flex-col items-center p-2 rounded-control transition-colors ${mobileMenuOpen ? 'text-primary' : 'text-muted hover:text-ink'}`}>
+              <User className="w-5 h-5 mb-1" strokeWidth={1.5} aria-hidden="true" />
+              <span className="text-xs font-medium">Me</span>
             </button>
           )}
         </nav>
@@ -372,7 +365,7 @@ function AppLayout() {
       </Dialog>
 
       {!isBareLayout && (
-        <footer className="z-10 mt-10 w-full border-t border-slate-200 bg-slate-50 pb-24 pt-12 dark:border-slate-800 dark:bg-slate-950 lg:pb-10">
+        <footer className="z-10 mt-10 w-full border-t border-slate-200 bg-slate-50 pb-24 pt-12 dark:border-slate-800 dark:bg-slate-950 md:pb-10">
           <div className="page-frame">
             <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
               <div className="max-w-xs">
