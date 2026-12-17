@@ -11,9 +11,9 @@ import { CommunityHub } from '../../components/CommunityHub';
 import { useAuthDialog } from '../../academy/AuthDialog';
 import { JourneySteps } from '../../components/JourneySteps';
 import { CourseCard } from '../../components/CourseCard';
+import { catalogCounts, pluralise, resumeCandidate, starterCourses } from '../../lib/courseMeta';
 import { courseListQuery } from '../../lib/routeLoaders';
 import { queryClient } from '../../lib/queryClient';
-import { catalogCounts, pluralise, resumeCandidate, starterCourses } from '../../lib/courseMeta';
 
 const JOURNEY_STEPS = [
   { icon: UserPlus, title: 'Enroll', desc: 'Pick a course from the catalog. Many start with the basics, so you need no CLM background.' },

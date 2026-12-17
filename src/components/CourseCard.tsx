@@ -1,10 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Clock, Eye, Layers, Lock, Star } from 'lucide-react';
+import { CheckCircle2, Clock, Eye, Layers, Lock, Star } from 'lucide-react';
 import { CourseThumbnail } from './CourseThumbnail';
 import { useAcademy } from '../academy/context';
 import { useAuthDialog } from '../academy/AuthDialog';
 import { academyAPI } from '../academy/api';
-import { courseHref, clmPlatforms, formatDuration, ownership, ownershipLabel } from '../lib/courseMeta';
+import { courseHref, clmPlatforms, formatDuration, continueLabel, ownership } from '../lib/courseMeta';
 
 export function formatPrice(cents: number): string {
   return cents > 0 ? `$${(cents / 100).toLocaleString()}` : 'Free';
@@ -39,7 +39,7 @@ export function courseBadge(course: any): string | null {
  * good is it, how long, how much. Enroll goes straight to checkout (or sign up first). The whole card is also one link to the
  * course page, and Preview opens the side panel, neither nested inside the other.
  */
-export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: { course: any; onPreview?: (course: any) => void; layout?: 'grid' | 'list'; enrollment?: { progress_percent?: number | null } | null }) {
+export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: { course: any; onPreview?: (course: any) => void; layout?: 'grid' | 'list'; enrollment?: { progress_percent?: number | null; lessons_done?: number | null; lessons_total?: number | null } | null }) {
   const navigate = useNavigate();
   const { user } = useAcademy();
   const { openAuth } = useAuthDialog();
@@ -48,6 +48,8 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
   const platforms = clmPlatforms(course.platforms);
   const duration = formatDuration(course.duration);
   const owned = ownership(enrollment);
+  // The lesson the student is on: lessons open in order, so it is the one after the lessons they have finished.
+  const lessonNo = enrollment && Number(enrollment.lessons_total) > 0 ? Math.min(Number(enrollment.lessons_done) || 0, Number(enrollment.lessons_total) - 1) + 1 : null;
   const href = courseHref(course);
   const list = layout === 'list';
 
@@ -71,7 +73,7 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
       <div className={`relative shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800 ${list ? 'aspect-[16/9] sm:aspect-auto sm:w-[340px]' : 'aspect-[16/9]'}`}>
         <CourseThumbnail imageUrl={course.image_url} title={course.title} category={course.category} />
         {badge && (
-          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-[#0a255c] shadow-rest">{badge}</span>
+          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-primary shadow-rest">{badge}</span>
         )}
       </div>
 
@@ -112,14 +114,16 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
               <div role="progressbar" aria-label={`Your progress in ${course.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={owned.percent} className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div className="h-full rounded-full bg-sky-500" style={{ width: `${owned.percent}%` }} />
               </div>
-              <span className="tabular text-xs text-slate-600 dark:text-slate-400">{owned.kind === 'review' ? 'Completed' : `${owned.percent}%`}</span>
+              {owned.kind === 'review'
+                ? <span className="inline-flex items-center gap-1 text-xs font-medium text-success"><CheckCircle2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Completed</span>
+                : <span className="tabular text-xs text-muted">{owned.percent}%</span>}
             </div>
             <button
               type="button"
               onClick={openOwned}
-              className="relative z-10 min-h-[40px] w-full rounded-control bg-[#0a255c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#071b45] active:scale-[0.98] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300"
+              className="relative z-10 min-h-[40px] w-full rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
             >
-              {ownershipLabel(owned)}
+              {continueLabel(owned, lessonNo)}
             </button>
           </div>
         ) : (
