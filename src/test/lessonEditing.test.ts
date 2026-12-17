@@ -58,3 +58,20 @@ describe('a save over a newer save (R6)', () => {
     expect((await save(SATYAM, { sections: text('second') })).status).toBe(200);
   });
 });
+
+describe('lesson save errors', () => {
+  it('refuses a block too long for one row, in plain words, and keeps the lesson as it was', async () => {
+    await save(ADITYA, { sections: text('keep me') });
+    const r = await save(ADITYA, { sections: text('x'.repeat(900_001)) });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/too long to save/);
+    expect((h.sqlite.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = 'L1'").get() as any).content).toBe('keep me');
+  });
+  it('says what the database said when a save fails, not only that it failed', async () => {
+    h.sqlite.exec('DROP TABLE academy_lesson_versions');
+    await save(ADITYA, { sections: text('first') }).catch(() => null);
+    const r = await save(ADITYA, { sections: text('second') });
+    expect(r.status).toBe(500);
+    expect(r.body.error).toMatch(/^Failed to save lesson content: .+/);
+  });
+});

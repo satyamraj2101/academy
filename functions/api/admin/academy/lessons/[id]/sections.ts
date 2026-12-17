@@ -9,6 +9,8 @@ interface Env {
   CF_ACCESS_TEAM_DOMAIN?: string;
 }
 
+const MAX_BLOCK_CHARS = 900_000;
+
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 // Replaces the entire set of sections for a lesson in one atomic batch —
@@ -31,6 +33,10 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
   try {
     const data = await request.json() as { sections: Array<{ section_type: string; content: string; is_mandatory?: boolean }>; baseAt?: string; force?: boolean };
     const sections = (data.sections || []).map(s => ({ ...s }));
+
+    // One block is stored in one database row, which holds about 1 MB: say so plainly instead of failing later.
+    const tooBig = sections.find(x => String(x.content ?? '').length > MAX_BLOCK_CHARS);
+    if (tooBig) return errorResponse(`A ${tooBig.section_type || 'content'} block is too long to save (${String(tooBig.content).length.toLocaleString('en-US')} characters; the limit is ${MAX_BLOCK_CHARS.toLocaleString('en-US')}). Split it into two blocks.`, 400);
 
     // Exercises are checked here too, so a bad one cannot reach students however it was saved; the stored form is the cleaned one.
     for (const s of sections) {
@@ -60,6 +66,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     return corsResponse({ success: true, count: sections.length });
   } catch (err: any) {
     console.error('Failed to replace sections:', err);
-    return errorResponse('Failed to save lesson content', 500);
+    // The reason goes back to the editor (an admin), shortened; it holds no secret, only what the database said, so a failure can be reported and fixed.
+    const why = String(err?.cause?.message || err?.message || '').replace(/\s+/g, ' ').slice(0, 200);
+    return errorResponse(why ? `Failed to save lesson content: ${why}` : 'Failed to save lesson content', 500);
   }
 };
