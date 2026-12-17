@@ -31,3 +31,8 @@ export function useVideoClock(): VideoClock {
 }
 
 export const requestSeek = (detail: { lessonId: string; time: number; videoId?: string | null }) => window.dispatchEvent(new CustomEvent(SEEK_VIDEO, { detail }));
+
+/** A command for the lesson video from outside it (the page's keyboard shortcuts). detail: { lessonId, cmd: 'toggle' | 'skip', seconds? } */
+export const PLAYER_COMMAND = 'academy:player-command';
+export type PlayerCommand = { lessonId: string; cmd: 'toggle' } | { lessonId: string; cmd: 'skip'; seconds: number };
+export const sendPlayerCommand = (detail: PlayerCommand) => window.dispatchEvent(new CustomEvent(PLAYER_COMMAND, { detail }));

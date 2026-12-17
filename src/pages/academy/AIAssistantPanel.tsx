@@ -97,7 +97,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
         </div>
         <div>
           <h3 className="font-medium text-white text-sm">Ask Soomy</h3>
-          <p className="text-[11px] text-indigo-200">Your study helper for {lessonTitle}</p>
+          <p className="text-xs text-indigo-200">Your study helper for {lessonTitle}</p>
         </div>
       </div>
 

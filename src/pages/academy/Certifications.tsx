@@ -76,8 +76,8 @@ function CertificationCard({ cert, courses, enrollments, signedIn }: { cert: any
               {r.done ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={1.75} aria-hidden="true" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
               <span>Complete{' '}
                 {r.course
-                  ? <Link to={`/courses/${r.course.id}`} className="font-medium text-[#0a255c] hover:underline dark:text-sky-300">{r.title}</Link>
-                  : <Link to={`/courses?q=${encodeURIComponent(r.title)}`} className="font-medium text-[#0a255c] hover:underline dark:text-sky-300">{r.title}</Link>}
+                  ? <Link to={`/courses/${r.course.id}`} className="font-medium text-link hover:underline dark:text-sky-300">{r.title}</Link>
+                  : <Link to={`/courses?q=${encodeURIComponent(r.title)}`} className="font-medium text-link hover:underline dark:text-sky-300">{r.title}</Link>}
                 {r.done && <span className="ml-1 text-emerald-700 dark:text-emerald-400">(done)</span>}
               </span>
             </li>

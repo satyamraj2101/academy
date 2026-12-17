@@ -325,7 +325,7 @@ function AppLayout() {
             return (
               <Link key={page} to={to} aria-current={on ? 'page' : undefined} onClick={() => { playPremiumHapticSound('click'); setMobileMenuOpen(false); }} className={`flex flex-col items-center p-2 rounded-control transition-colors ${on ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
                 <Icon className="w-5 h-5 mb-1" />
-                <span className="text-[11px] font-medium">{label}</span>
+                <span className="text-xs font-medium">{label}</span>
               </Link>
             );
           })}
