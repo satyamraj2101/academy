@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import { PlayerSkeleton, LessonAreaSkeleton } from '../../components/skeletons';
+import { lessonQuery } from '../../lib/routeLoaders';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
 import { Dialog, DialogPanel, DialogBackdrop } from '@headlessui/react';
@@ -13,7 +15,7 @@ import { Flag,
   Loader2, ArrowLeft, CheckCircle2, PlayCircle, FileText, ChevronRight,
   ChevronLeft, ChevronDown, ChevronUp, StickyNote, X,
   AlertCircle, CheckCheck, Lightbulb, Menu, MessageCircle, Sun, Moon,
-  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock, Ellipsis
+  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock, Ellipsis, PanelLeftClose, PanelLeftOpen, ListTree, Keyboard
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { LESSON_PROSE, MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
@@ -30,16 +32,28 @@ import { OPEN_VIDEO_QUESTION } from '../../components/video/InteractiveVideoPlay
 import { SUMMARY_BLOCK, summaryFileName, summaryHtml, summaryOf } from '../../../functions/api/academy/_lessonSummary';
 import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
 import { LessonFeedback } from './LessonFeedback';
-import { ASK_IN_QA, requestSeek } from '../../lib/videoClock';
+import { ASK_IN_QA, requestSeek, sendPlayerCommand } from '../../lib/videoClock';
+import { SectionFrame } from '../../components/player/SectionFrame';
+import { ShortcutsDialog } from '../../components/player/ShortcutsDialog';
+import { BookmarkList } from '../../components/player/BookmarkList';
+import { finishFirstText, loadOutlineOpen, loadSpeed, nextUnlocksIn, saveOutlineOpen, saveSpeed, sectionMinutes, shortcutFor, type SectionKind } from '../../lib/playerPrefs';
 import { AIAssistantPanel } from './AIAssistantPanel';
+import { useStudyAids } from '../../components/studyAids/useStudyAids';
+import { LastTimeCard, LessonRecap } from '../../components/studyAids/StudyAidParts';
+import { onAskSoomy } from '../../lib/studyAids';
+import { AskAboutThis } from '../../components/soomy/AskAboutThis';
+import { SoomyBottomSheet } from '../../components/soomy/SoomyBottomSheet';
+import { useIsDesktop, useSlashOpensSoomy } from '../../components/soomy/useSoomy';
+import type { SoomySeed } from '../../components/soomy/SoomyChat';
 import { useTheme } from '../../hooks/useTheme';
+import { stripModulePrefix } from '../../lib/courseMeta';
 
 // A lesson tool in the header: an icon, with its name beside it on wide screens.
 function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { icon: React.ComponentType<{ className?: string; strokeWidth?: number; 'aria-hidden'?: boolean }>; label: string; active: boolean; onClick: () => void; className?: string }) {
   return (
     <button
       onClick={onClick} aria-pressed={active} aria-label={label} title={label}
-      className={`inline-flex items-center justify-center gap-1.5 h-9 min-w-9 px-2 @4xl:px-2.5 rounded-control text-[13px] font-medium transition-colors ${active ? 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-11 min-w-11 px-2 @4xl:px-2.5 rounded-control text-[13px] font-medium transition-colors ${active ? 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
     >
       <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden={true} />
       <span className="hidden @4xl:inline">{label}</span>
@@ -47,6 +61,7 @@ function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { ic
   );
 }
 
+const FRAME_KIND: Record<string, SectionKind> = { video: 'video', image: 'image', ppt: 'slides', quiz: 'quiz', assignment: 'assignment', exercise: 'exercise' };
 const parseContentId = (content: string | null | undefined, key: string): string => { try { return String(JSON.parse(content || '{}')[key] || ''); } catch { return ''; } };
 
 /** Scrolls the lesson's own scroll area so an element sits at the top, whatever else the page is doing. */
@@ -58,7 +73,6 @@ function scrollToId(id: string) {
 }
 
 /** "Module 1: Requirements" shown under a "Module 1" label would repeat itself: drop the leading label from the title. */
-const plainModuleTitle = (t: string) => String(t || '').replace(/^\s*module\s*\d+\s*[:.\-\u2013\u2014]\s*/i, '');
 
 export function CoursePlayerComponent() {
   const { courseId, lessonId } = useParams();
@@ -68,6 +82,10 @@ export function CoursePlayerComponent() {
 
   const [collapsedModules, setCollapsedModules] = useState<Set<string>>(new Set());
   const [sidePanel, setSidePanel] = useState<'none' | 'notes' | 'discussion' | 'ai' | 'feedback'>('none');
+  const [soomySeed, setSoomySeed] = useState<SoomySeed | null>(null);
+  const isDesktop = useIsDesktop();
+  useSlashOpensSoomy(() => setSidePanel('ai'));
+  const askAbout = (selection: string) => { setSoomySeed({ question: 'Can you explain this part?', selection, nonce: Date.now() }); setSidePanel('ai'); };
   const [notes, setNotes] = useState('');
   const [selectedAnswer, setSelectedAnswer] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -75,6 +93,11 @@ export function CoursePlayerComponent() {
   const [gate, setGate] = useState({ left: 1, total: 1 });
   const engagedEnough = gate.left <= 0;
   const [toolsOpen, setToolsOpen] = useState(false);
+  // At 1280 px and up the outline is a column the learner can fold away; below that it is a drawer.
+  const [outlineOpen, setOutlineOpen] = useState(loadOutlineOpen);
+  const toggleOutline = () => setOutlineOpen(o => { saveOutlineOpen(!o); return !o; });
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [bookmarkSignal, setBookmarkSignal] = useState(0);
   const [theaterMode, setTheaterMode] = useState(false);
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
   const [readFraction, setReadFraction] = useState(0);
@@ -82,6 +105,10 @@ export function CoursePlayerComponent() {
   const [quizOpen, setQuizOpen] = useState<string | null>(null);
   // "Ask in Q&A" in the player opens the panel with the video's current moment attached.
   const [qaAsk, setQaAsk] = useState<AskMoment | null>(null);
+  // Approved AI study aids for this lesson (recap, recall questions, hints, "Last time"). None approved = nothing shown.
+  const studyAids = useStudyAids(lessonId);
+  // "Still confused? Ask Soomy": the quiz explanation hands its question over here; the panel opens with the question typed in the box, not sent.
+  useEffect(() => onAskSoomy(d => { setSoomySeed({ question: d.question, nonce: Date.now() }); setSidePanel('ai'); }), []);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
@@ -107,8 +134,7 @@ export function CoursePlayerComponent() {
 
   // Queries
   const { data: lessonData, isLoading: lessonLoading, error: lessonError } = useQuery({
-    queryKey: ['lesson', lessonId],
-    queryFn: () => academyAPI.lessons.get(lessonId!),
+    ...lessonQuery(lessonId!),
     enabled: !!lessonId && !!user,
   });
 
@@ -321,22 +347,36 @@ export function CoursePlayerComponent() {
   const curModuleIndex = modules.findIndex((m: any) => (m.lessons || []).some((l: any) => l.id === lessonId));
   const curModule = curModuleIndex >= 0 ? modules[curModuleIndex] : null;
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts: space and the arrows drive the video, N jumps to the next section, B bookmarks, / opens Ask Soomy, ? lists them.
+  // Only while the picture itself is not focused (it handles its own keys) and never while typing.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing in an input or textarea
-      if (['TEXTAREA', 'INPUT'].includes((e.target as HTMLElement).tagName)) return;
-      if ((e.target as HTMLElement).closest?.('[data-video-stage]')) return; // arrows seek the video, they do not change lesson
-
-      if (e.code === 'ArrowRight' && nextLessonInfo && lesson?.completed) {
-        navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
-      } else if (e.code === 'ArrowLeft' && prevLessonInfo) {
-        navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`);
-      }
+      if ((e.target as HTMLElement)?.closest?.('[data-video-stage]')) return;
+      const act = shortcutFor(e);
+      if (!act) return;
+      const hasIv = !!document.querySelector('[data-video-stage]');
+      const plain = document.querySelector<HTMLVideoElement>('.lesson-scroll video');
+      if (act === 'toggle' || act === 'back' || act === 'forward') {
+        if (hasIv && lessonId) sendPlayerCommand(act === 'toggle' ? { lessonId, cmd: 'toggle' } : { lessonId, cmd: 'skip', seconds: act === 'back' ? -5 : 5 });
+        else if (plain) { if (act === 'toggle') { if (plain.paused) void plain.play().catch(() => undefined); else plain.pause(); } else plain.currentTime = Math.max(0, plain.currentTime + (act === 'back' ? -5 : 5)); }
+        else if (act === 'forward' && nextLessonInfo && lesson?.completed) navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
+        else if (act === 'back' && prevLessonInfo) navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`);
+        else return;
+      } else if (act === 'next-section') {
+        const box = document.querySelector('.lesson-scroll');
+        if (!box) return;
+        const top = box.getBoundingClientRect().top;
+        const next = Array.from(box.querySelectorAll<HTMLElement>('[data-section],#lesson-read')).find(el => el.getBoundingClientRect().top - top > 24);
+        if (next) box.scrollTo({ top: box.scrollTop + next.getBoundingClientRect().top - top - 12, behavior: 'smooth' });
+        else box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+      } else if (act === 'bookmark') { setSidePanel('notes'); setBookmarkSignal(n => n + 1); }
+      else if (act === 'panel') setSidePanel(p => (p === 'ai' ? 'none' : 'ai'));
+      else if (act === 'help') setShortcutsOpen(o => !o);
+      e.preventDefault();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [nextLessonInfo, prevLessonInfo, navigate, courseId, lesson?.completed]);
+  }, [nextLessonInfo, prevLessonInfo, navigate, courseId, lessonId, lesson?.completed]);
 
   // Autoplay Effect
   useEffect(() => {
@@ -354,9 +394,7 @@ export function CoursePlayerComponent() {
     return () => clearTimeout(autoplayTimerRef.current);
   }, [autoplayCountdown, nextLessonInfo, navigate, courseId]);
 
-  if (courseLoading || userLoading) {
-    return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
-  }
+  if (courseLoading || userLoading) return <PlayerSkeleton />;
 
 
   // Mark Complete stays disabled until the student has done every piece of the lesson (see the rules above) and has spent a little time on it,
@@ -369,11 +407,12 @@ export function CoursePlayerComponent() {
     : blockers.length
     ? blockers[0].message + (blockers.length > 1 ? ` ${blockers.length - 1} more to go.` : '')
     : !engagedEnough
-    ? `Available in ${clock(gate.left)}`
+    ? nextUnlocksIn(gate.left)
     : '';
   // Why the next lesson is still closed. Empty once this lesson is complete.
   const nextLockedReason = lesson?.completed ? '' : (blockerText || 'Mark this lesson complete first.');
 
+  const goNext = () => { if (nextLessonInfo) navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`); else navigate(`/courses/${courseId}/review`); };
   const totalLessons = allLessons.length;
   const completedLessons = allLessons.filter((l: any) => l.completed).length;
   const courseProg = courseProgressOf({ total: totalLessons, done: completedLessons });
@@ -445,14 +484,14 @@ export function CoursePlayerComponent() {
       readerItems.push({
         key: x.id, kind: 'block', anchorId: anchorId || undefined,
         node: (
-          <>
+          <SectionFrame kind={FRAME_KIND[x.section_type as string] || 'image'} title={x.title || undefined} minutes={sectionMinutes(FRAME_KIND[x.section_type as string] || 'image')}>
             {x.section_type === 'video' && <VideoSection content={x.content} />}
             {x.section_type === 'image' && <ImageSection content={x.content} />}
             {x.section_type === 'ppt' && <PptSection content={x.content} />}
             {x.section_type === 'quiz' && <QuizSection content={x.content} onOpen={openQuiz} />}
             {x.section_type === 'assignment' && <AssignmentSection content={x.content} />}
             {x.section_type === 'exercise' && <ExerciseSection content={x.content} lessonId={lessonId!} />}
-          </>
+          </SectionFrame>
         ),
       });
     }
@@ -465,6 +504,7 @@ export function CoursePlayerComponent() {
     readerItems.push({ key: 'legacy', kind: 'block', node: <div className={LESSON_PROSE} dangerouslySetInnerHTML={{ __html: cleanContent }} /> });
   }
   const hasReadableText = readerItems.some(i => i.kind === 'text');
+  const readMinutes = sectionMinutes('reading', { text: readerItems.filter(i => i.kind === 'text').map(i => (i as any).content).join(' ') });
 
   // The lesson's own ring, and the list of what is left.
   // A finished lesson counts its notes as read (the ring and the checklist must not say "0 read" on a complete lesson).
@@ -500,7 +540,8 @@ export function CoursePlayerComponent() {
       default: return { ...base, detail: isDone ? 'Answered' : 'Not answered yet', actionLabel: 'Answer', onAction: () => scrollToId('lesson-check') };
     }
   });
-  const flatLessons = allLessons.map((l: any) => ({ id: l.id as string, completed: !!l.completed, isPreview: !!l.is_preview }));
+  const flatLessons = allLessons.map((l: any) => ({ id: l.id as string, title: String(l.title || 'the lesson before it'), completed: !!l.completed, isPreview: !!l.is_preview }));
+  const lockedBecause = lessonId ? finishFirstText(flatLessons, lessonId) : null;
   const ringFor = (l: any) => (l.id === lessonId ? lessonPct : l.completed ? 100 : courseProgress?.lessons?.[l.id]?.percent ?? 0);
 
   const renderSidebar = () => (
@@ -537,8 +578,8 @@ export function CoursePlayerComponent() {
                 className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 transition-colors"
               >
                 <div className="text-left">
-                  <h4 className="font-mono text-[11px] text-slate-500 mb-0.5">Module {i + 1}</h4>
-                  <p className="font-medium text-sm text-slate-900 dark:text-white leading-tight line-clamp-1">{plainModuleTitle(mod.title)}</p>
+                  <h4 className="font-mono text-xs text-slate-500 mb-0.5">Module {i + 1}</h4>
+                  <p className="font-medium text-sm text-slate-900 dark:text-white leading-tight line-clamp-1">{stripModulePrefix(mod.title)}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`tabular text-xs ${modCompleted === modLessons.length && modLessons.length > 0 ? 'text-slate-900 dark:text-white' : 'text-slate-500'}`}>
@@ -558,9 +599,11 @@ export function CoursePlayerComponent() {
                         <button
                           key={l.id}
                           disabled={locked}
-                          title={locked ? 'Opens when you finish the lessons before it' : undefined}
+                          title={locked ? (finishFirstText(flatLessons, l.id)?.sentence || 'Opens when you finish the lessons before it') : undefined}
                           aria-current={isActive ? 'page' : undefined}
                           onClick={() => { navigate(`/course-player/${courseId}/lesson/${l.id}`); setMobileMenuOpen(false); }}
+                          onPointerEnter={() => { if (!locked) void queryClient.prefetchQuery(lessonQuery(l.id)); }}
+                          onFocus={() => { if (!locked) void queryClient.prefetchQuery(lessonQuery(l.id)); }}
                           className={`w-full text-left px-4 py-2.5 flex items-center gap-3 transition-colors border-l-2 disabled:cursor-not-allowed ${
  isActive ? 'bg-white dark:bg-slate-800/70 border-indigo-600 dark:border-indigo-400' : locked ? 'border-transparent opacity-60' : 'hover:bg-white/70 dark:hover:bg-slate-800/40 border-transparent'
  }`}
@@ -592,17 +635,17 @@ export function CoursePlayerComponent() {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <Helmet><title>{lesson?.title || 'Loading'} | SpotCLM Academy</title></Helmet>
+      <Helmet><title>{lesson?.title || allLessons.find((l: any) => l.id === lessonId)?.title || 'Lesson'} | SpotCLM Academy</title></Helmet>
 
       {/* Desktop Sidebar */}
       {!theaterMode && (
-        <div className="hidden lg:flex w-[19rem] border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out">
+        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline">
           {renderSidebar()}
         </div>
       )}
 
       {/* Mobile Sidebar Drawer */}
-      <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} className="relative z-50 lg:hidden">
+      <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} className="relative z-50 xl:hidden">
         <DialogBackdrop className="fixed inset-0 bg-black/50" />
         <div className="fixed inset-0 flex">
           <DialogPanel className="relative mr-auto flex w-full max-w-xs flex-col bg-white dark:bg-slate-900">
@@ -620,16 +663,23 @@ export function CoursePlayerComponent() {
       <div className="flex-1 flex flex-col h-full overflow-clip relative min-w-0">
         {/* Header: where you are, how far along, and the lesson tools */}
         <header className="@container relative shrink-0 h-[52px] flex items-center gap-2 pl-2 pr-2 sm:pl-4 sm:pr-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
-          <button onClick={() => setMobileMenuOpen(true)} aria-label="Open lesson list" className="lg:hidden inline-flex items-center justify-center h-10 w-10 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-            <Menu className="w-5 h-5" strokeWidth={1.5} />
+          <button onClick={() => navigate(`/courses/${course?.id || courseId}`)} aria-label="Back to the course page" className="sm:hidden inline-flex items-center justify-center h-11 w-11 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <ArrowLeft className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
+          </button>
+          <button onClick={() => setMobileMenuOpen(true)} aria-label="Open lesson list" className="hidden sm:inline-flex xl:hidden items-center justify-center h-11 w-11 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <Menu className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
+          </button>
+          <button onClick={toggleOutline} aria-label={outlineOpen ? 'Hide the outline' : 'Show the outline'} aria-expanded={outlineOpen} aria-controls="lesson-outline" title={outlineOpen ? 'Hide the outline' : 'Show the outline'} className="hidden xl:inline-flex items-center justify-center h-11 w-11 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            {outlineOpen ? <PanelLeftClose className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /> : <PanelLeftOpen className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />}
           </button>
           <nav aria-label="Where you are" className="min-w-0 flex-1 flex items-center gap-2 text-sm">
+            <span className="sm:hidden truncate font-medium text-slate-900 dark:text-white">{course?.title}</span>
             <span className="hidden @2xl:block truncate max-w-[16rem] text-slate-500">{course?.title}</span>
             {curModule && <ChevronRight className="hidden @2xl:block w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
             {curModule && (
-              <span className="min-w-0 flex items-baseline gap-2">
+              <span className="hidden min-w-0 items-baseline gap-2 sm:flex">
                 <span className="shrink-0 font-mono text-xs text-slate-500">Module {curModuleIndex + 1}</span>
-                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{plainModuleTitle(curModule.title)}</span>
+                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{stripModulePrefix(curModule.title)}</span>
               </span>
             )}
           </nav>
@@ -649,27 +699,36 @@ export function CoursePlayerComponent() {
             <span className="hidden lg:block w-px h-5 mx-1 bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
             <ToolButton className="hidden lg:inline-flex" icon={theaterMode ? Minimize : Maximize} label="Theater" active={theaterMode} onClick={() => setTheaterMode(!theaterMode)} />
             <ToolButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light' : 'Dark'} active={false} onClick={toggleTheme} />
+            <ToolButton className="hidden xl:inline-flex" icon={Keyboard} label="Shortcuts" active={shortcutsOpen} onClick={() => setShortcutsOpen(true)} />
           </div>
-          <button onClick={() => setToolsOpen(true)} aria-haspopup="dialog" className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:hidden">
+          {lesson && (
+            <button
+              disabled={!lesson.completed} onClick={goNext}
+              title={!lesson.completed ? (!canMarkComplete && markCompleteBlockedReason ? markCompleteBlockedReason : 'Finish this lesson to open the next one') : undefined}
+              className={`hidden sm:inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control px-3.5 text-sm font-medium transition-colors ${lesson.completed ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 cursor-not-allowed'}`}
+            >
+              {!lesson.completed && status === 'waiting' ? nextUnlocksIn(gate.left) : nextLessonInfo ? 'Next' : 'Finish'}
+              {lesson.completed ? <ChevronRight className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" /> : <Lock className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />}
+            </button>
+          )}
+          <button onClick={() => setToolsOpen(true)} aria-haspopup="dialog" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:hidden">
             <Ellipsis className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /> Tools
           </button>
-          <div className="absolute inset-x-0 -bottom-px h-0.5" aria-hidden="true">
+          <div className="absolute inset-x-0 -bottom-px h-1.5 bg-slate-200/70 dark:bg-slate-800" aria-hidden="true">
             <div className="h-full bg-indigo-500 dark:bg-indigo-400 transition-[width] duration-700" style={{ width: `${progressPercent}%` }} />
           </div>
         </header>
 
         {lessonLoading ? (
-          <div className="flex-1 flex justify-center items-center">
-            <Loader2 className="w-8 h-8 animate-spin text-slate-500" />
-          </div>
+          <LessonAreaSkeleton />
         ) : (lessonError as any)?.status === 423 ? (
           <div className="flex-1 overflow-y-auto px-6 pt-24 text-center">
             <div className="mx-auto flex max-w-md flex-col items-center">
               <ProgressRing percent={0} size={64} stroke={4} locked label="Locked lesson" />
-              <h2 className="mt-5 text-xl font-medium text-slate-900 dark:text-white">Finish the earlier lessons first</h2>
-              <p className="mt-2 text-slate-600 dark:text-slate-400">This lesson opens as soon as you complete the ones before it.</p>
+              <h2 className="mt-5 text-xl font-medium text-slate-900 dark:text-white">Not open yet</h2>
+              <p className="mt-2 text-slate-600 dark:text-slate-400">{lockedBecause ? lockedBecause.sentence : 'This lesson opens as soon as you complete the ones before it.'}</p>
               {firstOpenLesson(flatLessons) && (
-                <button onClick={() => navigate(`/course-player/${courseId}/lesson/${firstOpenLesson(flatLessons)}`)} className="mt-6 inline-flex h-11 items-center rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">Go to the lesson you're on</button>
+                <button onClick={() => navigate(`/course-player/${courseId}/lesson/${firstOpenLesson(flatLessons)}`)} className="mt-6 inline-flex h-11 items-center rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">{lockedBecause ? `Go to "${lockedBecause.title}"` : "Go to the lesson you're on"}</button>
               )}
             </div>
           </div>
@@ -685,7 +744,7 @@ export function CoursePlayerComponent() {
             {/* Lesson Area */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 scroll-smooth lesson-scroll">
           {lesson.content_type === 'video' && videoSrc && (
-            <div id="lesson-watch" className="scroll-mt-16 w-full bg-slate-900 aspect-video relative flex items-center justify-center border-b border-slate-800">
+            <div id="lesson-watch" data-section="video" className="scroll-mt-16 mx-auto w-full max-w-[960px] bg-slate-900 aspect-video relative flex items-center justify-center xl:mt-6 xl:rounded-card xl:overflow-hidden">
               {lesson.video_url.includes('youtube.com') || lesson.video_url.includes('youtu.be') || lesson.video_url.includes('cloudflarestream.com') ? (
                 <iframe
                   ref={iframeRef}
@@ -695,30 +754,34 @@ export function CoursePlayerComponent() {
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 />
               ) : (
-                <video src={videoSrc} controls className="w-full h-full absolute inset-0" onTimeUpdate={(e) => {
+                <video src={videoSrc} controls className="w-full h-full absolute inset-0" onLoadedMetadata={e => { e.currentTarget.playbackRate = loadSpeed(); }} onRateChange={e => saveSpeed(e.currentTarget.playbackRate)} onTimeUpdate={(e) => {
                   localStorage.setItem(`spotclm_vid_time_${lessonId}`, String(e.currentTarget.currentTime));
                 }} />
               )}
               
             </div>
           )}
-          <div className="page-frame page-frame--wide pb-16 pt-6 sm:pt-8">
-            <div className="mb-6">
+          <div className="mx-auto w-full max-w-[960px] px-4 pb-24 pt-6 sm:px-6 sm:pt-8 sm:pb-16">
+            <div className="mx-auto mb-6 max-w-[760px]">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
               <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
                 {hasWatch ? <MonitorPlay className="w-4 h-4 self-center" aria-hidden="true" /> : <FileText className="w-4 h-4 self-center" aria-hidden="true" />}
                 <span>{hasWatch ? 'Video lesson' : 'Reading'}</span>
-                {lesson.video_duration_minutes ? <><span aria-hidden="true">·</span><span>{lesson.video_duration_minutes} min</span></> : null}
+                {(lesson.video_duration_minutes || (!hasWatch && readMinutes)) ? <><span aria-hidden="true">·</span><span>{lesson.video_duration_minutes || readMinutes} min</span></> : null}
               </p>
             </div>
+
+            {!lesson.completed && <LastTimeCard aids={studyAids} />}
 
             {/* 1. Watch: the lesson's own video comes first, sized to fit the screen. */}
             {ivSections.length > 0 && (
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
-                {ivSections.map((section: any) => (
-                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'max(36rem, calc((100dvh - 13rem) * 16 / 9))' }}>
+                {ivSections.map((section: any, i: number) => (
+                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'min(60rem, max(36rem, calc((100dvh - 13rem) * 16 / 9)))' }}>
+                    <SectionFrame kind="video" title={ivContents[i]?.title || section.title || lesson.title} minutes={sectionMinutes('video', { videoMinutes: ivContents[i] ? Math.round(ivContents[i].duration / 60) : lesson.video_duration_minutes })} bare>
                     <InteractiveVideoSection content={section.content} lessonId={lessonId!} onNext={nextLessonInfo ? () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) : undefined} nextLocked={nextLockedReason || undefined} onShowChecklist={() => scrollToId('lesson-progress')} />
+                    </SectionFrame>
                   </div>
                 ))}
               </section>
@@ -726,7 +789,7 @@ export function CoursePlayerComponent() {
 
             {/* 2. What is left in this lesson, and how far along it is. */}
             {(checklistRows.length > 0 || lesson.completed) && (
-              <div className={hasWatch ? 'mt-8' : ''}>
+              <div className={`mx-auto max-w-[760px] ${hasWatch ? 'mt-8' : ''}`}>
                 <LessonChecklist
                   percent={lessonPct} rows={checklistRows} completed={!!lesson.completed} checking={checkingProgress}
                   ready={status === 'ready'} canClick={canMarkComplete} waitSeconds={blockers.length === 0 ? gate.left : 0}
@@ -737,7 +800,7 @@ export function CoursePlayerComponent() {
 
             {/* 3. Read: the written lesson, laid out as a place to read. */}
             {hasRead && readerItems.length > 0 && (
-              <div className="mt-8">
+              <div className="mx-auto mt-8 max-w-[760px]">
                 <LessonReader
                   lessonId={lessonId!} items={readerItems} onProgress={setReadFraction}
                   footer={lesson.pdf_url || offersSummary ? (
@@ -761,11 +824,8 @@ export function CoursePlayerComponent() {
 
             {/* 4. Check: the video's questions and the lesson's Knowledge Check, in one place. */}
             {hasCheck && (
-              <section id="lesson-check" aria-label="Check your understanding" className="mt-8 scroll-mt-16 overflow-hidden rounded-card border border-slate-200 bg-white shadow-rest dark:border-slate-800 dark:bg-slate-900">
-                <header className="flex items-center gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-8">
-                  <ListChecks className="h-[18px] w-[18px] text-indigo-500 dark:text-indigo-400" strokeWidth={1.5} aria-hidden="true" />
-                  <h2 className="text-base font-medium text-slate-900 dark:text-white">Check your understanding</h2>
-                </header>
+              <div className="mx-auto mt-8 max-w-[760px]"><SectionFrame kind="check" id="lesson-check" title="Check your understanding" minutes={sectionMinutes('check')} bare>
+              <section aria-label="Check your understanding" className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-rest dark:border-slate-800 dark:bg-slate-900">
                 <div className="space-y-4 px-5 py-6 sm:px-8">
 
                 {totalCheckpoints > 0 && (
@@ -853,7 +913,11 @@ export function CoursePlayerComponent() {
                 )}
                 </div>
               </section>
+              </SectionFrame></div>
             )}
+
+            {/* 5. Recap: three points and two practice questions, only when an author approved them. */}
+            <LessonRecap aids={studyAids} lessonId={lessonId!} />
           </div>
         </div>
 
@@ -883,7 +947,7 @@ export function CoursePlayerComponent() {
               disabled={!prevLessonInfo}
               onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}
               aria-label="Previous lesson"
-              className={`inline-flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-control text-sm font-medium transition-colors ${prevLessonInfo ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-slate-300 dark:text-slate-700 cursor-not-allowed'}`}
+              className={`hidden sm:inline-flex items-center gap-1.5 h-11 px-2.5 sm:px-3 rounded-control text-sm font-medium transition-colors ${prevLessonInfo ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-slate-300 dark:text-slate-700 cursor-not-allowed'}`}
             >
               <ChevronLeft className="w-4 h-4" strokeWidth={1.5} /> <span className="hidden sm:inline">Previous</span>
             </button>
@@ -907,24 +971,36 @@ export function CoursePlayerComponent() {
                 disabled={markCompleteMutation.isPending || !canMarkComplete}
                 title={markCompleteBlockedReason || undefined}
                 aria-describedby={!canMarkComplete ? 'mark-complete-hint' : undefined}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:cursor-not-allowed"
+                className="inline-flex flex-1 sm:flex-none justify-center items-center gap-1.5 h-11 px-4 rounded-control text-sm font-medium whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:cursor-not-allowed"
               >
-                {markCompleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : status === 'waiting' ? <><ProgressRing percent={Math.round((1 - gate.left / gate.total) * 100)} size={18} stroke={2.5} decorative /> Available in {clock(gate.left)}</> : <><CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> Mark complete</>}
+                {markCompleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : status === 'waiting' ? <><ProgressRing percent={Math.round((1 - gate.left / gate.total) * 100)} size={18} stroke={2.5} decorative /> {nextUnlocksIn(gate.left)}</> : <><CheckCircle2 className="w-4 h-4" strokeWidth={1.5} /> Mark complete</>}
               </HapticButton>
             )}
 
             <HapticButton
               disabled={!lesson.completed}
               title={!lesson.completed ? 'Finish this lesson to open the next one' : undefined}
-              onClick={() => {
-                if (nextLessonInfo) navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`);
-                else navigate(`/courses/${courseId}/review`);
-              }}
-              className={`inline-flex items-center gap-1.5 h-10 px-4 rounded-control text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${!lesson.completed ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}`}
+              onClick={goNext}
+              className={`hidden sm:inline-flex items-center gap-1.5 h-11 px-4 rounded-control text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${!lesson.completed ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}`}
             >
               <span className="hidden sm:inline">{nextLessonInfo ? 'Next lesson' : 'Finish course'}</span><span className="sm:hidden">{nextLessonInfo ? 'Next' : 'Finish'}</span> {lesson.completed ? <ChevronRight className="w-4 h-4" strokeWidth={1.5} /> : <Lock className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />}
             </HapticButton>
           </div>
+          {/* Phones: one 56 px bar with a label under every icon */}
+          <nav aria-label="Lesson navigation" className="sm:hidden grid grid-cols-4 border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
+            {([
+              { label: 'Previous', icon: ChevronLeft, off: !prevLessonInfo, on: () => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`), pressed: undefined },
+              { label: 'Outline', icon: ListTree, off: false, on: () => setMobileMenuOpen(true), pressed: undefined },
+              { label: 'Ask Soomy', icon: Lightbulb, off: false, on: () => setSidePanel(p => (p === 'ai' ? 'none' : 'ai')), pressed: sidePanel === 'ai' },
+              { label: nextLessonInfo ? 'Next' : 'Finish', icon: lesson.completed ? ChevronRight : Lock, off: !lesson.completed, on: goNext, pressed: undefined },
+            ] as const).map(b => (
+              <button key={b.label} onClick={b.on} disabled={b.off} aria-pressed={b.pressed}
+                title={b.label === 'Next' && b.off ? (markCompleteBlockedReason || 'Finish this lesson to open the next one') : undefined}
+                className={`flex h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors disabled:text-slate-300 dark:disabled:text-slate-600 ${b.pressed ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                <b.icon className="h-5 w-5" strokeWidth={1.5} aria-hidden={true} />{b.label}
+              </button>
+            ))}
+          </nav>
         </div>
             {quizOpen && (
               <div className="absolute inset-x-0 bottom-0 top-[52px] z-30 overflow-y-auto bg-slate-50 dark:bg-slate-950">
@@ -941,6 +1017,8 @@ export function CoursePlayerComponent() {
           </>
         )}
       </div>
+
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {/* Phone tools sheet: every tool with its name */}
       <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} className="relative z-50 sm:hidden">
@@ -985,7 +1063,7 @@ export function CoursePlayerComponent() {
 
         <AnimatePresence>
           {sidePanel === 'notes' && (
-            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none">
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 380, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[23.75rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none">
               <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <StickyNote className="w-4 h-4 text-slate-500" />
@@ -997,31 +1075,38 @@ export function CoursePlayerComponent() {
                   <button onClick={() => setSidePanel('none')} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
                 </div>
               </div>
-              <div className="flex-1 p-4">
-                <textarea className="w-full h-full min-h-[400px] resize-none bg-transparent text-sm text-slate-700 dark:text-slate-300 leading-relaxed outline-none placeholder-slate-400 dark:placeholder-slate-600 font-mono" placeholder={`Notes for "${lesson?.title || 'this lesson'}"\n\nYour notes save as you type.`} value={notes} onChange={e => handleNotesChange(e.target.value)} />
+              <div className="flex-1 overflow-y-auto">
+              <div className="p-4">
+                <textarea className="w-full h-full min-h-[240px] resize-none bg-transparent text-sm text-slate-700 dark:text-slate-300 leading-relaxed outline-none placeholder-slate-400 dark:placeholder-slate-600 font-mono" placeholder={`Notes for "${lesson?.title || 'this lesson'}"\n\nYour notes save as you type.`} value={notes} onChange={e => handleNotesChange(e.target.value)} />
+              </div>
+              <BookmarkList userId={user?.id} lessonId={lessonId!} hasVideo={ivSections.length > 0} addSignal={bookmarkSignal} />
               </div>
             </motion.div>
           )}
           {sidePanel === 'discussion' && (
-            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 380, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[23.75rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
               <DiscussionPanel lessonId={lessonId!} hasVideo={ivSections.length > 0} ask={qaAsk} />
             </motion.div>
           )}
           {sidePanel === 'feedback' && (
-            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
+            <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 380, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[23.75rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} aria-label="Close feedback" className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
               <LessonFeedback lessonId={lessonId!} contents={ivContents} />
             </motion.div>
           )}
-          {sidePanel === 'ai' && (
+          {sidePanel === 'ai' && isDesktop && (
             <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
-              <button onClick={() => setSidePanel('none')} className="absolute top-3 right-3 p-1 text-white/70 hover:text-white z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
-              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} />
+              <button onClick={() => setSidePanel('none')} aria-label="Close Ask Soomy" className="absolute top-1 right-1 inline-flex h-11 w-11 items-center justify-center text-white/70 hover:text-white z-10"><X className="w-5 h-5" /></button>
+              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} courseId={courseId!} seed={soomySeed} />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
+      <AskAboutThis onAsk={askAbout} />
+      <SoomyBottomSheet open={sidePanel === 'ai' && !isDesktop} onClose={() => setSidePanel('none')}>
+        <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} courseId={courseId!} seed={soomySeed} />
+      </SoomyBottomSheet>
     </div>
   );
 }

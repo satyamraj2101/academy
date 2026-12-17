@@ -76,8 +76,8 @@ function CertificationCard({ cert, courses, enrollments, signedIn }: { cert: any
               {r.done ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={1.75} aria-hidden="true" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
               <span>Complete{' '}
                 {r.course
-                  ? <Link to={`/courses/${r.course.id}`} className="font-medium text-[#0a255c] hover:underline dark:text-sky-300">{r.title}</Link>
-                  : <Link to={`/courses?q=${encodeURIComponent(r.title)}`} className="font-medium text-[#0a255c] hover:underline dark:text-sky-300">{r.title}</Link>}
+                  ? <Link to={`/courses/${r.course.id}`} className="font-medium text-link hover:underline dark:text-sky-300">{r.title}</Link>
+                  : <Link to={`/courses?q=${encodeURIComponent(r.title)}`} className="font-medium text-link hover:underline dark:text-sky-300">{r.title}</Link>}
                 {r.done && <span className="ml-1 text-emerald-700 dark:text-emerald-400">(done)</span>}
               </span>
             </li>
@@ -148,7 +148,7 @@ export function CertificationsComponent() {
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" strokeWidth={1.5} aria-hidden="true" />
           <input
             id="credential" type="text" value={credentialId} onChange={e => setCredentialId(e.target.value)} placeholder="Paste your certificate code"
-            className="min-h-[52px] w-full rounded-control border border-transparent bg-white pl-12 pr-4 font-mono text-sm text-slate-900 outline-none placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
+            className="min-h-[52px] w-full rounded-control border border-strong bg-surface pl-12 pr-4 font-mono text-sm text-ink outline-none placeholder:text-muted focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40"
           />
         </div>
         <button type="submit" disabled={verifying} className="flex min-h-[52px] min-w-[96px] items-center justify-center rounded-control bg-sky-400 px-5 text-sm font-medium text-[#0a255c] transition-colors hover:bg-sky-300 disabled:opacity-60">
@@ -226,7 +226,7 @@ export function CertificationsComponent() {
               );
             })}
             <li>
-              <Link to="/courses" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">
+              <Link to="/courses" className="inline-flex min-h-[44px] items-center gap-2 rounded-control bg-[#0a255c] px-5 text-sm font-medium text-white transition-colors hover:bg-[#071b45] dark:bg-sky-400 dark:text-[#0a255c] dark:hover:bg-sky-300">
                 Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </li>

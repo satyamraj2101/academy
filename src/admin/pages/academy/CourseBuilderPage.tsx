@@ -8,6 +8,7 @@ import { toast } from '../../../lib/toast';
 import { CurriculumBuilder } from '../../components/CurriculumBuilder';
 import { AssetManagerModal } from '../../components/builder/AssetManagerModal';
 import { AiStudioTab } from '../../components/builder/AiStudioTab';
+import { StudyAidsTab } from '../../components/builder/StudyAidsTab';
 import { AIAssistantWidget } from '../../../components/AIAssistantWidget';
 
 interface Course {
@@ -72,9 +73,9 @@ export default function CourseBuilderPage() {
   const [saving, setSaving] = useState(false);
   const [showPublishCheck, setShowPublishCheck] = useState(false);
   // ?tab=curriculum opens that tab (the lesson board links here)
-  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'settings' | 'publish'>(() => {
+  const [activeTab, setActiveTab] = useState<'details' | 'branding' | 'curriculum' | 'ai' | 'grading' | 'assets' | 'study' | 'settings' | 'publish'>(() => {
     const t = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
-    return (['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings', 'publish'] as const).find(x => x === t) || 'details';
+    return (['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'study', 'settings', 'publish'] as const).find(x => x === t) || 'details';
   });
 
   const gradingPolicy = parseGradingPolicy(course.grading_policy_json);
@@ -234,7 +235,7 @@ export default function CourseBuilderPage() {
       </div>
 
       <div className="hidden sm:flex gap-3 sm:gap-4 border-b border-slate-200 pb-px overflow-x-auto px-4 sm:px-0">
-        {(['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'settings', 'publish'] as const).map(tab => (
+        {(['details', 'branding', 'curriculum', 'ai', 'grading', 'assets', 'study', 'settings', 'publish'] as const).map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab as any)}
@@ -244,7 +245,7 @@ export default function CourseBuilderPage() {
  : 'border-transparent text-slate-500 hover:text-slate-800'
  }`}
           >
-            {tab === 'ai' ? 'AI Studio' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+            {tab === 'ai' ? 'AI Studio' : tab === 'study' ? 'Study aids' : tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
         ))}
       </div>
@@ -321,6 +322,12 @@ export default function CourseBuilderPage() {
             ) : (
               <AiStudioTab courseId={course.id || ''} />
             )}
+          </div>
+        )}
+
+        {activeTab === 'study' && (
+          <div className="py-2">
+            {isNew ? <div className="text-center py-20 text-slate-400"><p>Save the course details first.</p></div> : <StudyAidsTab courseId={course.id || ''} />}
           </div>
         )}
 

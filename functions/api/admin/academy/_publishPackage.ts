@@ -15,6 +15,8 @@ export interface CoursePackage {
   prerequisites: Record<string, any>[];
   /** The approved asset pack (cover, text, share text), made on the creation side (A1-A6). */
   assets: Record<string, any>[];
+  /** The AI study aids an author APPROVED (explanations, recaps, recall questions, hints). Drafts and rejected ones never travel. Absent in older packages. */
+  studyAids?: Record<string, any>[];
   /** What dev attested when it was built: the plan version, the review state. Prod records it, it cannot verify it. */
   attest: Record<string, any>;
   media: PkgMedia[];
@@ -29,7 +31,8 @@ const BLOCK_COLS = ['id', 'lesson_id', 'section_type', 'sort_order', 'content', 
 const QUIZ_COLS = ['id', 'course_id', 'module_id', 'title', 'passing_score', 'max_attempts', 'time_limit_minutes', 'is_certification_exam'];
 const QUESTION_COLS = ['id', 'quiz_id', 'question_text', 'question_type', 'options', 'correct_answer', 'explanation', 'points', 'sort_order'];
 const ASSIGNMENT_COLS = ['id', 'lesson_id', 'prompt_text', 'submission_type', 'max_score'];
-export const COLS = { COURSE_COLS, MODULE_COLS, LESSON_COLS, BLOCK_COLS, QUIZ_COLS, QUESTION_COLS, ASSIGNMENT_COLS };
+import { PACKAGE_COLS as STUDY_AID_COLS, APPROVED as STUDY_AID_APPROVED } from '../../academy/_studyAids';
+export const COLS = { STUDY_AID_COLS, COURSE_COLS, MODULE_COLS, LESSON_COLS, BLOCK_COLS, QUIZ_COLS, QUESTION_COLS, ASSIGNMENT_COLS };
 
 const pick = (row: any, cols: string[]) => Object.fromEntries(cols.map(c => [c, row?.[c] ?? null]));
 
@@ -75,6 +78,10 @@ export async function buildPackage(db: D1Database, courseId: string, o: BuildOpt
   const assignments = (await all('SELECT a.* FROM academy_assignments a JOIN academy_lessons l ON l.id = a.lesson_id JOIN academy_modules m ON m.id = l.module_id WHERE m.course_id = ? ORDER BY a.id', courseId)).filter(a => lessonIds.has(a.lesson_id)).map(r => pick(r, ASSIGNMENT_COLS));
   const prerequisites = (await all('SELECT prerequisite_course_id, enforcement FROM academy_course_prerequisites WHERE course_id = ? ORDER BY prerequisite_course_id', courseId)).map(r => ({ prerequisite_course_id: r.prerequisite_course_id, enforcement: r.enforcement }));
 
+  // approved study aids only; a database without the table yet (migration not applied) just has none
+  let studyAids: Record<string, any>[] | null = null;
+  try { studyAids = (await all('SELECT * FROM academy_study_aids WHERE course_id = ? AND status = ? ORDER BY lesson_id, kind, ref_id', courseId, STUDY_AID_APPROVED)).filter(a => lessonIds.has(a.lesson_id)).map(r => pick(r, [...STUDY_AID_COLS])); } catch { studyAids = null; }
+
   const courseOut = pick(course, COURSE_COLS);
   const keys = mediaKeysOf([courseOut, lessons, blocks, o.assets || []]);
   const media: PkgMedia[] = [];
@@ -86,7 +93,7 @@ export async function buildPackage(db: D1Database, courseId: string, o: BuildOpt
       requires: { blockTypes: [...new Set(blocks.map(b => String(b.section_type)))].sort() },
       counts: { modules: modules.length, lessons: lessons.length, blocks: blocks.length, quizzes: quizzes.length, questions: quizzes.reduce((n, q) => n + q.questions.length, 0), media: media.length },
     },
-    course: courseOut, modules, lessons, blocks, quizzes, assignments, prerequisites, assets: o.assets || [], attest: o.attest || {}, media,
+    course: courseOut, modules, lessons, blocks, quizzes, assignments, prerequisites, assets: o.assets || [], ...(studyAids ? { studyAids } : {}), attest: o.attest || {}, media,
   };
   return { ...body, checksum: await checksumOf(body) };
 }

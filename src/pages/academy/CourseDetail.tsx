@@ -7,12 +7,19 @@ import { HapticButton } from '../../components/HapticButton';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
 import { useAuthDialog } from '../../academy/AuthDialog';
-import { formatPrice } from '../../components/CourseCard';
 import { toast } from '../../lib/toast';
 import { courseProgress } from '../../../functions/api/academy/_courseCompletion';
+import { CourseDetailSkeleton } from '../../components/skeletons';
+import { courseQuery } from '../../lib/routeLoaders';
+import { queryClient as appQueryClient } from '../../lib/queryClient';
+import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
-import { courseSeo, courseStructuredData, jsonLdText } from '../../lib/courseStructuredData';
-import { Loader2, ArrowLeft, Clock, Layers, Star, CheckCircle, Lock, PlayCircle, FileText, Users, MessageSquare, Award, Download, CircleDashed } from 'lucide-react';
+import { courseSeo, courseStructuredData, jsonLdText, coursePage } from '../../lib/courseStructuredData';
+import { canonicalCourseHref, clmPlatforms, courseFaq, courseIncludes, curriculumReady, enrollCtaLabel, formatDuration, lastUpdatedLabel, learnPoints, lessonCount, nextLessonNumber, ownership, pluralise, previewLesson, promiseLine, ratingShown, stripModulePrefix } from '../../lib/courseMeta';
+import { CourseCast } from '../../components/course/CourseCast';
+import { CurriculumAccordion } from '../../components/course/CurriculumAccordion';
+import { EnrollCard, MobileEnrollBar, type EnrollState } from '../../components/course/EnrollCard';
+import { Loader2, ArrowLeft, ChevronDown, Clock, Layers, Target, ListChecks, LifeBuoy, Hourglass, Star, CheckCircle, Lock, PlayCircle, FileText, Users, MessageSquare, Award, Download, CircleDashed } from 'lucide-react';
 
 function StarRow({ value, size = 'w-4 h-4' }: { value: number; size?: string }) {
   return (
@@ -198,7 +205,7 @@ function CertificationSection({ course, modules, enrollment, isLoggedIn, complet
               return (
                 <div key={mod.id} className="flex items-center gap-3 text-sm">
                   {done ? <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" /> : <CircleDashed className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0" />}
-                  <span className={`flex-1 font-semibold ${done ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'}`}>Module {i + 1}: {mod.title}</span>
+                  <span className={`flex-1 font-semibold ${done ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400'}`}>Module {i + 1}: {stripModulePrefix(mod.title)}</span>
                   <span className="text-xs font-medium text-slate-400">{modCompleted}/{modLessons.length}</span>
                 </div>
               );
@@ -226,6 +233,7 @@ export function CourseDetailComponent() {
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [enrollment, setEnrollment] = useState<any>(null);
   const [unmetPrerequisites, setUnmetPrerequisites] = useState<any[]>([]);
+  const [prerequisites, setPrerequisites] = useState<any[]>([]);
 
   const hardBlocked = unmetPrerequisites.find(p => p.enforcement === 'hard');
   const softUnmet = unmetPrerequisites.filter(p => p.enforcement === 'soft');
@@ -272,22 +280,27 @@ export function CourseDetailComponent() {
   useEffect(() => {
     if (!id) return;
     
-    const fetchCourse = academyAPI.courses.get(id);
+    // Same cache entry the hover prefetch and the lesson player use, so a hovered course opens with its data already in.
+    const fetchCourse = appQueryClient.fetchQuery(courseQuery(id)) as Promise<any>;
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
     
     Promise.all([fetchCourse, fetchEnrollments])
-      .then(([resCourse, resEnrollments]) => {
+      .then(([resCourse, resEnrollments]: any[]) => {
         if (resCourse?.success) {
           setCourse(resCourse.course);
           setModules(resCourse.modules);
           setCompletion((resCourse as any).completion || null);
           setUnmetPrerequisites(resCourse.unmetPrerequisites || []);
+          setPrerequisites(resCourse.prerequisites || []);
+          // A link by id (a UUID) is replaced by the readable address of the course.
+          const better = canonicalCourseHref(id, resCourse.course);
+          if (better) navigate(better, { replace: true });
         } else {
           setError('We couldn\'t load this course.');
         }
         
         if (resEnrollments?.success) {
-          const enrolled = resEnrollments.enrollments?.find((e: any) => e.course_id === id);
+          const enrolled = resEnrollments.enrollments?.find((e: any) => e.course_id === (resCourse?.course?.id ?? id));
           setEnrollment(enrolled || null);
         }
         setLoading(false);
@@ -298,148 +311,160 @@ export function CourseDetailComponent() {
       });
   }, [id, user]);
 
-  if (loading) return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-500" /></div>;
+  // A course whose curriculum is not finished is not for sale: no price, no buy button, until every module has lessons.
+  const notReady = !!course && !enrollment && !curriculumReady(modules);
+  const outcomes = course ? (coursePage(course).outcomes || []) : [];
+  const platformTags = course ? clmPlatforms(course.platforms) : [];
+  if (loading) return <CourseDetailSkeleton />;
   if (error || !course) return (
-    <div className="min-h-screen px-4 pt-40 text-center">
-      <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{error || 'We couldn\'t find this course.'}</h1>
-      <p className="mt-2 text-slate-600 dark:text-slate-400">It may have moved or been taken down. The catalog has every course that's open now.</p>
-      <button type="button" onClick={() => navigate('/courses')} className="mt-6 min-h-[44px] rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700">See all courses</button>
+    <div className="min-h-[70vh] px-4 pb-16 pt-40 text-center">
+      <Helmet>
+        <title>Course not found | SpotCLM Academy</title>
+        <meta name="robots" content="noindex" />
+      </Helmet>
+      <h1 className="text-2xl font-semibold text-ink">We couldn't find this course</h1>
+      <p className="mx-auto mt-2 max-w-md text-muted">It may have moved or been taken down. Search the catalogue, or open the list of courses that are open now.</p>
+      <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <button type="button" onClick={() => navigate('/courses?focus=search')} className="min-h-[44px] rounded-control bg-primary px-5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover">Search courses</button>
+        <button type="button" onClick={() => navigate('/courses')} className="min-h-[44px] rounded-control border border-strong bg-surface px-5 text-sm font-medium text-ink transition-colors hover:bg-surface-2">See all courses</button>
+      </div>
     </div>
   );
 
+  const flatLessons = modules.flatMap((m: any) => m.lessons || []);
+  const nextLesson = enrollment ? nextLessonNumber(modules) : null;
+  const preview = previewLesson(modules);
+  const includes = courseIncludes({ lesson_count: lessonCount(modules), quiz_count: course.quiz_count, has_certification: course.has_certification, duration: course.duration });
+  const points = learnPoints(outcomes, modules);
+  const promise = promiseLine(course);
+  const updated = lastUpdatedLabel(course.updated_at);
+  const faq = courseFaq(course, { prerequisites: prerequisites.length, lessons: flatLessons.length });
+  const owned = ownership(enrollment);
+
+  const onPrimary = async () => {
+    if (!user) {
+      openAuth('signup', { redirect: course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}` });
+      return;
+    }
+    if (enrollment) {
+      try {
+        const startRes: any = await academyAPI.courses.start(course.id);
+        navigate(startRes?.lessonId ? `/course-player/${course.id}/lesson/${startRes.lessonId}` : `/dashboard`);
+      } catch {
+        navigate(`/dashboard`);
+      }
+      return;
+    }
+    if (!confirmPrerequisites()) return;
+    if (course.price_usd > 0) navigate(`/checkout/${course.id}`);
+    else setShowEnrollModal(true);
+  };
+  const enrollState: EnrollState = {
+    label: enrollCtaLabel({ signedIn: !!user, enrollment, nextLesson, hardBlocked: !!hardBlocked, priceCents: course.price_usd }),
+    onAction: onPrimary,
+    disabled: !enrollment && !!hardBlocked,
+    owned: owned ? { percent: owned.percent, lessonsDone: flatLessons.filter((l: any) => l.completed).length, lessonsTotal: flatLessons.length } : null,
+    notReady,
+    priceCents: course.price_usd,
+  };
+  const openPreview = preview ? () => handlePreviewLesson(preview.lesson.id) : undefined;
+  const blockedNote = !enrollment && hardBlocked
+    ? <p className="mt-3 text-xs font-medium text-warning">Complete "{hardBlocked.title}" first to unlock this course.</p>
+    : null;
+
   return (
     <>
-    <div className="pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen bg-bg pb-44 lg:pb-16">
       <Helmet>
         <title>{courseSeo(course).title}</title>
         {courseSeo(course).description && <meta name="description" content={courseSeo(course).description} />}
         <script type="application/ld+json">{jsonLdText(courseStructuredData(course))}</script>
       </Helmet>
 
-      {/* Hero: starts right under the fixed header (no strip between them), on the same brand navy as the certification cards */}
-      <div className="bg-[#0a255c] dark:bg-surface-900/50 text-white pt-[104px] pb-16 md:pt-[128px] border-b border-slate-800">
-        <div className="page-frame flex flex-col md:flex-row gap-12 items-center">
-          <div className="flex-1">
-            <button onClick={() => navigate('/courses')} className="flex items-center gap-2 text-sm font-medium text-slate-400 hover:text-white transition-colors mb-6">
-              <ArrowLeft className="w-4 h-4" /> All courses
+      <div className="page-frame flex items-start gap-12 pt-[104px] md:pt-[128px]">
+        <div className="min-w-0 flex-1 space-y-12">
+
+          {/* Hero: track, title, the one-sentence promise, then the proof */}
+          <header>
+            <button type="button" onClick={() => navigate('/courses')} className="mb-5 inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-link hover:underline">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All courses
             </button>
-            <div className="flex gap-3 mb-4">
-              <span className="px-3 py-1 text-xs font-semibold rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                {course.category}
-              </span>
-              <span className="px-3 py-1 text-xs font-semibold rounded-md bg-slate-800 text-slate-300 border border-slate-700">
-                {course.level}
-              </span>
-            </div>
-            <h1 className="text-3xl md:text-5xl font-semibold mb-4 leading-tight">{course.title}</h1>
-            <p className="text-lg text-slate-300 mb-8 max-w-2xl leading-relaxed">
-              {course.description}
-            </p>
-            <div className="flex flex-wrap items-center gap-6 text-sm font-semibold text-slate-400">
-              <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-slate-400" /> {course.duration}</div>
-              {course.review_count > 0 ? (
-                <div className="flex items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-link">{course.category}{course.level ? <span className="text-muted"> · {course.level}</span> : null}</p>
+            <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-tight text-ink md:text-5xl">{course.title}</h1>
+            {promise && <p className="mt-4 max-w-2xl text-lg leading-relaxed text-body">{promise}</p>}
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-body">
+              {ratingShown(course) && (
+                <span className="flex items-center gap-2">
                   <StarRow value={course.avg_rating} />
-                  <span className="text-white font-medium">{course.avg_rating.toFixed(1)}</span>
-                  <span>({course.review_count} review{course.review_count === 1 ? '' : 's'})</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2"><Star className="w-4 h-4 text-slate-400" /> No reviews yet</div>
+                  <span className="tabular font-medium text-ink">{Number(course.avg_rating).toFixed(1)}</span>
+                  <span className="text-muted">({pluralise(course.review_count, 'review')})</span>
+                </span>
               )}
-              {course.enrollment_count > 0 && (
-                <div className="flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {course.enrollment_count.toLocaleString()} enrolled</div>
-              )}
+              <CourseCast />
+              {updated && <span className="text-muted">{updated}</span>}
+              {formatDuration(course.duration) && <span className="flex items-center gap-1.5 text-muted"><Clock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />{formatDuration(course.duration)}</span>}
             </div>
-          </div>
-          
-          {/* Pricing Card */}
-          <div className="w-full md:w-96 bg-white dark:bg-slate-900 rounded-card p-6 md:p-8 shadow-floating border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white">
-            {enrollment ? (
-              <>
-                <h3 className="text-2xl font-semibold mb-3">{enrollment.progress_percent ?? 0}% complete</h3>
-                <div
-                  role="progressbar"
-                  aria-label="Course progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={enrollment.progress_percent ?? 0}
-                  className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden mb-3"
-                >
-                  <div className="h-full rounded-full bg-indigo-600 transition-colors duration-500" style={{ width: `${enrollment.progress_percent ?? 0}%` }} />
-                </div>
-                <p className="text-sm font-semibold text-slate-600 dark:text-slate-400 mb-6">You're enrolled in this course</p>
-              </>
-            ) : (
-              <>
-                <h3 className="text-2xl font-semibold mb-2">{formatPrice(course.price_usd)}</h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">{course.price_usd > 0 ? 'One-time payment, no subscription' : 'Free to enroll with a free account'}</p>
-              </>
+            {/* On a phone the card is a bottom bar, so the free preview gets its own button here */}
+            {preview && !enrollment && (
+              <button type="button" onClick={openPreview} className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-control border border-strong px-4 text-sm font-medium text-ink hover:bg-surface-2 lg:hidden">
+                <PlayCircle className="h-5 w-5 text-link" strokeWidth={1.5} aria-hidden="true" /> Try lesson {preview.number} free
+              </button>
             )}
-            
-            <HapticButton
-              className="w-full py-4 rounded-control bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-raised flex items-center justify-center gap-2 transition-colors mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
-              disabled={!enrollment && !!hardBlocked}
-              onClick={async () => {
-                if (!user) {
-                  openAuth('signup', { redirect: course.price_usd > 0 ? `/checkout/${course.id}` : `/courses/${course.id}` });
-                  return;
-                }
-                if (enrollment) {
-                   if ((enrollment.progress_percent ?? 0) >= 100) { navigate(`/courses/${course.id}/review`); return; }
-                   try {
-                     const startRes = await academyAPI.courses.start(course.id);
-                     if (startRes?.lessonId) {
-                       navigate(`/course-player/${course.id}/lesson/${startRes.lessonId}`);
-                     } else {
-                       navigate(`/dashboard`);
-                     }
-                   } catch {
-                     navigate(`/dashboard`);
-                   }
-                   return;
-                }
-                if (!confirmPrerequisites()) return;
-                if (course.price_usd > 0) {
-                  navigate(`/checkout/${course.id}`);
-                } else {
-                  setShowEnrollModal(true);
-                }
-              }}
-            >
-              {user ? (enrollment ? (enrollment.progress_percent === 100 ? 'Review the course' : (enrollment.progress_percent ?? 0) > 0 ? 'Continue learning' : 'Start lesson 1') : hardBlocked ? 'Finish the required course first' : (course.price_usd > 0 ? 'Enroll now' : 'Enroll for free')) : 'Sign up to enroll'}
-            </HapticButton>
-            {!enrollment && hardBlocked && (
-              <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 mb-4 -mt-2">
-                Complete "{hardBlocked.title}" first to unlock this course.
+          </header>
+
+          {points.length > 0 && (
+            <section aria-labelledby="outcomes-heading" className="rounded-card border border-line bg-surface p-6">
+              <h2 id="outcomes-heading" className="text-xl font-semibold text-ink">What you'll learn</h2>
+              <ul className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                {points.map(o => (
+                  <li key={o} className="flex gap-2.5 text-sm text-body"><CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" strokeWidth={1.5} aria-hidden="true" /> {o}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section aria-labelledby="curriculum-heading">
+            <h2 id="curriculum-heading" className="mb-4 text-2xl font-semibold text-ink">Curriculum</h2>
+            {modules.length > 0 ? (
+              <CurriculumAccordion
+                modules={modules}
+                enrolled={!!enrollment}
+                onOpenLesson={(lesson, kind) => (kind === 'preview' ? handlePreviewLesson(lesson.id) : navigate(`/course-player/${course.id}/lesson/${lesson.id}`))}
+              />
+            ) : (
+              <p className="text-muted">The lessons for this course are still being written. We will open enrolment once every module is ready.</p>
+            )}
+            {modules.length > 0 && !preview && !enrollment && <p className="mt-3 text-sm text-muted">This course has no free preview yet.</p>}
+          </section>
+
+          <section aria-labelledby="about-heading">
+            <h2 id="about-heading" className="mb-4 text-2xl font-semibold text-ink">About this course</h2>
+            <div className="prose max-w-none text-body dark:prose-invert">
+              {course.long_description && course.long_description.trim() !== String(course.description || '').trim()
+                ? course.long_description
+                : <p>This course covers: {modules.length > 0 ? modules.map((m: any) => stripModulePrefix(m.title)).join(', ') : 'the topics listed in the curriculum once it is ready'}.</p>}
+            </div>
+            {platformTags.length > 0 && (
+              <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-body">
+                <span className="font-medium text-ink">Platforms taught:</span>
+                {platformTags.map(t => <span key={t} className="rounded-full border border-line bg-surface px-3 py-0.5 text-xs">{t}</span>)}
               </p>
             )}
+          </section>
 
-            <p className="text-xs font-medium text-slate-500">What's included</p>
-            <ul className="mt-3 space-y-3 text-sm text-slate-600 dark:text-slate-400">
-              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Video lessons and readings</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Quizzes to check what you've learned</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> Learn at your own pace, on any device</li>
-              {course.has_certification ? <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden="true" /> A certificate anyone can verify</li> : null}
-            </ul>
-            {(course.enrollment_count > 0 || course.review_count > 0) && (
-              <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-medium text-slate-500">
-                {course.enrollment_count > 0 && <span className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-slate-500" /> {course.enrollment_count.toLocaleString()} students</span>}
-                {course.review_count > 0 && <span className="flex items-center gap-1.5"><Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" /> {course.avg_rating.toFixed(1)} rating</span>}
-              </div>
+          <section aria-labelledby="prereq-heading">
+            <h2 id="prereq-heading" className="mb-4 flex items-center gap-2 text-2xl font-semibold text-ink"><ListChecks className="h-6 w-6 text-muted" strokeWidth={1.5} aria-hidden="true" /> Requirements</h2>
+            {prerequisites.length > 0 ? (
+              <ul className="space-y-2 text-sm text-body">
+                {prerequisites.map((p: any) => (
+                  <li key={p.courseId} className="flex gap-2"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-muted" strokeWidth={1.5} aria-hidden="true" />
+                    <span>{p.enforcement === 'hard' ? 'Required first: ' : 'Recommended first: '}<button type="button" onClick={() => navigate(`/courses/${p.courseId}`)} className="font-medium text-link underline">{p.title}</button></span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-body">No other course is needed first. {course.level === 'Beginner' ? 'This course starts from the basics.' : `This course is pitched at the ${String(course.level || '').toLowerCase()} level.`}</p>
             )}
-          </div>
-        </div>
-      </div>
-
-      <div className="page-frame py-12 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_30rem] gap-12">
-        <div className="space-y-12 min-w-0">
-          
-          {/* About Course */}
-          <section>
-            <h2 className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white">About this course</h2>
-            <div className="prose dark:prose-invert max-w-none text-slate-600 dark:text-slate-400">
-              {course.long_description || course.description}
-            </div>
           </section>
 
           {/* Curriculum */}
@@ -471,7 +496,7 @@ export function CourseDetailComponent() {
                 <div key={mod.id} className="bg-white dark:bg-slate-900 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card overflow-hidden">
                   <div className="px-6 py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b border-slate-200/50 dark:border-slate-800/50">
                     <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">Module {i + 1}</div>
-                    <h3 className="font-medium text-slate-900 dark:text-white">{mod.title}</h3>
+                    <h3 className="font-medium text-slate-900 dark:text-white">{stripModulePrefix(mod.title)}</h3>
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
                     {mod.lessons?.map((lesson: any) => {
@@ -493,7 +518,7 @@ export function CourseDetailComponent() {
                             ) : (
                               <FileText className="w-5 h-5 text-slate-400" />
                             )}
-                            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{lesson.title}</span>
+                            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{lesson.title}<span className="ml-2 text-xs font-normal text-slate-500">{lesson.content_type === 'video' ? 'Video' : 'Reading'}</span></span>
                           </div>
                           <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
                             {enrollment ? (
@@ -521,37 +546,48 @@ export function CourseDetailComponent() {
                 </div>
               ))}
               {!modules.length && (
-                <p className="text-slate-500">The lesson list for this course is still being finalized.</p>
+                <p className="text-slate-500">The lessons for this course are still being written. We will open enrolment once every module is ready.</p>
               )}
             </div>
           </section>
 
           <CertificationSection course={course} modules={modules} enrollment={enrollment} isLoggedIn={!!user} completion={completion} />
 
+          {/* Instructor */}
+          <section aria-labelledby="instructor-heading">
+            <h2 id="instructor-heading" className="mb-4 text-2xl font-semibold text-ink">Instructor</h2>
+            <div className="flex items-start gap-4 rounded-card border border-line bg-surface p-5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-2 text-lg font-medium text-link">{(course.instructor_name || 'S').charAt(0)}</div>
+              <div>
+                <p className="font-medium text-ink">{course.instructor_name || 'The SpotCLM Academy team'}</p>
+                <p className="text-xs text-muted">SpotCLM Academy</p>
+                {course.instructor_bio && <p className="mt-2 text-sm text-body">{course.instructor_bio}</p>}
+              </div>
+            </div>
+          </section>
+
           <ReviewsSection courseId={course.id} isEnrolled={!!enrollment} />
 
-        </div>
-        
-        {/* Sidebar Info */}
-        <div className="space-y-8">
-          {course.instructor_name && (
-            <div className="bg-white/80 dark:bg-surface-900/40 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card p-6">
-              <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">Instructor</h3>
-              <div className="flex items-center gap-4 mb-4">
-                <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-medium text-lg">
-                  {course.instructor_name.charAt(0)}
-                </div>
-                <div>
-                  <div className="font-medium text-slate-900 dark:text-white">{course.instructor_name}</div>
-                  <div className="text-xs text-slate-500">SpotCLM Academy</div>
-                </div>
-              </div>
-              {course.instructor_bio && <p className="text-sm text-slate-600 dark:text-slate-400">{course.instructor_bio}</p>}
+          <section aria-labelledby="faq-heading">
+            <h2 id="faq-heading" className="mb-4 text-2xl font-semibold text-ink">Questions</h2>
+            <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+              {faq.map(f => (
+                <details key={f.q} className="group">
+                  <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 font-medium text-ink hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" strokeWidth={1.5} aria-hidden="true" />
+                  </summary>
+                  <p className="px-5 pb-4 text-sm leading-relaxed text-body">{f.q === 'Can I ask for a refund?' ? <>Ask on the <a href="/help" className="font-medium text-link underline">Help page</a> before you pay and we will answer.</> : f.a}</p>
+                </details>
+              ))}
             </div>
-          )}
+          </section>
         </div>
+
+        <EnrollCard course={course} state={enrollState} includes={includes} previewLabel={preview && !enrollment ? `Preview lesson ${preview.number} free` : null} onPreview={openPreview} notice={blockedNote} />
       </div>
     </div>
+    <MobileEnrollBar state={enrollState} />
 
       {/* Enrollment Consent Modal */}
       <Transition appear show={showEnrollModal} as={Fragment}>

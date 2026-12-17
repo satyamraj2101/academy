@@ -1,3 +1,4 @@
+import { WhyExplanation } from '../studyAids/StudyAidParts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Award, Check, CheckCircle2, ClipboardList, Clock, Loader2, Pencil, XCircle } from 'lucide-react';
 import { academyAPI } from '../../academy/api';
@@ -263,6 +264,7 @@ export function QuizRunner({ quizId, onBack, backLabel = 'Back', onReturn, retur
                       <p className="mt-1 text-sm text-body">Your answer: <span className="font-medium">{answerText(r.userAnswer) || '(none)'}</span></p>
                       {!r.pendingGrading && !r.correct && <p className="mt-1 text-sm text-body">Right answer: <span className="font-medium">{answerText(r.correctAnswer)}</span></p>}
                       <Why explanation={r.explanation} extra={renderExplanationExtra?.({ questionId: r.questionId, questionText: r.questionText, userAnswer: r.userAnswer, correctAnswer: r.correctAnswer, explanation: r.explanation ?? null, correct: r.correct })} />
+                      {!r.pendingGrading && <WhyExplanation aid={r.aiExplanation} questionText={r.questionText} />}
                     </div>
                   </div>
                 </div>

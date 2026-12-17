@@ -1,6 +1,8 @@
 import { assertConfigured, claimJob, patchJob } from './api.mjs';
 import { runJob } from './jobs.mjs';
 import { DISCOVERY_JOB } from './discovery/draft.mjs';
+import { STUDY_AIDS_JOB } from './study-aids.mjs';
+import { deferIfExhausted } from './cloud/video-edit.mjs';
 
 assertConfigured();
 const POLL_MS = Number(process.env.POLL_INTERVAL_MS) || 10_000;
@@ -8,7 +10,7 @@ const HEARTBEAT_MS = 60_000;
 // --once: work through whatever is queued, then exit (how the cloud runs it, so nothing sits idle and costs credit).
 const ONCE = process.argv.includes('--once');
 // This runner writes courses. Lesson-video edits are rendered by the cloud video worker (cloud/video-edit.mjs).
-const COURSE_JOBS = ['course_from_prompt', 'course_from_document', 'course_from_transcript', DISCOVERY_JOB, 'ai_engine_check'];
+const COURSE_JOBS = ['course_from_prompt', 'course_from_document', 'course_from_transcript', DISCOVERY_JOB, 'ai_engine_check', STUDY_AIDS_JOB];
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopping = true; console.log(`${sig} — finishing current job then exiting`); });
 
@@ -41,6 +43,8 @@ async function handle(job) {
     log(`done ${job.id}`, result);
   } catch (e) {
     await report.stop();
+    // The free AI limit ran out part-way through study aids: what was written is saved, so the job waits for the limit to start again and carries on.
+    if (job.type === STUDY_AIDS_JOB && await deferIfExhausted(job.id, e)) { log(`waiting for the free AI limit: ${job.id}`); return; }
     log(`failed ${job.id}:`, e.message);
     await patchJob(job.id, { status: 'failed', error: e.message }).catch(err => log('could not mark failed:', err.message));
   }

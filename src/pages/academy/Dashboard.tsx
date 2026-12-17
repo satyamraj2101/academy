@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { LifecycleLine } from '../../components/LifecycleLine';
+import { Bone, DashboardSkeleton } from '../../components/skeletons';
 import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
@@ -49,8 +51,14 @@ function ProgressBar({ percent, label }: { percent: number; label: string }) {
 export function DashboardComponent() {
   const navigate = useNavigate();
   const { user, loading } = useAcademy();
-  const [params] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<Tab>(params.get('tab') === 'certificates' ? 'certificates' : 'courses');
+  // The section lives in the address (?tab=certificates), so Back, refresh and a shared link all keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: Tab = searchParams.get('tab') === 'certificates' ? 'certificates' : 'courses';
+  const setActiveTab = (tab: Tab) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (tab === 'courses') next.delete('tab'); else next.set('tab', tab);
+    return next;
+  });
 
   // Auth is enforced by <ProtectedRoute> at the route level (App.tsx).
 
@@ -74,9 +82,7 @@ export function DashboardComponent() {
     enabled: !!user,
   });
 
-  if (loading || !user) {
-    return <div className="min-h-screen pt-32 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>;
-  }
+  if (loading || !user) return <DashboardSkeleton />;
 
   // Opens the player where the student left off. A finished course opens its review overview instead, and the course page is the
   // fallback if the start endpoint has nothing to resume.
@@ -193,7 +199,7 @@ export function DashboardComponent() {
                             </p>
                           </div>
                           <div>
-                            <div role="progressbar" aria-label={`Progress in ${upNext.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={upNext.progress_percent || 0} className="h-1.5 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-sky-300" style={{ width: `${upNext.progress_percent || 0}%` }} /></div>
+                            <LifecycleLine tone="onDark" percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
                             <HapticButton onClick={() => resumeCourse(upNext)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">
                               {upNext.progress_percent > 0 ? `Continue, lesson ${upNextLesson}` : 'Start lesson 1'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                             </HapticButton>
@@ -207,7 +213,8 @@ export function DashboardComponent() {
                             <p className="mt-2 max-w-prose text-sm text-white/70">{enrollments.length > 0 ? 'Pick the next one whenever you\'re ready.' : 'Once you enroll, this is where you pick up from the lesson you were on.'}</p>
                           </div>
                           <div>
-                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
+                            <LifecycleLine tone="onDark" percent={0} labels label="No course in progress" />
+                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white dark:bg-primary dark:text-on-primary px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 dark:hover:bg-primary-hover">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
                           </div>
                         </>
                       )}
@@ -237,7 +244,7 @@ export function DashboardComponent() {
                     {enrollments.length > 0 && <span className="text-sm text-slate-500">{formatNumber(enrollments.length)} enrolled</span>}
                   </div>
                   {loadingEnrollments ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : enrollments.length > 0 ? (
                     <div className="space-y-10">
                       {([['In progress', inProgress], ['Not started', notStarted], ['Completed', completed]] as const).filter(([, list]) => list.length > 0).map(([title, list]) => (
@@ -245,19 +252,19 @@ export function DashboardComponent() {
                           <h3 className="mb-3 text-sm font-medium text-slate-900 dark:text-white">{title} <span className="tabular font-normal text-slate-500">({list.length})</span></h3>
                           <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                             {list.map((enr: any) => (
-                              <li key={enr.enrollment_id} className={`${card} flex flex-col overflow-hidden`}>
-                                <div className="relative aspect-[16/9] bg-slate-100 dark:bg-slate-800"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
-                                <div className="flex flex-1 flex-col gap-4 p-4">
+                              <li key={enr.enrollment_id} className={`${card} flex overflow-hidden max-sm:flex-row sm:flex-col`}>
+                                <div className="relative bg-surface-2 max-sm:w-24 max-sm:shrink-0 sm:aspect-[16/9]"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
+                                <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 max-sm:gap-2 max-sm:p-3">
                                   <div>
                                     <h4 className="line-clamp-2 font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h4>
-                                    <p className="mt-1 font-mono text-xs text-slate-500">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
+                                    <p className="mt-1 font-mono text-xs text-slate-500 max-sm:hidden">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
                                   </div>
-                                  <div className="mt-auto space-y-3">
+                                  <div className="mt-auto space-y-3 max-sm:space-y-2">
                                     <div>
                                       <ProgressBar percent={enr.progress_percent || 0} label={`Progress in ${enr.title}`} />
                                       <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{enr.progress_label}</p>
                                     </div>
-                                    <HapticButton onClick={() => resumeCourse(enr)} className={`${secondaryBtn} w-full`}>
+                                    <HapticButton onClick={() => resumeCourse(enr)} className={`${secondaryBtn} w-full max-sm:min-h-[44px]`}>
                                       {title === 'Completed' ? 'Review course' : title === 'In progress' ? `Continue, lesson ${Math.min((enr.lessons_done || 0) + 1, enr.lessons_total || 1)}` : 'Start course'}
                                     </HapticButton>
                                   </div>
@@ -296,7 +303,7 @@ export function DashboardComponent() {
                   <h1 className="mb-2 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
                   <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">A certificate is issued when you finish every lesson of a course that offers one. Each has a code anyone can verify.</p>
                   {loadingCertificates ? (
-                    <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+                    <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
                   ) : certificates.length > 0 ? (
                     <ul className="grid gap-6 sm:grid-cols-2">
                       {certificates.map((cert: any) => {

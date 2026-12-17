@@ -46,6 +46,9 @@ const ROLE_DEFAULTS = {
   // The review PANEL (stage/review.mjs, AI_REVIEW_PANEL=on): one model of each family, so the judges' leanings differ. Two answer, a third breaks a tie. Order is the order
   // they are asked in; a model of a family already listed (the second gpt-oss) only replaces a member that is used up. Add a Mistral or other key and its entry is used.
   panel: 'groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash,cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast,mistral:mistral-small-latest,cloudflare:@cf/openai/gpt-oss-120b',
+  // Study aids (src/study-aids.mjs): quiz explanations, lesson recaps and checkpoint hints, written ahead of time as drafts for an author to review. Short, grounded in the
+  // lesson text, so the free chain is enough: Gemini Flash Lite (both allowances), then Groq, then Workers AI. Nothing paid; AI_ALLOW_PAID still decides about the rest.
+  study_aids: 'gemini:gemini-3.1-flash-lite,gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,cloudflare:@cf/openai/gpt-oss-120b',
   fast: 'cloudflare:@cf/meta/llama-3.1-8b-instruct,gemini:gemini-2.5-flash,gemini:gemma-4-26b-a4b-it',
   // Small jobs (rewrite a card text shorter, one-line fixes). Google's open Gemma models allow thousands of requests a day but were measured on
   // 2026-12-07 to be slow and unreliable on the free Gemini API (4 to 25 s for a one-word answer, no answer within 50 s for a short rewrite, JSON
