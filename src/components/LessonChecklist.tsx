@@ -1,5 +1,6 @@
-import { ArrowRight, Check, Loader2 } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { ProgressRing } from './ProgressRing';
+import { clock } from '../../functions/api/academy/_lessonCompletion';
 
 export interface ChecklistRow {
   key: string;
@@ -25,8 +26,11 @@ interface Props {
   canClick: boolean;
   /** Still working out what the student has done. */
   checking: boolean;
-  onComplete: () => void;
-  completing: boolean;
+  /** Kept for callers; the one Mark complete button lives in the lesson's bottom bar. */
+  onComplete?: () => void;
+  completing?: boolean;
+  /** Seconds left on the minimum time for this lesson. While above 0 nothing says "done". */
+  waitSeconds?: number;
   /** The lesson after this one, when there is one. */
   next?: { title: string; onGo: () => void };
 }
@@ -35,10 +39,12 @@ interface Props {
  * "Finish this lesson": every piece the lesson asks for, how far along each is, and a button to the thing that is still open. It is
  * where a student sees why the next lesson has not opened yet.
  */
-export function LessonChecklist({ percent, rows, completed, ready, canClick, checking, onComplete, completing, next }: Props) {
+export function LessonChecklist({ percent, rows, completed, ready, canClick, checking, waitSeconds = 0, next }: Props) {
   const open = rows.filter(r => !r.done && !r.recommended).length;
-  const heading = completed ? 'Lesson complete' : ready ? 'Everything is done' : open === 1 ? 'One thing left' : `${open || 'A few'} things left`;
-  const sub = completed ? (next ? 'The next lesson is open.' : 'You have finished every lesson in this course.') : ready ? 'Mark the lesson complete to open the next one.' : 'Finish these to complete the lesson and open the next one.';
+  const waiting = !completed && open === 0 && waitSeconds > 0;
+  const allowed = ready && canClick;
+  const heading = completed ? 'Lesson complete' : waiting ? `Mark complete opens in ${clock(waitSeconds)}` : allowed ? 'Ready to mark complete' : open === 0 ? 'Almost there' : open === 1 ? 'One thing left' : `${open} things left`;
+  const sub = completed ? (next ? 'The next lesson is open.' : 'You have finished every lesson in this course.') : waiting ? 'Take your time with the lesson. The button below unlocks when the timer ends.' : allowed ? 'Press Mark complete below to open the next lesson.' : 'Finish these to complete the lesson and open the next one.';
   return (
     <section id="lesson-progress" aria-labelledby="lesson-progress-h" className="scroll-mt-16 rounded-card border border-slate-200 bg-white p-5 shadow-rest dark:border-slate-800 dark:bg-slate-900 sm:p-8">
       <div className="flex items-center gap-4">
@@ -63,7 +69,7 @@ export function LessonChecklist({ percent, rows, completed, ready, canClick, che
               </span>
               <div className="min-w-0 flex-1">
                 <p className={`text-sm font-medium leading-snug ${r.done ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'}`}>
-                  {r.label}{r.recommended && !r.done ? <span className="ml-2 text-xs font-normal text-slate-500">recommended</span> : null}
+                  {r.label}{r.recommended && !r.done ? <> <span className="ml-1 text-xs font-normal text-slate-500">(recommended)</span></> : null}
                 </p>
                 <p className="font-mono text-xs tabular-nums text-slate-500">{r.detail}</p>
               </div>
@@ -78,13 +84,6 @@ export function LessonChecklist({ percent, rows, completed, ready, canClick, che
         </ul>
       )}
 
-      {!completed && ready && (
-        <div className="mt-6 flex justify-end">
-          <button onClick={onComplete} disabled={completing || !canClick} className="inline-flex h-11 items-center gap-2 rounded-control bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-60">
-            {completing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" strokeWidth={2} aria-hidden="true" />}Mark lesson complete
-          </button>
-        </div>
-      )}
       {completed && next && (
         <button onClick={next.onGo} className="mt-4 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-control bg-indigo-600 px-4 text-sm font-medium text-white transition-colors hover:bg-indigo-700 sm:hidden">
           Next lesson: {next.title}<ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
