@@ -141,7 +141,6 @@ export const academyAPI = {
     delete: (id: string) => fetchAPI(`/admin/users/${id}`, { method: 'DELETE' }),
   },
   ai: {
-    ask: (question: string, lessonId: string) => fetchAPI('/ai/ask', { method: 'POST', body: JSON.stringify({ question, lessonId, mode: 'ask' }) }),
     quizMe: (lessonId: string, numQuestions = 3) => fetchAPI('/ai/ask', { method: 'POST', body: JSON.stringify({ lessonId, mode: 'quiz_me', numQuestions }) }),
   },
 };

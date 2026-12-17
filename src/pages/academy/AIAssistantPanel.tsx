@@ -1,13 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Send, Bot, User, Loader2, Sparkles, ClipboardCheck, CheckCircle2, XCircle, RotateCcw } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Bot, Loader2, Sparkles, ClipboardCheck, CheckCircle2, XCircle, RotateCcw } from 'lucide-react';
 import { academyAPI } from '../../academy/api';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-
-interface Message {
-  role: 'user' | 'assistant';
-  content: string;
-}
+import { SoomyChat, type SoomySeed } from '../../components/soomy/SoomyChat';
 
 interface PracticeQuestion {
   question_text: string;
@@ -19,53 +13,16 @@ interface PracticeQuestion {
 interface AIAssistantPanelProps {
   lessonId: string;
   lessonTitle: string;
+  courseId: string;
+  /** A question to ask as soon as the panel is open, from "Ask about this" */
+  seed?: SoomySeed | null;
 }
 
-const SUGGESTED_QUESTIONS = ['Explain this lesson in simple words', 'Give me a real example from a contract', 'What are the most important points to remember?'];
-
-export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProps) {
+export function AIAssistantPanel({ lessonId, lessonTitle, courseId, seed }: AIAssistantPanelProps) {
   const [mode, setMode] = useState<'chat' | 'quiz_me'>('chat');
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: 'assistant',
-      content: "I'm Soomy, your study helper. Ask me anything about this lesson and I'll guide you to the answer rather than just giving it away."
-    }
-  ]);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
   const [practiceQuestions, setPracticeQuestions] = useState<PracticeQuestion[] | null>(null);
   const [practiceAnswers, setPracticeAnswers] = useState<Record<number, string>>({});
   const [generatingPractice, setGeneratingPractice] = useState(false);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
-
-  const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); void ask(input); };
-
-  const ask = async (text: string) => {
-    if (!text.trim() || isLoading) return;
-
-    const userMessage = text.trim();
-    setInput('');
-    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
-    setIsLoading(true);
-
-    try {
-      const response: any = await academyAPI.ai.ask(userMessage, lessonId);
-      setMessages(prev => [...prev, { role: 'assistant', content: response.answer }]);
-    } catch (err: any) {
-      setMessages(prev => [...prev, { role: 'assistant', content: `Oops, something went wrong: ${err.message}` }]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleQuizMe = async () => {
     setGeneratingPractice(true);
@@ -89,7 +46,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
   }, [mode]);
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-surface-900/60 rounded-lg overflow-hidden border border-slate-200/50 dark:border-slate-800/50 shadow-raised">
+    <div data-soomy-panel className="flex flex-col h-full bg-white dark:bg-surface-900/60 rounded-lg overflow-hidden border border-slate-200/50 dark:border-slate-800/50 shadow-raised">
       {/* Header */}
       <div className="px-4 py-3 bg-indigo-600 dark:bg-slate-800 border-b border-indigo-700 dark:border-slate-800 flex items-center gap-2">
         <div className="p-1.5 bg-indigo-500 dark:bg-slate-800 rounded-md">
@@ -118,76 +75,7 @@ export function AIAssistantPanel({ lessonId, lessonTitle }: AIAssistantPanelProp
       </div>
 
       {mode === 'chat' ? (
-        <>
-          {/* Chat Area */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
- msg.role === 'user' ? 'bg-slate-100 text-slate-700' : 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400'
- }`}>
-                  {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
-                </div>
-
-                <div className={`max-w-[85%] rounded-card px-4 py-2.5 text-sm ${
- msg.role === 'user'
- ? 'bg-indigo-600 text-white rounded-tr-sm'
- : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-tl-sm'
- }`}>
-                  <ReactMarkdown className="prose dark:prose-invert max-w-none text-sm prose-p:leading-relaxed prose-pre:bg-slate-900 prose-pre:text-slate-100" remarkPlugins={[remarkGfm]}>
-                    {msg.content}
-                  </ReactMarkdown>
-                </div>
-              </div>
-            ))}
-            {isLoading && (
-              <div className="flex gap-3">
-                <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                  <Bot className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                </div>
-                <div className="bg-slate-100 dark:bg-slate-800 rounded-card rounded-tl-sm px-4 py-3 flex items-center gap-1">
-                  <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                  <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                  <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" />
-                </div>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Suggested questions: shown until the first question is asked */}
-          {messages.length === 1 && !isLoading && (
-            <div className="px-4 pb-3">
-              <p className="mb-2 text-xs text-slate-500">Try one of these</p>
-              <div className="flex flex-col gap-2">
-                {SUGGESTED_QUESTIONS.map(q => (
-                  <button key={q} type="button" onClick={() => ask(q)} className="min-h-[40px] rounded-control border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">{q}</button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Input Area */}
-          <form onSubmit={handleSubmit} className="p-3 pb-6 lg:pb-3 border-t border-slate-200/50 dark:border-slate-800/50 bg-slate-50/50 dark:bg-slate-900/50">
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask Soomy about this lesson" aria-label="Ask Soomy about this lesson"
-                disabled={isLoading}
-                className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full py-2.5 pl-4 pr-12 text-sm focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500 transition-colors disabled:opacity-50"
-              />
-              <button
-                type="submit"
-                disabled={!input.trim() || isLoading}
-                className="absolute right-1.5 p-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full disabled:opacity-50 disabled:bg-slate-300 dark:disabled:bg-slate-700 transition-colors"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-        </>
+        <SoomyChat lessonId={lessonId} courseId={courseId} lessonTitle={lessonTitle} seed={seed} />
       ) : (
         <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
           <p className="text-xs text-slate-400">Practice questions — these are just for you and don't affect your real quiz scores.</p>

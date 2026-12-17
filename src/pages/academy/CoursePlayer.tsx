@@ -32,6 +32,10 @@ import { DiscussionPanel, type AskMoment } from './DiscussionPanel';
 import { LessonFeedback } from './LessonFeedback';
 import { ASK_IN_QA, requestSeek } from '../../lib/videoClock';
 import { AIAssistantPanel } from './AIAssistantPanel';
+import { AskAboutThis } from '../../components/soomy/AskAboutThis';
+import { SoomyBottomSheet } from '../../components/soomy/SoomyBottomSheet';
+import { useIsDesktop, useSlashOpensSoomy } from '../../components/soomy/useSoomy';
+import type { SoomySeed } from '../../components/soomy/SoomyChat';
 import { useTheme } from '../../hooks/useTheme';
 
 // A lesson tool in the header: an icon, with its name beside it on wide screens.
@@ -68,6 +72,10 @@ export function CoursePlayerComponent() {
 
   const [collapsedModules, setCollapsedModules] = useState<Set<string>>(new Set());
   const [sidePanel, setSidePanel] = useState<'none' | 'notes' | 'discussion' | 'ai' | 'feedback'>('none');
+  const [soomySeed, setSoomySeed] = useState<SoomySeed | null>(null);
+  const isDesktop = useIsDesktop();
+  useSlashOpensSoomy(() => setSidePanel('ai'));
+  const askAbout = (selection: string) => { setSoomySeed({ question: 'Can you explain this part?', selection, nonce: Date.now() }); setSidePanel('ai'); };
   const [notes, setNotes] = useState('');
   const [selectedAnswer, setSelectedAnswer] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1014,14 +1022,18 @@ export function CoursePlayerComponent() {
               <LessonFeedback lessonId={lessonId!} contents={ivContents} />
             </motion.div>
           )}
-          {sidePanel === 'ai' && (
+          {sidePanel === 'ai' && isDesktop && (
             <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: 448, opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="absolute right-0 lg:static h-full w-full max-w-[28rem] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden pointer-events-auto z-50 shadow-floating lg:shadow-none relative">
               <button onClick={() => setSidePanel('none')} className="absolute top-3 right-3 p-1 text-white/70 hover:text-white z-10"><X className="w-5 h-5 lg:w-4 lg:h-4" /></button>
-              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} />
+              <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} courseId={courseId!} seed={soomySeed} />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
+      <AskAboutThis onAsk={askAbout} />
+      <SoomyBottomSheet open={sidePanel === 'ai' && !isDesktop} onClose={() => setSidePanel('none')}>
+        <AIAssistantPanel lessonId={lessonId!} lessonTitle={lesson?.title || ''} courseId={courseId!} seed={soomySeed} />
+      </SoomyBottomSheet>
     </div>
   );
 }
