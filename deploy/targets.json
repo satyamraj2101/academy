@@ -292,6 +292,21 @@
       "why": "Shared admin: dashboard, users, audit, settings, keys, export"
     },
     {
+      "match": "functions/api/academy/_courseVisibility.ts",
+      "target": "both",
+      "why": "One rule for which courses students may see (published only), notification clean-up and course slugs: the school's student API and the studio's preview both use it"
+    },
+    {
+      "match": "functions/api/academy/_placeholderMedia.ts",
+      "target": "both",
+      "why": "Placeholder-media check: the package checker runs on both sides and the lesson save on the studio"
+    },
+    {
+      "match": "functions/api/academy/_lessonText.ts",
+      "target": "both",
+      "why": "Preview check for raw markup in lesson text, run by the package checker on both sides"
+    },
+    {
       "match": "functions/api/academy/**",
       "target": "both",
       "why": "Student API: sign-in, courses, lessons, quizzes, payments, certificates, student AI"
