@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAcademy } from '../academy/context';
 import { useAdminAuth } from '../admin/hooks/useAdminAuth';
+import { RouteSkeleton } from './skeletons';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -31,7 +32,8 @@ export function ProtectedRoute({
   }
 
   if (requireAuth) {
-    if (academyLoading) return <LoadingSpinner />;
+    // Show the page's own skeleton while the session is checked, not a full-screen spinner.
+    if (academyLoading) return <RouteSkeleton />;
     if (!user) return <Navigate to={redirectTo || "/login"} state={{ from: location }} replace />;
     return <>{children}</>;
   }
