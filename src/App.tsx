@@ -28,39 +28,35 @@ import {
   Menu, X, Volume2, VolumeX, Sun, Moon, User, Home, BookOpen, LayoutDashboard, Award, LifeBuoy
 } from 'lucide-react';
 
-const AcademyHomeComponent = lazy(() => import('./pages/academy/AcademyHome').then(m => ({ default: m.AcademyHomeComponent })));
-const CoursesComponent = lazy(() => import('./pages/academy/Courses').then(m => ({ default: m.CoursesComponent })));
-const CourseDetailComponent = lazy(() => import('./pages/academy/CourseDetail').then(m => ({ default: m.CourseDetailComponent })));
-const CoursePlayerComponent = lazy(() => import('./pages/academy/CoursePlayer').then(m => ({ default: m.CoursePlayerComponent })));
-const PreviewLessonComponent = lazy(() => import('./pages/academy/PreviewLesson').then(m => ({ default: m.PreviewLessonComponent })));
-const QuizPlayerComponent = lazy(() => import('./pages/academy/QuizPlayer').then(m => ({ default: m.QuizPlayerComponent })));
-const CertificationsComponent = lazy(() => import('./pages/academy/Certifications').then(m => ({ default: m.CertificationsComponent })));
+const AcademyHomeComponent = lazy(() => routeModules.home().then(m => ({ default: m.AcademyHomeComponent })));
+const CoursesComponent = lazy(() => routeModules.courses().then(m => ({ default: m.CoursesComponent })));
+const CourseDetailComponent = lazy(() => routeModules.courseDetail().then(m => ({ default: m.CourseDetailComponent })));
+const CoursePlayerComponent = lazy(() => routeModules.coursePlayer().then(m => ({ default: m.CoursePlayerComponent })));
+const PreviewLessonComponent = lazy(() => routeModules.previewLesson().then(m => ({ default: m.PreviewLessonComponent })));
+const QuizPlayerComponent = lazy(() => routeModules.quizPlayer().then(m => ({ default: m.QuizPlayerComponent })));
+const CertificationsComponent = lazy(() => routeModules.certifications().then(m => ({ default: m.CertificationsComponent })));
+const DashboardComponent = lazy(() => routeModules.dashboard().then(m => ({ default: m.DashboardComponent })));
+const LeaderboardComponent = lazy(() => routeModules.leaderboard().then(m => ({ default: m.LeaderboardComponent })));
+const PeerReviewsComponent = lazy(() => routeModules.peerReviews().then(m => ({ default: m.PeerReviewsComponent })));
 const WalletComponent = lazy(() => import('./pages/academy/Wallet').then(m => ({ default: m.WalletComponent })));
-const CourseReviewComponent = lazy(() => import('./pages/academy/CourseReview').then(m => ({ default: m.CourseReviewComponent })));
-const DashboardComponent = lazy(() => import('./pages/academy/Dashboard').then(m => ({ default: m.DashboardComponent })));
-const LeaderboardComponent = lazy(() => import('./pages/academy/Leaderboard').then(m => ({ default: m.LeaderboardComponent })));
-const PeerReviewsComponent = lazy(() => import('./pages/academy/PeerReviews').then(m => ({ default: m.PeerReviewsComponent })));
 // Instructors author courses, so that area is part of the studio build only.
 const InstructorDashboardComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorDashboard').then(m => ({ default: m.InstructorDashboardComponent }))) : null) as unknown as ComponentType;
 const InstructorCourseBuilderComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorCourseBuilder').then(m => ({ default: m.InstructorCourseBuilderComponent }))) : null) as unknown as ComponentType;
 const InstructorGradingComponent = (__TARGET__ === 'studio' ? lazy(() => import('./pages/instructor/InstructorGrading').then(m => ({ default: m.InstructorGradingComponent }))) : null) as unknown as ComponentType;
-const SettingsComponent = lazy(() => import('./pages/academy/Settings').then(m => ({ default: m.SettingsComponent })));
-const SupportComponent = lazy(() => import('./pages/academy/Support').then(m => ({ default: m.SupportComponent })));
-const CheckoutComponent = lazy(() => import('./pages/academy/Checkout'));
+const SettingsComponent = lazy(() => routeModules.settings().then(m => ({ default: m.SettingsComponent })));
+const SupportComponent = lazy(() => routeModules.support().then(m => ({ default: m.SupportComponent })));
+const CheckoutComponent = lazy(() => routeModules.checkout());
 const NotFoundComponent = lazy(() => import('./pages/NotFound').then(m => ({ default: m.NotFoundComponent })));
 const AdminAppComponent = lazy(() => import('./admin/AdminApp').then(m => ({ default: m.AdminApp })));
 import { CommandPalette } from './components/CommandPalette';
-
-const PageLoader = () => (
-  <div className="min-h-[60vh] flex items-center justify-center pt-[120px]">
-    <div className="w-8 h-8 border-4 border-slate-200 dark:border-slate-700 border-t-indigo-600 dark:border-t-sky-400 rounded-full animate-spin" />
-  </div>
-);
+import { RouteSkeleton, AvatarBone } from './components/skeletons';
+import { RouteProgress } from './components/RouteProgress';
+import { routeModules, installPrefetchOnIntent } from './lib/routeLoaders';
 
 function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAcademy();
+  const { user, loading: authUnknown, logout } = useAcademy();
 
   // Which nav item to highlight. A course page counts as Courses; a page that isn't in the nav (settings, the 404 page)
   // highlights nothing, instead of falling back to Home.
@@ -78,6 +74,8 @@ function AppLayout() {
     };
     if (map[normalizedPath]) return map[normalizedPath];
     if (normalizedPath.startsWith('/courses/')) return 'courses';
+    // Everything a signed-in learner reaches from the dashboard keeps the Dashboard tab lit.
+    if (['/leaderboard', '/peer-reviews', '/settings'].includes(normalizedPath)) return 'dashboard';
     return null;
   };
 
@@ -86,6 +84,9 @@ function AppLayout() {
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  // Hover, focus or touch on any link starts loading that page's code and data before the click lands.
+  useEffect(() => installPrefetchOnIntent(), []);
 
   const { theme: themeMode, toggleTheme } = useTheme();
   const { openAuth } = useAuthDialog();
@@ -167,6 +168,8 @@ function AppLayout() {
         </div>
       )}
 
+      <RouteProgress />
+
       {!isBareLayout && (
         <div className="fixed top-0 z-50 w-full flex flex-col">
           <header className={`w-full border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
@@ -188,7 +191,9 @@ function AppLayout() {
                   
                   <div className="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-2" />
                   
-                  {user ? (
+                  {authUnknown ? (
+                    <AvatarBone className="mx-3 h-8 w-8" />
+                  ) : user ? (
                     <>
                       <NotificationBell />
                       <AccountMenu user={user} onLogout={handleLogout} />
@@ -269,7 +274,7 @@ function AppLayout() {
       <main className="flex-grow w-full z-10 relative">
         <AnimatePresence mode="wait">
           <motion.div key={location.pathname.startsWith('/admin') ? 'admin' : (activePage ?? location.pathname)} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
-            <Suspense fallback={<PageLoader />}>
+            <Suspense fallback={<RouteSkeleton />}>
               <Routes location={location}>
                 <Route path="/" element={<AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} />} />
                 <Route path="/courses" element={<CoursesComponent onOpenProposalModal={openProposalModal} />} />
@@ -307,31 +312,28 @@ function AppLayout() {
       </main>
 
       {!isBareLayout && (
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-slate-950/90 border-t border-slate-200 dark:border-slate-800 pb-safe z-50 flex items-center justify-around px-2 pt-2 pb-2">
-          {user ? (
-            <button onClick={() => handlePageNavigation('dashboard')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'dashboard' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-              <LayoutDashboard className="w-5 h-5 mb-1" />
-              <span className="text-xs font-medium">Dashboard</span>
-            </button>
-          ) : (
-            <button onClick={() => handlePageNavigation('academy')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'academy' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-              <Home className="w-5 h-5 mb-1" />
-              <span className="text-xs font-medium">Home</span>
-            </button>
-          )}
-          <button onClick={() => handlePageNavigation('courses')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'courses' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-            <BookOpen className="w-5 h-5 mb-1" />
-            <span className="text-xs font-medium">Courses</span>
-          </button>
-          <button onClick={() => handlePageNavigation('certifications')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'certifications' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-            <Award className="w-5 h-5 mb-1" />
-            <span className="text-xs font-medium">Certs</span>
-          </button>
-          <button onClick={() => handlePageNavigation('help')} className={`flex flex-col items-center p-2 rounded-control transition-colors ${activePage === 'help' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-            <LifeBuoy className="w-5 h-5 mb-1" />
-            <span className="text-xs font-medium">Help</span>
-          </button>
-          {user ? (
+        <nav aria-label="Main" className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-slate-950/90 border-t border-slate-200 dark:border-slate-800 pb-safe z-50 flex items-center justify-around px-2 pt-2 pb-2">
+          {/* While we do not yet know who is signed in, the first slot is Home (right for everyone) and the last is a placeholder, never "Sign in". */}
+          {([
+            ...(user ? [{ page: 'dashboard' as const, to: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard }] : [{ page: 'academy' as const, to: '/', label: 'Home', Icon: Home }]),
+            { page: 'courses' as const, to: '/courses', label: 'Courses', Icon: BookOpen },
+            { page: 'certifications' as const, to: '/certifications', label: 'Certs', Icon: Award },
+            { page: 'help' as const, to: '/help', label: 'Help', Icon: LifeBuoy },
+          ]).map(({ page, to, label, Icon }) => {
+            const on = activePage === page;
+            return (
+              <Link key={page} to={to} aria-current={on ? 'page' : undefined} onClick={() => { playPremiumHapticSound('click'); setMobileMenuOpen(false); }} className={`flex flex-col items-center p-2 rounded-control transition-colors ${on ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
+                <Icon className="w-5 h-5 mb-1" />
+                <span className="text-xs font-medium">{label}</span>
+              </Link>
+            );
+          })}
+          {authUnknown ? (
+            <div className="flex flex-col items-center p-2" aria-hidden="true">
+              <AvatarBone className="mb-1 h-5 w-5" />
+              <span className="h-[11px] w-8 rounded bg-slate-200 motion-safe:animate-pulse dark:bg-slate-800" />
+            </div>
+          ) : user ? (
             <button onClick={() => setMobileMenuOpen(true)} className="flex flex-col items-center p-2 rounded-control transition-colors text-slate-500 hover:text-slate-900 dark:hover:text-white">
               <Menu className="w-5 h-5 mb-1" />
               <span className="text-xs font-medium">More</span>
@@ -342,7 +344,7 @@ function AppLayout() {
               <span className="text-xs font-medium">Sign in</span>
             </button>
           )}
-        </div>
+        </nav>
       )}
 
       {/* Proposal / free-assessment modal — opened from BottomCTA on every page */}

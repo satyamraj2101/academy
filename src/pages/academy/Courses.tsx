@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import { Helmet } from 'react-helmet-async';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BottomCTA } from '../shared';
+import { CatalogBodySkeleton } from '../../components/skeletons';
+import { courseListQuery } from '../../lib/routeLoaders';
+import { queryClient } from '../../lib/queryClient';
 import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
 import { CourseCard, Rating, formatPrice } from '../../components/CourseCard';
@@ -69,13 +72,19 @@ function Option({ label, count, on, onClick }: { label: string; count: number; o
 
 export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAcademy();
   const { openAuth } = useAuthDialog();
   const [courses, setCourses] = useState<any[]>([]);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'catalog' | 'my-courses'>('catalog');
+  // The tab lives in the address (?tab=my-courses), so Back, refresh and a shared link all land on the same tab.
+  const activeTab: 'catalog' | 'my-courses' = user && searchParams.get('tab') === 'my-courses' ? 'my-courses' : 'catalog';
+  const setActiveTab = (tab: 'catalog' | 'my-courses') => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (tab === 'catalog') next.delete('tab'); else next.set('tab', tab);
+    return next;
+  });
   const [selectedCourseForModal, setSelectedCourseForModal] = useState<any>(null);
 
   const [filters, setFilters] = useState<Filters>({ ...NONE, q: searchParams.get('q') || '' });
@@ -93,7 +102,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   }, [selectedCourseForModal]);
 
   useEffect(() => {
-    const fetchCourses = academyAPI.courses.list();
+    const fetchCourses = queryClient.fetchQuery(courseListQuery);
     const fetchEnrollments = user ? academyAPI.enrollments.list().catch(() => null) : Promise.resolve(null);
     Promise.all([fetchCourses, fetchEnrollments])
       .then(([resCourses, resEnrollments]) => {
@@ -102,7 +111,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, [user]);
+  }, [user?.id]);
 
   const enrolledIds = useMemo(() => new Set(enrollments.map(e => e.course_id)), [enrollments]);
   const catalog = useMemo(() => courses.filter(c => !enrolledIds.has(c.id)), [courses, enrolledIds]);
@@ -188,7 +197,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
       </PageBand>
 
       {loading ? (
-        <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-slate-500" aria-label="Loading courses" /></div>
+        <CatalogBodySkeleton panelOpen={panelOpen} />
       ) : activeTab === 'catalog' ? (
         <div>
           {/* Toolbar: category chips on the left, view controls on the right */}
@@ -333,7 +342,8 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
         </div>
       )}
 
-      <BottomCTA onOpenProposalModal={onOpenProposalModal} />
+      {/* Held back until the list is in, so the banner is not painted first and then pushed down. */}
+      {!loading && <BottomCTA onOpenProposalModal={onOpenProposalModal} />}
 
       {/* The portal must wrap AnimatePresence, not the other way round: AnimatePresence only tracks
           real React elements and silently drops a portal child, which is why this panel never opened.

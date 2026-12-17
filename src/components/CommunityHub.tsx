@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Award, GraduationCap, MessagesSquare, Sparkles, Trophy, UsersRound } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Award, Pause, Play, GraduationCap, MessagesSquare, Sparkles, Trophy, UsersRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 
 // What a learner joins, drawn as a hub: the person at the centre and the five things the academy gives them around it.
-// Every spoke is a feature that exists on the site. One spoke is lit at a time, which is the only motion.
+// Every spoke is a feature that exists on the site. One spoke is lit at a time, which is the only motion. It plays once through when the
+// diagram scrolls into view, never loops, can be paused, and does not start at all when the visitor asked for reduced motion (WCAG 2.2.2).
 interface Spoke { icon: LucideIcon; title: string; line: string; x: number; y: number }
 
 const SPOKES: Spoke[] = [
@@ -32,18 +33,42 @@ function Chip({ spoke, lit }: { spoke: Spoke; lit: boolean }) {
   );
 }
 
+export const SPOKE_STEP_MS = 2400;
+
+/** Walks the lit spoke once around while `playing`, then stops on the last one. */
+export function useSpokeTour(count: number, playing: boolean) {
+  const [current, setCurrent] = useState(0);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!playing || done) return;
+    const timer = setTimeout(() => {
+      if (current >= count - 1) setDone(true);
+      else setCurrent(current + 1);
+    }, SPOKE_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [playing, done, current, count]);
+  const replay = () => { setCurrent(0); setDone(false); };
+  return { current, done, replay };
+}
+
 export function CommunityHub({ className = '' }: { className?: string }) {
   const reduce = useReducedMotion();
-  const [current, setCurrent] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (reduce) return;
-    const timer = setInterval(() => setCurrent(n => (n + 1) % SPOKES.length), 2400);
-    return () => clearInterval(timer);
-  }, [reduce]);
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setInView(true); return; }
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.4 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const { current, done, replay } = useSpokeTour(SPOKES.length, !reduce && inView && !paused);
 
   return (
-    <div className={`mx-auto w-full max-w-[560px] ${className}`}>
+    <div ref={rootRef} className={`mx-auto w-full max-w-[560px] ${className}`}>
       <div className="relative mx-auto aspect-square w-full max-w-[460px] md:max-w-none">
         <svg viewBox="0 0 100 100" role="img" aria-label="A learner at the centre of the academy: discussions, peer reviews, a leaderboard, a study assistant and certificates" className="absolute inset-0 h-full w-full overflow-visible text-primary">
           <circle cx="50" cy="50" r="42" className="fill-white stroke-slate-200 dark:fill-surface-900 dark:stroke-slate-700" strokeWidth="0.3" />
@@ -77,6 +102,19 @@ export function CommunityHub({ className = '' }: { className?: string }) {
           </div>
         ))}
       </div>
+
+      {!reduce && (
+        <div className="mt-3 flex justify-center">
+          <button
+            type="button"
+            onClick={() => (done ? replay() : setPaused(p => !p))}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-control px-3 text-sm text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          >
+            {done || paused ? <Play className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> : <Pause className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+            {done ? 'Replay highlights' : paused ? 'Resume highlights' : 'Pause highlights'}
+          </button>
+        </div>
+      )}
 
       {/* On a phone the same five things sit under the hub as a list */}
       <ul className="mt-6 grid gap-3 sm:grid-cols-2 md:hidden">
