@@ -3,6 +3,10 @@ import { issueCertificateIfEligible, certificateOutcome } from '../../utils/cert
 import { onQuizPassed, onCertificateIssued } from '../_gamification';
 import { POINT_VALUES } from '../_courseCompletion';
 import { gradeQuestion, allowsInstantFeedback } from '../_quizGrading';
+import { conceptBreakdown, courseMastery, recordQuizConcepts } from '../_practice';
+
+// The graded quiz is only the questions an author wrote and approved: AI-drafted variants (practice_only) and anything waiting for approval never count.
+const GRADED_ONLY = 'AND COALESCE(practice_only, 0) = 0 AND COALESCE(approved, 1) = 1';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -34,7 +38,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
   const { results: questions } = await db.prepare(`
     SELECT id, question_text, question_type, options, points
     FROM academy_quiz_questions
-    WHERE quiz_id = ?
+    WHERE quiz_id = ? ${GRADED_ONLY}
     ORDER BY sort_order ASC
   `).bind(quizId).all();
 
@@ -111,7 +115,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
   const timeTakenSeconds = Math.round((now.getTime() - new Date(session.started_at).getTime()) / 1000);
 
-  const { results: questions } = await db.prepare('SELECT id, question_text, question_type, correct_answer, explanation, points FROM academy_quiz_questions WHERE quiz_id = ?').bind(quizId).all();
+  const { results: questions } = await db.prepare('SELECT id, question_text, question_type, correct_answer, explanation, points, concept FROM academy_quiz_questions WHERE quiz_id = ? ' + GRADED_ONLY).bind(quizId).all();
 
   // Short-answer questions are instructor-graded, not auto-scored — they're
   // excluded from the auto-graded percentage until a grader awards points,
@@ -122,6 +126,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   const nowIso = now.toISOString();
   const shortAnswerInserts: D1PreparedStatement[] = [];
   const review: any[] = [];
+  const conceptRows: { questionId: string; concept: string | null; correct: boolean | null }[] = [];
 
   for (const q of questions as any[]) {
     const userAnswer = body.answers[q.id];
@@ -135,12 +140,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
         INSERT INTO academy_quiz_short_answer_submissions (id, attempt_id, question_id, user_id, quiz_id, answer_text, status, submitted_at)
         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
       `).bind(crypto.randomUUID(), attemptId, q.id, user.id, quizId, typeof userAnswer === 'string' ? userAnswer : '', nowIso));
-      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correct: null, pendingGrading: true });
+      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correct: null, pendingGrading: true, concept: q.concept || null });
     } else {
       // mcq, true_false and multi_select, graded by the shared rules.
       const { correct: isCorrect, correctAnswer } = gradeQuestion(q, userAnswer);
       if (isCorrect) earnedPoints += q.points;
-      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correctAnswer, correct: isCorrect, explanation: q.explanation || null });
+      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correctAnswer, correct: isCorrect, explanation: q.explanation || null, concept: q.concept || null });
+      conceptRows.push({ questionId: q.id, concept: q.concept || null, correct: isCorrect });
     }
   }
 
@@ -178,6 +184,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     credentialId = certificate.credentialId;
   }
 
+  // Each answer that has a concept feeds the student's mastery of it (docs/mastery.md). A failure here must not lose the attempt that is already saved.
+  let concepts: ReturnType<typeof conceptBreakdown> = [];
+  try {
+    await recordQuizConcepts(db, user.id, quiz.course_id, quizId, conceptRows, nowIso);
+    concepts = conceptBreakdown(conceptRows, await courseMastery(db, user.id, quiz.course_id, now));
+  } catch (e) { console.error('concept mastery update failed:', e); }
+
   const bestRow = await db.prepare('SELECT MAX(score) AS best FROM academy_quiz_attempts WHERE user_id = ? AND quiz_id = ?').bind(user.id, quizId).first() as any;
   const bestScore = Math.max(scorePercentage, Number(bestRow?.best) || 0);
 
@@ -190,6 +203,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     certificate,
     pointsAwarded: firstPass ? POINT_VALUES.QUIZ_PASS : 0,
     bestScore,
+    concepts,
     review
   }), { status: 200, headers: CORS_HEADERS });
 };

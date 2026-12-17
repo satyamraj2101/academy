@@ -93,11 +93,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
 
   for (const qq of quizQuestions) {
     statements.push(db.prepare(`
-      INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order, concept, origin, approved, practice_only)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       crypto.randomUUID(), quizIdMap.get(qq.quiz_id), qq.question_text, qq.question_type, qq.options,
-      qq.correct_answer, qq.explanation || null, qq.points, qq.sort_order
+      qq.correct_answer, qq.explanation || null, qq.points, qq.sort_order, qq.concept ?? null, qq.origin ?? 'author', qq.approved ?? 1, qq.practice_only ?? 0
     ));
   }
 

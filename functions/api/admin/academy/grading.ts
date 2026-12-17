@@ -89,7 +89,7 @@ async function recomputeQuizAttemptScore(db: D1Database, shortAnswerSubmissionId
   if (!attempt) return;
 
   const quiz = await db.prepare('SELECT passing_score FROM academy_quizzes WHERE id = ?').bind(submission.quiz_id).first() as any;
-  const { results: questions } = await db.prepare('SELECT id, question_type, correct_answer, points FROM academy_quiz_questions WHERE quiz_id = ?')
+  const { results: questions } = await db.prepare('SELECT id, question_type, correct_answer, points FROM academy_quiz_questions WHERE quiz_id = ? AND COALESCE(practice_only, 0) = 0 AND COALESCE(approved, 1) = 1')
     .bind(submission.quiz_id).all();
   const { results: shortAnswerSubs } = await db.prepare('SELECT question_id, status, points_awarded FROM academy_quiz_short_answer_submissions WHERE attempt_id = ?')
     .bind(submission.attempt_id).all();

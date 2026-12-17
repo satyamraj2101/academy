@@ -27,7 +27,7 @@ const MODULE_COLS = ['id', 'course_id', 'title', 'description', 'sort_order', 'd
 const LESSON_COLS = ['id', 'module_id', 'title', 'content_type', 'content_body', 'video_url', 'video_duration_minutes', 'pdf_url', 'sort_order', 'is_preview', 'drip_days', 'unlock_date'];
 const BLOCK_COLS = ['id', 'lesson_id', 'section_type', 'sort_order', 'content', 'is_mandatory'];
 const QUIZ_COLS = ['id', 'course_id', 'module_id', 'title', 'passing_score', 'max_attempts', 'time_limit_minutes', 'is_certification_exam'];
-const QUESTION_COLS = ['id', 'quiz_id', 'question_text', 'question_type', 'options', 'correct_answer', 'explanation', 'points', 'sort_order'];
+const QUESTION_COLS = ['id', 'quiz_id', 'question_text', 'question_type', 'options', 'correct_answer', 'explanation', 'points', 'sort_order', 'concept', 'origin', 'approved', 'practice_only', 'variant_of'];
 const ASSIGNMENT_COLS = ['id', 'lesson_id', 'prompt_text', 'submission_type', 'max_score'];
 export const COLS = { COURSE_COLS, MODULE_COLS, LESSON_COLS, BLOCK_COLS, QUIZ_COLS, QUESTION_COLS, ASSIGNMENT_COLS };
 
@@ -71,7 +71,7 @@ export async function buildPackage(db: D1Database, courseId: string, o: BuildOpt
   const blocks = (await all('SELECT s.* FROM academy_lesson_sections s JOIN academy_lessons l ON l.id = s.lesson_id JOIN academy_modules m ON m.id = l.module_id WHERE m.course_id = ? ORDER BY s.lesson_id, s.sort_order, s.id', courseId)).filter(b => lessonIds.has(b.lesson_id)).map(r => pick(r, BLOCK_COLS));
   const quizRows = await all('SELECT * FROM academy_quizzes WHERE course_id = ? ORDER BY module_id, id', courseId);
   const quizzes: CoursePackage['quizzes'] = [];
-  for (const q of quizRows) quizzes.push({ ...pick(q, QUIZ_COLS), questions: (await all('SELECT * FROM academy_quiz_questions WHERE quiz_id = ? ORDER BY sort_order, id', q.id)).map(r => pick(r, QUESTION_COLS)) });
+  for (const q of quizRows) quizzes.push({ ...pick(q, QUIZ_COLS), questions: (await all('SELECT * FROM academy_quiz_questions WHERE quiz_id = ? AND COALESCE(approved, 1) = 1 ORDER BY sort_order, id', q.id)).map(r => pick(r, QUESTION_COLS)) });
   const assignments = (await all('SELECT a.* FROM academy_assignments a JOIN academy_lessons l ON l.id = a.lesson_id JOIN academy_modules m ON m.id = l.module_id WHERE m.course_id = ? ORDER BY a.id', courseId)).filter(a => lessonIds.has(a.lesson_id)).map(r => pick(r, ASSIGNMENT_COLS));
   const prerequisites = (await all('SELECT prerequisite_course_id, enforcement FROM academy_course_prerequisites WHERE course_id = ? ORDER BY prerequisite_course_id', courseId)).map(r => ({ prerequisite_course_id: r.prerequisite_course_id, enforcement: r.enforcement }));
 

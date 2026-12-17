@@ -48,7 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const quizzes = await all(db, 'SELECT id, title, module_id, is_certification_exam FROM academy_quizzes WHERE course_id = ?', courseId);
   const quizRows = [];
   for (const q of quizzes) {
-    const questions = await all(db, 'SELECT id, question_text, question_type, correct_answer FROM academy_quiz_questions WHERE quiz_id = ? ORDER BY sort_order', q.id);
+    const questions = await all(db, 'SELECT id, question_text, question_type, correct_answer FROM academy_quiz_questions WHERE quiz_id = ? AND COALESCE(practice_only, 0) = 0 AND COALESCE(approved, 1) = 1 ORDER BY sort_order', q.id);
     const attempts = await all(db, 'SELECT user_id, answers, attempted_at FROM academy_quiz_attempts WHERE quiz_id = ?', q.id);
     quizRows.push({ id: q.id, title: q.title, moduleId: q.module_id || null, final: !!q.is_certification_exam, ...questionStats(questions, attempts) });
   }

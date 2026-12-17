@@ -28,7 +28,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   const session = await db.prepare('SELECT status FROM academy_quiz_sessions WHERE id = ? AND user_id = ? AND quiz_id = ?').bind(body.sessionId, user.id, quizId).first() as any;
   if (!session || session.status !== 'in_progress') return errorResponse('Invalid session', 403);
 
-  const q = await db.prepare('SELECT question_type, correct_answer, explanation FROM academy_quiz_questions WHERE id = ? AND quiz_id = ?').bind(body.questionId, quizId).first() as any;
+  const q = await db.prepare('SELECT question_type, correct_answer, explanation FROM academy_quiz_questions WHERE id = ? AND quiz_id = ? AND COALESCE(practice_only, 0) = 0 AND COALESCE(approved, 1) = 1').bind(body.questionId, quizId).first() as any;
   if (!q) return errorResponse('Question not found', 404);
 
   // Written answers are graded by an instructor, so there is nothing to show yet.

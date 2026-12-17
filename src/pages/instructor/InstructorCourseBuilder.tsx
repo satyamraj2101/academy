@@ -362,6 +362,7 @@ function InstructorQuizBlock({ courseId, value, onChange }: { courseId: string; 
   const [questions, setQuestions] = useState<any[]>([]);
   const [newTitle, setNewTitle] = useState('');
   const [qText, setQText] = useState('');
+  const [qConcept, setQConcept] = useState('');
   const [qOptions, setQOptions] = useState(['', '', '', '']);
   const [correctIdx, setCorrectIdx] = useState(0);
 
@@ -387,8 +388,8 @@ function InstructorQuizBlock({ courseId, value, onChange }: { courseId: string; 
   const addQuestion = async () => {
     const clean = qOptions.map(o => o.trim()).filter(Boolean);
     if (!qText.trim() || clean.length < 2) { toast.error('Enter a question and 2+ options'); return; }
-    await instructorAPI.quizQuestions.create({ quiz_id: selectedId, question_text: qText.trim(), question_type: 'mcq', options: clean, correct_answer: qOptions[correctIdx].trim(), points: 1 });
-    setQText(''); setQOptions(['', '', '', '']); setCorrectIdx(0);
+    await instructorAPI.quizQuestions.create({ quiz_id: selectedId, question_text: qText.trim(), question_type: 'mcq', options: clean, correct_answer: qOptions[correctIdx].trim(), points: 1, concept: qConcept.trim() || undefined });
+    setQText(''); setQConcept(''); setQOptions(['', '', '', '']); setCorrectIdx(0);
     const d = await instructorAPI.quizzes.get(selectedId) as any;
     setQuestions(d.questions || []);
   };
@@ -408,6 +409,7 @@ function InstructorQuizBlock({ courseId, value, onChange }: { courseId: string; 
           {questions.map((q, i) => <p key={q.id} className="text-xs text-slate-600 dark:text-slate-400">{i + 1}. {q.question_text}</p>)}
           <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
             <input value={qText} onChange={e => setQText(e.target.value)} placeholder="New question text" className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm" />
+            <input value={qConcept} maxLength={60} onChange={e => setQConcept(e.target.value)} placeholder="Concept this tests (optional), e.g. Renewal terms" aria-label="Concept this question tests" className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm" />
             {qOptions.map((opt, i) => (
               <div key={i} className="flex items-center gap-2">
                 <input type="radio" checked={correctIdx === i} onChange={() => setCorrectIdx(i)} />

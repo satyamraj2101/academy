@@ -55,6 +55,7 @@ export const instructorAPI = {
   },
   quizQuestions: {
     create: (data: any) => instructorFetch('/quiz-questions', { method: 'POST', body: JSON.stringify(data) }),
+    setConcept: (id: string, concept: string) => instructorFetch('/quiz-questions', { method: 'PUT', body: JSON.stringify({ id, concept }) }),
     delete: (id: string) => instructorFetch(`/quiz-questions?id=${id}`, { method: 'DELETE' }),
   },
   assignments: {

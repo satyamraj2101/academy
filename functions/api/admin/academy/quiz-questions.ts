@@ -1,3 +1,4 @@
+import { cleanConcept } from '../../academy/_mastery';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
 interface Env {
@@ -23,6 +24,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   try {
     const data = await request.json() as any;
     const { quiz_id, question_text, question_type, options, correct_answer, explanation, points } = data;
+    // An AI-drafted variant always starts unapproved and practice-only; only a person approving it (PUT with approve) lets students see it.
+    const aiVariant = data.origin === 'ai_variant';
 
     if (!quiz_id || !question_text) return errorResponse('Missing required fields', 400);
     if (question_type !== 'short_answer' && !correct_answer) return errorResponse('Missing required fields', 400);
@@ -32,11 +35,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const id = crypto.randomUUID();
 
     await db.prepare(`
-      INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO academy_quiz_questions (id, quiz_id, question_text, question_type, options, correct_answer, explanation, points, sort_order, concept, origin, approved, practice_only, variant_of)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       id, quiz_id, question_text, question_type || 'mcq',
-      JSON.stringify(options || []), correct_answer, explanation || null, points ?? 1, nextOrder
+      JSON.stringify(options || []), correct_answer, explanation || null, points ?? 1, nextOrder,
+      cleanConcept(data.concept) || null, aiVariant ? 'ai_variant' : 'author', aiVariant ? 0 : 1, aiVariant ? 1 : 0, aiVariant && typeof data.variant_of === 'string' ? data.variant_of : null
     ).run();
 
     await logAdminAction(db, admin.email, 'academy.quiz_question.create', 'quiz_question', id, { quiz_id }, request);
@@ -72,6 +76,12 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
       question_text, question_type || 'mcq', JSON.stringify(options || []),
       correct_answer, explanation || null, points ?? 1, sort_order, id
     ).run();
+    // The concept changes only when the request carries one, so older callers (the AI quiz editor) keep what an author set.
+    if ('concept' in data) await db.prepare('UPDATE academy_quiz_questions SET concept = ? WHERE id = ?').bind(cleanConcept(data.concept) || null, id).run();
+    // Approval is a separate, explicit act by a person: it is never a side effect of saving text.
+    if (data.approve === true) {
+      await db.prepare('UPDATE academy_quiz_questions SET approved = 1, approved_by = ?, approved_at = ? WHERE id = ?').bind(admin.email, new Date().toISOString(), id).run();
+    }
 
     await logAdminAction(db, admin.email, 'academy.quiz_question.update', 'quiz_question', id, {}, request);
 
