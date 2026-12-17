@@ -16,6 +16,7 @@
 //     "quiz": { "question": "...", "options": ["A", "B", "C"], "answer": 1, "explanation": "Why." }   // a question scene: the video pauses for the student
 //   }]
 // }
+import { cleanCourseWords } from './pronounce.mjs';
 import { CARDS, itemIds } from './cards.mjs';
 
 export const POSES = ['point', 'rest', 'wave'];
@@ -96,5 +97,6 @@ export function validateScript(input) {
     return sc;
   });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), scenes } };
+  const pronounce = cleanCourseWords(s.pronounce);    // X1: the course's pronunciation list, kept for the voice step
+  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), ...(pronounce.length ? { pronounce } : {}), scenes } };
 }
