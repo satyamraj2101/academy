@@ -1,115 +1,123 @@
-// The classroom, drawn in vector to match the white learning screens. It is a calm, premium learning studio rather than a school room: a warm oak
-// feature wall holds the TV with a soft backlight, a tall window shows the city in late-afternoon light, a lit shelf niche holds books, plants and
-// a framed contract, linear lights hang from the ceiling, and a round rug sits on a light wood floor. There are no rows of desks or chairs; two big
-// plants frame the shot and soft out-of-focus leaves in the corners give it depth.
+// The classroom, drawn in vector: a premium glass studio high above a city at dusk. The whole back wall is glass, with towers and their lit windows
+// against a deep blue to amber sky; light strips in the ceiling run toward the TV; the TV hangs on a dark slatted panel with a blue glow behind it; a
+// polished dark floor reflects the screen and the city. The TV is the brightest thing in the room, so the white lesson screens stand out like a
+// cinema screen. A warm arc lamp and a tall plant frame the shot. There are no desks or chairs.
 // It uses the same 2560 x 1440 picture space and the same TV position as the old room (assets/studio/manifest.json), so the camera, the TV and the
 // characters line up without any other change.
 //   roomSvg() -> the whole room as one SVG (drawn once per video, then reused for every frame)
 import { lockup } from '../video/brand.mjs';
-import { prop, PROP_DEFS } from './props.mjs';
 
 const W = 2560, H = 1440;
 export const SCREEN = { x0: 782.8, y0: 388.6, x1: 1777.2, y1: 947.3 };       // the TV's picture area, as in the manifest
-const FLOOR = 1040;
+const FLOOR = 1060, CEIL = 120;
 const S = SCREEN, CX = (S.x0 + S.x1) / 2;
 
 const rect = (x, y, w, h, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
+// a fixed pseudo-random sequence, so the city is the same in every frame and every video
+const seq = () => { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
 
-// the oak feature wall behind the TV: vertical slats, a warm wash of light from above, and a soft blue backlight around the screen
-function featureWall() {
-  const x0 = S.x0 - 260, x1 = S.x1 + 260, y0 = 130;
-  const slats = Array.from({ length: Math.ceil((x1 - x0) / 34) }, (_, i) => rect(x0 + i * 34 + 26, y0, 8, FLOOR - y0, '#7A5232', 'fill-opacity="0.22"')).join('');
-  return `${rect(x0, y0, x1 - x0, FLOOR - y0, 'url(#rmOak)')}${slats}
-    ${rect(x0, y0, x1 - x0, FLOOR - y0, 'url(#rmWash)')}
-    ${rect(x0 - 14, y0, 14, FLOOR - y0, '#5E3F26', 'fill-opacity="0.35"')}${rect(x1, y0, 14, FLOOR - y0, '#5E3F26', 'fill-opacity="0.35"')}
-    <rect x="${S.x0 - 70}" y="${S.y0 - 60}" width="${S.x1 - S.x0 + 140}" height="${S.y1 - S.y0 + 120}" rx="40" fill="#8FD3FF" fill-opacity="0.55" filter="url(#rmGlow)"/>
-    <rect x="${CX - 260}" y="${S.y0 - 178}" width="520" height="84" rx="42" fill="#3B2414" fill-opacity="0.28" filter="url(#rmSoftGlow)"/>
-    <g transform="translate(${CX - 131 * 0.95 - 52} ${S.y0 - 150})">${lockup(0, 0, 0.95, { id: 'rmLogo', dark: true })}<text x="${262 * 0.95 + 12}" y="42" font-family="Inter" font-size="30" font-weight="600" fill="#FFFFFF" fill-opacity="0.92">Academy</text></g>`;
+function city(rnd) {
+  const out = [];
+  // far towers: pale, small, many
+  for (let x = -20; x < W; x += 50 + rnd() * 60) { const w = 40 + rnd() * 70, h = 120 + rnd() * 260; out.push(rect(x.toFixed(0), (FLOOR - 80 - h).toFixed(0), w.toFixed(0), (h + 80).toFixed(0), '#2A3A66', 'fill-opacity="0.55"')); }
+  // near towers with lit windows
+  for (let x = -40; x < W; x += 140 + rnd() * 120) {
+    const w = 110 + rnd() * 120, h = 300 + rnd() * 480, top = FLOOR - h;
+    out.push(rect(x.toFixed(0), top.toFixed(0), w.toFixed(0), h.toFixed(0), '#141F3F'));
+    if (rnd() > 0.5) out.push(rect((x + w / 2 - 2).toFixed(0), (top - 60).toFixed(0), 4, 60, '#141F3F'), `<circle cx="${(x + w / 2).toFixed(0)}" cy="${(top - 62).toFixed(0)}" r="5" fill="#FF6B6B"/>`);
+    for (let wy = top + 24; wy < FLOOR - 30; wy += 30) for (let wx = x + 14; wx < x + w - 20; wx += 24) {
+      const r = rnd(); if (r > 0.42) out.push(rect(wx.toFixed(0), wy.toFixed(0), 12, 14, r > 0.9 ? '#FFE3A3' : r > 0.7 ? '#FFD27A' : '#8FB4E8', `fill-opacity="${(0.35 + rnd() * 0.5).toFixed(2)}"`));
+    }
+  }
+  // street-level glow and a few bokeh lights
+  out.push(`<rect x="0" y="${FLOOR - 120}" width="${W}" height="120" fill="url(#rmHaze)"/>`);
+  for (let i = 0; i < 26; i++) out.push(`<circle cx="${(rnd() * W).toFixed(0)}" cy="${(FLOOR - 40 - rnd() * 90).toFixed(0)}" r="${(6 + rnd() * 16).toFixed(1)}" fill="${rnd() > 0.5 ? '#FFC870' : '#9CC9FF'}" fill-opacity="0.35" filter="url(#rmBlur8)"/>`);
+  return out.join('');
 }
 
-// the long window on the left: a city in warm late-afternoon light, a thin frame, and a sheer curtain gathered at the edge
-function windowWall() {
-  const x = 70, y = 150, w = 470, h = 800;
-  const towers = [[0, 300, 90], [96, 230, 70], [172, 360, 84], [262, 260, 62], [330, 330, 96], [430, 210, 50]]
-    .map(([tx, th, tw], i) => rect(x + tx, y + h - th, tw, th, i % 2 ? '#9EB8D8' : '#B7CBE4') + Array.from({ length: Math.floor(th / 38) }, (_, r) => rect(x + 12 + tx, y + h - th + 16 + r * 38, tw - 24, 12, '#FFE7B0', `fill-opacity="${0.25 + ((i + r) % 3) * 0.15}"`)).join('')).join('');
-  return `<clipPath id="rmWin"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>
-    <g clip-path="url(#rmWin)">${rect(x, y, w, h, 'url(#rmSky)')}<circle cx="${x + 360}" cy="${y + 260}" r="70" fill="#FFF1C9" fill-opacity="0.9" filter="url(#rmSun)"/>
-      <g fill="#FFFFFF" fill-opacity="0.8"><ellipse cx="${x + 120}" cy="${y + 140}" rx="80" ry="18"/><ellipse cx="${x + 300}" cy="${y + 90}" rx="50" ry="12"/></g>${towers}</g>
-    ${rect(x - 10, y - 10, w + 20, 10, '#E9EEF4')}${rect(x - 10, y + h, w + 20, 16, '#E9EEF4')}${rect(x - 10, y, 10, h, '#E9EEF4')}${rect(x + w, y, 10, h, '#E9EEF4')}${rect(x + w / 2 - 4, y, 8, h, '#E9EEF4')}${rect(x, y + h * 0.62, w, 8, '#E9EEF4')}
-    <path d="M${x + w - 10} ${y - 10} c 40 220 30 520 70 ${h + 26} h 70 c -20 -300 -40 -600 -60 -${h + 26}z" fill="#FFFFFF" fill-opacity="0.9"/>
-    <path d="M${x + w + 20} ${y} c 10 260 6 520 30 ${h}" fill="none" stroke="#E2E8F0" stroke-width="4"/>
-    <path d="M${x} ${y + h} L${x + 520} ${FLOOR + 400} L${x + 1260} ${FLOOR + 400} L${x + w} ${y + h}z" fill="#FFE9B8" fill-opacity="0.22"/>`;
+// the glass wall: thin mullions, a faint reflection band
+function glass() {
+  const ms = Array.from({ length: 9 }, (_, i) => rect(i * (W / 8) - 5, CEIL, 10, FLOOR - CEIL, '#0A1128')).join('');
+  return `${ms}${rect(0, CEIL + 380, W, 8, '#0A1128', 'fill-opacity="0.8"')}
+    <path d="M300 ${CEIL} L620 ${CEIL} L260 ${FLOOR} L-60 ${FLOOR}z" fill="#FFFFFF" fill-opacity="0.035"/><path d="M1900 ${CEIL} L2080 ${CEIL} L1820 ${FLOOR} L1640 ${FLOOR}z" fill="#FFFFFF" fill-opacity="0.03"/>`;
 }
 
-// the lit shelf niche on the right: a soft-white recess with warm strip lights under each shelf
-function niche() {
-  const x = 2010, y = 180, w = 440, h = 760;
-  const shelf = (sy) => `${rect(x, sy, w, 16, '#E8DCCB')}<rect x="${x + 10}" y="${sy + 16}" width="${w - 20}" height="40" fill="#FFE2A8" fill-opacity="0.35" filter="url(#rmSoftGlow)"/>`;
-  const books = (bx, by, cols) => cols.map((c, i) => `<rect x="${bx + i * 30}" y="${by - 120 + (i % 3) * 10}" width="26" height="${120 - (i % 3) * 10}" rx="3" fill="${c}"/>`).join('');
-  return `<g filter="url(#rmSoft)">${rect(x - 20, y - 20, w + 40, h + 40, '#F3F0EA', 'rx="10"')}</g>${rect(x, y, w, h, '#EAE4DA')}
-    ${shelf(y + 230)}${shelf(y + 480)}${shelf(y + 730)}
-    ${books(x + 40, y + 230, ['#1460C8', '#0D1F4A', '#C8A06A', '#5BC8F5', '#E9E2D6'])}${prop('cap', x + 340, y + 180, 120)}
-    <g transform="translate(${x + 60} ${y + 300}) rotate(-4)" filter="url(#rmSoft)">${rect(0, 0, 150, 176, '#2B2B2B', 'rx="4"')}${rect(10, 10, 130, 156, '#FFFFFF')}${[0, 1, 2, 3, 4, 5].map(i => rect(26, 32 + i * 18, i === 5 ? 50 : 98, 5, '#CBD5E1', 'rx="2.5"')).join('')}<path d="M30 150 c10 -12 20 6 30 -4 s16 -6 26 2" fill="none" stroke="#1460C8" stroke-width="3"/></g>
-    ${prop('bulb', x + 330, y + 410, 110)}
-    <g transform="translate(${x + 300} ${y + 730})"><path d="M-46 0 h92 l-12 -86 h-68z" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="3"/><path d="M0 -86 c-14 -70 -70 -100 -110 -110 c50 0 86 34 110 80 c12 -70 50 -110 96 -124 c-36 36 -60 92 -70 154z" fill="#2F855A"/><path d="M0 -86 c-30 -50 -40 -130 -10 -190 c14 60 24 120 10 190z" fill="#38A169"/></g>
-    ${books(x + 40, y + 730, ['#0D1F4A', '#E9E2D6', '#1460C8', '#C8A06A'])}`;
+// the ceiling: dark, with light strips running toward the TV
+function ceiling() {
+  const strips = [-1500, -900, -420, 0, 420, 900, 1500].map(dx => {
+    const x0 = CX + dx * 1.3, x1 = CX + dx * 0.55;
+    return `<path d="M${x0 - 6} 0 L${x0 + 6} 0 L${x1 + 3} ${CEIL} L${x1 - 3} ${CEIL}z" fill="#E8F3FF" fill-opacity="0.9"/><path d="M${x0 - 40} 0 L${x0 + 40} 0 L${x1 + 16} ${CEIL} L${x1 - 16} ${CEIL}z" fill="#BFE3FF" fill-opacity="0.12"/>`;
+  }).join('');
+  return `${rect(0, 0, W, CEIL, 'url(#rmCeil)')}${strips}${rect(0, CEIL - 4, W, 6, '#0A1128')}`;
 }
 
-function linearLight(cx, w) {
-  return `<line x1="${cx - w / 2 + 40}" y1="0" x2="${cx - w / 2 + 40}" y2="80" stroke="#334155" stroke-width="3"/><line x1="${cx + w / 2 - 40}" y1="0" x2="${cx + w / 2 - 40}" y2="80" stroke="#334155" stroke-width="3"/>
-    <rect x="${cx - w / 2}" y="80" width="${w}" height="18" rx="9" fill="#1E293B"/><rect x="${cx - w / 2 + 12}" y="96" width="${w - 24}" height="5" rx="2.5" fill="#FFF3D1"/>
-    <ellipse cx="${cx}" cy="140" rx="${w * 0.8}" ry="80" fill="#FFF3D1" fill-opacity="0.35" filter="url(#rmGlow)"/>`;
+// the city's lights reflected in the polished floor: soft vertical streaks under the brightest windows
+function floorLights() {
+  const r = seq(); let out = '';
+  for (let i = 0; i < 40; i++) { const x = r() * W; if (x > S.x0 - 200 && x < S.x1 + 200) continue;
+    out += `<rect x="${x.toFixed(0)}" y="${FLOOR + 6}" width="${(6 + r() * 10).toFixed(0)}" height="${(60 + r() * 160).toFixed(0)}" fill="${r() > 0.5 ? '#FFD27A' : '#8FB4E8'}" fill-opacity="${(0.12 + r() * 0.18).toFixed(2)}" filter="url(#rmBlur8)"/>`; }
+  return out;
 }
 
-function bigPlant(x, s = 1, flip = false) {
-  return `<g transform="translate(${x} ${FLOOR + 30}) scale(${flip ? -s : s} ${s})"><ellipse cx="0" cy="8" rx="110" ry="18" fill="#0D1F4A" fill-opacity="0.12"/>
-    <path d="M-70 0 h140 l-14 -170 h-112z" fill="#F5F1EA" stroke="#E2DACB" stroke-width="4"/><rect x="-74" y="-178" width="148" height="16" rx="6" fill="#E9E1D3"/>
-    <path d="M0 -180 c-30 -160 -160 -230 -250 -250 c110 20 190 90 230 180 c10 -150 90 -260 190 -290 c-70 80 -120 200 -140 360z" fill="#2F855A"/>
-    <path d="M0 -180 c-60 -110 -80 -300 -20 -430 c30 130 50 270 20 430z" fill="#38A169"/><path d="M0 -180 c50 -80 160 -130 230 -130 c-80 30 -150 90 -200 160z" fill="#48BB78"/>
-    <path d="M0 -180 c-90 -40 -200 -40 -260 -10 c90 -10 170 0 240 30z" fill="#276749"/></g>`;
+// the polished floor: dark, with perspective seams, the city and the screen reflected in it
+function floor() {
+  const seams = Array.from({ length: 19 }, (_, i) => { const x = (i - 9) * 260; return `<line x1="${CX + x * 0.55}" y1="${FLOOR}" x2="${CX + x * 1.9}" y2="${H}" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="2"/>`; }).join('');
+  return `${rect(0, FLOOR, W, H - FLOOR, 'url(#rmFloor)')}${seams}
+    <rect x="0" y="${FLOOR}" width="${W}" height="220" fill="url(#rmCityRefl)"/>${floorLights()}
+    <rect x="${S.x0 - 30}" y="${FLOOR + 4}" width="${S.x1 - S.x0 + 60}" height="360" fill="url(#rmTvRefl)" filter="url(#rmBlur8)"/>
+    <ellipse cx="${CX}" cy="${FLOOR + 40}" rx="${(S.x1 - S.x0) * 0.62}" ry="70" fill="#5BC8F5" fill-opacity="0.18" filter="url(#rmGlow)"/>
+    ${rect(0, FLOOR, W, 3, '#5BC8F5', 'fill-opacity="0.25"')}`;
 }
 
-// a low round coffee table on the rug with a notebook, a cup and a small plant: lived-in, not a school desk
-function table(x, y) {
-  return `<ellipse cx="${x}" cy="${y + 96}" rx="230" ry="30" fill="#0D1F4A" fill-opacity="0.12"/>
-    <rect x="${x - 12}" y="${y + 20}" width="24" height="76" fill="#3A3F4B"/><ellipse cx="${x}" cy="${y + 94}" rx="90" ry="14" fill="#3A3F4B"/>
-    <ellipse cx="${x}" cy="${y + 24}" rx="220" ry="40" fill="#B48558"/><ellipse cx="${x}" cy="${y + 14}" rx="220" ry="40" fill="#D2A878"/>
-    <g transform="translate(${x - 120} ${y - 12}) rotate(-8)"><rect width="140" height="40" rx="4" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/><rect y="40" width="140" height="8" rx="2" fill="#1460C8"/></g>
-    <g transform="translate(${x + 60} ${y - 30})"><rect x="-22" y="-10" width="44" height="46" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/><path d="M22 2 a12 12 0 0 1 0 22" fill="none" stroke="#E2E8F0" stroke-width="5"/><ellipse cx="0" cy="-10" rx="22" ry="6" fill="#6B4226"/></g>
-    <g transform="translate(${x + 150} ${y - 4})"><path d="M-20 0 h40 l-6 -40 h-28z" fill="#F5F1EA" stroke="#E2DACB" stroke-width="2"/><path d="M0 -40 c-10 -40 -40 -56 -60 -60 c30 6 48 24 60 46 c4 -36 24 -60 50 -66 c-18 20 -30 48 -34 80z" fill="#38A169"/></g>`;
+// the panel the TV hangs on: dark vertical slats, lit from below, with a blue glow around the screen and the logo above it
+function panel() {
+  const x0 = S.x0 - 190, x1 = S.x1 + 190, y0 = S.y0 - 230;
+  const slats = Array.from({ length: Math.ceil((x1 - x0) / 28) }, (_, i) => rect(x0 + i * 28, y0, 20, FLOOR - y0, '#1C2440')).join('');
+  return `<rect x="${x0 - 40}" y="${y0 - 30}" width="${x1 - x0 + 80}" height="${FLOOR - y0 + 30}" fill="#000" fill-opacity="0.35" filter="url(#rmGlow)"/>
+    ${rect(x0, y0, x1 - x0, FLOOR - y0, '#10172E')}${slats}${rect(x0, y0, x1 - x0, FLOOR - y0, 'url(#rmPanelLight)')}
+    ${rect(x0, y0, 4, FLOOR - y0, '#5BC8F5', 'fill-opacity="0.5"')}${rect(x1 - 4, y0, 4, FLOOR - y0, '#5BC8F5', 'fill-opacity="0.5"')}
+    <rect x="${S.x0 - 60}" y="${S.y0 - 50}" width="${S.x1 - S.x0 + 120}" height="${S.y1 - S.y0 + 100}" rx="40" fill="#5BC8F5" fill-opacity="0.55" filter="url(#rmGlow)"/>
+    <g transform="translate(${CX - 131 * 0.9 - 50} ${y0 + 70})">${lockup(0, 0, 0.9, { id: 'rmLogo', dark: true })}<text x="${262 * 0.9 + 12}" y="40" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" fill-opacity="0.9">Academy</text></g>
+    <rect x="${S.x0 + 120}" y="${FLOOR - 40}" width="${S.x1 - S.x0 - 240}" height="40" rx="6" fill="#0B1022"/><rect x="${S.x0 + 120}" y="${FLOOR - 42}" width="${S.x1 - S.x0 - 240}" height="3" fill="#5BC8F5" fill-opacity="0.7"/>`;
+}
+
+// a warm arc floor lamp on the left and a tall plant on the right, both rim-lit by the city
+function lamp() {
+  const bx = 130, by = FLOOR + 40;
+  return `<ellipse cx="${bx}" cy="${by + 6}" rx="80" ry="14" fill="#000" fill-opacity="0.4"/><ellipse cx="${bx}" cy="${by}" rx="60" ry="12" fill="#2B2F3A"/>
+    <path d="M${bx} ${by} C ${bx} ${by - 700}, ${bx + 300} ${by - 820}, ${bx + 380} ${by - 600}" fill="none" stroke="#2B2F3A" stroke-width="10"/>
+    <path d="M${bx + 320} ${by - 620} a70 50 0 0 1 130 30 z" fill="#2B2F3A"/><ellipse cx="${bx + 388}" cy="${by - 598}" rx="56" ry="12" fill="#FFE6B0"/>
+    <path d="M${bx + 336} ${by - 596} L${bx + 220} ${by} L${bx + 580} ${by} L${bx + 440} ${by - 596}z" fill="#FFD58A" fill-opacity="0.07"/>
+    <ellipse cx="${bx + 390}" cy="${by - 560}" rx="260" ry="180" fill="#FFC870" fill-opacity="0.22" filter="url(#rmGlow)"/>
+    <ellipse cx="${bx + 400}" cy="${by - 10}" rx="220" ry="40" fill="#FFC870" fill-opacity="0.14" filter="url(#rmGlow)"/>`;
+}
+function plant() {
+  const x = 2240, y = FLOOR + 40;
+  return `<ellipse cx="${x}" cy="${y + 4}" rx="120" ry="18" fill="#000" fill-opacity="0.45"/><path d="M${x - 80} ${y} h160 l-18 -190 h-124z" fill="#1A2036"/><rect x="${x - 84}" y="${y - 196}" width="168" height="12" rx="4" fill="#262D47"/>
+    <g fill="#16352A"><path d="M${x} ${y - 190} c-40 -200 -200 -290 -320 -310 c150 30 250 120 300 230 c10 -190 110 -330 240 -370 c-90 100 -150 260 -170 450z"/><path d="M${x} ${y - 190} c-70 -140 -100 -380 -20 -540 c40 160 60 340 20 540z"/></g>
+    <g fill="none" stroke="#5BC8F5" stroke-opacity="0.45" stroke-width="3"><path d="M${x} ${y - 190} c-70 -140 -100 -380 -20 -540"/><path d="M${x + 20} ${y - 190} c10 -190 110 -330 240 -370"/></g>`;
 }
 
 export function roomSvg() {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>
-    <linearGradient id="rmWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAF8F4"/><stop offset="1" stop-color="#EEE9E1"/></linearGradient>
-    <linearGradient id="rmOak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C79A6B"/><stop offset="1" stop-color="#A8774B"/></linearGradient>
-    <linearGradient id="rmWash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF4DD" stop-opacity="0.45"/><stop offset="0.5" stop-color="#FFF4DD" stop-opacity="0"/><stop offset="1" stop-color="#3B2414" stop-opacity="0.18"/></linearGradient>
-    <linearGradient id="rmFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4D2B8"/><stop offset="1" stop-color="#CDB391"/></linearGradient>
-    <linearGradient id="rmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8CC8F0"/><stop offset="0.7" stop-color="#F6DDB8"/><stop offset="1" stop-color="#F3C99A"/></linearGradient>
-    <radialGradient id="rmRug" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#F3EEE6"/><stop offset="0.85" stop-color="#E7DFD2"/><stop offset="1" stop-color="#D9CFBF"/></radialGradient>
-    <linearGradient id="rmConsole" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A2F3A"/><stop offset="1" stop-color="#1A1E26"/></linearGradient>
+    <linearGradient id="rmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B1430"/><stop offset="0.45" stop-color="#1E2F63"/><stop offset="0.72" stop-color="#5B4A8A"/><stop offset="0.88" stop-color="#E58A5C"/><stop offset="1" stop-color="#F7C27A"/></linearGradient>
+    <linearGradient id="rmCeil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070B18"/><stop offset="1" stop-color="#111A33"/></linearGradient>
+    <linearGradient id="rmFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121A33"/><stop offset="1" stop-color="#060912"/></linearGradient>
+    <linearGradient id="rmHaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7C27A" stop-opacity="0"/><stop offset="1" stop-color="#F7C27A" stop-opacity="0.35"/></linearGradient>
+    <linearGradient id="rmCityRefl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7C27A" stop-opacity="0.3"/><stop offset="1" stop-color="#F7C27A" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rmTvRefl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CFE6FF" stop-opacity="0.5"/><stop offset="0.5" stop-color="#5BC8F5" stop-opacity="0.12"/><stop offset="1" stop-color="#5BC8F5" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rmPanelLight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.35"/><stop offset="0.7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#5BC8F5" stop-opacity="0.18"/></linearGradient>
     <filter id="rmGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="40"/></filter>
-    <filter id="rmSoftGlow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
-    <filter id="rmSun" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="22"/></filter>
-    <filter id="rmBokeh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
-    <filter id="rmSoft" x="-10%" y="-10%" width="120%" height="130%"><feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.14"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    ${PROP_DEFS}</defs>
-    ${rect(0, 0, W, FLOOR, 'url(#rmWall)')}
-    ${rect(0, 0, W, 70, '#FFFFFF')}${rect(0, 70, W, 4, '#E7E1D7')}
-    ${windowWall()}
-    ${featureWall()}
-    ${niche()}
-    ${linearLight(CX, 900)}
-    ${rect(0, FLOOR, W, H - FLOOR, 'url(#rmFloor)')}
-    ${Array.from({ length: 22 }, (_, i) => `<line x1="${i * 130 - 150}" y1="${FLOOR}" x2="${(i * 130 - 150 - CX) * 2.2 + CX}" y2="${H}" stroke="#B89A74" stroke-opacity="0.28" stroke-width="2.5"/>`).join('')}
-    ${rect(0, FLOOR, W, 8, '#C9B08E')}
-    <ellipse cx="${CX}" cy="${FLOOR + 210}" rx="900" ry="150" fill="url(#rmRug)"/><ellipse cx="${CX}" cy="${FLOOR + 210}" rx="860" ry="132" fill="none" stroke="#CFC2AE" stroke-width="3"/>
-    <ellipse cx="${CX}" cy="${FLOOR + 18}" rx="${(S.x1 - S.x0) / 2 + 40}" ry="14" fill="#0D1F4A" fill-opacity="0.18" filter="url(#rmSoftGlow)"/>
-    <g filter="url(#rmSoft)"><rect x="${S.x0 + 40}" y="${FLOOR - 70}" width="${S.x1 - S.x0 - 80}" height="78" rx="10" fill="url(#rmConsole)"/></g>
-    ${[0, 1, 2].map(i => rect(S.x0 + 70 + i * ((S.x1 - S.x0 - 140) / 3), FLOOR - 58, (S.x1 - S.x0 - 140) / 3 - 16, 52, '#2F3542', 'rx="6"')).join('')}
-    ${rect(S.x0 + 40, FLOOR - 72, S.x1 - S.x0 - 80, 4, '#8FD3FF', 'fill-opacity="0.6"')}
-    ${bigPlant(300, 1.0)}${bigPlant(2000, 0.9, true)}${table(CX + 760, FLOOR + 250)}
-    <g filter="url(#rmBokeh)" opacity="0.9"><path d="M-40 1440 c40 -200 160 -320 320 -360 c-90 90 -150 220 -170 360z" fill="#276749"/><path d="M0 1440 c90 -140 240 -200 380 -190 c-130 50 -230 120 -290 190z" fill="#2F855A"/>
-      <path d="M2600 1440 c-40 -220 -170 -340 -330 -380 c90 100 150 240 170 380z" fill="#276749"/><path d="M2560 1440 c-100 -130 -250 -180 -380 -160 c130 50 230 110 290 160z" fill="#38A169"/></g>
+    <filter id="rmBlur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+    </defs>
+    ${rect(0, 0, W, FLOOR, 'url(#rmSky)')}
+    <circle cx="420" cy="${FLOOR - 180}" r="90" fill="#FFD9A0" fill-opacity="0.5" filter="url(#rmGlow)"/>
+    ${city(seq())}
+    ${glass()}
+    ${ceiling()}
+    ${floor()}
+    ${lamp()}
+    ${panel()}
+    ${plant()}
   </svg>`;
 }
