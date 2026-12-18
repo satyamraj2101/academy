@@ -1,10 +1,12 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, logAcademyAction } from './middleware';
 import { jwtVerify, SignJWT } from 'jose';
 import { verifyTOTP } from '../../utils/totp';
+import { clerkEnabled, clerkOnlyResponse } from './_clerk';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  if (clerkEnabled(env)) return clerkOnlyResponse(CORS_HEADERS); // students sign in with Clerk; see _clerk.ts
   if (!env.DB || !env.ACADEMY_JWT_SECRET) return errorResponse('Server misconfigured', 503);
 
   let body: Record<string, unknown>;

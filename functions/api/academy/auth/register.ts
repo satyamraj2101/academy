@@ -2,6 +2,7 @@ import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, lo
 import { hashPassword } from '../../utils/crypto';
 import { SignJWT } from 'jose';
 import { sendEmail, emailTemplates } from '../../utils/email';
+import { clerkEnabled, clerkOnlyResponse } from './_clerk';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -17,6 +18,7 @@ function generateReferralCode(): string {
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if (clerkEnabled(env)) return clerkOnlyResponse(CORS_HEADERS); // students sign in with Clerk; see _clerk.ts
   if (!env.DB || !env.ACADEMY_JWT_SECRET) {
     return errorResponse('Server misconfigured', 503);
   }

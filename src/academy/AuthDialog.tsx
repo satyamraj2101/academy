@@ -1,9 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dialog, DialogBackdrop, DialogPanel } from '@headlessui/react';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, X } from 'lucide-react';
 import { academyAPI } from './api';
 import { useAcademy } from './context';
+import { openClerk, rememberReferral } from './clerk';
+import { toast } from 'sonner';
 
 export type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset' | '2fa';
 
@@ -232,9 +234,34 @@ export function AuthDialogProvider({ children }: { children: React.ReactNode }) 
   const [state, setState] = useState<{ mode: AuthMode; options: OpenOptions; path: string } | null>(null);
   const location = useLocation();
 
+  const { authProvider, clerk } = useAcademy();
+  // A request made before the page knows which sign-in this site uses waits here, then opens the right one.
+  const pending = useRef<{ mode: AuthMode; options: OpenOptions } | null>(null);
+
+  const show = useCallback((mode: AuthMode, options: OpenOptions) => {
+    if (authProvider === 'clerk') {
+      // Students sign in with Clerk: its own window does sign up, sign in, password reset and two-step codes.
+      rememberReferral(new URLSearchParams(window.location.search).get('ref'));
+      if (clerk) openClerk(clerk, mode === 'signup' ? 'signup' : 'signin', options.redirect);
+      else toast.error('Sign-in could not load. Check your connection and try again.');
+      return;
+    }
+    setState({ mode, options, path: window.location.pathname });
+  }, [authProvider, clerk]);
+
   const closeAuth = useCallback(() => setState(null), []);
-  const openAuth = useCallback((mode: AuthMode, options: OpenOptions = {}) => setState({ mode, options, path: window.location.pathname }), []);
+  const openAuth = useCallback((mode: AuthMode, options: OpenOptions = {}) => {
+    if (authProvider === 'loading') { pending.current = { mode, options }; return; }
+    show(mode, options);
+  }, [authProvider, show]);
   const api = useMemo(() => ({ openAuth, closeAuth }), [openAuth, closeAuth]);
+
+  useEffect(() => {
+    if (authProvider === 'loading' || !pending.current) return;
+    const p = pending.current;
+    pending.current = null;
+    show(p.mode, p.options);
+  }, [authProvider, show]);
 
   // The dialog belongs to the page it was opened on: if the page changes underneath it, it closes.
   useEffect(() => { if (state && location.pathname !== state.path) setState(null); }, [location.pathname]);

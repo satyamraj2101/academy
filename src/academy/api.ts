@@ -8,7 +8,14 @@ export class APIError extends Error {
   }
 }
 
-async function fetchAPI(endpoint: string, options: RequestInit = {}) {
+// When students sign in with Clerk, the site's one-hour cookie can run out while Clerk still has a session. The provider sets this
+// to swap a fresh Clerk token for a new cookie; a call that got 401 is then sent once more. Null with the old password sign-in.
+let unauthorizedHandler: (() => Promise<boolean>) | null = null;
+export function setUnauthorizedHandler(fn: (() => Promise<boolean>) | null) {
+  unauthorizedHandler = fn;
+}
+
+async function fetchAPI(endpoint: string, options: RequestInit = {}, retried = false): Promise<any> {
   const url = `${API_BASE}${endpoint}`;
   const response = await fetch(url, {
     ...options,
@@ -17,6 +24,12 @@ async function fetchAPI(endpoint: string, options: RequestInit = {}) {
       ...options.headers,
     },
   });
+
+  if (response.status === 401 && !retried && unauthorizedHandler && !endpoint.startsWith('/auth/')) {
+    let renewed = false;
+    try { renewed = await unauthorizedHandler(); } catch { renewed = false; }
+    if (renewed) return fetchAPI(endpoint, options, true);
+  }
 
   if (!response.ok) {
     if (response.status === 401 && endpoint === '/auth/me') {
