@@ -100,6 +100,10 @@
     {
       "file": "0071_job_queue_manager.sql",
       "why": "Queue manager: job priority, indexes for the job list and counts, offers from an outside AI (engine jobs are studio only)"
+    },
+    {
+      "file": "0072_script_packs.sql",
+      "why": "Script pack imports (authoring)"
     }
   ],
   "mixed": [
