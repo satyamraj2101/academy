@@ -39,7 +39,7 @@ async function currentDrafts(db: D1Database, courseId: string, lessonId?: string
   return new Map(((results || []) as any[]).map(r => [r.lesson_id as string, r]));
 }
 
-function courseRulesText(title: string, docJson: string | null): string {
+export function courseRulesText(title: string, docJson: string | null): string {
   const out = [`# Rules of the course: ${title}`, '', 'Taken from the course plan. The video engine enforces them too; a lesson that breaks them is refused or flagged.', ''];
   if (docJson) {
     const doc = parseDoc(docJson);
