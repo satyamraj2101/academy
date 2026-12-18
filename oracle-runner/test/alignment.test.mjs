@@ -43,3 +43,14 @@ test('writing notes given to the model are never spoken', async () => {
   const sc = buildScene({ narration: said, card: null }, { kind: 'bridge' }, 3);
   assert.ok(!/previous scene/i.test(sc.narration));
 });
+
+test('a scene never opens with the sentence the scene before it just said', async () => {
+  const { auditScript } = await import('../src/stage/audit.mjs');
+  const pause = { id: 's2', mood: 'calm', soomy: { pose: 'rest' }, narration: 'Let us pause here. Say it in your own words. To understand contracts, let us follow one example on a timeline.', card: null, cues: [] };
+  const next = { id: 's3', mood: 'calm', soomy: { pose: 'rest' }, narration: 'To understand contracts, let us follow one example on a timeline. The phone plan is our subject.', card: null, cues: [] };
+  const fresh = { ...next, narration: 'Here is the phone plan, step by step. The phone plan is our subject.' };
+  const said = (scenes) => auditScript({ scenes }, { scenesOnly: true }).problems.filter(p => /repeats a sentence/.test(p));
+  assert.equal(said([hook, pause, next]).length, 1);
+  assert.match(said([hook, pause, next])[0], /^scene 3 \(s3\)/);
+  assert.equal(said([hook, pause, fresh]).length, 0);
+});
