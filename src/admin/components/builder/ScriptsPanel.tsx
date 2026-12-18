@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, PenLine, Play, TriangleAlert } from 'lucide-reac
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 import { DraftReview } from './DraftReview';
+import { ScriptPackPanel } from './ScriptPackPanel';
 import { MIN_TEXT, lessonTextLevel } from './lessonText';
 import { STATUS_LABEL, TONE_CLASS, errorText, post, stamp, type BriefProgress, type DraftRow } from './videoWorkflowApi';
 
@@ -105,6 +106,7 @@ export function ScriptsPanel({ courseId, modules, brief, onNeedBrief, onChanged,
             <button type="button" onClick={onNeedBrief} className="mt-2 font-medium text-indigo-700 underline underline-offset-2">Answer them now</button>
           </div>
         )}
+        <ScriptPackPanel courseId={courseId} modules={modules} onChanged={() => { void load(); }} />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button type="button" onClick={writeAll} disabled={!writable.length || busy === 'all' || !briefReady} className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50">
             {busy === 'all' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <PenLine className="w-4 h-4" aria-hidden="true" />} Write scripts for {writable.length} lesson{writable.length === 1 ? '' : 's'}

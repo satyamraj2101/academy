@@ -96,6 +96,10 @@
     {
       "file": "0060_course_voice.sql",
       "why": "Course voice, visual style and pronunciation list for the video engine"
+    },
+    {
+      "file": "0071_script_packs.sql",
+      "why": "Script pack imports (authoring)"
     }
   ],
   "mixed": [
