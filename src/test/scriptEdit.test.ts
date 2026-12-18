@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { applyScriptEdit, sceneProblems, scriptLines, isStageScript } from '../../functions/api/admin/academy/_scriptEdit';
+import { applyScriptEdit, sceneProblems, scriptLines, isStageScript, cardItemIds } from '../../functions/api/admin/academy/_scriptEdit';
 
 const script = () => ({
   title: 'What a contract is', unit: 'Unit 1',
   scenes: [
-    { id: 's1', narration: 'A contract is a promise the law will enforce. Each side gives something.', mood: 'warm', card: { type: 'hook', data: { heading: 'Contract' } },
+    { id: 's1', narration: 'A contract is a promise the law will enforce. Each side gives something.', mood: 'warm', card: { type: 'steps', data: { title: 'Contract', panels: [{ id: 'p1', name: 'Promise' }, { id: 'p2', name: 'Exchange' }] } },
       cues: [{ item: 'p1', at: 'promise the law' }], indoo: { say: 'A promise with teeth', at: 'Each side' }, terms: [{ term: 'Consideration', meaning: 'What each side gives.' }], hint: 'Ask me about promises.' },
     { id: 's2', narration: 'Let us look at the parts.', mood: 'calm', card: { type: 'story', data: {} }, lily: { say: 'Who signs it?', before: 'the parts', face: 'smile' }, cues: [] },
     { id: 's3', narration: 'Quiz time!', card: { type: 'quiz', data: {} }, quiz: { question: 'What makes a promise a contract?', options: ['A name', 'Consideration', 'A date'], answer: 1, explanation: 'Each side must give something.' } },
@@ -28,6 +28,26 @@ describe('editing a script by hand', () => {
     expect(r.problems.join('\n')).toMatch(/cue 1: the phrase "promise the law" is not in the narration/);
     expect(r.problems.join('\n')).toMatch(/Indoo's cue phrase "Each side" is not in the narration/);
     expect(r.problems.join('\n')).toMatch(/Lily's "before" phrase "the parts" is not in the narration/);
+  });
+
+  it('refuses a cue that names a part the card does not have, with the same words as the video maker', () => {
+    const r = applyScriptEdit(script(), null, { scenes: { s1: { cues: [{ item: 'p3', at: 'promise the law' }] } } });
+    expect(r.problems.join('\n')).toMatch(/cue 1: "p3" is not part of this card \(it has: title, p1, p2\)/);
+    const focus = applyScriptEdit(script(), null, { scenes: { s1: { cues: [{ focus: 'example', at: 'promise the law' }] } } });
+    expect(focus.problems.join('\n')).toMatch(/"example" is not part of this card/);
+    const ok = applyScriptEdit(script(), null, { scenes: { s1: { cues: [{ item: 'p2', at: 'Each side' }, { focus: 'p2', at: 'Each side' }] } } });
+    expect(ok.problems).toEqual([]);
+  });
+
+  it('knows the parts of every card the video maker draws', () => {
+    expect(cardItemIds({ type: 'hook', data: { learn: ['a', 'b'] } })).toEqual(['welcome', 'title', 'l1', 'l2', 'paper', 'chip']);
+    expect(cardItemIds({ type: 'define', data: { term: 'T', meaning: 'M', example: { l1: 'x' } } })).toEqual(['term', 'meaning', 'example']);
+    expect(cardItemIds({ type: 'anatomy', data: { blocks: [{ id: 'parties' }, { id: 'term' }] } })).toEqual(['parties', 'term']);
+    expect(cardItemIds({ type: 'timeline', data: { markers: [{ id: 'm1' }], stats: [{ id: 's1' }] } })).toEqual(['title', 'm1', 'bracket', 's1']);
+    expect(cardItemIds({ type: 'story', data: { paper: { rows: [{ id: 'r1' }] } } })).toEqual(['bubble', 'r1']);
+    expect(cardItemIds({ type: 'cast', data: { people: [{ id: 'soomy' }, { id: 'lily' }] } })).toEqual(['title', 'soomy', 'lily']);
+    expect(cardItemIds({ type: 'quiz', data: {} })).toEqual([]);
+    expect(cardItemIds(null)).toEqual([]);
   });
 
   it('lets the cues be changed together with the narration', () => {

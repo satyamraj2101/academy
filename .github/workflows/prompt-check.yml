@@ -1,0 +1,61 @@
+name: Prompt check (fixed test set)
+
+# Q8: before a prompt or model change reaches real courses, every lesson of the fixed test set (src/test/golden/golden-set.json) is written again with the new
+# prompts and scored. Run it by hand from the Actions tab: `ref` is the branch with the change; `baseline_ref` (usually main) is written too, and then no lesson
+# may score lower than with the old prompts. Without a baseline every lesson must score 6 of 6.
+# It uses free AI only: the keys come from the AI Engine page of the Academy site (the same four repository secrets as the Modal deploy), paid providers stay
+# off, and there is no review pass. It deploys nothing and changes no lesson, video or job. Both sets of scripts are kept as a run artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: 'Branch or commit with the prompt change', required: true }
+      baseline_ref: { description: 'Branch to compare with (leave empty to require 6 of 6)', required: false, default: 'main' }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prompt-check
+  cancel-in-progress: false
+
+env:
+  ACADEMY_ADMIN_BASE_URL: ${{ secrets.ACADEMY_ADMIN_BASE_URL }}
+  ACADEMY_SERVICE_API_KEY: ${{ secrets.ACADEMY_SERVICE_API_KEY }}
+  CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+  CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}', path: new }
+      - uses: actions/checkout@v4
+        if: ${{ inputs.baseline_ref != '' }}
+        with: { ref: '${{ inputs.baseline_ref }}', path: base }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Write the set with the old prompts (${{ inputs.baseline_ref }})
+        if: ${{ inputs.baseline_ref != '' }}
+        working-directory: base/oracle-runner
+        run: |
+          npm ci
+          node src/stage/golden-write.mjs < "$GITHUB_WORKSPACE/new/src/test/golden/golden-set.json" > "$RUNNER_TEMP/baseline-scripts.json"
+      - name: Write the set with the new prompts (${{ inputs.ref }})
+        working-directory: new/oracle-runner
+        run: |
+          npm ci
+          node src/stage/golden-write.mjs < ../src/test/golden/golden-set.json > "$RUNNER_TEMP/new-scripts.json"
+      - name: Score
+        working-directory: new
+        run: |
+          npm ci
+          if [ -s "$RUNNER_TEMP/baseline-scripts.json" ]; then export GOLDEN_BASELINE="$RUNNER_TEMP/baseline-scripts.json"; fi
+          GOLDEN_SCRIPTS="$RUNNER_TEMP/new-scripts.json" npx vitest run src/test/goldenRun.test.ts
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: prompt-check-scripts
+          path: ${{ runner.temp }}/*-scripts.json
+          if-no-files-found: ignore

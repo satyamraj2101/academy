@@ -101,5 +101,5 @@ export function validateScript(input) {
   });
   if (errors.length) return { ok: false, errors };
   const pronounce = cleanCourseWords(s.pronounce);    // X1: the course's pronunciation list, kept for the voice step
-  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), ...(s.courseRules?.noExclamation ? { courseRules: { noExclamation: true } } : {}), ...(askerOf(s.asker) ? { asker: askerOf(s.asker) } : {}), ...(pronounce.length ? { pronounce } : {}), scenes } };
+  return { ok: true, script: { title: String(s.title || 'Lesson video'), unit: String(s.unit || ''), ...(s.prev ? { prev: String(s.prev).slice(0, 80) } : {}), ...(s.next ? { next: String(s.next).slice(0, 80) } : {}), ...(s.courseRules?.noExclamation ? { courseRules: { noExclamation: true } } : {}), ...(askerOf(s.asker) ? { asker: askerOf(s.asker) } : {}), ...(pronounce.length ? { pronounce } : {}), ...(s.opening === false ? { opening: false } : {}), scenes } };   // opening:false (no welcome screen, see timeline.mjs) survives the plan step
 }

@@ -223,9 +223,16 @@ You were given a folder exported from the SpotCLM Academy video studio. Each fil
 - Indoo "say": at most 90 characters, never ending with "!". Its "at" phrase must appear word for word in the narration.
 - Lily "say": at most 220 characters, only in scenes whose card is "story". Her "before" phrase must appear in the narration.
 - cues: at most 14 per scene. Every cue "at" phrase must appear word for word in the narration of the same scene. If you change the narration, check each phrase still appears, or change the phrase.
+- Every cue "item" or "focus" must name a part of that scene's card (see "context.sceneCards"): hook: welcome, title, l1 to l3, paper, chip; define: term, meaning, example, why; steps: title and the panel ids; anatomy: the block ids; timeline: title, the marker ids, bracket and the stat ids; story: bubble and the row ids; cast: title and the people ids.
 - terms: at most 3 per scene; term up to 40 characters, meaning up to 140.
 - quiz: question up to 200, each option up to 80, explanation up to 260.
 - mood: warm, excited, worried, calm, curious or delighted.
+
+## How the words fit the screen
+
+- Explain the screen, do not read it. The card already shows the short version (the term, a few key words, an example line). Soomy names what is on the screen and then explains it in his own, fuller words. Never read a card's meaning, example line, why line, tip or clause text word for word.
+- Say every label. Each panel name and block title on the card is spoken in the narration with the same words when Soomy reaches it.
+- Point only to what is there. A "define" card is a page with the term and meaning in the middle, the example on a yellow note on the lower part of the page and the why line in the right margin under "Why it matters". There is no box and no coloured card. Steps panels run from left to right; an anatomy card is a contract page on the left with a card for each clause on the right.
 
 ## Rules of the course
 
