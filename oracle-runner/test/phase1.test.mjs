@@ -77,7 +77,7 @@ test('a short lesson is asked for fewer objectives and fewer scenes, and the pla
   assert.deepEqual(planProblems(two, { minObjectives: 2 }), [], 'a short lesson may have two');
   const prompt = (chars) => planPrompt({ course: { title: 'c' }, module: { title: 'm' }, lesson: { title: 'l' }, source: { text: 'x'.repeat(chars) }, position: { first: false }, instruction: '', feedback: '' });
   assert.match(prompt(500), /OBJECTIVES: 2 to 8 things/); assert.match(prompt(500), /plan 8 to 9 scenes, about 4 to 6 minutes/); assert.match(prompt(500), /SHORT: plan only what it really teaches/);
-  assert.match(prompt(3000), /OBJECTIVES: 3 to 8 things/); assert.match(prompt(3000), /plan 10 to 14 scenes, about 6 to 8 minutes/); assert.doesNotMatch(prompt(3000), /SHORT/);
+  assert.match(prompt(3000), /OBJECTIVES: 3 to 8 things/); assert.match(prompt(3000), /plan 10 to 14 scenes, about 4 to 6 minutes/); assert.doesNotMatch(prompt(3000), /SHORT/);
 });
 
 test('how ready the lesson text is, in plain words', () => {
