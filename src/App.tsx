@@ -171,6 +171,7 @@ function AppLayout() {
       )}
 
       <RouteProgress />
+      <a href="#main" className="skip-link">Skip to content</a>
 
       {!isBareLayout && (
         <div className="fixed top-0 z-50 w-full flex flex-col">
@@ -273,7 +274,7 @@ function AppLayout() {
         </div>
       )}
 
-      <main className="flex-grow w-full z-10 relative">
+      <main id="main" tabIndex={-1} className="flex-grow w-full z-10 relative outline-none">
         <AnimatePresence mode="wait">
           <motion.div key={location.pathname.startsWith('/admin') ? 'admin' : (activePage ?? location.pathname)} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
             <Suspense fallback={<RouteSkeleton />}>

@@ -63,16 +63,16 @@ function Group({ title, options }: { title: string; options: Opt[] }) {
   if (shown.length === 0) return null;
   return (
     <fieldset>
-      <legend className="text-sm font-medium text-ink">{title}</legend>
-      <ul className="mt-2 space-y-0.5">
+      <legend className="px-3 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{title}</legend>
+      <ul className="space-y-0.5">
         {shown.map(o => (
           <li key={o.id}>
             <button
               type="button" aria-pressed={o.on} onClick={o.onClick}
-              className={`flex min-h-[44px] w-full items-center justify-between rounded-control px-3 text-left text-sm transition-colors lg:min-h-[36px] ${o.on ? 'bg-primary font-medium text-on-primary' : 'text-muted hover:bg-surface-2'}`}
+              className={`learner-nav-item w-full justify-between text-left max-lg:min-h-[44px] ${o.on ? 'learner-nav-item--on' : ''}`}
             >
               <span className="truncate">{o.label}</span>
-              <span className="tabular ml-3 font-mono text-xs opacity-70">{o.count}</span>
+              <span className="tabular ml-3 rounded-full bg-slate-500/10 px-1.5 text-[11px] font-medium text-body">{o.count}</span>
             </button>
           </li>
         ))}
@@ -206,7 +206,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
   // The same four groups fill the sidebar on a wide screen and the bottom sheet on a narrow one.
   const filterGroups = (
-    <div className="space-y-7">
+    <div className="space-y-5">
       <Group title="Level" options={LEVELS.map(l => ({ id: l, label: l, count: countFor('level', c => c.level === l), on: filters.level === l, onClick: () => set('level', filters.level === l ? 'All' : l) }))} />
       <Group title="Price" options={PRICES.map(p => ({ id: p.id, label: p.label, count: countFor('price', p.test), on: filters.price === p.id, onClick: () => set('price', filters.price === p.id ? 'All' : p.id) }))} />
       {(catalog.some(c => c.review_count > 0) || filters.rating !== 'All') && (
@@ -307,14 +307,15 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
           </div>
 
           <div className="page-frame py-8 md:py-10">
-            <div className={panelOpen ? 'grid gap-8 lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10' : ''}>
+            <div className={panelOpen ? 'grid gap-8 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-8 xl:gap-10' : ''}>
               {panelOpen && (
-                <aside id="filter-panel" aria-label="Filters" className="lg:sticky lg:top-[136px] lg:self-start">
+                <aside id="filter-panel" aria-label="Filters" className="glass rounded-card p-3 lg:sticky lg:top-[140px] lg:max-h-[calc(100dvh-10rem)] lg:self-start lg:overflow-y-auto">
                   {filterGroups}
                 </aside>
               )}
 
               <div className="min-w-0">
+                <h2 className="sr-only">Course list</h2>
                 <div className="mb-5 flex flex-wrap items-center gap-2">
                   <p className="tabular mr-2 text-sm text-muted" aria-live="polite">{pluralise(results.length, 'course')}</p>
                   {active.map(a => (

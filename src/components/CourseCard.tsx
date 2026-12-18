@@ -123,21 +123,24 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
             <button
               type="button"
               onClick={openOwned}
-              className="relative z-10 min-h-[44px] w-full rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98] sm:min-h-[40px]"
+              className="relative z-10 min-h-[44px] w-full rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
             >
               {continueLabel(owned, lessonNo)}
             </button>
           </div>
         ) : (
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-5 max-sm:gap-x-2 max-sm:pt-3">
-          <span className="tabular text-xl font-semibold text-ink max-sm:text-base">{formatPrice(course.price_usd)}</span>
-          <div className="relative z-10 flex items-center gap-2 max-sm:gap-1.5">
+        <div className="mt-auto pt-4 max-sm:pt-2.5">
+          <div className="flex items-baseline justify-between gap-3 border-t border-[color:var(--glass-line)] pt-3.5 max-sm:border-0 max-sm:pt-0">
+            <span className="tabular text-xl font-semibold text-ink max-sm:text-base">{formatPrice(course.price_usd)}</span>
+            <span className="text-xs text-muted max-sm:hidden">Lifetime access</span>
+          </div>
+          <div className={`relative z-10 mt-3 grid gap-2 max-sm:mt-2 ${onPreview ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-1'}`}>
             {onPreview && (
               <button
                 type="button"
                 onClick={() => onPreview(course)}
                 aria-label={`Preview ${course.title}`}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-strong bg-surface px-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface-2 sm:min-h-[40px] max-sm:w-11 max-sm:px-0"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-strong bg-[color:var(--glass-bg-strong)] px-3 text-sm font-medium text-ink transition-colors hover:bg-surface-2 max-sm:w-11 max-sm:px-0 xl:px-3.5"
               >
                 <Eye className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
                 <span className="max-sm:sr-only">Preview</span>
@@ -146,7 +149,7 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
             <button
               type="button"
               onClick={enrol}
-              className="min-h-[44px] whitespace-nowrap rounded-control bg-primary px-3.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98] sm:min-h-[40px]"
+              className="min-h-[44px] truncate rounded-control bg-primary px-3.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
             >
               {course.price_usd > 0 ? 'Enroll now' : 'Start free'}
             </button>

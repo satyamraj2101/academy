@@ -381,7 +381,7 @@ export function AuthDialogProvider({ children }: { children: React.ReactNode }) 
   return (
     <AuthDialogContext.Provider value={api}>
       {children}
-      <Dialog open={!!state} onClose={dismiss} className="relative z-[80]">
+      <Dialog open={!!state} onClose={dismiss} aria-label={state?.mode === 'signup' ? 'Create an account' : 'Sign in'} className="relative z-[80]">
         <DialogBackdrop className="fixed inset-0 bg-slate-900/60 transition-opacity data-[closed]:opacity-0" />
         <div className="fixed inset-0 flex items-end justify-center overflow-y-auto p-0 sm:items-center sm:p-6">
           <DialogPanel className={useClerk

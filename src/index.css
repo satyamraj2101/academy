@@ -740,3 +740,13 @@ html:has(body.academy-ui) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(body.academy-ui) { scroll-behavior: auto; } }
 /* Buttons and links press in slightly, so clicks feel answered. */
 .academy-ui main :is(a, button):not(:disabled):active { transform: translateY(0.5px); }
+
+/* A full-height frosted pane (the lesson outline): glass without the card's radius or shadow, so it lines up with the bars beside it. */
+.academy-ui .glass-pane { background-color: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+
+/* Keyboard users can jump past the site bar straight to the page. Hidden until it has focus. */
+.skip-link { position: fixed; left: 1rem; top: -4rem; z-index: 100; padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--primary); color: var(--on-primary); font-size: 0.875rem; font-weight: 500; box-shadow: 0 8px 24px rgb(10 37 92 / 0.3); transition: top 150ms; }
+.skip-link:focus { top: 1rem; }
+/* A clear focus ring on frosted panels and navy glass, where the default outline can get lost. */
+.academy-ui :is(.glass, .glass-strong, .glass-navy, .glass-bar) :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 4px rgb(56 189 248 / 0.25); }
+.academy-ui .glass-navy :focus-visible { outline-color: #7dd3fc; }

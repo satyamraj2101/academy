@@ -129,7 +129,7 @@ export function InstructorCourseBuilderComponent() {
 
   return (
     <div className="pt-24 pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
-      <Helmet><title>{course.title} | Instructor</title></Helmet>
+      <Helmet><title>{`${course.title} | Instructor`}</title></Helmet>
       <div className="max-w-4xl mx-auto px-6">
         <div className="flex items-center justify-between mb-6">
           <button onClick={() => navigate('/instructor')} className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800">

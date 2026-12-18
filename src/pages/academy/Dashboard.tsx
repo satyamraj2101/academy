@@ -132,7 +132,7 @@ export function DashboardComponent() {
                   </div>
 
                   {/* The moment: where to carry on, on deep navy glass, with the course's progress ring beside it */}
-                  <section aria-label="Continue learning" className="glass-navy grid overflow-hidden rounded-feature md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+                  <section aria-label="Continue learning" className="glass-navy grid overflow-hidden rounded-feature xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
                     <div className="flex flex-col justify-between gap-6 p-6 md:p-8">
                       {upNext ? (
                         <>
@@ -171,26 +171,26 @@ export function DashboardComponent() {
                       )}
                     </div>
                     {/* The course picture, framed as a frosted card floating on the navy */}
-                    <div className="hidden items-center justify-center p-6 pl-0 md:flex">
+                    <div className="hidden items-center justify-center p-6 pl-0 xl:flex">
                       {upNext && <div className="glass-on-navy relative aspect-video w-full overflow-hidden rounded-card p-1.5 shadow-[0_20px_40px_-16px_rgb(0_0_0/0.6)]"><div className="relative h-full w-full overflow-hidden rounded-[0.75rem]"><CourseThumbnail imageUrl={upNext.image_url} title={upNext.title} category={upNext.category} /></div></div>}
                     </div>
                   </section>
 
                   {/* Five numbers, each a small frosted tile */}
-                  <dl className="-mx-4 mt-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 hide-scrollbar sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-5">
+                  <ul aria-label="Your numbers" tabIndex={0} className="focus-visible:outline-offset-4 -mx-4 mt-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 hide-scrollbar sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
                     {stats.map(st => {
                       const Icon = st.icon;
                       return (
-                        <div key={st.label} className="glass flex min-w-[8.75rem] shrink-0 snap-start items-center gap-3 rounded-card px-3.5 py-3 sm:min-w-0 sm:px-4">
-                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-control ${st.tint}`}><Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" /></span>
+                        <li key={st.label} className="glass flex min-w-[8.75rem] shrink-0 snap-start items-center gap-3 rounded-card px-3.5 py-3 sm:min-w-0 sm:px-3 xl:px-4">
+                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-control max-xl:sm:hidden ${st.tint}`}><Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" /></span>
                           <div className="min-w-0">
-                            <dt className="truncate text-xs text-slate-500">{st.label}</dt>
-                            <dd className="tabular text-xl font-semibold leading-tight text-slate-900 dark:text-white">{st.value}</dd>
+                            <p className="truncate text-xs text-slate-500">{st.label}</p>
+                            <p className="tabular text-xl font-semibold leading-tight text-slate-900 dark:text-white">{st.value}</p>
                           </div>
-                        </div>
+                        </li>
                       );
                     })}
-                  </dl>
+                  </ul>
 
                   <p className="mt-3 text-xs text-slate-500">
                     How points work: {POINT_RULES.map(r => `${r.label.toLowerCase()} +${r.points}`).join(', ')}. Points are for fun and the <Link to="/leaderboard" className="underline underline-offset-2">leaderboard</Link>. They are not money.

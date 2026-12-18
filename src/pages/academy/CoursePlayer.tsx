@@ -567,7 +567,7 @@ export function CoursePlayerComponent() {
             <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
           </button>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold tracking-tight"><span className="text-indigo-600 dark:text-white">Spot</span><span className="text-indigo-500 dark:text-indigo-400">CLM</span> <span className="font-normal text-slate-500">Academy</span></p>
+            <p className="text-xs font-semibold tracking-tight"><span className="text-indigo-600 dark:text-white">Spot</span><span className="text-sky-700 dark:text-indigo-400">CLM</span> <span className="font-normal text-slate-500">Academy</span></p>
             <h3 className="mt-0.5 font-medium text-sm text-slate-900 dark:text-white truncate">{course?.title}</h3>
           </div>
         </div>
@@ -650,17 +650,17 @@ export function CoursePlayerComponent() {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <Helmet><title>{lesson?.title || allLessons.find((l: any) => l.id === lessonId)?.title || 'Lesson'} | SpotCLM Academy</title></Helmet>
+      <Helmet><title>{`${lesson?.title || allLessons.find((l: any) => l.id === lessonId)?.title || 'Lesson'} | SpotCLM Academy`}</title></Helmet>
 
       {/* Desktop Sidebar */}
       {!theaterMode && (
-        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 m-2 mr-0 rounded-card glass overflow-hidden flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline" data-tour="outline">
+        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 2xl:w-80 glass-pane border-r border-[color:var(--glass-line)] overflow-hidden flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline" data-tour="outline">
           {renderSidebar()}
         </div>
       )}
 
       {/* Mobile Sidebar Drawer */}
-      <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} className="relative z-50 xl:hidden">
+      <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} aria-label="Lesson list" className="relative z-50 xl:hidden">
         <DialogBackdrop className="fixed inset-0 bg-black/50" />
         <div className="fixed inset-0 flex">
           <DialogPanel className="relative mr-auto flex w-full max-w-xs flex-col bg-[color:var(--glass-bg-strong)] backdrop-blur-xl">
@@ -779,6 +779,7 @@ export function CoursePlayerComponent() {
                 <iframe
                   ref={iframeRef}
                   src={videoSrc}
+                  title={`Video: ${lesson.title}`}
                   className="w-full h-full absolute inset-0"
                   allowFullScreen
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -1052,10 +1053,10 @@ export function CoursePlayerComponent() {
       <LessonTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       {/* Phone tools sheet: every tool with its name */}
-      <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} className="relative z-50 sm:hidden">
+      <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} aria-label="Lesson tools" className="relative z-50 sm:hidden">
         <DialogBackdrop className="fixed inset-0 bg-black/50" />
         <div className="fixed inset-x-0 bottom-0">
-          <DialogPanel className="rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-slate-900">
+          <DialogPanel className="rounded-t-2xl bg-[color:var(--glass-bg-strong)] backdrop-blur-xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-slate-900">
             <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-medium text-slate-900 dark:text-white">Lesson tools</h2><button onClick={() => setToolsOpen(false)} aria-label="Close tools" className="inline-flex h-10 w-10 items-center justify-center rounded-control text-slate-500"><X className="h-5 w-5" /></button></div>
             <ul className="divide-y divide-slate-200 dark:divide-slate-800">
               {([

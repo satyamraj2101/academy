@@ -96,10 +96,10 @@ function ReviewsSection({ courseId, isEnrolled }: { courseId: string; isEnrolled
       {isEnrolled && (
         <div className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-card p-5 mb-6">
           <h3 className="font-medium text-sm text-slate-900 dark:text-white mb-3">{data?.myReview ? 'Update your review' : 'Rate this course'}</h3>
-          <div className="flex items-center gap-1 mb-3" onMouseLeave={() => setHoverRating(0)}>
+          <div role="radiogroup" aria-label="Your rating" className="flex items-center gap-1 mb-3" onMouseLeave={() => setHoverRating(0)}>
             {[1, 2, 3, 4, 5].map(i => (
-              <button key={i} onMouseEnter={() => setHoverRating(i)} onClick={() => setRating(i)} className="p-0.5">
-                <Star className={`w-7 h-7 transition-colors ${i <= (hoverRating || rating) ? 'text-amber-400 fill-amber-400' : 'text-slate-300 dark:text-slate-700'}`} />
+              <button key={i} type="button" role="radio" aria-checked={rating === i} aria-label={`${i} star${i === 1 ? '' : 's'}`} onMouseEnter={() => setHoverRating(i)} onFocus={() => setHoverRating(i)} onBlur={() => setHoverRating(0)} onClick={() => setRating(i)} className="grid h-11 w-11 place-items-center rounded-control">
+                <Star aria-hidden="true" className={`w-7 h-7 transition-colors ${i <= (hoverRating || rating) ? 'text-amber-400 fill-amber-400' : 'text-slate-300 dark:text-slate-700'}`} />
               </button>
             ))}
           </div>
