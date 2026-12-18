@@ -345,10 +345,10 @@ import { spellProblems } from '../src/stage/spell.mjs';
 test('the label under the asker\'s face, the classroom introduction and the face follow the course\'s asking character', () => {
   const story = { type: 'story', data: { line: 'What is a redline?', paper: { heading: 'Order', rows: [{ id: 'r1', color: 'green', text: 'Row', chip: 'Work' }] } } };
   const st = { r: () => 1, focus: null, t: 1, unit: '', step: 1, total: 1, quiz: { think: 0 }, lilyFace: 'smile', pill: '' };
-  assert.match(renderCard(story, st), /Lily · CLM analyst/);
+  assert.match(renderCard(story, st), />Lily<[\s\S]*>CLM analyst</, 'the lower third names the asker and their role');
   const asker = { name: 'Priya', role: 'new buyer', look: 'priya' };
   const svg = renderCard(story, { ...st, asker });
-  assert.match(svg, /Priya · new buyer/); assert.doesNotMatch(svg, /Lily/);
+  assert.match(svg, />Priya<[\s\S]*>new buyer</); assert.doesNotMatch(svg, /Lily/);
   assert.notEqual(lilyInner('smile', 'priya'), lilyInner('smile', 'lily'), 'another look from the same kit');
   assert.ok(LOOK_NAMES.length >= 5 && LOOK_NAMES.every(n => lilyInner('smile', n).includes('<')));
   const r = WR('a5', { world: { asker: { name: 'Priya', role: 'new buyer', look: 'priya' } } });

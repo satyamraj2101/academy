@@ -13,7 +13,7 @@ const st = (focus = null, over = {}) => ({ r: () => 1, focus, t: 1, unit: 'Unit 
 const stepsCard = (title = 'Borrowing a book') => ({ type: 'steps', data: { title,
   panels: [{ id: 'p1', name: 'Find', l1: 'Look for the book', l2: 'On the shelf', icon: 'target' }, { id: 'p2', name: 'Borrow', l1: 'Card is scanned', l2: 'The loan starts', icon: 'check' }, { id: 'p3', name: 'Return', l1: 'Bring it back', l2: 'Before the end date', icon: 'clock' }],
   details: { p3: { label: 'Return', h1: 'The book comes back', h2: 'before the end date', tip: 'Return it early if you are done', example: { label: 'Example', l1: 'You drop it at the desk', l2: 'and the loan is closed' } } } } });
-const ticks = (svg) => (svg.match(/<circle [^>]*r="17" fill="#34D399"\/>/g) || []).length;
+const ticks = (svg) => (svg.match(/<circle [^>]*r="17" fill="#047857"\/>/g) || []).length;
 
 test('steps: explained steps get a tick, the current one is lit, the ones still to come step back', () => {
   const now = renderCard(stepsCard(), st('p3'));
@@ -21,14 +21,14 @@ test('steps: explained steps get a tick, the current one is lit, the ones still 
   assert.ok(now.includes('STEP 3') && now.includes('3 STEPS'), 'each panel and the heading say what they are');
   const mid = renderCard(stepsCard(), st('p2'));
   assert.equal(ticks(mid), 1);
-  assert.equal((mid.match(/<g[^>]* opacity="0.6">/g) || []).length, 1, 'the step still to come is dimmed');
+  assert.equal((mid.match(/<g[^>]* opacity="0.7">/g) || []).length, 1, 'the step still to come is dimmed');
   const none = renderCard(stepsCard(), st(null));
   assert.equal(ticks(none), 0, 'nothing is ticked before Soomy starts on the steps');
-  assert.ok(!/<g[^>]* opacity="0.6">/.test(none), 'and nothing is dimmed');
+  assert.ok(!/<g[^>]* opacity="0.7">/.test(none), 'and nothing is dimmed');
 });
 
 test('steps: arrows join the steps of a process, but a recap is a list of points without arrows', () => {
-  const arrow = /<path d="M[\d.]+ 451 l9 9 l-9 9"/g;
+  const arrow = /<path d="M[\d.]+ 268 Q /g;                                 // a hand-drawn ink arrow over each gap
   assert.equal((renderCard(stepsCard(), st()).match(arrow) || []).length, 2, 'one arrow between each pair of steps');
   const recap = renderCard(stepsCard('What to remember'), st('p1'));
   assert.equal((recap.match(arrow) || []).length, 0);
@@ -64,17 +64,11 @@ test('timeline: label cards never overlap, even when moments sit close together,
   assert.equal(pref[0].row, 'below', 'a marker the script puts below stays below when there is room');
 });
 
-test('story: the faint contract wording only fills the free space, in whole lines, never between or under the rows', () => {
+test('story: the contract close-up shows each row with its chip, the question in a bubble, and the episode tag', () => {
   const svg = renderCard({ type: 'story', data: { line: 'Can I keep the book if I like it?', paper: { heading: 'Library rules', date: '1 March 2026', rows: [
     { id: 'r1', text: 'The library owns the book', chip: 'Owner', color: 'green' }, { id: 'r2', text: 'You return it by the end date', chip: 'Rule', color: 'blue' }] } } }, st());
-  const rows = [...svg.matchAll(/<rect x="938" y="([\d.]+)" width="806" height="([\d.]+)" rx="5"/g)].map(m => [Number(m[1]), Number(m[1]) + Number(m[2])]);
-  const filler = [...svg.matchAll(/<text x="950" y="([\d.]+)" font-family="Source Serif 4" font-size="19"/g)].map(m => Number(m[1]));
-  assert.equal(rows.length, 2);
-  assert.ok(filler.length >= 2, 'the page still looks like a page');
-  for (const y of filler) {
-    assert.ok(y <= 962, `line at ${y} is whole above the screen edge`);
-    for (const [a, b] of rows) assert.ok(y - 19 > b || y + 6 < a, `line at ${y} is clear of the row ${a}-${b}`);
-  }
+  for (const w of ['The library owns the book', 'You return it by the end date', '>Owner<', '>Rule<', 'Can I keep the book if I like it?', 'STORY', 'LIBRARY RULES']) assert.ok(svg.includes(w), w);
+  assert.ok(!svg.includes('NaN'));
 });
 
 test('anatomy: the clause being talked about is lit and the other callouts dim', () => {
@@ -87,8 +81,8 @@ test('a screen with no card shows the lesson title, and the define card sizes it
   assert.ok(renderCard({ type: 'idle', data: {} }, st(null, { title: 'How a loan works' })).includes('How a loan works'));
   const short = renderCard({ type: 'define', data: { term: 'Loan', meaning: 'Use it, then give it back.', why: 'Both sides know the end.' } }, st());
   const long = renderCard({ type: 'define', data: { term: 'Loan', meaning: 'Use it, then give it back.', why: 'Both sides always know who owns the thing, when it comes back and what happens if it is late.' } }, st());
-  const h = (svg) => Number(svg.match(/<rect x="1010" y="[\d.]+" width="814" height="([\d.]+)"/)[1]);
-  assert.ok(h(long) > h(short), 'a longer reason gets a taller box');
+  const lines = (svg) => (svg.match(/font-style="italic"[^>]*fill="#1460C8"/g) || []).length;    // the margin note, in blue ink
+  assert.ok(lines(short) >= 1 && lines(long) > lines(short), 'a longer reason takes more lines of the margin note');
 });
 
 test('preview: every worked example draws without the voice, the AI or Modal', () => {

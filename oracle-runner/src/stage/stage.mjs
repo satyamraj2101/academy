@@ -117,7 +117,7 @@ export class Stage {
     const ind = sc.indoo, showB = ind && t >= ind.t0 && t <= ind.t1;
     const bin = showB ? ease(seg(t, ind.t0, ind.t0 + 0.3)) * (1 - ease(seg(t, ind.t1 - 0.3, ind.t1))) : 0;
     const hop = showB ? -Math.abs(Math.sin(seg(t, ind.t0, ind.t0 + 0.5) * Math.PI)) * 26 : 0;
-    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><image href="${this.sprites.indoo}" x="1688" y="783" width="250" height="333"/></g>` : '';
+    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><clipPath id="indooClip"><rect x="1600" y="700" width="400" height="${VROOM ? 362 : 400}"/></clipPath><image href="${this.sprites.indoo}" x="1688" y="783" width="250" height="333" clip-path="url(#indooClip)"/></g>` : '';
     let bubble = '';
     if (bin > 0.003 && present > 0.9 && u > 0.9) {
       const words = ind.say.split(' '), lines = []; let cur = '';
