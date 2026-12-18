@@ -17,7 +17,7 @@ import { onRequestPost as claim } from '../../functions/api/admin/academy/ai-job
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
 function d1() {
   const sql = new DatabaseSync(':memory:');
-  sql.exec('CREATE TABLE academy_ai_jobs (id TEXT PRIMARY KEY, type TEXT, status TEXT, run_after TEXT, locked_until TEXT, error TEXT, attempts INTEGER DEFAULT 0, progress TEXT, result TEXT, started_at TEXT, finished_at TEXT, payload TEXT, created_at TEXT); CREATE TABLE academy_engine_switches (key TEXT PRIMARY KEY, value TEXT);');
+  sql.exec('CREATE TABLE academy_ai_jobs (id TEXT PRIMARY KEY, type TEXT, status TEXT, run_after TEXT, locked_until TEXT, error TEXT, attempts INTEGER DEFAULT 0, progress TEXT, result TEXT, started_at TEXT, finished_at TEXT, payload TEXT, created_at TEXT, priority INTEGER NOT NULL DEFAULT 0); CREATE TABLE academy_engine_switches (key TEXT PRIMARY KEY, value TEXT);');
   const wrap = (q: string) => ({ bind: (...a: unknown[]) => ({
     run: async () => { const r = sql.prepare(q).run(...a); return { meta: { changes: Number(r.changes) } }; },
     first: async () => sql.prepare(q).get(...a) ?? null,

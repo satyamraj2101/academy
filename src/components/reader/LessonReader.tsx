@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, Minus, Plus } from 'lucide-react';
+import { ArrowDown, Check, Minus, Plus } from 'lucide-react';
 import { TEXT_STEPS, updateReadingPrefs, useReadingPrefs } from '../../lib/readingPrefs';
 import { ProgressRing } from '../ProgressRing';
 import { ReaderProse, HTML_CONTENT } from './ReaderProse';
@@ -87,7 +87,7 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
   const routeFill = stops.length > 1 && lastReadStop > 0 ? lastReadStop / (stops.length - 1) : 0;
 
   return (
-    <section ref={rootRef} id="lesson-read" aria-label="Lesson notes" className="scroll-mt-16" style={{ ['--reader-size' as string]: `${textPx}px` }}>
+    <section ref={rootRef} id="lesson-read" aria-label="Lesson notes" className="@container scroll-mt-16" style={{ ['--reader-size' as string]: `${textPx}px` }}>
       {/* The header: where the notes start, how long they are, and the chapters as a route. */}
       <header className="relative overflow-hidden rounded-feature bg-[#0a255c] px-5 py-6 text-white dark:bg-slate-900 dark:ring-1 dark:ring-white/10 sm:px-8 sm:py-8">
         <div className="flex items-start justify-between gap-4">
@@ -135,11 +135,11 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
         )}
       </header>
 
-      <div className="mt-6 grid gap-8 min-[1440px]:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="mt-6 grid gap-8 @5xl:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0 space-y-6">
           {/* On a phone the rail is gone, so a slim strip keeps the chapter and the progress in view. */}
           {stops.length > 0 && (
-            <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 2xl:-mx-14 2xl:px-14 min-[1440px]:hidden">
+            <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 @5xl:hidden">
               <div className="flex items-center justify-between gap-3 text-xs">
                 <p className="min-w-0 truncate text-slate-700 dark:text-slate-300">{currentStop ? <><span className="font-mono tabular-nums text-slate-500">Chapter {currentStop} of {stops.length}</span> · {currentCard?.title}</> : 'Lesson notes'}</p>
                 <p className="shrink-0 font-mono tabular-nums text-slate-500">{pct}%</p>
@@ -150,30 +150,47 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
             </div>
           )}
 
-          {layout.map(l => l.type === 'block' ? (
-            <div key={l.key} id={l.anchorId} className="scroll-mt-20">{l.node}</div>
-          ) : (
+          {layout.map(l => {
+            if (l.type === 'block') return <div key={l.key} id={l.anchorId} className="scroll-mt-20">{l.node}</div>;
+            const done = read.has(l.card.id);
+            const at = l.card.number ? stops.findIndex(st => st.id === l.card.id) : -1;
+            const nextStop = at >= 0 ? stops[at + 1] : undefined;
+            return (
             <article key={l.card.id} id={l.card.id} data-card aria-labelledby={l.card.title ? `${l.card.id}-t` : undefined}
-              className="scroll-mt-20 rounded-card border border-slate-200 bg-white p-5 shadow-rest dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+              className={`reader-card relative scroll-mt-20 overflow-hidden rounded-card border bg-white shadow-rest transition-colors dark:bg-slate-900 ${done ? 'border-emerald-200 dark:border-emerald-400/25' : 'border-slate-200 dark:border-slate-800'}`}>
+              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${done ? 'bg-emerald-400' : 'bg-indigo-500 dark:bg-indigo-400'}`} />
+              <div className="px-5 py-6 sm:px-10 sm:py-9">
               {l.card.title && (
-                <header className="mb-5 flex items-start gap-4">
-                  <span aria-hidden="true" className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control font-mono text-sm font-medium tabular-nums ${read.has(l.card.id) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300' : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300'}`}>
-                    {read.has(l.card.id) ? <Check className="h-4 w-4" strokeWidth={2.5} /> : l.card.number}
+                <header className="mb-6 flex items-start gap-4">
+                  <span aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-mono text-base font-medium tabular-nums ${done ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300' : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300'}`}>
+                    {done ? <Check className="h-5 w-5" strokeWidth={2.5} /> : l.card.number}
                   </span>
-                  <h3 id={`${l.card.id}-t`} className="min-w-0 text-balance text-xl font-medium leading-snug tracking-tight text-slate-900 dark:text-white sm:text-2xl">{l.card.title}</h3>
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs uppercase tracking-wider text-slate-500">Chapter {l.card.number} of {stops.length}{done ? ' · read' : ''}</p>
+                    <h3 id={`${l.card.id}-t`} className="mt-1 text-balance text-xl font-semibold leading-snug tracking-tight text-slate-900 dark:text-white sm:text-[1.625rem]">{l.card.title}</h3>
+                  </div>
                 </header>
               )}
               {l.card.body && <ReaderProse content={l.card.body} />}
               <span data-end={l.card.id} aria-hidden="true" className="block h-px" />
+              {nextStop && (
+                <div className="mt-8 flex justify-end border-t border-slate-100 pt-5 dark:border-slate-800">
+                  <button type="button" onClick={() => jump(nextStop.id)} className="group inline-flex max-w-full items-center gap-2 rounded-control px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-400 dark:hover:bg-indigo-400/10 dark:hover:text-indigo-300">
+                    <span className="shrink-0 text-slate-400">Next</span><span className="truncate font-medium">{nextStop.title}</span><ArrowDown className="h-4 w-4 shrink-0 transition-transform group-hover:translate-y-0.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+              </div>
             </article>
-          ))}
+            );
+          })}
 
           {footer}
         </div>
 
         {/* On a wide screen: the chapters stay beside the text, with what has been read. */}
         {stops.length > 0 && (
-          <aside className="hidden min-[1440px]:block">
+          <aside className="hidden @5xl:block">
             <nav aria-label="In these notes" className="sticky top-4 rounded-card border border-slate-200 bg-white p-5 shadow-rest dark:border-slate-800 dark:bg-slate-900">
               <p className="mb-3 flex items-center justify-between text-sm font-medium text-slate-900 dark:text-white">
                 In these notes <span className="font-mono text-xs font-normal tabular-nums text-slate-500">{readCount}/{cards.length} read</span>

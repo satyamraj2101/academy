@@ -9,7 +9,7 @@ import { BottomCTA } from '../shared';
 import { useTheme } from '../../hooks/useTheme';
 
 export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
-  const { user, refreshUser } = useAcademy();
+  const { user, refreshUser, authProvider, clerk } = useAcademy();
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences'>('profile');
 
@@ -176,6 +176,14 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
           {activeTab === 'security' && (
             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <h2 className="text-2xl font-semibold mb-6">Sign-in and security</h2>
+              {authProvider === 'clerk' ? (
+                <div className="max-w-md">
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">Your email, password, connected accounts and two-step verification are managed in your account settings.</p>
+                  <HapticButton onClick={() => clerk?.openUserProfile()} disabled={!clerk} className="px-6 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-control font-medium flex items-center justify-center gap-2">
+                    <ShieldCheck className="w-4 h-4" /> Manage sign-in and security
+                  </HapticButton>
+                </div>
+              ) : (<>
               <div>
                 <h3 className="font-medium mb-4">Change your password</h3>
                 <div className="space-y-4 max-w-md">
@@ -228,6 +236,7 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
                   </div>
                 )}
               </div>
+              </>)}
             </div>
           )}
 

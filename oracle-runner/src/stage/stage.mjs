@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { renderCard, IDLE_CARD } from './cards.mjs';
 import { cameraAt } from './timeline.mjs';
 import { esc } from './theme.mjs';
+import { openingSvg, OPENING_FADE } from './opening.mjs';
+import { roomSvg } from './room.mjs';
+
+// the bright vector classroom (room.mjs) instead of the old dark starship picture; STAGE_ROOM=classic brings the old one back
+const VROOM = process.env.STAGE_ROOM !== 'classic';
 import { FONT_FILES } from './measure.mjs';
 
 const DIR = fileURLToPath(new URL('../../assets/studio/', import.meta.url));
@@ -33,15 +38,16 @@ export class Stage {
     this.m0 = W / man.plate.w; this.m1 = WIN.w / this.qw;
     this.tx1 = WIN.x - this.q.x0 * this.m1; this.ty1 = WIN.y - this.q.y0 * this.m1;
     const f = (n) => readFileSync(join(DIR, n));
-    this.plateW = uri(f('plate_with.png')); this.plateE = uri(f('plate_empty.png'));
+    if (VROOM) { this.plateW = this.plateE = uri(png(roomSvg(), man.plate.w)); }
+    else { this.plateW = uri(f('plate_with.png')); this.plateE = uri(f('plate_empty.png')); }
     this.sprites = { point: uri(f('sprite_soomy_point.png')), rest: uri(f('sprite_soomy_rest.png')), wave: uri(f('sprite_soomy_wave.png')), indoo: uri(f('sprite_indoo.png')) };
     // the room, softly out of focus: made once, then the teaching background is just this picture moved and darkened
     const PH = man.plate.h;
-    this.plateBlur = uri(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${man.plate.w}" height="${PH}"><defs><filter id="b" x="-2%" y="-2%" width="104%" height="104%"><feGaussianBlur stdDeviation="10"/></filter></defs><image href="${this.plateE}" width="${man.plate.w}" height="${PH}" filter="url(#b)"/></svg>`, man.plate.w));
-    this.teachBg = uri(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#050F2B"/><g transform="translate(${this.tx1} ${this.ty1}) scale(${this.m1})"><image href="${this.plateBlur}" width="${man.plate.w}" height="${PH}"/></g><rect width="${W}" height="${H}" fill="#050F2B" opacity="0.34"/></svg>`));
+    this.plateBlur = uri(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${man.plate.w}" height="${PH}"><defs><filter id="b" x="-2%" y="-2%" width="104%" height="104%"><feGaussianBlur stdDeviation="${VROOM ? 4 : 10}"/></filter></defs><image href="${this.plateE}" width="${man.plate.w}" height="${PH}" filter="url(#b)"/></svg>`, man.plate.w));
+    this.teachBg = uri(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#050F2B"/><g transform="translate(${this.tx1} ${this.ty1}) scale(${this.m1})"><image href="${this.plateBlur}" width="${man.plate.w}" height="${PH}"/></g><rect width="${W}" height="${H}" fill="#050F2B" opacity="${VROOM ? 0.06 : 0.34}"/></svg>`));
     const fc = man.soomyFace;
     const pj = JSON.parse(readFileSync(join(DIR, 'plate_with.json'), 'utf8')), pf = pj.soomyFace;   // Soomy's face in the room picture, to animate it too
-    this.plateFaceM = pf ? [(pf[1][0] - pf[0][0]) / 560, (pf[1][1] - pf[0][1]) / 560, (pf[3][0] - pf[0][0]) / 320, (pf[3][1] - pf[0][1]) / 320, pf[0][0], pf[0][1]] : null;
+    this.plateFaceM = VROOM ? null : pf ? [(pf[1][0] - pf[0][0]) / 560, (pf[1][1] - pf[0][1]) / 560, (pf[3][0] - pf[0][0]) / 320, (pf[3][1] - pf[0][1]) / 320, pf[0][0], pf[0][1]] : null;
     this.faceM = [(fc[1][0] - fc[0][0]) / 560, (fc[1][1] - fc[0][1]) / 560, (fc[3][0] - fc[0][0]) / 320, (fc[3][1] - fc[0][1]) / 320, fc[0][0], fc[0][1]];
   }
 
@@ -57,7 +63,7 @@ export class Stage {
     const lilySpeak = ls ? ease(seg(t, ls.t0 - 0.1, ls.t0 + 0.2)) * (1 - ease(seg(t, ls.t1, ls.t1 + 0.4))) : 0;
     const la = ls?.silent ? 0.3 + 0.12 * Math.sin(t * 5) : this.tl.lilyAmp ? this.tl.lilyAmp[Math.min(this.tl.lilyAmp.length - 1, Math.floor(t * this.tl.fps))] || 0 : 0;
     const qz = sc.quiz ? { answer: sc.quiz.answer, think: seg(t, sc.quiz.t0, sc.quiz.t1), reveal: ease(seg(t, sc.quiz.t1, sc.quiz.t1 + 0.5)) } : null;
-    return { r, focus, asker: this.tl.asker || null, sprites: this.sprites, pill: sc.index === 0 && this.tl.prev ? `Last time: ${this.tl.prev}` : sc.index === this.tl.scenes.length - 1 && this.tl.next ? `Up next: ${this.tl.next}` : '', quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, title: this.tl.title || "", step: sc.index + 1, total: this.tl.total };
+    return { r, focus, asker: this.tl.asker || null, sprites: this.sprites, pill: sc.index === 0 && this.tl.prev ? `Last time: ${this.tl.prev}` : sc.index === this.tl.scenes.length - 1 && this.tl.next ? `Up next: ${this.tl.next}` : '', quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, t0: sc.start, unit: this.tl.unit, title: this.tl.title || "", step: sc.index + 1, total: this.tl.total };
   }
 
   wavePoints(t, amp) {
@@ -81,16 +87,25 @@ export class Stage {
       <image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(swap * (1 - blur)).toFixed(3)}"/>
       <image href="${this.plateBlur}" width="${P.w}" height="${P.h}" opacity="${(swap * blur).toFixed(3)}"/>
       ${this.plateFaceM && swap < 0.999 ? `<g opacity="${(1 - swap).toFixed(3)}"><g transform="matrix(${this.plateFaceM.map(v => v.toFixed(4)).join(' ')})"><rect x="0" y="0" width="560" height="320" rx="14" fill="#07163A"/><polyline points="${this.wavePoints(t, this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0)}" fill="none" stroke="#5BC8F5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g>` : ''}</g>
-      <rect width="${W}" height="${H}" fill="#050F2B" opacity="${(0.34 * seg(u, 0.3, 1)).toFixed(3)}"/>`;
+      <rect width="${W}" height="${H}" fill="#050F2B" opacity="${((VROOM ? 0.06 : 0.34) * seg(u, 0.3, 1)).toFixed(3)}"/>`;
 
     // lesson cards (this scene's, and the previous one fading out)
     const place = `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${m.toFixed(5)}) translate(${(this.q.x0 - 1.5).toFixed(1)} ${(this.q.y0 - 1.5).toFixed(1)}) scale(${((this.qw + 3) / W).toFixed(5)} ${((this.qh + 3) / H).toFixed(5)})`;
     const cardLayer = (scene, op) => (scene && op > 0.003 ? `<g transform="${place}" opacity="${op.toFixed(3)}">${renderCard(scene.card || IDLE_CARD, this.cardState(scene, t))}</g>` : '');
+    // the screen as a big TV in the classroom: a dark bezel with a thin lit edge and a soft light on the wall behind it (only once the camera is close)
+    const bz = VROOM ? 1 : ease(seg(u, 0.5, 1));
+    const bezel = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><rect x="-70" y="-60" width="2060" height="1200" rx="80" fill="${VROOM ? '#0D1F4A' : '#5BC8F5'}" fill-opacity="${VROOM ? 0.16 : 0.18}" filter="url(#tvGlow)"/>
+      <rect x="-22" y="-22" width="1964" height="1124" rx="30" fill="#0B1428"/><rect x="-21" y="-21" width="1962" height="1122" rx="29" fill="none" stroke="#5B7BB4" stroke-opacity="0.55" stroke-width="2"/></g>` : '';
+    // the glass in front of the picture: a faint diagonal reflection and an inner edge shadow, so it reads as a screen and not a slide
+    const glassTop = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><path d="M0 0 H760 L420 1080 H0z" fill="url(#tvSheen)"/><rect x="0" y="0" width="1920" height="1080" fill="none" stroke="#0B1428" stroke-opacity="0.18" stroke-width="10"/>
+      <circle cx="1890" cy="1101" r="4" fill="#34D399" fill-opacity="0.9"/></g>` : '';
     const swapIn = ease(seg(t, sc.start, sc.start + 0.45));
     const cards = (prev && swapIn < 1 ? cardLayer(prev, 1 - swapIn) : '') + cardLayer(sc, prev && swapIn < 1 ? swapIn : 1);
 
     // Soomy and Indoo step in as the camera arrives
-    const present = ease(seg(u, 0.55, 1));
+    const present = VROOM ? 1 : ease(seg(u, 0.55, 1));
+    // teaching-layout screen positions, carried into the room through the camera (identity once the camera is close)
+    const inRoom = VROOM ? `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${(m / this.m1).toFixed(5)}) translate(${(-this.tx1).toFixed(2)} ${(-this.ty1).toFixed(2)})` : '';
     const bob = Math.sin(t * 2.2) * 6, amp = this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0;
     const poseMix = prev && prev.soomy.pose !== sc.soomy.pose ? ease(seg(t, sc.start, sc.start + 0.35)) : 1;
     const spr = (key, op) => (op > 0.003 ? `<image href="${this.sprites[key]}" width="1600" height="1600" opacity="${op.toFixed(3)}"/>` : '');
@@ -102,9 +117,9 @@ export class Stage {
     const ind = sc.indoo, showB = ind && t >= ind.t0 && t <= ind.t1;
     const bin = showB ? ease(seg(t, ind.t0, ind.t0 + 0.3)) * (1 - ease(seg(t, ind.t1 - 0.3, ind.t1))) : 0;
     const hop = showB ? -Math.abs(Math.sin(seg(t, ind.t0, ind.t0 + 0.5) * Math.PI)) * 26 : 0;
-    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><image href="${this.sprites.indoo}" x="1688" y="783" width="250" height="333"/></g>` : '';
+    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><clipPath id="indooClip"><rect x="1600" y="700" width="400" height="${VROOM ? 362 : 400}"/></clipPath><image href="${this.sprites.indoo}" x="1688" y="783" width="250" height="333" clip-path="url(#indooClip)"/></g>` : '';
     let bubble = '';
-    if (bin > 0.003 && present > 0.9) {
+    if (bin > 0.003 && present > 0.9 && u > 0.9) {
       const words = ind.say.split(' '), lines = []; let cur = '';
       for (const w of words) { if (cur && (cur + ' ' + w).length > 28) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
       lines.push(cur);
@@ -119,8 +134,16 @@ export class Stage {
       const c = tl.captions.find(x => t >= x.start && t < x.end);
       if (c) { const tw = Math.min(1500, 60 + c.text.length * 15.5); cap = `<g><rect x="${(W - tw) / 2}" y="${H - 96}" width="${tw}" height="54" rx="10" fill="#0D1F4A" fill-opacity="0.9"/><text x="${W / 2}" y="${H - 59}" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" text-anchor="middle">${c.who === 'lily' ? 'Lily: ' : ''}${esc(c.text)}</text></g>`; }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-      ${bg}${cards}${soomy}${indoo}${bubble}${cap}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="tvGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="40"/></filter><linearGradient id="tvSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>
+      ${bg}${bezel}${cards}${glassTop}<g transform="${inRoom}">${soomy}${indoo}</g>${bubble}${cap}${this.opening(t)}</svg>`;
+  }
+
+  // the welcome screen at the start of the video, fading out over the classroom as it ends
+  opening(t) {
+    const d = this.tl.opening || 0;
+    if (!d || t >= d + 0.05) return '';
+    const op = 1 - ease(seg(t, d - OPENING_FADE, d));
+    return op > 0.003 ? `<g opacity="${op.toFixed(3)}">${openingSvg(Math.min(t, d), { title: this.tl.title || '' })}</g>` : '';
   }
 
   render(t, opts) { return png(this.frameSvg(t, opts)); }

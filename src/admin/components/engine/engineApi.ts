@@ -71,3 +71,38 @@ export const workspacesApi = {
   deployStatus: () => wpost({ action: 'deploy-status' }) as Promise<{ run: DeployRun | null }>,
   remove: (name: string) => wpost({ action: 'delete', name }) as Promise<{ ok: true; note: string }>,
 };
+
+// ---- the queue manager (the "Queue and jobs" tab)
+import type { JobView, Proposal, ActionResult, ActionName } from '../../../../functions/api/admin/academy/_jobQueue';
+export type { JobView, Proposal, ActionResult, ActionName };
+export interface JobFilterState { status: string[]; type: string; courseId: string; courseTitle: string; q: string; from: string; to: string; mine: boolean; older: boolean; sort: 'newest' | 'next' }
+export interface JobPage {
+  jobs: JobView[]; total: number; more: boolean; limit: number; offset: number; pageMax: number;
+  counts: { byStatus: Record<string, number>; byType: Record<string, number>; windowDays: number | null; olderActive: number };
+  paused: { all: boolean; allReason: string; courses: string[] }; proposals: Proposal[]; now: string; me: { email: string; bulk: boolean; person: boolean };
+}
+export const jobQuery = (f: JobFilterState, offset: number, limit = 50) => {
+  const p = new URLSearchParams();
+  if (f.status.length) p.set('status', f.status.join(','));
+  if (f.type) p.set('type', f.type);
+  if (f.courseId) p.set('courseId', f.courseId);
+  if (f.q.trim()) p.set('q', f.q.trim());
+  if (f.from) p.set('from', f.from);
+  if (f.to) p.set('to', f.to);
+  if (f.mine) p.set('mine', '1');
+  if (f.older) p.set('older', '1');
+  if (f.sort !== 'newest') p.set('sort', f.sort);
+  p.set('limit', String(limit)); p.set('offset', String(offset));
+  return p.toString();
+};
+export const jobQueueApi = {
+  get: (f: JobFilterState, offset = 0) => adminFetch(`/academy/job-queue?${jobQuery(f, offset)}`) as Promise<JobPage>,
+  /** An action that may come back as a refusal (409) with the reasons: those are returned as the result, not thrown. */
+  act: async (body: Record<string, unknown>): Promise<ActionResult> => {
+    try { return await adminFetch('/academy/job-queue', { method: 'POST', body: JSON.stringify(body) }) as ActionResult; }
+    catch (e) { const raw = e instanceof Error ? e.message : String(e); try { const j = JSON.parse(raw); if (j && typeof j === 'object' && 'action' in j) return j as ActionResult; } catch { /* a plain error */ } throw e; }
+  },
+  dismiss: (id: string) => adminFetch('/academy/job-queue', { method: 'POST', body: JSON.stringify({ action: 'dismiss-proposal', id }) }) as Promise<{ ok: true }>,
+  /** The existing pause switches (failures.ts): the whole engine or one course. */
+  pause: (courseId: string | null, on: boolean, reason = '') => adminFetch('/academy/failures', { method: 'POST', body: JSON.stringify({ action: on ? 'pause' : 'resume', scope: courseId ? 'course' : 'all', courseId: courseId || undefined, reason }) }) as Promise<{ ok: true }>,
+};

@@ -1,9 +1,11 @@
 import { Env, CORS_HEADERS, corsOptionsResponse, errorResponse, verifyAcademyUser, logAcademyAction } from './middleware';
 import { verifyPassword, hashPassword } from '../../utils/crypto';
+import { clerkEnabled, clerkOnlyResponse } from './_clerk';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  if (clerkEnabled(env)) return clerkOnlyResponse(CORS_HEADERS); // students sign in with Clerk; see _clerk.ts
   const authResult = await verifyAcademyUser(request, env);
   if ('error' in authResult) return authResult.error;
 

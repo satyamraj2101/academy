@@ -14,6 +14,11 @@ export interface Env {
   RAZORPAY_KEY_SECRET?: string;
   RAZORPAY_WEBHOOK_SECRET?: string;
   GEMINI_API_KEY?: string;
+  // Student sign-in with Clerk (see _clerk.ts). Clerk is on only when both keys are set.
+  CLERK_PUBLISHABLE_KEY?: string;
+  CLERK_SECRET_KEY?: string;
+  CLERK_JWT_KEY?: string;
+  CLERK_AUTHORIZED_PARTIES?: string;
 }
 
 export interface AcademyUser {

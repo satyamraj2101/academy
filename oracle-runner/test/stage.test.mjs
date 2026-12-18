@@ -145,7 +145,7 @@ test('the welcome banner is up during the greeting and the topic title follows',
 
 test('a hook card shows the welcome banner', () => {
   const svg = renderCard(hookScene('x').card, { r: () => 1, t: 1, unit: 'U', step: 1, total: 3 });
-  assert.ok(svg.includes('Academy') && svg.includes("I'm Soomy") && svg.includes('<linearGradient id="lkWel"'), 'the logo lockup, the word Academy and who is speaking');
+  assert.ok(svg.includes('Academy') && svg.includes("I'm Soomy"), 'the word Academy and who is speaking (the full welcome is the opening screen)');
 });
 
 test('audit: a term Soomy says must be on that scene\'s screen', () => {
@@ -378,7 +378,7 @@ test('audit: a story row Soomy never names, and answer-reveal words, are errors'
 
 test('the "Up next" pill has its own slot in the header, clear of the logo', () => {
   const svg = renderCard(steps(NARRATION, []).card, { r: () => 1, focus: null, t: 1, unit: 'Unit 0', step: 1, total: 3, pill: "Up next: One contract's life in five minutes" });
-  const m = svg.match(/<rect x="([\d.]+)" y="54" width="([\d.]+)" height="46"[^>]*stroke="#5BC8F5" stroke-opacity="0.45"/);
+  const m = svg.match(/<rect x="([\d.]+)" y="54" width="([\d.]+)" height="46"[^>]*stroke="#1460C8" stroke-opacity="0.3"/);
   assert.ok(m, 'the pill is drawn in the header row');
   assert.ok(Number(m[1]) + Number(m[2]) <= 1450, 'and ends before the logo starts');
 });

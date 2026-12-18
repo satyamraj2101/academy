@@ -11,6 +11,9 @@ export const STYLE = 'flat vector illustration, friendly and calm, soft navy and
 
 const MODEL = '@cf/black-forest-labs/flux-1-schnell';
 
+// the cards that draw a scene picture; a picture asked for by any other scene (a story, a steps card) would never be seen, so it is not made
+export const PICTURE_CARDS = ['hook', 'define'];
+
 export const imagesConfigured = (env = process.env) => !!(env.CF_ACCOUNT_ID && env.CF_API_TOKEN);
 
 /** One picture as JPEG bytes, or null. The same prompt always gives the same file (cached by a hash of the prompt). */
@@ -40,11 +43,14 @@ export async function makeImage(prompt, env = process.env, dir = null) {
   return null;
 }
 
-/** Makes the picture of every scene that asks for one. Writes <outDir>/images/<sceneId>.jpg and returns { sceneId: file }. */
+/** The scenes whose picture will be drawn: they ask for one and their card has a place for it. */
+export const pictureScenes = (script) => (script?.scenes || []).filter(s => s.image?.prompt && PICTURE_CARDS.includes(s.card?.type));
+
+/** Makes the picture of every scene that asks for one (and whose card draws it). Writes <outDir>/images/<sceneId>.jpg and returns { sceneId: file }. */
 export async function makeSceneImages(script, outDir, env = process.env, log = () => {}) {
   const dir = join(outDir, 'images'), cache = join(outDir, 'images', 'cache'), made = {};
   mkdirSync(cache, { recursive: true });
-  const todo = (script.scenes || []).filter(s => s.image?.prompt);
+  const todo = pictureScenes(script);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(3, todo.length) }, async () => {
     for (;;) {

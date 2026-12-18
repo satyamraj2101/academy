@@ -1,6 +1,6 @@
 # SpotCLM Academy MCP server
 
-Lets Claude (or any MCP client) build and manage courses on the Academy **studio** (the dev site). It is a thin layer: every tool is one or a few requests to the admin API (`/api/admin/academy/...`), so validation, permissions and the audit log stay where they already are. 124 tools: 47 only read, 15 are destructive and need `confirm: true`.
+Lets Claude (or any MCP client) build and manage courses on the Academy **studio** (the dev site). It is a thin layer: every tool is one or a few requests to the admin API (`/api/admin/academy/...`), so validation, permissions and the audit log stay where they already are. 133 tools: 52 only read, 15 are destructive and need `confirm: true`.
 
 Start with the testing guide: [TESTING.md](TESTING.md).
 
@@ -23,6 +23,7 @@ The tools are the same code in both.
 | **Around the course** | prerequisites, learning paths, uploading images, videos and documents, the asset library, bringing in a zip of folders as modules and lessons |
 | **Run it** | what learners said about the videos, grading, peer reviewers, coupons, notifications, the dashboard, students and certificates (read only) |
 | **Check** | check one lesson or a whole course, test a course end to end, find blocks of a kind, what the AI engine can do today |
+| **The queue** | `job_summary` (counts per status and kind, paused or not), `list_jobs` (filters, at most 100 a page, why each job waits) are read only. `retry_jobs` and `stop_jobs` only **offer** (see below) |
 
 `get_academy_guide` is the first thing an assistant should read: how the pieces fit, the order to build a course in, and the rules. It is also sent as the server's instructions and as the resource `academy://guide`.
 
@@ -40,6 +41,10 @@ An outside AI never changes a course plan by itself. Every write below is checke
 | `add_plan_resource` | adds a source document to the plan's library; the outline is not touched |
 
 Send a whole change in one call and read the plan again after the person approves, because a second call is worked out from the plan as it still is.
+
+## Job changes wait for a person
+
+An outside AI can look at the engine's queue but never changes it. `retry_jobs` and `stop_jobs` store an **offer** (`POST /academy/job-queue` with `action: "propose"`): up to 50 job ids and a reason. Nothing moves. The offer appears at the top of AI engine > Queue and jobs, where a person reviews it, sees the same warnings as for their own click (a retried script makes a newer version) and approves or dismisses it. Video renders are never offered, because a render costs money: a person retries or stops those in the panel after confirming the cost. A service key, or a connector acting as a person, is refused if it tries to retry, stop, delay, release or delete a job directly. This is why there are no tools that act on jobs: a tool that retries a job would be an outside AI spending credit or reordering the queue on its own.
 
 ## What it will not do, on purpose
 

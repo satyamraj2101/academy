@@ -9,7 +9,7 @@ import { repairScript, patchMismatches, findCuts } from './repair.mjs';
 import { auditScript } from './audit.mjs';
 import { writeChunkedScript } from './write-chunked.mjs';
 import { rulesBlock } from './memory.mjs';
-import { rulesFromPlan, checkScript, applyScene, forCourse, lengthReport } from './course-rules.mjs';
+import { rulesFromPlan, checkScript, applyScene, forCourse, lengthReport, lengthScale, scaleWords } from './course-rules.mjs';
 
 const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:·-]\s*/i, '$1 · ');
 
@@ -17,12 +17,12 @@ function prompt({ course, module, lesson, source, feedback, instruction, base, p
   return forCourse(`You write the script for one lesson video of SpotCLM Academy, an online school where complete beginners learn contract lifecycle management (CLM) for a career.
 
 THE SHOW (these facts are fixed for every video: use them and never contradict them)
-- Lessons are taught in a bright, friendly starship-style classroom with a big learning screen. The screen is where each idea is SHOWN while Soomy explains it.
+- Lessons are taught in a bright, friendly classroom with a big TV screen. The screen is where each idea is SHOWN while Soomy explains it.
 - SOOMY is the instructor and the LEAD of the whole course: a friendly white-and-blue teacher robot whose face is a screen showing a sound wave while he speaks. He is the ONLY voice in the video. He opens, explains everything, asks every quick-check question, gives every answer and closes. Warm, patient, calm and a little playful; he speaks slowly and clearly, like a good teacher.
 - INDOO is Soomy's small, curious helper: a white, round-eyed, jellyfish-shaped robot. Indoo never speaks aloud. Indoo pops up beside the screen with a short hint in a speech bubble and a happy chirp when a word is tricky or a step is easy to miss, and every student can press the "Ask Indoo AI" button in the video player to ask any question about the lesson and get a plain answer. Indoo is curious and encouraging.
 - LILY is a new CLM analyst and the student's stand-in. She has no voice of her own: when she has a beginner's question it appears in a speech bubble next to her face (she is raising her hand), the video has Soomy read it aloud so no student misses it, and then Soomy answers it. She never explains or answers anything.
 
-THE STRUCTURE OF EVERY VIDEO (about 6 to 8 minutes, 10 to 14 scenes)
+THE STRUCTURE OF EVERY VIDEO (about 4 to 6 minutes, 8 to 14 scenes)
 1. Scene 1, the welcome (a "hook" card). The FIRST sentence is the greeting (see rule 13). Then 2 or 3 calm sentences on what this lesson is about and why it matters for the student's career. Then Soomy says what the student will learn ("First you will see ..., then ..., and finally ...") and each point appears in the card's "learn" list as he says it. NEVER open with a sudden question such as "Have you ever ...?": ease the student in.
 2. If this is the FIRST LESSON OF THE COURSE (see LESSON POSITION below): scene 2 is a "cast" scene that introduces the classroom. Soomy introduces himself and his way of teaching. Then Indoo: what Indoo does (hint bubbles, the happy chirp, the "Ask Indoo AI" button). Then Lily: the student's stand-in whose questions appear in a bubble and who Soomy always answers. Each person appears on the card as Soomy names them.
 3. Teaching scenes, ONE idea per scene. Whenever Soomy defines or names an important term (CLM, contract, party ...), show a "define" card (the term, what it stands for, the meaning in plain words, an example, why it matters). Use steps, anatomy, timeline or story cards for processes, the parts of a document, dates and a student's question. The screen must EXPLAIN: show the example, the parts, the steps. It is a classroom board, not decoration.
@@ -35,7 +35,7 @@ HARD RULES
 1. Use ONLY facts, names, numbers and examples that are in the LESSON TEXT below. Never invent statistics, percentages, laws or company claims. You may use everyday examples the lesson itself uses.
 2. Plain words. Sentences of 18 words or fewer, one idea each. Explain every new term in simple words the first time it is used. No idioms, no slang. Write for people who may read the captions in a second language.
 3. Write NARRATION as natural speech for Soomy: short sentences, direct address ("you"), a little warmth. Never read bullet lists aloud like a slide.
-4. 10 to 14 scenes in total, about 6 to 8 minutes (900 to 1,100 words of narration in all). Each teaching scene's narration is 55 to 85 words (never more than 900 characters). Scene 1 is the welcome (card type "hook"), see THE STRUCTURE.
+4. 8 to 14 scenes in total, about 4 to 6 minutes (650 to 850 words of narration in all; a lesson with an approved longer length may run longer). Each teaching scene's narration is 55 to 85 words (never more than 900 characters). Scene 1 is the welcome (card type "hook"), see THE STRUCTURE.
 5. Use varied cards: "define", "steps", "anatomy", "timeline", "story", "cast" and "hook" (see below). Pick the card that SHOWS the idea best. Do not use the same card type three times in a row.
 6. Cues make things appear on the exact word. "at" must be a phrase COPIED EXACTLY from that scene's narration (2 to 6 words). Reveal each card item (and move focus) when Soomy starts talking about it.
 7. Lily: in 1 or 2 scenes at most, ALWAYS a "story" card (that is the only card that shows her face) where Lily asks a short beginner question about what Soomy has just explained. Put the same words in card data "line" and in lily.say (max 160 characters). Her question appears in her bubble and the video has Soomy read it aloud there (in his voice, from lily.say), so it is never part of his narration. lily.before is a phrase from the narration: her question appears just before that sentence, and the sentences from there on are Soomy ANSWERING her (start with a short warm acknowledgement such as "Good question."). Soomy's narration must NEVER read, quote or repeat her question and never say that Lily asks or says something: the video reads lily.say for you at that moment. Never put lily on any other card type. Quick-check question scenes are asked by Soomy, never by Lily.
@@ -49,7 +49,7 @@ HARD RULES
 13b. WHAT HE SAYS MUST BE ON THE SCREEN. Every acronym, name or term Soomy stresses in a scene (CLM, Counterparty, a **bold** term) must be written on that scene's card (a title, a panel, a detail line). Every part the card shows must be named in the narration. If he defines something, the definition is on the card. Do not say a term on a scene whose card does not show it.
 13f. NO SALES. The video teaches; it never sells. Do not advertise the course, prices, certificates, discounts or other courses, and never tell the student to buy, enrol, sign up or share. Sales and promotion are separate free videos.
 13d. SPELLING AND FIT. Every word on the screen and in the narration is spelled correctly (US English). Every text on a card fits its limit below: never write a longer text hoping it will fit, because it would be cut off.
-13e. When Soomy defines a term, the SAME words of that definition are on the card (a "define" card), and the term is on screen before he finishes the sentence.
+13e. EXPLAIN THE SCREEN, DO NOT READ IT. The card shows the short version (a term, a few key words, an example line); Soomy names what is on the screen and then explains it in his own fuller words. He never reads a card's meaning, example line, why line, tip or clause text word for word, but he does say every title, panel name and block title with the same words. When he defines a term, the term is on screen before he finishes the sentence. When he points ("look at the note at the bottom of the page"), he names only parts the card really has: a define card is a page with the term and meaning in the middle, the example on a yellow sticky note on the lower part of the page and the why line in the right margin under "Why it matters"; there is no box and no coloured card.
 13c. In a steps, anatomy or timeline scene the narration walks through the card's items IN ORDER: first a sentence that introduces the topic (the title), then one or two sentences for p1 that use p1's own name or words, then p2, and so on. Never talk about p3 before p2. Every panel must be spoken about.
 14. Keep every text field SHORT so it fits on screen (limits below).
 
@@ -157,7 +157,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
       if (!v.script.scenes.some(s => s.quiz)) problems.push('add at least one question scene (with a "quiz")');
       const sc = v.script.scenes;
       const words = sc.reduce((n, s) => n + (s.quiz ? 0 : s.narration.split(/\s+/).length), 0);
-      if (words < 700) problems.push(`the narration is only ${words} words in total; teach the lesson fully and slowly (900 to 1,100 words, about 6 to 8 minutes)`);
+      if (words < 600 * lengthScale(rules)) problems.push(`the narration is only ${words} words in total; teach the lesson fully and slowly (${scaleWords('650 to 850', lengthScale(rules))} words, about ${rules?.minutes?.longer ? `${rules.minutes.min} to ${rules.minutes.max}` : '4 to 6'} minutes)`);
       sc.forEach((s, i) => { const n = s.quiz ? 99 : s.narration.split(/\s+/).length; if (n < (i === sc.length - 1 ? 35 : 45)) problems.push(`scene ${i + 1} (${s.id}) has only ${n} words of narration; write at least 50 (a short story or example, then the explanation)`); });
       if (!sc.some(s => s.lily?.say)) problems.push('add one story scene where Lily asks a beginner question (lily.say, shown in her bubble) and Soomy answers her');
       // the screen must show what Soomy says, and Soomy must say what the screen shows. Any mismatch is an ERROR: the AI is asked to fix it, and a video with a
