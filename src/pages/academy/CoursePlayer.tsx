@@ -714,7 +714,7 @@ export function CoursePlayerComponent() {
             <MenuButton aria-label="More lesson options" title="More" className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors data-[open]:bg-slate-100 dark:data-[open]:bg-slate-800 ${sidePanel === 'feedback' || theaterMode ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}>
               <Ellipsis className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /><span className="hidden @4xl:inline">More</span>
             </MenuButton>
-            <MenuItems anchor="bottom end" className="z-50 mt-2 w-64 origin-top-right rounded-card border border-slate-200 bg-white p-1.5 shadow-floating outline-none focus:outline-none focus-visible:outline-none dark:border-slate-800 dark:bg-slate-900">
+            <MenuItems anchor="bottom end" className="z-50 [--anchor-gap:8px] w-64 origin-top-right rounded-card border border-slate-200 bg-white p-1.5 shadow-floating outline-none focus:outline-none focus-visible:outline-none dark:border-slate-800 dark:bg-slate-900">
               {([
                 { icon: Flag, label: 'Feedback', hint: 'Tell us what to improve', on: () => setSidePanel(sidePanel === 'feedback' ? 'none' : 'feedback'), cls: '' },
                 { icon: theaterMode ? Minimize : Maximize, label: theaterMode ? 'Leave theater view' : 'Theater view', hint: 'Hide the outline, widen the video', on: () => setTheaterMode(!theaterMode), cls: 'hidden lg:flex' },

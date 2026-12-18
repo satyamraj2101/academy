@@ -94,7 +94,8 @@ export function LessonTour({ open, onClose, steps = LESSON_TOUR_STEPS }: { open:
     if (!open) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); close(); }
-      else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); next(); }
+      // Enter on a focused button (Back, Close) does that button's job; elsewhere it moves on
+      else if (e.key === 'ArrowRight' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) { e.preventDefault(); next(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
     };
     window.addEventListener('keydown', key, true);
