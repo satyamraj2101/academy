@@ -2,7 +2,7 @@
 // screen before the draft starts and checked in tests. The same rules are mirrored in functions/api/admin/academy/_discoveryDraft.ts
 // (a test compares the two on a table of cases, so they cannot drift apart).
 
-export const LIMITS = { modules: 12, lessonsPerModule: 15, lessons: 80 };
+export const LIMITS = { modules: 16, lessonsPerModule: 15, lessons: 80 };
 export const DEPTHS = ['overview', 'standard', 'deep'];
 export const APPROACHES = ['concepts', 'hands-on', 'cases'];
 export const MODES = ['replace', 'append'];

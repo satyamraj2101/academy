@@ -12,11 +12,12 @@ import { fetchLesson, lessonToScript, lessonSource, finalize, isWelcomeScene, IN
 import { writeStageScript } from '../stage/write-script.mjs';
 import { writeChunkedScript } from '../stage/write-chunked.mjs';
 import { flagsOf, estimateMinutes } from '../batch.mjs';
+import { reviewDraftJob, reviewIsPending, REVIEW_JOB } from './review-draft.mjs';
 
 export const JOB_TYPE = 'lesson_video_edit';
 export const SCRIPT_JOB = 'lesson_script_write';
 export const RENDER_JOB = 'lesson_video_render';
-export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB, 'lesson_script_translate', 'lesson_voice_render'];
+export const VIDEO_JOBS = [JOB_TYPE, SCRIPT_JOB, RENDER_JOB, 'lesson_script_translate', 'lesson_voice_render', REVIEW_JOB];
 
 /** The interactive-video section of a lesson that holds this video, parsed; or null. */
 export function findVideo(lesson, videoId) {
@@ -163,9 +164,12 @@ export async function buildDraft(job, onProgress) {
     summary: rv.summary || null, scenes: (rv.scenes || []).map(r => ({ n: r.n, scores: r.scores, min: r.min, fix: r.fix, issues: r.issues, by: r.by, ...(r.panel ? { panel: r.panel } : {}) })), lesson: rv.lesson || null,
     skipped: rv.skipped || null, incomplete: rv.incomplete || null, rewritten: rv.rewritten || 0, warnings: (out.warnings || []).slice(0, 30), writers: out.writers || {}, escalations: out.escalations || 0, revised: !!resume,
     // what the review did and who did it (these were computed but never saved): open items with the reason, the changes made, which kind of reviewer answered
+    // a review that could not be done (the free reviewers were used up) is queued: the script is saved and readable but cannot be approved until it has been reviewed
+    pending: reviewIsPending(rv), retryAt: rv.retryAt || null,
     panel: rv.panel || null, open: rv.open || [], changes: rv.changes || null, autoFixed: rv.autoFixed || [], sameFamily: rv.sameFamily || null, paidReview: rv.paidReview || null,
+    rules: out.rules || null, length: out.length || null,      // which course rules were applied, and how the length compares with the course's minutes per lesson
     blocking: out.blocking || [], readiness: out.readiness || null, planNotes: out.planNotes || [], stats: out.stats || null,
-    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
+    flags: flagsOf({ script: out.script, review: rv, warnings: out.warnings || [], minutes, minutesRange: out.rules?.minutes || null, plan: out.plan, blocking: out.blocking, readiness: out.readiness }),
   };
   await api('/academy/video-drafts', { method: 'PATCH', body: { id: draftId, status: 'review', script: out.script, parts: out.parts, plan: out.plan, review, briefChars: brief.chars || 0, error: null } });
   return { script: out.script, info: { title: out.script.title, scenes: out.script.scenes.length, warnings: out.warnings, ai: aiLabel(out.ai), engine: 'stage', draftId, minutes, revised: !!resume, stats: out.stats || null, blocking: (out.blocking || []).length } };
@@ -177,7 +181,9 @@ export async function loadApprovedDraft(job) {
   if (!draftId) throw new Error('The job is missing the draft.');
   const d = await api(`/academy/video-drafts?id=${encodeURIComponent(draftId)}`);
   if (d?.status !== 'rendering' || !d?.approved_by || !d?.script?.scenes?.length) throw new Error('This script has not been approved, so it will not be rendered.');
-  return { script: { ...d.script, engine: 'stage' }, info: { title: d.script.title, scenes: d.script.scenes.length, warnings: d.review?.warnings || [], ai: `approved draft v${d.version}`, engine: 'stage', draftId, usedSavedScript: true } };
+  // X1: the course's pronunciation list comes with the draft (courseVoice); the voice step says those words the course's way
+  const pronounce = Array.isArray(d.courseVoice?.pronunciations) ? d.courseVoice.pronunciations : [];
+  return { script: { ...d.script, engine: 'stage', ...(pronounce.length ? { pronounce } : {}) }, info: { title: d.script.title, scenes: d.script.scenes.length, warnings: d.review?.warnings || [], ai: `approved draft v${d.version}`, engine: 'stage', draftId, usedSavedScript: true } };
 }
 
 /**
@@ -217,6 +223,10 @@ if (process.argv[1]?.endsWith('video-edit.mjs')) {
       const { script, info } = await buildDraft(job, (m) => { console.error(m); chain = chain.then(() => patchJob(job.id, { progress: { step: m } })).catch(() => {}); });
       await chain;
       writeFileSync(b, JSON.stringify(script));
+      console.log(JSON.stringify(info));
+    } else if (cmd === 'review-script') {
+      const job = JSON.parse(readFileSync(a, 'utf8')); deferId = job.id;
+      const info = await reviewDraftJob(job, { onProgress: (m) => console.error(m) });
       console.log(JSON.stringify(info));
     } else if (cmd === 'render-script') {
       const job = JSON.parse(readFileSync(a, 'utf8'));

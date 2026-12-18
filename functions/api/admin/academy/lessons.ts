@@ -1,3 +1,5 @@
+import { archiveLessonVideos } from './_edgeCases';
+import { mediaProblems } from '../../academy/_placeholderMedia';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 
 interface Env {
@@ -52,6 +54,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const { module_id, title, content_type, content_body, video_url, video_duration_minutes, pdf_url, is_preview, is_published, drip_days, unlock_date } = data;
 
     if (!module_id || !title || !content_type) return errorResponse('Missing required fields', 400);
+    // A new lesson may be empty while the author builds it, but a placeholder video is never published.
+    if (Number(is_published) !== 0) {
+      const bad = mediaProblems({ title, content_type, video_url, content_body: content_body ?? null }).find(m => m.includes('placeholder'));
+      if (bad) return errorResponse(`${bad} The lesson was not saved as published.`, 422);
+    }
 
     const id = data.id || crypto.randomUUID();
 
@@ -92,6 +99,13 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env }) => {
     const { id, module_id, title, content_type, content_body, video_url, video_duration_minutes, pdf_url, sort_order, is_preview, is_published, drip_days, unlock_date } = data;
 
     if (!id) return errorResponse('Missing lesson id', 400);
+
+    // A lesson that students can see must have real media: no joke or sample video, no empty video lesson.
+    if (is_published === undefined || Number(is_published) !== 0) {
+      const { results: blocks } = await db.prepare('SELECT section_type, content FROM academy_lesson_sections WHERE lesson_id = ?').bind(id).all();
+      const problems = mediaProblems({ title, content_type, video_url, content_body: content_body ?? null, blocks: (blocks || []) as any[] });
+      if (problems.length) return errorResponse(`${problems[0]} The lesson was not published.`, 422);
+    }
 
     // module_id is optional — omitted on a normal content save, present when
     // dragging a lesson into a different module in the Curriculum tab.
@@ -141,8 +155,10 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   if (!id) return errorResponse('Missing lesson id', 400);
 
   try {
+    // E4: the scripts of a deleted lesson are kept and marked, and the video block goes with the lesson, so nothing stays live with no lesson (N9)
+    const archived = await archiveLessonVideos(db, id, admin.email).catch(() => 0);
     await db.prepare('DELETE FROM academy_lessons WHERE id = ?').bind(id).run();
-    await logAdminAction(db, admin.email, 'academy.lesson.delete', 'lesson', id, {}, request);
+    await logAdminAction(db, admin.email, 'academy.lesson.delete', 'lesson', id, { scriptsKept: archived }, request);
 
     return corsResponse({ success: true });
   } catch (err: any) {

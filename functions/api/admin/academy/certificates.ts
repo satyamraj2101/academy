@@ -29,10 +29,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
            u.email AS user_email, u.full_name AS user_name, crs.title AS course_title,
            crs.status AS course_status, crs.is_published AS course_published, crs.has_certification,
            (SELECT COUNT(l.id) FROM academy_lessons l JOIN academy_modules m ON l.module_id = m.id
-              WHERE m.course_id = c.course_id AND l.is_published = 1) AS lessons_total,
+              WHERE m.course_id = c.course_id AND l.is_published = 1 AND m.is_published = 1) AS lessons_total,
            (SELECT COUNT(DISTINCT p.lesson_id) FROM academy_lesson_progress p JOIN academy_lessons l ON p.lesson_id = l.id
               JOIN academy_modules m ON l.module_id = m.id
-              WHERE m.course_id = c.course_id AND l.is_published = 1 AND p.user_id = c.user_id AND p.completed = 1) AS lessons_done
+              WHERE m.course_id = c.course_id AND l.is_published = 1 AND m.is_published = 1 AND p.user_id = c.user_id AND p.completed = 1) AS lessons_done
     FROM academy_user_certificates c
     JOIN academy_users u ON c.user_id = u.id
     JOIN academy_courses crs ON c.course_id = crs.id
@@ -42,7 +42,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const certificates = (results as any[]).map(r => {
     let printedName: string | null = null;
     try { const m = JSON.parse(r.metadata_json || '{}'); printedName = m.holderName ?? m.studentName ?? null; } catch { /* ignore */ }
-    const published = r.course_status === 'published' || r.course_published === 1;
+    const published = r.course_status === 'published';
     const total = Number(r.lessons_total || 0);
     const done = Number(r.lessons_done || 0);
     // A quick check of each certificate against today's rule, so wrongly issued ones (e.g. at 0% progress, or from a
@@ -76,7 +76,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     JOIN academy_users u ON e.user_id = u.id
     JOIN academy_courses crs ON e.course_id = crs.id
     WHERE e.status = 'active' AND e.progress_percent >= 100 AND crs.has_certification = 1
-      AND (crs.status = 'published' OR crs.is_published = 1)
+      AND crs.status = 'published'
       AND NOT EXISTS (SELECT 1 FROM academy_user_certificates c
                       WHERE c.user_id = e.user_id AND c.course_id = e.course_id AND COALESCE(c.status, 'valid') = 'valid')
     LIMIT 200

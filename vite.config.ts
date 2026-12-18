@@ -2,12 +2,16 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {execSync} from 'node:child_process';
+
+// The commit that last changed what goes into the video worker image (oracle-runner src, assets, cloud, package.json). The Modal workspaces tab compares each worker's build with it.
+const runnerSha = (() => { try { return execSync('git log -1 --format=%H -- oracle-runner/src oracle-runner/assets oracle-runner/cloud oracle-runner/package.json', {cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore']}).toString().trim(); } catch { return ''; } })();
 
 export default defineConfig(() => {
   // Which deployment this build is for: the studio (dev, where courses are made) or the school (prod, where students learn).
   const target = process.env.APP_TARGET === 'school' ? 'school' : 'studio';
   return {
-    define: { __TARGET__: JSON.stringify(target) },
+    define: { __TARGET__: JSON.stringify(target), __RUNNER_SHA__: JSON.stringify(runnerSha) },
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

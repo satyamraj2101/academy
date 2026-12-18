@@ -15,6 +15,8 @@ export interface Flag { level: 'warn' | 'info' | 'block'; text: string }
 export interface DraftReview {
   minutes?: number; words?: number; overall?: number | null; flags?: Flag[]; warnings?: string[]; skipped?: string | null; incomplete?: unknown; revised?: boolean;
   dismissed?: string[];
+  /** The free reviewers were used up when the script was written: its review is queued, and the script cannot be approved until it is done. */
+  pending?: boolean; retryAt?: string | null;
   stats?: { seconds: number; calls: number; failedCalls: number; aiSeconds: number; listUsd: number; byModel: Record<string, { calls: number }>; stages: { name: string; seconds: number }[] } | null;
   sameFamily?: string | null; paidReview?: string | null;
   scenes?: { n: number; min?: number; fix?: string; issues?: string[]; scores?: Record<string, number> }[];

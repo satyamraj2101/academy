@@ -1,6 +1,7 @@
 // Course discovery engine: sizing, reading documents, finding passages, and designing a detailed outline. A fake model stands in for the AI,
 // so the decisions of the pipeline (retry a bad plan, add what is missing, repair what is thin, never invent) are checked exactly.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { cleanOptions, targetShape, LIMITS } from '../src/discovery/shape.mjs';
 import { chunkText, retrieve, overlap, words, outlineOf } from '../src/discovery/chunk.mjs';
@@ -310,4 +311,19 @@ test('a plan with two lessons on the same thing is sent back, and a label such a
   assert.deepEqual(planProblems(normalizePlan(ok, resources), targetShape({ modules: 1, lessonsPerModule: 2 })), []);
   const src = normalizePlan({ modules: [{ title: 'A', lessons: [{ title: 'L', summary: 'x', sources: [{ resource: 'r1', section: 'Authentication (basic)' }] }] }] }, resources);
   assert.equal(src.modules[0].lessons[0].sources[0].section, 'Authentication');
+});
+
+// ------------------------------------------------------------------ a plan of 14 modules (10 core, 3 role paths and a finale)
+test('the outline drafter plans 14 modules: the shape allows it, the plan keeps all of them, the size check still holds', () => {
+  assert.ok(LIMITS.modules >= 14, `the limit is ${LIMITS.modules}`);
+  const shape = targetShape({ modules: 14, lessonsPerModule: 5 });
+  assert.equal(shape.modules, 14); assert.equal(shape.lessons, 70);
+  const lessons = (m) => Array.from({ length: 5 }, (_, j) => ({ title: `${['Renewals','Payments','Notices','Storage','Approvals','Drafting','Signing','Reports','Alerts','Changes'][j]} at ${['bakeries','printers','software sellers','clinics','parts makers','food makers','shops','schools','banks','farms','ports','mills','labs','hotels'][m]}`, summary: ['covers','shows','names','lists','checks','tests','links','sorts'].map(w => `${String.fromCharCode(97 + m)}${String.fromCharCode(97 + j)}k${w}`).join(' '), objectives: ['Explain the idea'] }));
+  const raw = (n) => ({ title: 'Course', modules: Array.from({ length: n }, (_, i) => ({ title: `Module ${i + 1}`, description: 'What it covers.', objectives: ['Do it'], lessons: lessons(i) })) });
+  const plan = normalizePlan(raw(14), []);
+  assert.equal(plan.modules.length, 14);
+  assert.deepEqual(planProblems(plan, shape), [], '14 modules for 14 asked is fine');
+  assert.match(planProblems(normalizePlan(raw(11), []), shape).join(' '), /There must be 14 modules, not 11/, 'the size check still catches a plan that is the wrong size');
+  assert.equal(normalizePlan(raw(LIMITS.modules + 4), []).modules.length, LIMITS.modules, 'the limit is still a limit');
+  assert.ok(targetShape({ modules: 99 }).modules <= LIMITS.modules);
 });

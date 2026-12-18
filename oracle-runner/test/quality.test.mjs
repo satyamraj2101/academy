@@ -1,5 +1,6 @@
 // The teaching-quality layer: learning objectives and coverage, the worked examples, the recall pause, and the cross-model reviewer.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { resetSharedQuota } from '../src/shared-quota.mjs';
 import { resetAiState } from '../src/ai.mjs';

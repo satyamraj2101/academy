@@ -3,7 +3,7 @@ import { Check, Minus, Plus } from 'lucide-react';
 import { TEXT_STEPS, updateReadingPrefs, useReadingPrefs } from '../../lib/readingPrefs';
 import { ProgressRing } from '../ProgressRing';
 import { ReaderProse, HTML_CONTENT } from './ReaderProse';
-import { countWords, readingMinutes, splitChapters } from '../../lib/reader';
+import { countWords, readingMinutes, splitChapters, cleanLessonText } from '../../lib/reader';
 
 /** What the notes are made of: text to read, or something to do (an exercise, a quiz) that the page draws itself. */
 export type ReaderItem =
@@ -23,7 +23,7 @@ const loadRead = (lessonId: string): Set<string> => { try { return new Set(JSON.
 export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId: string; items: ReaderItem[]; footer?: ReactNode; onProgress?: (fraction: number) => void }) {
   const rootRef = useRef<HTMLElement>(null);
   const prefs = useReadingPrefs();
-  const textPx = TEXT_STEPS[prefs.textStep] ?? 17;
+  const textPx = TEXT_STEPS[prefs.textStep] ?? 18;
   const [read, setRead] = useState<Set<string>>(() => loadRead(lessonId));
   const [current, setCurrent] = useState<string | null>(null);
 
@@ -33,7 +33,8 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
     const out: ({ type: 'card'; card: Card } | { type: 'block'; key: string; node: ReactNode; anchorId?: string })[] = [];
     for (const it of items) {
       if (it.kind === 'block') { out.push({ type: 'block', key: it.key, node: it.node, anchorId: it.anchorId }); continue; }
-      const parts = HTML_CONTENT.test(it.content) ? [{ title: null, body: it.content }] : splitChapters(it.content);
+      const text = cleanLessonText(it.content);
+      const parts = HTML_CONTENT.test(text) ? [{ title: null, body: text }] : splitChapters(text);
       parts.forEach((c, i) => out.push({ type: 'card', card: { id: `${it.key}-${i}`, title: c.title, body: c.body, number: c.title ? ++n : null } }));
     }
     return out;
@@ -184,7 +185,7 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
                     <li key={s.id}>
                       <button onClick={() => jump(s.id)} aria-current={on ? 'step' : undefined}
                         className={`flex w-full items-start gap-3 rounded-control px-3 py-2 text-left text-sm leading-snug transition-colors ${on ? 'bg-indigo-50 font-medium text-slate-900 dark:bg-indigo-400/10 dark:text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60'}`}>
-                        <span aria-hidden="true" className={`mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] tabular-nums ${done ? 'bg-emerald-500 text-white dark:bg-emerald-400 dark:text-slate-950' : on ? 'bg-indigo-500 text-white dark:bg-indigo-400 dark:text-slate-950' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'}`}>
+                        <span aria-hidden="true" className={`mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-xs tabular-nums ${done ? 'bg-emerald-500 text-white dark:bg-emerald-400 dark:text-slate-950' : on ? 'bg-indigo-500 text-white dark:bg-indigo-400 dark:text-slate-950' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'}`}>
                           {done ? <Check className="h-3 w-3" strokeWidth={3} /> : s.number}
                         </span>
                         <span className="min-w-0 flex-1">{s.title}<span className="sr-only">{done ? ', read' : ''}</span></span>

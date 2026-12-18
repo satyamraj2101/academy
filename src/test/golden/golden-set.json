@@ -1,0 +1,155 @@
+{
+  "_about": "The fixed test set (Q8): 10 lessons with known-good scripts. Any change to the prompts or the models must still score 6 of 6 on every lesson before it reaches real courses. A script is known-good when a person read it and found it accurate, plain, grounded in its lesson material and free of legal advice.",
+  "lessons": [
+    {
+      "id": "g01",
+      "title": "What a contract is",
+      "ground": "A contract is a promise between two or more parties that the parties agree to keep. A contract needs an offer, acceptance and something of value exchanged. Most business relationships are held together by contracts such as a supplier agreement or a software subscription.",
+      "objectives": [
+        "Define a contract",
+        "Name the parts of a contract"
+      ],
+      "scenes": [
+        "A contract is a promise between two or more parties, and the parties agree to keep it. Think of a bakery that orders flour from a supplier. Both sides know what they will give and what they will get.",
+        "A contract needs three parts. First, an offer. Second, acceptance. Third, something of value that changes hands. If one part is missing, the promise is weaker, so teams check for all three.",
+        "Most business relationships rest on contracts. A supplier agreement says what is delivered and when. A software subscription says what the tool does and what it costs. Each one is a contract.",
+        "To remember: a contract is a promise that people agree to keep, and it has an offer, acceptance and something of value. You will see these parts again when we read real contracts."
+      ]
+    },
+    {
+      "id": "g02",
+      "title": "The contract lifecycle",
+      "ground": "The contract lifecycle has stages: request, authoring, negotiation, approval, signature, obligations and renewal. Contract lifecycle management, called CLM, is the practice of managing a contract through all of these stages.",
+      "objectives": [
+        "Name the stages of the contract lifecycle",
+        "Define contract lifecycle management"
+      ],
+      "scenes": [
+        "Every contract has a life. It starts with a request, moves to authoring, then negotiation and approval. After that comes signature, then obligations, and finally renewal.",
+        "Contract lifecycle management, called CLM, is the practice of managing a contract through all of these stages. The word lifecycle reminds us that the work does not end at signature.",
+        "Why does this matter? When a contract is only watched at one stage, the others are easy to forget. A renewal date can pass and nobody notices. A clear view of every stage helps teams act in time.",
+        "Remember the stages in order: request, authoring, negotiation, approval, signature, obligations, renewal. CLM is the practice of managing a contract through them all."
+      ]
+    },
+    {
+      "id": "g03",
+      "title": "Indemnity clauses",
+      "ground": "An indemnity clause says that one party will cover the loss of the other party in certain situations. Indemnity clauses often come with a cap, which is a limit on the amount that can be claimed. Teams review indemnity clauses closely because they shift risk.",
+      "objectives": [
+        "Explain what an indemnity clause does",
+        "Explain why a cap matters"
+      ],
+      "scenes": [
+        "An indemnity clause says that one party will cover the loss of the other party in certain situations. It is a way of deciding who carries a risk before anything goes wrong.",
+        "Picture a vendor that handles customer data. If the data is lost, the indemnity clause can say that the vendor covers the customer's loss. The clause moves the risk to the vendor.",
+        "Indemnity clauses often come with a cap. A cap is a limit on the amount that can be claimed. Without a cap, one party could be asked to cover a very large loss, so the cap matters.",
+        "Teams review indemnity clauses closely because they shift risk. Remember two things: an indemnity clause covers loss, and a cap limits how much."
+      ]
+    },
+    {
+      "id": "g04",
+      "title": "Renewals and notice dates",
+      "ground": "Many contracts renew automatically unless a party gives notice before a notice date. If the notice date is missed, the contract renews for another term. Teams track renewal dates and notice dates so they can decide in time.",
+      "objectives": [
+        "Explain how contracts renew automatically",
+        "Explain why the notice date matters"
+      ],
+      "scenes": [
+        "Many contracts renew automatically. That means the contract continues for another term unless a party gives notice before a notice date. The renewal happens without anyone signing again.",
+        "The notice date is the key. If a team misses it, the contract renews for another term. The team may be tied to a tool or a service it no longer wants.",
+        "This is why teams track renewal dates and notice dates. A reminder a few weeks before the notice date leaves time to decide. Should we keep it, change it, or end it?",
+        "To remember: contracts can renew automatically, the notice date decides whether they do, and tracking both dates lets teams choose in time. Try it with one contract you know today: find its notice date and write it down."
+      ]
+    },
+    {
+      "id": "g05",
+      "title": "What a template does",
+      "ground": "A contract template is a standard document that teams start from. Templates keep wording consistent and save time. A template can contain fallback clauses, which are approved alternative wording that a team may use in negotiation.",
+      "objectives": [
+        "Explain what a template is for",
+        "Define a fallback clause"
+      ],
+      "scenes": [
+        "A contract template is a standard document that teams start from. Instead of writing every agreement from a blank page, a team begins with approved wording.",
+        "Templates keep wording consistent, and they save time. Two sales agreements from the same template look alike, so reviewers know where to look.",
+        "A template can also hold fallback clauses. A fallback clause is approved alternative wording that a team may use in negotiation when the other side asks for a change.",
+        "Remember: a template is the standard starting document, it keeps wording consistent, and a fallback clause is approved alternative wording for negotiation."
+      ]
+    },
+    {
+      "id": "g06",
+      "title": "Approval workflows",
+      "ground": "An approval workflow sends a contract to the right people for review in a set order. Approvers can be legal, finance or a business owner. A workflow records who approved and when, which creates an audit trail.",
+      "objectives": [
+        "Describe an approval workflow",
+        "Explain what an audit trail is"
+      ],
+      "scenes": [
+        "An approval workflow sends a contract to the right people for review, in a set order. Nobody has to remember who comes next, because the workflow knows.",
+        "The approvers can be legal, finance or a business owner. A small agreement may need one approver. A larger one may pass through all three before it can be signed.",
+        "The workflow also records who approved and when. That record is an audit trail. If someone asks later who agreed to a change, the audit trail has the answer.",
+        "To remember: a workflow sends a contract to the right people in order, and the audit trail records who approved and when."
+      ]
+    },
+    {
+      "id": "g07",
+      "title": "Electronic signature",
+      "ground": "An electronic signature lets a party sign a contract on a screen instead of on paper. Signing electronically is faster because parties do not need to print, post or scan. The signed contract is stored with a record of when each party signed.",
+      "objectives": [
+        "Explain what an electronic signature is",
+        "Explain why teams use it"
+      ],
+      "scenes": [
+        "An electronic signature lets a party sign a contract on a screen instead of on paper. The person opens the document, reads it, and signs with a click or a drawn mark.",
+        "Teams use it because it is faster. Nobody has to print, post or scan. A contract that once took days to travel between offices can be signed in minutes.",
+        "The signed contract is stored with a record of when each party signed. That record helps teams show later who signed and at what time.",
+        "Remember: an electronic signature is signing on a screen, it saves time, and the contract is stored with a record of when each party signed."
+      ]
+    },
+    {
+      "id": "g08",
+      "title": "Obligations after signature",
+      "ground": "A signed contract creates obligations, which are things a party has promised to do. Examples are delivering goods, paying an invoice, or sending a report by a date. Teams track obligations so that promises are kept and nothing is missed.",
+      "objectives": [
+        "Define an obligation",
+        "Explain why teams track obligations"
+      ],
+      "scenes": [
+        "Signing is not the end. A signed contract creates obligations. An obligation is something a party has promised to do, such as delivering goods or paying an invoice.",
+        "Obligations have dates. A report may be due on the first of each month. An invoice may be due thirty days after delivery. Each obligation belongs to a person or a team.",
+        "Teams track obligations so that promises are kept and nothing is missed. A tracked obligation sends a reminder before the date, and the owner can act in time.",
+        "To remember: an obligation is something a party promised to do, and tracking obligations helps teams keep their promises. Pick one contract you know and list two of its obligations with their dates."
+      ]
+    },
+    {
+      "id": "g09",
+      "title": "The contract repository",
+      "ground": "A contract repository is one place where all contracts are stored and can be found. A repository supports search, so a team can find a contract by name, party or date. Keeping contracts in one place avoids lost or duplicate copies.",
+      "objectives": [
+        "Describe a contract repository",
+        "Explain why one place matters"
+      ],
+      "scenes": [
+        "A contract repository is one place where all contracts are stored and can be found. Think of it as a library for agreements, with every contract on a shelf.",
+        "A repository supports search. A team can find a contract by its name, by the party, or by a date. That saves the long hunt through email folders.",
+        "Keeping contracts in one place avoids lost copies and duplicate copies. Everyone looks at the same version, so nobody works from an old draft.",
+        "Remember: a repository is one place for all contracts, search finds them quickly, and one place avoids lost or duplicate copies."
+      ]
+    },
+    {
+      "id": "g10",
+      "title": "Reporting on contracts",
+      "ground": "Contract reporting turns contract data into answers. A report can show how many contracts renew this quarter or how long approval takes. Reports help managers decide where to improve the process.",
+      "objectives": [
+        "Explain what contract reporting is",
+        "Give an example of a contract report"
+      ],
+      "scenes": [
+        "Contract reporting turns contract data into answers. Instead of opening many files, a manager looks at one report and sees the picture.",
+        "A report can show how many contracts renew this quarter. Another can show how long approval takes. Each report answers a question that a manager actually asks.",
+        "Reports help managers decide where to improve the process. If approval takes too long, the team can look at the workflow and find the slow step.",
+        "To remember: reporting turns contract data into answers, a renewals report is one example, and reports show where to improve."
+      ]
+    }
+  ]
+}

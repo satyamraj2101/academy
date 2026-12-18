@@ -1,5 +1,6 @@
 // The AI engine console on the worker: obeying the switches and caps set there, and reporting what the worker holds without ever sending a key.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { setRegistry, resetRegistry, isOff, capFor, refreshRegistry } from '../src/engine-registry.mjs';
 import { complete, readiness, entriesFor, resetAiState, routeFor, usageOf, dayOf } from '../src/ai.mjs';
@@ -19,7 +20,7 @@ test('an account the console switched off is off, one it does not know is on, an
 
 test('a daily cap from the console is a ceiling on that account, below the provider own limit', () => {
   const now = Date.now(), e = gem(1);
-  usageOf(e).day = new Date(now).toISOString().slice(0, 10); usageOf(e).dayCount = 5;
+  usageOf(e).day = dayOf('gemini', now); usageOf(e).dayCount = 5;
   assert.equal(readiness(e, 1000, env, now).ok, true, 'the provider own limit (480 a day) is far away');
   setRegistry([{ provider: 'gemini', slot: 1, enabled: true, cap: 5 }]);
   const r = readiness(e, 1000, env, now);

@@ -29,7 +29,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     // 1. Fetch course details
-    const course = await session.prepare('SELECT price_usd, price_inr, title, has_certification FROM academy_courses WHERE id = ? AND (status = \'published\' OR is_published = 1)').bind(courseId).first() as any;
+    const course = await session.prepare('SELECT price_usd, price_inr, title, has_certification FROM academy_courses WHERE id = ? AND status = \'published\'').bind(courseId).first() as any;
     if (!course) return errorResponse('Course not found or not available', 404);
 
     // The student confirms the name to print on their certificate before paying for a course that offers one.

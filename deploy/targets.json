@@ -2,6 +2,21 @@
   "_about": "Which function files go to which build. 'studio' is the dev account (authoring, AI engine). 'school' is the prod account (students, payments, running the school). 'both' ships in both. The first rule that matches a file wins, so keep the specific rules above the general ones. Every file under functions/ must match a rule: scripts/lib/targets.mjs and src/test/targets.test.ts fail the build if one does not, or if a school or both file imports a studio file. A file named name.school.ts is the school build's own version of name.ts (copied over it when staging); name.studio.ts likewise.",
   "rules": [
     {
+      "match": "functions/api/admin/academy/study-aids.ts",
+      "target": "studio",
+      "why": "Authors write, review and approve the AI study aids on dev; only approved ones travel to the school in the course package"
+    },
+    {
+      "match": "functions/api/admin/academy/_modal*.ts",
+      "target": "studio",
+      "why": "Real Modal spend per workspace (AI Engine page)"
+    },
+    {
+      "match": "functions/api/admin/academy/_workspace*.ts",
+      "target": "studio",
+      "why": "Modal workspaces kept in the database (AI Engine page)"
+    },
+    {
       "match": "functions/api/admin/academy/_ai*.ts",
       "target": "studio",
       "why": "AI engine, quota and usage"
@@ -57,6 +72,111 @@
       "why": "Plan tools"
     },
     {
+      "match": "functions/api/admin/academy/_publishPackage.ts",
+      "target": "both",
+      "why": "Course package: built on dev, applied on prod"
+    },
+    {
+      "match": "functions/api/admin/academy/_publishCheck.ts",
+      "target": "both",
+      "why": "Package checker: same code on dev before sending and on prod when it arrives"
+    },
+    {
+      "match": "functions/api/admin/academy/_publishFlow.ts",
+      "target": "both",
+      "why": "Receive, approve, reject, roll back and apply (prod); dev shares the apply step"
+    },
+    {
+      "match": "functions/api/admin/academy/publish-intake*.ts",
+      "target": "school",
+      "why": "Prod front door for a course sent from dev"
+    },
+    {
+      "match": "functions/api/admin/academy/publish-review.ts",
+      "target": "school",
+      "why": "Prod incoming courses: review, approve, reject, roll back"
+    },
+    {
+      "match": "functions/api/admin/academy/_publish*.ts",
+      "target": "studio",
+      "why": "Publish from dev: ready check and sending"
+    },
+    {
+      "match": "functions/api/admin/academy/publish.ts",
+      "target": "studio",
+      "why": "Publish button on dev"
+    },
+    {
+      "match": "functions/api/admin/academy/_assetPack.ts",
+      "target": "studio",
+      "why": "Asset pack: images and page text made on the creation side"
+    },
+    {
+      "match": "functions/api/admin/academy/course-assets.ts",
+      "target": "studio",
+      "why": "Asset pack endpoint"
+    },
+    {
+      "match": "functions/api/admin/academy/*memory*.ts",
+      "target": "studio",
+      "why": "Course memory: rules and rejections"
+    },
+    {
+      "match": "functions/api/admin/academy/_legalSafety.ts",
+      "target": "both",
+      "why": "Legal-safety pass: used by the package checker on both sides and by the studio's script review"
+    },
+    {
+      "match": "functions/api/admin/academy/_orderCheck.ts",
+      "target": "studio",
+      "why": "Order and overlap check of a plan"
+    },
+    {
+      "match": "functions/api/admin/academy/_edgeCases.ts",
+      "target": "studio",
+      "why": "Edge cases: unreadable sources, deleted lessons, copied courses"
+    },
+    {
+      "match": "functions/api/admin/academy/_overrides.ts",
+      "target": "studio",
+      "why": "Override reasons"
+    },
+    {
+      "match": "functions/api/admin/academy/_failures.ts",
+      "target": "studio",
+      "why": "Failures in plain words"
+    },
+    {
+      "match": "functions/api/admin/academy/_engineSwitches.ts",
+      "target": "studio",
+      "why": "Pause switches and the event feed"
+    },
+    {
+      "match": "functions/api/admin/academy/failures.ts",
+      "target": "studio",
+      "why": "Failures view and pause"
+    },
+    {
+      "match": "functions/api/admin/academy/_jobQueue.ts",
+      "target": "studio",
+      "why": "Queue manager rules and SQL (list, count, retry, stop, delay, delete engine jobs)"
+    },
+    {
+      "match": "functions/api/admin/academy/job-queue.ts",
+      "target": "studio",
+      "why": "Queue manager endpoint (AI engine > Queue and jobs)"
+    },
+    {
+      "match": "functions/api/admin/academy/_board.ts",
+      "target": "studio",
+      "why": "Lesson board"
+    },
+    {
+      "match": "functions/api/admin/academy/plan-*.ts",
+      "target": "studio",
+      "why": "Plan change approval and log"
+    },
+    {
       "match": "functions/api/admin/academy/_restructure.ts",
       "target": "studio",
       "why": "Merging and splitting lessons"
@@ -77,9 +197,24 @@
       "why": "Quiz authoring"
     },
     {
+      "match": "functions/api/admin/academy/*goal*.ts",
+      "target": "studio",
+      "why": "Learning goals and the quizzes that test them (authoring)"
+    },
+    {
       "match": "functions/api/admin/academy/_scriptEdit.ts",
       "target": "studio",
       "why": "Video scripts"
+    },
+    {
+      "match": "functions/api/admin/academy/_scriptPack.ts",
+      "target": "studio",
+      "why": "Video script packs"
+    },
+    {
+      "match": "functions/api/admin/academy/script-pack.ts",
+      "target": "studio",
+      "why": "Video script packs"
     },
     {
       "match": "functions/api/admin/academy/_video*.ts",
@@ -180,6 +315,21 @@
       "match": "functions/api/admin/**",
       "target": "both",
       "why": "Shared admin: dashboard, users, audit, settings, keys, export"
+    },
+    {
+      "match": "functions/api/academy/_courseVisibility.ts",
+      "target": "both",
+      "why": "One rule for which courses students may see (published only), notification clean-up and course slugs: the school's student API and the studio's preview both use it"
+    },
+    {
+      "match": "functions/api/academy/_placeholderMedia.ts",
+      "target": "both",
+      "why": "Placeholder-media check: the package checker runs on both sides and the lesson save on the studio"
+    },
+    {
+      "match": "functions/api/academy/_lessonText.ts",
+      "target": "both",
+      "why": "Preview check for raw markup in lesson text, run by the package checker on both sides"
     },
     {
       "match": "functions/api/academy/**",

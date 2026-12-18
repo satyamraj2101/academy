@@ -88,10 +88,16 @@ export const academyAPI = {
         fetchAPI('/lessons/exercise-progress', { method: 'POST', body: JSON.stringify(body) }),
     },
   },
+  studyAids: {
+    get: (lessonId: string) => fetchAPI(`/study-aids?lessonId=${encodeURIComponent(lessonId)}`),
+    event: (body: { lessonId: string; aidId: string; event: 'why_open' | 'hint_step' | 'hint_answer' | 'recall_answer'; detail?: Record<string, unknown> }) =>
+      fetchAPI('/study-aids', { method: 'POST', body: JSON.stringify(body), keepalive: true }),
+  },
   quizzes: {
     get: (id: string) => fetchAPI(`/quizzes/${id}`),
     start: (id: string) => fetchAPI(`/quizzes/${id}/start`, { method: 'POST' }),
     submit: (id: string, answers: Record<string, string | string[]>, sessionId: string) => fetchAPI(`/quizzes/${id}`, { method: 'POST', body: JSON.stringify({ answers, sessionId }) }),
+    check: (id: string, questionId: string, answer: string | string[], sessionId: string) => fetchAPI(`/quizzes/${id}/check`, { method: 'POST', body: JSON.stringify({ questionId, answer, sessionId }) }),
   },
   assignments: {
     get: (id: string) => fetchAPI(`/assignments/${id}`),
@@ -125,7 +131,7 @@ export const academyAPI = {
   },
   gamification: {
     me: () => fetchAPI('/gamification/me'),
-    leaderboard: () => fetchAPI('/gamification/leaderboard'),
+    leaderboard: (period: 'all' | 'week' = 'all') => fetchAPI(`/gamification/leaderboard?period=${period}`),
   },
   peerReviews: {
     list: () => fetchAPI('/peer-reviews'),
@@ -143,7 +149,6 @@ export const academyAPI = {
     delete: (id: string) => fetchAPI(`/admin/users/${id}`, { method: 'DELETE' }),
   },
   ai: {
-    ask: (question: string, lessonId: string) => fetchAPI('/ai/ask', { method: 'POST', body: JSON.stringify({ question, lessonId, mode: 'ask' }) }),
     quizMe: (lessonId: string, numQuestions = 3) => fetchAPI('/ai/ask', { method: 'POST', body: JSON.stringify({ lessonId, mode: 'quiz_me', numQuestions }) }),
   },
 };

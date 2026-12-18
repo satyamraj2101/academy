@@ -9,6 +9,7 @@ THE MODEL
 
 THE WAY TO BUILD A COURSE
 1. create_plan (brief) -> add_plan_resource (the real source material) -> draft_plan_outline, or edit_plan_outline by hand -> run_plan_agent align.
+   RULE: you never change a plan by yourself. update_plan, edit_plan_outline, apply_plan_draft, sync_plan (pull), import_plan_zip (apply) and merge/split of lessons only OFFER a change: it waits in the plan's Changes tab until a person approves it, and the plan stays as it is until then. Say so to the user, send the whole change in one call with a reason, and read the plan again after they approve. A new plan (create_plan) is written directly; every later change is a proposal. A new title is not applied this way.
 2. create_course_from_plan. 3. set_lesson_text for every lesson (real teaching text, at least 120 characters, no placeholders).
 4. create_quiz (with lesson_id) per module, create_assignment where useful. 5. check_course, fix every blocker, mark_lesson_reviewed only after a person reviewed.
 6. get_course_brief is answered from the plan; write_video_script(s), review with get_video_script, edit_video_script, approve_video_script.
@@ -25,6 +26,7 @@ CHANGING A COURSE THAT EXISTS
 
 RUNNING A COURSE
 - list_learner_feedback / triage_learner_feedback (what learners said about the videos), list_submissions / grade_submission, list_students and list_certificates (read only), list_coupons / create_coupon / set_coupon_active, send_notification (cannot be recalled), get_dashboard.
+- Timed buttons over a lesson video (a link, a download, a part of the lesson, a quiz, or enroll on a free preview): list_video_buttons, suggest_video_buttons, set_video_buttons. They only OFFER buttons: a person approves each one in the lesson's video panel before any learner sees it.
 - Moving work in and out: export_plan_zip / import_plan_zip (dry run unless apply), import_course_zip (adds modules and lessons from folders).
 - Out of reach on purpose: API keys and the key vault, payments and refunds, referral payouts, student credit, deleting a course, publishing to production, and the school (prod) site. This server works on the studio (dev) site only.
 
@@ -34,5 +36,6 @@ RULES
 - After any change, read it back (get_lesson, get_quiz, check_course) before telling the user it is done.
 - Video scripts: Soomy explains, Lily only asks (story scenes), contract cards show clause text (at most 140 characters), redline only when the lesson is about changing wording, signers only with three or fewer clauses.
 - The free AI limits are small (about 18 scripts a day); check get_ai_engine_status before starting many.
+- The queue: job_summary (counts, paused or not) and list_jobs (filters, at most 100 a page, with why each job waits) are read only. retry_jobs and stop_jobs only OFFER: the offer waits in the AI engine panel (Queue and jobs) until a person approves it, and renders are never offered. Say so to the user and give them the offer's reason; do not claim a job was retried or stopped.
 - Start with get_course_overview when you meet a course you have not seen.`;
 export const TOPICS: Record<string, string> = { overview: GUIDE };

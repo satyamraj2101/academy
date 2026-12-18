@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Film, FileText, Video, Image as ImageIcon, FileBox, Presentation, GripVertical, Trash2, ClipboardCheck, ClipboardList, FolderOpen, UploadCloud, Loader2, Puzzle } from 'lucide-react';
+import { Film, FileText, Video, Image as ImageIcon, FileBox, Presentation, GripVertical, Trash2, ClipboardCheck, ClipboardList, FolderOpen, UploadCloud, Loader2, Puzzle, FileDown } from 'lucide-react';
 import { ExerciseBlockEditor } from './ExerciseBlockEditor';
 import { MarkdownAiEditor } from './MarkdownAiEditor';
 import { QuizBlockEditor } from './QuizBlockEditor';
@@ -9,10 +9,13 @@ import { VideoQuestionsEditor } from './VideoQuestionsEditor';
 import { VideoAiEditPanel } from './VideoAiEditPanel';
 import { VideoScriptButton } from './VideoScriptButton';
 import { VideoCreatePanel } from './VideoCreatePanel';
+import { VideoButtonsPanel } from './VideoButtonsPanel';
+import { VideoPosterPicker } from './VideoPosterPicker';
+import { SummaryBlockPreview } from './SummaryBlockPreview';
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 
-export type BlockType = 'markdown' | 'video' | 'image' | 'ppt' | 'quiz' | 'assignment' | 'interactive_video' | 'exercise';
+export type BlockType = 'markdown' | 'video' | 'image' | 'ppt' | 'quiz' | 'assignment' | 'interactive_video' | 'exercise' | 'summary';
 
 export interface LessonBlock {
   id: string;
@@ -50,7 +53,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
     const newBlock: LessonBlock = {
       id: crypto.randomUUID(),
       type,
-      content: type === 'quiz' || type === 'assignment' ? '{}' : ''
+      content: type === 'quiz' || type === 'assignment' ? '{}' : type === 'summary' ? '{"v":1}' : ''
     };
     onChange([...blocks, newBlock]);
   };
@@ -207,10 +210,12 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
               <span>{(v.stations || []).length} stations</span>
               <span>{v.checkpoints?.length ?? 0} question{(v.checkpoints?.length ?? 0) === 1 ? '' : 's'}</span>
             </div>
-            <video src={v.src} controls preload="metadata" className="w-full max-w-xl rounded-lg bg-black aspect-video" />
+            <video src={v.src} poster={v.poster || undefined} controls preload="metadata" className="w-full max-w-xl rounded-lg bg-black aspect-video" />
+            <VideoPosterPicker video={v} onChange={(p) => { try { const { poster: _p, posterAt: _a, ...cur } = JSON.parse(block.content); updateBlock(block.id, JSON.stringify(p ? { ...cur, ...p } : cur)); } catch { /* unreadable block */ } }} />
             <p className="text-xs text-slate-500">Students must watch at least 90% and answer the questions to complete the lesson.</p>
             <VideoScriptButton lessonId={lessonId} videoId={v.videoId} />
             <VideoQuestionsEditor value={block.content} onChange={(json) => updateBlock(block.id, json)} />
+            {lessonId && <VideoButtonsPanel lessonId={lessonId} videoId={v.videoId} courseId={courseId} onChanged={(buttons) => { try { const cur = JSON.parse(block.content); updateBlock(block.id, JSON.stringify({ ...cur, buttons })); } catch { /* unreadable block */ } }} />}
             <VideoAiEditPanel
               key={v.videoId}
               courseId={courseId}
@@ -222,6 +227,8 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
           </div>
         );
       }
+      case 'summary':
+        return <SummaryBlockPreview blocks={blocks} />;
       default:
         return <p className="text-slate-500">Editor for {block.type} is not yet implemented.</p>;
     }
@@ -237,6 +244,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
       case 'assignment': return <ClipboardList className="w-4 h-4 text-amber-500" />;
       case 'interactive_video': return <Film className="w-4 h-4 text-sky-500" />;
       case 'exercise': return <Puzzle className="w-4 h-4 text-violet-500" />;
+      case 'summary': return <FileDown className="w-4 h-4 text-teal-600" />;
       default: return <FileBox className="w-4 h-4 text-slate-500" />;
     }
   };
@@ -264,7 +272,7 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
                 </span>
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="shrink-0">{getBlockIcon(block.type)}</span>
-                  <span className="text-sm font-medium text-slate-700 capitalize truncate">{block.type === 'interactive_video' ? 'Interactive video' : block.type === 'exercise' ? 'Interactive exercise' : `${block.type} Block`}</span>
+                  <span className="text-sm font-medium text-slate-700 capitalize truncate">{block.type === 'interactive_video' ? 'Interactive video' : block.type === 'exercise' ? 'Interactive exercise' : block.type === 'summary' ? 'One-page summary download' : `${block.type} Block`}</span>
                 </div>
               </div>
               <button
@@ -312,6 +320,11 @@ export function LessonBlockEditor({ blocks, onChange, courseId, lessonId }: Less
         <button onClick={() => addBlock('exercise')} className="flex items-center gap-2 px-3 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-lg text-sm font-medium transition-colors">
           <Puzzle className="w-4 h-4" /> Exercise
         </button>
+        {!blocks.some(b => b.type === 'summary') && (
+          <button onClick={() => addBlock('summary')} className="flex items-center gap-2 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded-lg text-sm font-medium transition-colors">
+            <FileDown className="w-4 h-4" /> One-page summary
+          </button>
+        )}
       </div>
 
       {pickerForBlockId && (

@@ -13,8 +13,8 @@ export function JourneySteps({ steps }: { steps: JourneyStep[] }) {
         return (
           <li key={step.title} className="relative flex flex-col items-center text-center">
             <div className="relative z-10 mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-[#0a255c]/30 bg-white shadow-raised dark:border-sky-400/40 dark:bg-surface-900">
-              <Icon className="h-6 w-6 text-[#0a255c] dark:text-sky-300" strokeWidth={1.5} aria-hidden="true" />
-              <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#0a255c] font-mono text-[11px] text-white ring-2 ring-white dark:bg-sky-400 dark:text-[#0a255c] dark:ring-surface-950">
+              <Icon className="h-6 w-6 text-primary" strokeWidth={1.5} aria-hidden="true" />
+              <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-primary font-mono text-xs text-on-primary ring-2 ring-white dark:ring-surface-950">
                 {i + 1}
               </span>
             </div>

@@ -75,12 +75,6 @@ export const videoTools: ToolDef<any>[] = [
     run: ({ draft_id, note }, { api }) => api.post('/academy/video-drafts', { action: 'reject', draftId: draft_id, ...(note ? { note } : {}) }),
   }),
   tool({
-    name: 'list_jobs', title: 'See what the engine is doing', readOnly: true,
-    description: 'The newest video jobs of a course (scripts being written, videos being rendered, languages being made) with their step and any failure. A job may be waiting for the free AI limit to start again.',
-    input: { course_id: z.string() },
-    run: ({ course_id }, { api }) => api.get(`/academy/ai-jobs${q({ courseId: course_id })}`),
-  }),
-  tool({
     name: 'get_job', title: 'Read one job', readOnly: true,
     description: 'One background job: its type, state, progress step, result and error.',
     input: { job_id: z.string() },
@@ -128,5 +122,30 @@ export const videoTools: ToolDef<any>[] = [
     description: 'Hides one warning on a script (for example a recap that repeats on purpose), or brings it back with dismissed: false. Give the warning\'s exact text as get_video_script shows it in review.flags. A new version of the script shows all its warnings again.',
     input: { draft_id: z.string(), text: z.string().min(1), dismissed: z.boolean().default(true) },
     run: ({ draft_id, text, dismissed }, { api }) => api.post('/academy/video-drafts', { action: 'dismiss', draftId: draft_id, text, dismissed }),
+  }),
+  // ---------------------------------------------------------------- timed buttons over a lesson video
+  tool({
+    name: 'list_video_buttons', title: 'See the timed buttons of a lesson\'s videos', readOnly: true,
+    description: 'For each video of the lesson: its length, its buttons (time, how long it stays, label, where it leads) and the suggestions waiting for a person, plus the quizzes, exercises, assignments and files of the lesson a button can lead to.',
+    input: { lesson_id: z.string() },
+    run: ({ lesson_id }, { api }) => api.get(`/academy/video-buttons${q({ lessonId: lesson_id })}`),
+  }),
+  tool({
+    name: 'suggest_video_buttons', title: 'Suggest timed buttons from a video\'s chapters',
+    description: 'Works suggestions out from what each chapter of the video says and what the lesson holds (an exercise, a quiz, a handout; an enroll button on a free preview). No AI model is used. The suggestions only wait: a person approves each one in the lesson\'s video panel before any learner sees it.',
+    input: { lesson_id: z.string(), video_id: z.string() },
+    run: ({ lesson_id, video_id }, { api }) => api.post('/academy/video-buttons', { action: 'suggest', lessonId: lesson_id, videoId: video_id }),
+  }),
+  tool({
+    name: 'set_video_buttons', title: 'Offer timed buttons for a video',
+    description: 'Offers buttons shown over the video at a set time for a few seconds (3 to 30; they never pause the video): label up to 40 characters, a target of type link (https only), download (a file of the course under /api/assets/), section (an anchor such as ex-<id> or asn-<id>), quiz (quizId) or enroll (shown only to visitors who have not enrolled). Each is checked, then kept as a SUGGESTION that a person approves in the lesson\'s video panel; nothing changes for learners until then.',
+    input: {
+      lesson_id: z.string(), video_id: z.string(), reason: z.string().optional().describe('Why, in a sentence. The approver sees it.'),
+      buttons: z.array(z.object({
+        at: z.number().min(0).describe('Seconds from the start.'), seconds: z.number().min(3).max(30).optional().describe('How long it stays on screen. Default 8.'), label: z.string().min(1).max(40),
+        target: z.discriminatedUnion('type', [z.object({ type: z.literal('link'), url: z.string() }), z.object({ type: z.literal('download'), url: z.string() }), z.object({ type: z.literal('section'), anchor: z.string() }), z.object({ type: z.literal('quiz'), quizId: z.string() }), z.object({ type: z.literal('enroll') })]),
+      })).min(1).max(12),
+    },
+    run: ({ lesson_id, video_id, buttons, reason }, { api }) => api.post('/academy/video-buttons', { action: 'set', lessonId: lesson_id, videoId: video_id, buttons, ...(reason ? { reason } : {}) }),
   }),
 ];

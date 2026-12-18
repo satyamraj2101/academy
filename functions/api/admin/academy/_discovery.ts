@@ -5,9 +5,10 @@
 
 export const SCHEMA = 1;
 
+// modules has no cap (Infinity): a course has as many modules as its plan needs; the lesson total still bounds the plan's size.
 export const LIMITS = {
   title: 200, line: 600, text: 20_000, list: 60,
-  modules: 12, lessonsPerModule: 15, lessons: 80, notes: 50, glossary: 100,
+  modules: Number.POSITIVE_INFINITY, lessonsPerModule: 40, lessons: 300, notes: 50, glossary: 1000,
   resources: 30, resourceText: 300_000, resourceFile: 15 * 1024 * 1024, resourceTotal: 600_000,
 } as const;
 
@@ -19,13 +20,95 @@ export interface DLesson {
   title: string; summary: string; objectives: string[]; keyPoints: string[];
   mistake: string; example: string; include: string; notes: string; resourceIds: string[];
   wantVideo?: boolean; wantAssignment?: boolean;   // what the plan expects this lesson to have (video: yes unless false, assignment: only if true)
+  /** A lesson whose video may run past the normal 4 to 6 minutes (Q11): the target, why, and the admin who approved it. Without approvedBy it is only a request. */
+  longer?: DLonger;
+}
+/** Q11: videos normally run 4 to 6 minutes; a lesson runs longer only with a reason and an admin's approval. */
+export const NORMAL_MINUTES = { min: 4, max: 6 } as const;
+export const LONGER_MINUTES = { min: 7, max: 15 } as const;
+export interface DLonger { minutes: number; reason: string; approvedBy?: string; approvedAt?: string }
+/** The cleaned longer mark, or undefined when it is missing. A mark without a reason is kept (so it survives an autosave while being typed) but is never approved. */
+export function cleanLonger(v: any): DLonger | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const minutes = Math.round(Number(v.minutes));
+  const reason = typeof v.reason === 'string' ? v.reason.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  if (!Number.isFinite(minutes)) return undefined;
+  const out: DLonger = { minutes: Math.max(LONGER_MINUTES.min, Math.min(LONGER_MINUTES.max, minutes)), reason };
+  if (typeof v.approvedBy === 'string' && v.approvedBy.trim()) { out.approvedBy = v.approvedBy.trim().slice(0, 200); if (typeof v.approvedAt === 'string') out.approvedAt = v.approvedAt.slice(0, 40); }
+  return out;
+}
+/** True when the lesson has a longer mark that an admin approved. */
+export const longerApproved = (l: Pick<DLesson, 'longer'>) => !!l.longer?.approvedBy;
+/**
+ * Who approved each longer mark is decided here, never by what a client sent: an unchanged mark keeps its approval; a new or changed mark is
+ * approved by `actor` (the admin who saved it, or who approved the proposal that brought it), or stays a request when actor is null.
+ */
+export function stampLonger(before: DiscoveryDoc | null, next: DiscoveryDoc, actor: string | null, now: string): DiscoveryDoc {
+  const old = new Map<string, DLonger | undefined>();
+  if (before) for (const m of before.modules) for (const l of m.lessons) old.set(l.id, l.longer);
+  for (const m of next.modules) for (const l of m.lessons) {
+    if (!l.longer) continue;
+    const was = old.get(l.id);
+    const same = !!was && was.minutes === l.longer.minutes && was.reason === l.longer.reason;
+    if (same && was!.approvedBy && l.longer.reason) { l.longer = { ...l.longer, approvedBy: was!.approvedBy, approvedAt: was!.approvedAt }; continue; }
+    const { approvedBy: _a, approvedAt: _b, ...rest } = l.longer;
+    l.longer = actor && rest.reason ? { ...rest, approvedBy: actor, approvedAt: now } : rest;
+  }
+  return next;
 }
 export interface DModule { id: string; moduleId?: string; title: string; description: string; objectives: string[]; lessons: DLesson[]; wantQuiz?: boolean }
 export interface DNote { id: string; title: string; text: string }
 export interface DTerm { term: string; definition: string }
 export interface DBrief { topic: string; audience: string; level: string; goal: string; duration: string; tone: string }
 export interface DRequirements { must: string[]; avoid: string[]; examples: string[]; facts: string[] }
-export interface DiscoveryDoc { schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[] }
+/** The course's example world, edited as fields (read from "Real examples" when empty): companies, recurring people, the asking character (Lily by default), running examples, a blocklist. */
+/** The looks the asking character can have (the same names as oracle-runner/src/stage/lily.mjs; a test keeps them equal). */
+export const ASKER_LOOKS = ['lily', 'priya', 'ananya', 'omar', 'mei', 'sam'] as const;
+export interface DWorld {
+  companies: { name: string; about: string }[]; people: { name: string; role: string; appears: string }[];
+  asker: { name: string; role: string; how: string; look: string } | null; running: { fromModule: number; toModule: number; text: string }[]; blocklist: string[];
+  /** The course rules as switches (F5): a rule set here decides; a rule left out is read from the plan's "Must avoid" lines and tone. */
+  rules?: Partial<Record<RuleKey, boolean>>;
+}
+/** The course rules the video engine enforces (the same keys as oracle-runner/src/stage/course-rules.mjs RULE_SWITCHES; a test keeps them equal). */
+export const RULE_SWITCHES = [
+  ['noExclamation', 'No exclamation marks'], ['noMarketing', 'No marketing language'], ['noProductClaims', 'No product or vendor names, rankings or claims'],
+  ['noCountryLegal', 'No legal advice for one country'], ['noRealPrices', 'No real prices'], ['noRealDates', 'No real dates'],
+  ['noRealCompanies', 'Only the example companies, no real ones'], ['noRealWording', 'No real contract wording'], ['termOrder', 'Use a term only after the lesson that teaches it'],
+  ['unbuiltFeatures', 'Never describe platform features that are not built'],
+] as const;
+export type RuleKey = typeof RULE_SWITCHES[number][0];
+const RULE_KEYS = new Set<string>(RULE_SWITCHES.map(r => r[0]));
+const lines = (v: unknown) => (Array.isArray(v) ? v : []).map(x => String(x));
+/** What the plan's words suggest for each rule, before anyone sets a switch (the same guess as the engine's guessSwitches). */
+export function guessRules(doc: Pick<DiscoveryDoc, 'brief' | 'requirements' | 'world'>): Record<RuleKey, boolean> {
+  const avoidText = lines(doc.requirements?.avoid).join('\n'), tone = String(doc.brief?.tone || '');
+  const has = (re: RegExp) => re.test(avoidText) || tone.split(/[.\n]/).some(sn => re.test(sn) && /\b(no|never|avoid|don'?t|do not|without)\b/i.test(sn));
+  const examples = lines(doc.requirements?.examples).join('\n');
+  return {
+    noExclamation: has(/exclamation/i), noMarketing: has(/marketing|promotional|hype/i),
+    noProductClaims: has(/\b(vendor|product)s?\b|ranking/i) && has(/\b(naming|ranking|claims?)\b/i),
+    noCountryLegal: has(/legal advice for a specific country|specific country/i), noRealPrices: has(/real prices?/i), noRealDates: has(/real dates?/i),
+    noRealCompanies: has(/real compan/i) || (doc.world?.companies?.length || 0) > 0 || /made-up compan|fictional compan/i.test(examples),
+    noRealWording: has(/real contract wording|copy(?:ing)? text/i),
+    termOrder: has(/before the lesson that teaches|using a term before/i) || /teach each term before/i.test(`${tone}\n${avoidText}`),
+    unbuiltFeatures: has(/platform features? that are not built/i),
+  };
+}
+export function cleanRules(v: unknown): Partial<Record<RuleKey, boolean>> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => RULE_KEYS.has(k) && typeof x === 'boolean')) as Partial<Record<RuleKey, boolean>>;
+  return Object.keys(out).length ? out : undefined;
+}
+export interface DiscoveryDoc {
+  schema: number; brief: DBrief; requirements: DRequirements; modules: DModule[]; notes: DNote[]; glossary: DTerm[];
+  world?: DWorld;
+  /** D11: the values of the permanent sections admins added to the discovery template, by the section's key. */
+  custom?: Record<string, string>;
+}
+/** A permanent template section's key (D11): lower case, starts with a letter. */
+export const CUSTOM_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+export const MAX_CUSTOM = 20;
 
 export interface DResource {
   id: string; kind: 'file' | 'link' | 'text'; name: string; url: string; mime: string; size: number;
@@ -65,13 +148,20 @@ function uniqueId(raw: unknown, prefix: string, seen: Set<string>): string {
 
 export interface CleanResult { doc: DiscoveryDoc; problems: string[] }
 
+/** The cut lengths of the brief and of a lesson's long texts, so a cut can be reported instead of happening silently. */
+const BRIEF_MAX = [['audience', 'audience', LIMITS.line * 2], ['goal', 'goal', 1500], ['duration', 'duration', 300], ['tone', 'tone', 600]] as const;
+const LESSON_MAX = [['summary', 1500], ['mistake', 1500], ['example', 3000], ['include', 1500], ['notes', 5000]] as const;
+/** True when cleaning would cut this text (control characters and outer spaces do not count). */
+const cutBy = (v: unknown, max: number) => typeof v === 'string' && v.replace(/\r\n?/g, '\n').replace(CTRL, '').trim().length > max;
+
 /** Makes any input a valid document: unknown fields dropped, text trimmed and cut to its limit, ids unique, limits kept. Never throws. */
 export function cleanDoc(raw: unknown): CleanResult {
   const problems: string[] = [];
   const r = (raw && typeof raw === 'object' ? raw : {}) as any;
   const doc = emptyDoc();
   const b = r.brief || {};
-  doc.brief = { topic: oneLine(b.topic, LIMITS.title), audience: oneLine(b.audience, LIMITS.line * 2), level: oneLine(b.level, 40) || 'Beginner', goal: str(b.goal, 1500), duration: oneLine(b.duration, 60), tone: oneLine(b.tone, 120) };
+  doc.brief = { topic: oneLine(b.topic, LIMITS.title), audience: oneLine(b.audience, LIMITS.line * 2), level: oneLine(b.level, 40) || 'Beginner', goal: str(b.goal, 1500), duration: oneLine(b.duration, 300), tone: oneLine(b.tone, 600) };
+  for (const [k, label, max] of BRIEF_MAX) if (cutBy(b[k], max)) problems.push(`The brief's ${label} was cut to ${max} characters.`);
   const q = r.requirements || {};
   doc.requirements = { must: list(q.must), avoid: list(q.avoid), examples: list(q.examples), facts: list(q.facts, 1500) };
 
@@ -79,13 +169,17 @@ export function cleanDoc(raw: unknown): CleanResult {
   let lessonCount = 0;
   const mods = Array.isArray(r.modules) ? r.modules : [];
   if (mods.length > LIMITS.modules) problems.push(`Only the first ${LIMITS.modules} modules are kept.`);
-  for (const m of mods.slice(0, LIMITS.modules)) {
+  const cutFields: string[] = [];
+  for (const [mi, m] of mods.slice(0, LIMITS.modules).entries()) {
     const lessons: DLesson[] = [];
     const ls = Array.isArray(m?.lessons) ? m.lessons : [];
+    // A module whose lessons no longer fit is left out whole, not kept as an empty module.
+    if (lessonCount >= LIMITS.lessons && ls.length) { problems.push(`A course holds at most ${LIMITS.lessons} lessons, so ${mods.length - mi} modules from "${oneLine(m?.title, 60)}" on were left out.`); break; }
     if (ls.length > LIMITS.lessonsPerModule) problems.push(`Module "${oneLine(m?.title, 60)}" keeps its first ${LIMITS.lessonsPerModule} lessons.`);
     for (const l of ls.slice(0, LIMITS.lessonsPerModule)) {
-      if (lessonCount >= LIMITS.lessons) { problems.push(`A course holds at most ${LIMITS.lessons} lessons; the rest were dropped.`); break; }
+      if (lessonCount >= LIMITS.lessons) { problems.push(`A course holds at most ${LIMITS.lessons} lessons; the rest of module "${oneLine(m?.title, 60)}" was dropped.`); break; }
       lessonCount++;
+      for (const [k, max] of LESSON_MAX) if (cutBy(l?.[k], max)) cutFields.push(`"${oneLine(l?.title, 60)}" (${k})`);
       lessons.push({
         id: uniqueId(l?.id, 'les', seen),
         ...(typeof l?.lessonId === 'string' && ID.test(l.lessonId) ? { lessonId: l.lessonId } : {}),
@@ -95,6 +189,7 @@ export function cleanDoc(raw: unknown): CleanResult {
         resourceIds: (Array.isArray(l?.resourceIds) ? l.resourceIds : []).filter((x: unknown) => typeof x === 'string' && ID.test(x)).slice(0, 10),
         ...(typeof l?.wantVideo === 'boolean' ? { wantVideo: l.wantVideo } : {}),
         ...(typeof l?.wantAssignment === 'boolean' ? { wantAssignment: l.wantAssignment } : {}),
+        ...(cleanLonger(l?.longer) ? { longer: cleanLonger(l?.longer) } : {}),
       });
     }
     doc.modules.push({
@@ -104,6 +199,7 @@ export function cleanDoc(raw: unknown): CleanResult {
       ...(typeof m?.wantQuiz === 'boolean' ? { wantQuiz: m.wantQuiz } : {}),
     });
   }
+  if (cutFields.length) problems.push(`${cutFields.length} lesson ${cutFields.length === 1 ? 'text was' : 'texts were'} cut to the length limit: ${cutFields.slice(0, 5).join(', ')}${cutFields.length > 5 ? ' and more' : ''}.`);
   const notes = Array.isArray(r.notes) ? r.notes : [];
   if (notes.length > LIMITS.notes) problems.push(`Only the first ${LIMITS.notes} notes are kept.`);
   for (const n of notes.slice(0, LIMITS.notes)) {
@@ -111,10 +207,29 @@ export function cleanDoc(raw: unknown): CleanResult {
     if (title || text) doc.notes.push({ id: uniqueId(n?.id, 'note', seen), title: title || 'Note', text });
   }
   const termSeen = new Set<string>();
-  for (const g of (Array.isArray(r.glossary) ? r.glossary : []).slice(0, LIMITS.glossary)) {
+  const terms = Array.isArray(r.glossary) ? r.glossary : [];
+  if (terms.length > LIMITS.glossary) problems.push(`Only the first ${LIMITS.glossary} glossary terms are kept; ${terms.length - LIMITS.glossary} were dropped.`);
+  for (const g of terms.slice(0, LIMITS.glossary)) {
     const term = oneLine(g?.term, 80), definition = str(g?.definition, 600);
     if (!term || !definition || termSeen.has(term.toLowerCase())) continue;
     termSeen.add(term.toLowerCase()); doc.glossary.push({ term, definition });
+  }
+  if (r.world && typeof r.world === 'object') {
+    const w = r.world, arr = (v: unknown, n: number) => (Array.isArray(v) ? v : []).slice(0, n);
+    const world: DWorld = {
+      companies: arr(w.companies, 30).map((c: any) => ({ name: oneLine(c?.name, 80), about: oneLine(c?.about, 160) })).filter(c => c.name),
+      people: arr(w.people, 30).map((p: any) => ({ name: oneLine(p?.name, 80), role: oneLine(p?.role, 80), appears: oneLine(p?.appears, 200) })).filter(p => p.name),
+      asker: w.asker && oneLine(w.asker.name, 40) ? { name: oneLine(w.asker.name, 40), role: oneLine(w.asker.role, 80), how: oneLine(w.asker.how, 200), look: (ASKER_LOOKS as readonly string[]).includes(w.asker.look) ? w.asker.look : 'lily' } : null,
+      running: arr(w.running, 12).map((x: any) => ({ fromModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.fromModule)) || 1)), toModule: Math.max(1, Math.min(LIMITS.modules, Math.round(Number(x?.toModule)) || 1)), text: oneLine(x?.text, 200) })).filter(x => x.text && x.toModule >= x.fromModule),
+      blocklist: arr(w.blocklist, 60).map((x: unknown) => oneLine(x, 60)).filter(Boolean),
+      ...(cleanRules(w.rules) ? { rules: cleanRules(w.rules) } : {}),
+    };
+    doc.world = world;
+  }
+  if (r.custom && typeof r.custom === 'object' && !Array.isArray(r.custom)) {
+    const custom: Record<string, string> = {};
+    for (const [k, v] of Object.entries(r.custom).slice(0, MAX_CUSTOM)) { const t = str(v, LIMITS.text); if (CUSTOM_KEY.test(k) && t) custom[k] = t; }
+    if (Object.keys(custom).length) doc.custom = custom;
   }
   return { doc, problems };
 }
@@ -159,6 +274,9 @@ export function readiness(doc: DiscoveryDoc): Readiness {
   if (noSummary.length) blocking.push(`${noSummary.length} lesson${noSummary.length === 1 ? ' has' : 's have'} no real summary: ${noSummary.slice(0, 3).map(l => l.title).join(', ')}${noSummary.length > 3 ? ', ...' : ''}.`);
   const thin = lessons.filter(l => l.score < 75 && !noSummary.includes(l));
   if (thin.length) warnings.push(`${thin.length} lesson${thin.length === 1 ? ' is' : 's are'} thin, so the video engine will have to guess: ${thin.slice(0, 3).map(l => l.title).join(', ')}${thin.length > 3 ? ', ...' : ''}.`);
+  // Q13: each lesson has 2 or 3 learning goals, which its quizzes then test
+  const goalCount = all.filter(({ lesson: l }) => l.objectives.length > 0 && (l.objectives.length < 2 || l.objectives.length > 3)).map(({ lesson: l }) => l.title);
+  if (goalCount.length) warnings.push(`Each lesson should have 2 or 3 learning goals; ${goalCount.length === 1 ? 'this one does not' : `these ${goalCount.length} do not`}: ${goalCount.slice(0, 3).join(', ')}${goalCount.length > 3 ? ', ...' : ''}.`);
   if (!doc.requirements.must.length) warnings.push('Nothing is listed under "must cover".');
   if (!b.tone) warnings.push('No tone is set for the teacher.');
   const avg = lessons.length ? Math.round(lessons.reduce((n, l) => n + l.score, 0) / lessons.length) : 0;
@@ -181,6 +299,30 @@ export const resourceFilePath = (r: Pick<DResource, 'id' | 'name'>) => {
   return `resources/files/${r.id}-${slug(r.name.replace(/\.[^.]+$/, ''), 'file')}.${ext}`;
 };
 
+/** world.md: the example world as readable sections (the same field names as DWorld). One item per line, parts separated by " | ". */
+export function worldMarkdown(w: DWorld): string {
+  const a = w.asker;
+  return `# Example world\n\n${section('Companies', bullets(w.companies.map(c => `${c.name} | ${c.about}`)))}\n${section('People', bullets(w.people.map(p => [p.name, p.role, p.appears].filter((x, i) => i < 2 || x).join(' | '))))}\n`
+    + `${section('Asking character', a ? bullets([`Name: ${a.name}`, `Role: ${a.role}`, `How they ask: ${a.how}`, `Look: ${a.look}`]) : '')}\n${section('Running examples', bullets(w.running.map(r => `${r.fromModule}-${r.toModule} | ${r.text}`)))}\n${section('Never use', bullets(w.blocklist))}`
+    + (w.rules ? `\n${section('Course rules', bullets(RULE_SWITCHES.filter(([k]) => typeof w.rules![k] === 'boolean').map(([k, label]) => `${label} | ${w.rules![k] ? 'on' : 'off'}`)))}` : '');
+}
+export function parseWorld(text: string): DWorld {
+  const { secs } = sections(text), by = (n: string) => parseList(secs.find(s => s.title.toLowerCase() === n)?.text || '');
+  const bar = (s: string) => s.split('|').map(x => x.trim());
+  const ask = Object.fromEntries(by('asking character').map(l => { const m = /^([^:]+):\s*(.*)$/.exec(l); return m ? [m[1].trim().toLowerCase(), m[2].trim()] : ['', '']; }));
+  return {
+    companies: by('companies').map(bar).filter(p => p[0]).map(p => ({ name: p[0], about: p[1] || '' })),
+    people: by('people').map(bar).filter(p => p[0]).map(p => ({ name: p[0], role: p[1] || '', appears: p[2] || '' })),
+    asker: ask.name ? { name: ask.name, role: ask.role || '', how: ask['how they ask'] || '', look: ask.look || 'lily' } : null,
+    running: by('running examples').map(bar).map(p => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(p[0] || ''); return m && p[1] ? { fromModule: Number(m[1]), toModule: Number(m[2]), text: p[1] } : null; }).filter((x): x is DWorld['running'][number] => !!x),
+    blocklist: by('never use'),
+    ...(() => {
+      const rules: Partial<Record<RuleKey, boolean>> = {};
+      for (const [label, val] of by('course rules').map(bar)) { const k = RULE_SWITCHES.find(r => r[1].toLowerCase() === String(label).toLowerCase() || r[0].toLowerCase() === String(label).toLowerCase())?.[0]; if (k && /^(on|off)$/i.test(val || '')) rules[k] = /^on$/i.test(val); }
+      return Object.keys(rules).length ? { rules } : {};
+    })(),
+  };
+}
 const bullets = (items: string[]) => items.length ? items.map(i => `- ${i}`).join('\n') : '';
 const section = (title: string, body: string) => `## ${title}\n\n${body.trim()}\n`;
 
@@ -202,6 +344,7 @@ export function exportFiles(doc: DiscoveryDoc, resources: DResource[], meta: { d
   f['brief.md'] = `# Course brief\n\n${section('Topic', b.topic)}\n${section('Audience', b.audience)}\n${section('Level', b.level)}\n${section('Goal', b.goal)}\n${section('Duration', b.duration)}\n${section('Tone', b.tone)}`;
   const q = doc.requirements;
   f['requirements.md'] = `# Requirements\n\n${section('Must cover', bullets(q.must))}\n${section('Must avoid', bullets(q.avoid))}\n${section('Real examples', bullets(q.examples))}\n${section('Facts to rely on', bullets(q.facts))}`;
+  if (doc.world) f['world.md'] = worldMarkdown(doc.world);
   f['glossary.md'] = `# Glossary\n\n${doc.glossary.map(g => `- **${g.term}**: ${g.definition}`).join('\n')}\n`;
   doc.notes.forEach((n, i) => { f[`notes/${pad(i + 1)}-${slug(n.title, 'note')}.md`] = `---\nid: ${n.id}\n---\n\n# ${n.title}\n\n${n.text}\n`; });
   doc.modules.forEach((m, mi) => {
@@ -243,6 +386,7 @@ Exported ${m.exportedAt} (version ${m.version}) from the SpotCLM Academy course 
 | modules/NN-name/module.md | A module: title, description, objectives | yes |
 | modules/NN-name/NN-lesson.md | A lesson: summary, objectives, key points, mistake, example, notes | yes |
 | notes/ | Free notes about the requirements | yes |
+| world.md | The example world: companies, recurring people, the asking character and its look, running examples, names never to use | yes |
 | glossary.md | Terms and their definitions | yes |
 | resources/ | The material you attached, with its text, and index.md | text files yes |
 | outline.md | A generated overview | no, it is ignored |
@@ -327,14 +471,14 @@ export function parseList(text: string): string[] {
 
 const KNOWN_LESSON = new Map<string, keyof DLesson | 'resources'>([
   ['summary', 'summary'], ['objectives', 'objectives'], ['learning objectives', 'objectives'], ['key points', 'keyPoints'], ['key takeaways', 'keyPoints'],
-  ['common mistake', 'mistake'], ['common mistakes', 'mistake'], ['example', 'example'], ['examples', 'example'],
+  ['common mistake', 'mistake'], ['common mistakes', 'mistake'], ['mistake', 'mistake'], ['mistakes', 'mistake'], ['example', 'example'], ['examples', 'example'],
   ['must include or leave out', 'include'], ['must include', 'include'], ['notes', 'notes'], ['resources', 'resources'],
 ]);
 
 export interface ParsedLesson { id: string; moduleKey: string; order: number; lesson: DLesson; resourceRefs: string[]; fileId: boolean }
 export interface ParsedModule { key: string; id: string; order: number; module: DModule; fileId: boolean }
 export interface ParsedImport {
-  brief: Partial<DBrief> | null; requirements: Partial<DRequirements> | null; glossary: DTerm[] | null;
+  brief: Partial<DBrief> | null; requirements: Partial<DRequirements> | null; glossary: DTerm[] | null; world: DWorld | null;
   modules: ParsedModule[]; lessons: ParsedLesson[]; notes: (DNote & { fileId: boolean })[];
   resourceTexts: { id: string; name: string; text: string }[]; newResources: { name: string; text: string }[]; resourceNotes: { id: string; note: string }[];
   manifest: { discoveryId?: string; version?: number } | null; issues: string[];
@@ -364,7 +508,7 @@ export function parseLesson(text: string, fallbackTitle: string): { id: string; 
 
 /** Reads an unzipped export (path -> text) back into a document, tolerating what a person or an AI is likely to change. */
 export function parseFiles(files: Record<string, string>): ParsedImport {
-  const out: ParsedImport = { brief: null, requirements: null, glossary: null, modules: [], lessons: [], notes: [], resourceTexts: [], newResources: [], resourceNotes: [], manifest: null, issues: [] };
+  const out: ParsedImport = { brief: null, requirements: null, glossary: null, world: null, modules: [], lessons: [], notes: [], resourceTexts: [], newResources: [], resourceNotes: [], manifest: null, issues: [] };
   const norm: Record<string, string> = {};
   for (const [p, t] of Object.entries(files)) norm[stripRoot(p)] = t;
 
@@ -387,6 +531,8 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
     const m = by(['must cover', 'must']), a = by(['must avoid', 'avoid']), e = by(['real examples', 'examples']), f = by(['facts to rely on', 'facts']);
     if (m) out.requirements.must = m; if (a) out.requirements.avoid = a; if (e) out.requirements.examples = e; if (f) out.requirements.facts = f;
   }
+  const wd = get('world.md');
+  if (wd !== undefined) out.world = parseWorld(wd);
   const gl = get('glossary.md');
   if (gl !== undefined) {
     out.glossary = [];
@@ -414,6 +560,9 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
       const t = /^#\s+(.+)$/m.exec(head);
       if (t) mod.title = t[1].trim();
       mod.description = head.replace(/^#\s+.*$/m, '').trim();
+      // A "## Description" (or "## Overview") section is read as the description too, so an edited file does not lose it.
+      const ds = secs.find(s => ['description', 'overview', 'about this module'].includes(s.title.toLowerCase()));
+      if (ds?.text) mod.description = [mod.description, ds.text].filter(Boolean).join('\n\n');
       const o = secs.find(s => s.title.toLowerCase().startsWith('objective')); if (o) mod.objectives = parseList(o.text);
       if (fm.id && ID.test(fm.id)) { mod.id = fm.id; fileId = true; }
     } else out.issues.push(`The folder "${d.name}" has no module.md; it is read as a new module called "${mod.title}".`);
@@ -450,7 +599,7 @@ export function parseFiles(files: Record<string, string>): ParsedImport {
 }
 
 // ---------------------------------------------------------------- differences and merging an import
-export interface Change { kind: 'added' | 'changed' | 'removed'; area: 'brief' | 'requirements' | 'module' | 'lesson' | 'note' | 'glossary' | 'resource'; label: string; detail?: string }
+export interface Change { kind: 'added' | 'changed' | 'removed'; area: 'brief' | 'requirements' | 'world' | 'module' | 'lesson' | 'note' | 'glossary' | 'resource'; label: string; detail?: string }
 
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const LESSON_FIELDS: { k: keyof DLesson; label: string }[] = [
@@ -459,7 +608,7 @@ const LESSON_FIELDS: { k: keyof DLesson; label: string }[] = [
 ];
 
 export interface MergeOptions { applyRemovals: boolean; resourceIds: string[] }
-export interface MergeResult { doc: DiscoveryDoc; changes: Change[]; resourceTextUpdates: { id: string; text: string }[]; resourceNoteUpdates: { id: string; note: string }[]; newResources: { name: string; text: string }[]; unknownResourceLinks: string[] }
+export interface MergeResult { doc: DiscoveryDoc; changes: Change[]; /** What cleaning the result dropped or cut (limits, lengths), so the preview shows it before anything is saved. */ problems: string[]; resourceTextUpdates: { id: string; text: string }[]; resourceNoteUpdates: { id: string; note: string }[]; newResources: { name: string; text: string }[]; unknownResourceLinks: string[] }
 
 /** Applies an import on top of the current document and lists every difference. Removals are only applied when asked; ids and links to real lessons are kept. */
 export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOptions, currentResources: DResource[] = []): MergeResult {
@@ -473,6 +622,10 @@ export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOp
   if (p.requirements) for (const k of ['must', 'avoid', 'examples', 'facts'] as const) {
     const v = p.requirements[k];
     if (v && !eq(doc.requirements[k], v)) { changes.push({ kind: 'changed', area: 'requirements', label: k }); doc.requirements[k] = v; }
+  }
+  if (p.world) {
+    const nw = cleanDoc({ world: p.world }).doc.world!;
+    if (JSON.stringify(nw) !== JSON.stringify(doc.world || null)) { changes.push({ kind: doc.world ? 'changed' : 'added', area: 'world', label: 'example world' }); doc.world = nw; }
   }
   if (p.glossary) {
     const before = new Map(doc.glossary.map(g => [g.term.toLowerCase(), g]));
@@ -568,7 +721,7 @@ export function mergeImport(current: DiscoveryDoc, p: ParsedImport, opt: MergeOp
     return true;
   });
   for (const nr of p.newResources) changes.push({ kind: 'added', area: 'resource', label: nr.name });
-  return { doc: linkResources(cleaned.doc, opt.resourceIds), changes, resourceTextUpdates, resourceNoteUpdates, newResources: p.newResources, unknownResourceLinks: [] };
+  return { doc: linkResources(cleaned.doc, opt.resourceIds), changes, problems: cleaned.problems, resourceTextUpdates, resourceNoteUpdates, newResources: p.newResources, unknownResourceLinks: [] };
 }
 
 // ---------------------------------------------------------------- what the agent may change

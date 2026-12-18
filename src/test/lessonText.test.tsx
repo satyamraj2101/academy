@@ -45,3 +45,17 @@ describe('the lesson list', () => {
     expect(screen.getByText(/Too little lesson text to write from yet/)).toBeTruthy();
   });
 });
+
+describe('the lesson list and a script waiting for its review', () => {
+  it('tags the script and does not let it be ticked for approval', async () => {
+    const waiting = { id: 'd9', course_id: 'c1', lesson_id: 'a', version: 2, status: 'review', created_at: '', updated_at: '', review: { pending: true } };
+    const ready = { id: 'd8', course_id: 'c1', lesson_id: 'b', version: 1, status: 'review', created_at: '', updated_at: '', review: {} };
+    admin.fetch.mockImplementation(async (p: string) => (p.includes('video-drafts') ? [waiting, ready] : []));
+    render(<ScriptsPanel courseId="c1" modules={modules as any} brief={brief} onNeedBrief={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByText('Waiting for its review')).toBeTruthy();
+    expect(screen.getAllByText('Waiting for its review')).toHaveLength(1);
+    expect(screen.getByLabelText('Select A long lesson for approval')).toBeDisabled();
+    expect(screen.getByLabelText('Select A short lesson for approval')).toBeEnabled();
+  });
+});
+

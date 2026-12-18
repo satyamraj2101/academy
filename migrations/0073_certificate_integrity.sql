@@ -1,5 +1,5 @@
 -- SpotCLM Academy - D1 Database Schema Migration
--- 0044_certificate_integrity.sql
+-- 0073_certificate_integrity.sql
 --
 -- Makes issued certificates revocable and auditable, and stops a student from holding two valid certificates for one course.
 -- Shared: applies to both the studio (dev) and the school (prod) database.

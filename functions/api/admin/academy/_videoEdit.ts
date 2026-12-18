@@ -1,12 +1,24 @@
 // Rules for "rebuild this lesson video with AI" jobs. Pure functions (no network, no database) so they are unit-tested;
 // ai-jobs.ts applies them when a job is queued.
 
-import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
+import { MAX_WORKSPACES } from './_aiWorkspaces';
+import { SCRIPT_JOB, RENDER_JOB, REVIEW_JOB } from './_videoWorkflow';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
 export const VIDEO_EDIT_JOB = 'lesson_video_edit';
 export const COURSE_JOB_TYPES = ['course_from_prompt', 'course_from_document', 'course_from_transcript'] as const;
 export const MAX_VIDEO_REQUEST = 1500;
+
+/** Writes the study aids (quiz explanations, lesson recap and recall questions, checkpoint hints) for one lesson or a whole course, as DRAFTS for an author to review. Text only: nothing is rendered. */
+export const STUDY_AIDS_JOB = 'lesson_study_aids';
+export interface StudyAidsPayload { courseId: string; lessonId?: string; /** write again the items that were rejected or are still drafts (approved items are never replaced) */ redo?: boolean }
+export function validateStudyAids(payload: any): { ok: true; payload: StudyAidsPayload } | { ok: false; error: string } {
+  const courseId = typeof payload?.courseId === 'string' && /^[\w-]{1,80}$/.test(payload.courseId) ? payload.courseId : '';
+  const lessonId = typeof payload?.lessonId === 'string' && /^[\w-]{1,80}$/.test(payload.lessonId) ? payload.lessonId : '';
+  if (!courseId) return { ok: false, error: 'courseId is required' };
+  if (payload?.lessonId !== undefined && !lessonId) return { ok: false, error: 'lessonId is not valid' };
+  return { ok: true, payload: { courseId, ...(lessonId ? { lessonId } : {}), ...(payload?.redo === true ? { redo: true } : {}) } };
+}
 
 export const MAX_SCRIPT_BYTES = 200_000;
 export const MAX_SCENES = 10;
@@ -40,7 +52,7 @@ export function validateVideoEdit(payload: any): { ok: true; payload: VideoEditP
 
 /** Which job types a caller may ask to claim. Anything unknown is dropped; an empty result means "any" (the old behaviour). */
 export function claimTypes(raw: unknown): string[] {
-  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, TRANSLATE_JOB, VOICE_JOB, 'discovery_draft', 'ai_engine_check']);
+  const known = new Set<string>([...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, REVIEW_JOB, TRANSLATE_JOB, VOICE_JOB, 'discovery_draft', 'ai_engine_check', STUDY_AIDS_JOB]);
   return (Array.isArray(raw) ? raw : []).filter((t): t is string => typeof t === 'string' && known.has(t));
 }
 
@@ -52,12 +64,12 @@ export function kickConfig(env: { MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: st
 }
 
 /**
- * Every worker that should be woken: the first Modal workspace (MODAL_JOBS_URL / MODAL_JOBS_TOKEN) and any more (the same names with _2 to _5).
+ * Every worker that should be woken: the first Modal workspace (MODAL_JOBS_URL / MODAL_JOBS_TOKEN) and any more (the same names with _2 to _9).
  * They all take jobs from the same queue, and a job is claimed by one statement, so several workspaces never take the same job.
  */
 export function kickConfigs(env: Record<string, unknown>): { url: string; token: string; slot: number }[] {
   const out: { url: string; token: string; slot: number }[] = [];
-  for (let n = 1; n <= 5; n++) {
+  for (let n = 1; n <= MAX_WORKSPACES; n++) {
     const sfx = n === 1 ? '' : `_${n}`;
     const c = kickConfig({ MODAL_JOBS_URL: String(env[`MODAL_JOBS_URL${sfx}`] || ''), MODAL_JOBS_TOKEN: String(env[`MODAL_JOBS_TOKEN${sfx}`] || '') });
     if (c) out.push({ ...c, slot: n });

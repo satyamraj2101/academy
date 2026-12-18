@@ -1,5 +1,7 @@
 import { Env, verifyAcademyUser, errorResponse, corsOptionsResponse, getCorsHeaders } from '../auth/middleware';
 
+const anon = (r: Record<string, any>, i: number) => ({ id: `r${i}`, joined_at: r.created_at });
+
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -29,9 +31,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       SELECT u.id, u.full_name, u.created_at, u.updated_at, u.referral_code, u.credit_balance,
              (SELECT COUNT(*) FROM academy_enrollments e WHERE e.user_id = u.id) as courses_bought
       FROM academy_users u
-      WHERE u.referred_by = ?
+      WHERE u.referred_by = ? AND u.id != ?
       ORDER BY u.created_at DESC
-    `).bind(myCode).all();
+    `).bind(myCode, authUser.id).all();
 
     // Get L2 Referrals ONLY if partner_status is approved
     let l2Referrals: Record<string, any>[] = [];
@@ -43,9 +45,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
             SELECT u.id, u.full_name, u.created_at, u.updated_at, u.referred_by,
                    (SELECT COUNT(*) FROM academy_enrollments e WHERE e.user_id = u.id) as courses_bought
             FROM academy_users u
-            WHERE u.referred_by = ?
+            WHERE u.referred_by = ? AND u.id != ?
             ORDER BY u.created_at DESC
-          `).bind(r.referral_code).all()
+          `).bind(r.referral_code, authUser.id).all()
         )
       );
       l2Referrals = l2Results.flatMap(r => r.results || []);
@@ -58,8 +60,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
         creditBalance: user.credit_balance,
         totalCreditsEarned: user.total_credits_earned,
         partnerStatus: partnerStatus,
-        l1: l1Referrals || [],
-        l2: l2Referrals,
+        // Privacy: the people you referred are never named and their purchases are not shown. Only when they joined.
+        // Yourself never appears here, even if you signed up with your own link.
+        l1: (l1Referrals || []).map(anon),
+        l2: l2Referrals.map(anon),
       }
     }), { headers: getCorsHeaders(request) });
 

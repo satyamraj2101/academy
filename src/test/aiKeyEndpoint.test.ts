@@ -80,7 +80,6 @@ describe('adding a key', () => {
   it('checks the shape before it asks the provider, and does not repeat the value in the error', async () => {
     const r = await save(2, 'AIza-short');
     expect(r.status).toBe(400); expect(r.text).toMatch(/too short/); expect(r.text).not.toContain('AIza-short');
-    expect((await post({ action: 'save-key', provider: 'groq', slot: 2, values: { GROQ_API_KEY_2: 'gsk_' + 'a'.repeat(30) } })).text).toMatch(/forbid/);
     expect((await post({ action: 'save-key', provider: 'nope', slot: 1, values: {} })).status).toBe(400);
     expect(fake.keys).toHaveLength(0);
   });

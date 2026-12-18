@@ -58,7 +58,7 @@ export function LessonFeedback({ lessonId, contents }: { lessonId: string; /** T
               <button key={k} type="button" onClick={() => setCategory(k)} aria-pressed={category === k}
                 className={`text-left rounded-lg border px-3 py-2 min-h-[44px] transition-colors ${category === k ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'}`}>
                 <span className="block text-[13px] font-medium text-slate-900 dark:text-white">{LABEL[k].title}</span>
-                <span className="block text-[11px] leading-snug text-slate-500">{LABEL[k].hint}</span>
+                <span className="block text-xs leading-snug text-slate-500">{LABEL[k].hint}</span>
               </button>
             ))}
           </div>
@@ -69,7 +69,7 @@ export function LessonFeedback({ lessonId, contents }: { lessonId: string; /** T
           <textarea id="fb-message" value={message} onChange={e => setMessage(e.target.value)} maxLength={MAX_FEEDBACK} rows={5}
             placeholder="For example: in the third step the example does not match what is said."
             className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-600" />
-          <p className="mt-0.5 text-right text-[11px] text-slate-400 tabular-nums">{message.length} / {MAX_FEEDBACK}</p>
+          <p className="mt-0.5 text-right text-xs text-slate-400 tabular-nums">{message.length} / {MAX_FEEDBACK}</p>
         </div>
 
         {onThisLesson && (

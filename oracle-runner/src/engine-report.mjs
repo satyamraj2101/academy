@@ -6,7 +6,7 @@ import { accountsFor, routeFor, limitsFor, probeEntry, stateOf } from './ai.mjs'
 import { isOff, refreshRegistry, vaultNames } from './engine-registry.mjs';
 import { api } from './api.mjs';
 
-const ROLES = ['script', 'script_strong', 'judge', 'judge_paid', 'panel', 'analyze', 'outline', 'fast', 'small'];
+const ROLES = ['script', 'script_strong', 'judge', 'judge_paid', 'panel', 'analyze', 'outline', 'study_aids', 'fast', 'small'];
 const PROVIDERS = { gemini: n => [`GEMINI_API_KEY${n}`], cloudflare: n => [`CF_ACCOUNT_ID${n}`, `CF_API_TOKEN${n}`], groq: n => [`GROQ_API_KEY${n}`], meta: n => [`META_API_KEY${n}`], deepinfra: n => [`DEEPINFRA_API_KEY${n}`], mistral: n => [`MISTRAL_API_KEY${n}`], nvidia: n => [`NVIDIA_API_KEY${n}`], modal: n => [`MODAL_LLM_URL${n}`, `MODAL_LLM_KEY${n}`] };
 const NO_PROBE = new Set(['modal', 'nvidia']);
 
@@ -49,7 +49,7 @@ export async function buildSnapshot(env = process.env, { probe = probeEntry, wor
       key: entry.key, provider: entry.provider, slot: entry.account.n, model: entry.model, roles, configured: true,
       ok: r ? !!r.ok : null, ms: r ? r.ms : null, error: r && !r.ok ? (r.error || 'no answer') : null,
       limits: Object.fromEntries(['rpm', 'rpd', 'tpm', 'concurrency'].filter(k => lim?.[k]).map(k => [k, lim[k]])),
-      callsToday: st.calls, cooldownUntil: st.cooldownUntil > Date.now() ? new Date(st.cooldownUntil).toISOString() : null, reason: st.cooldownReason || '',
+      callsToday: st.calls, neuronsToday: st.neuronsToday, neuronBudget: st.neuronBudget, cooldownUntil: st.cooldownUntil > Date.now() ? new Date(st.cooldownUntil).toISOString() : null, reason: st.cooldownReason || '',
     };
   });
   return { reportedAt: new Date().toISOString(), workerId, accounts: presence(env), entries: list, routes };

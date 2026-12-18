@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { thinkingConfigFor, thinkingFor, complete, resetAiState, THINKING_LEVELS } from '../src/ai.mjs';
 import { resetSharedQuota } from '../src/shared-quota.mjs';
@@ -76,4 +77,16 @@ test('the reviewer asks for low thinking when it scores scenes and sends nothing
   await reviewLesson(args);
   assert.deepEqual(sent[0].thinkingConfig, { thinkingLevel: 'low' }, 'scene scoring');
   assert.equal(sent[1].thinkingConfig, undefined, 'lesson review');
+});
+
+test('on Groq the thinking level sets the reasoning effort that fills the daily token budget; GROQ_REASONING still wins', async () => {
+  const { reasoningEffortFor } = await import('../src/ai.mjs');
+  assert.deepEqual(['minimal', 'low', 'medium', 'high', undefined].map(reasoningEffortFor), ['low', 'low', 'medium', 'high', 'medium']);
+  const sent = [];
+  globalThis.fetch = async (u, init) => { sent.push(JSON.parse(init.body).reasoning_effort); return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }], usage: {} }), { status: 200 }); };
+  const env = { AI_RETRY_BASE_MS: '1', AI_SHARED_QUOTA: 'off', AI_REGISTRY: 'off', AI_JUDGE: 'groq:openai/gpt-oss-120b', GROQ_API_KEY: 'g', AI_LIMITS: JSON.stringify({ groq: { rpm: 1e6, tpm: 1e9, rpd: 1e9, tpd: 1e12, concurrency: 8 } }) };
+  await complete('judge', 'x', { json: true, env });                                   // a plain call: the usual effort
+  await complete('judge', 'x', { json: true, env, thinking: 'low' });                  // scene scoring
+  await complete('judge', 'x', { json: true, env: { ...env, GROQ_REASONING: 'high' }, thinking: 'low' });
+  assert.deepEqual(sent, ['medium', 'low', 'high']);
 });

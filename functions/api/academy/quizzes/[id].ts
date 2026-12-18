@@ -1,6 +1,9 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
-import { issueCertificate } from '../../utils/certificates';
-import { onQuizPassed } from '../_gamification';
+import { issueCertificate, certificateOutcome } from '../../utils/certificates';
+import { onQuizPassed, onCertificateIssued } from '../_gamification';
+import { POINT_VALUES } from '../_courseCompletion';
+import { gradeQuestion, allowsInstantFeedback } from '../_quizGrading';
+import { approvedExplanations } from '../_studyAids';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -15,7 +18,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
 
   // Fetch quiz details
   const quiz = await db.prepare(`
-    SELECT q.id, q.title, q.passing_score, q.max_attempts, q.time_limit_minutes, q.course_id
+    SELECT q.id, q.title, q.passing_score, q.max_attempts, q.time_limit_minutes, q.course_id, q.is_certification_exam
     FROM academy_quizzes q
     WHERE q.id = ?
   `).bind(quizId).first() as any;
@@ -23,7 +26,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
   if (!quiz) return errorResponse('Quiz not found', 404);
 
   // Verify enrollment
-  const enrollment = await db.prepare('SELECT id FROM academy_enrollments WHERE user_id = ? AND course_id = ? AND status = "active"')
+  const enrollment = await db.prepare("SELECT id FROM academy_enrollments WHERE user_id = ? AND course_id = ? AND status = 'active'")
     .bind(user.id, quiz.course_id).first();
     
   if (!enrollment) return errorResponse('Not enrolled in this course', 403);
@@ -49,11 +52,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     ORDER BY attempted_at DESC
   `).bind(user.id, quizId).all();
 
+  const bestScore = (attempts as any[]).reduce((m, a) => Math.max(m, Number(a.score) || 0), 0);
+
+  const { is_certification_exam: _exam, ...quizOut } = quiz;
   return new Response(JSON.stringify({
     success: true,
-    quiz,
+    quiz: quizOut,
+    // Whether "Check" may show the right answer after each question (never on certification exams).
+    instantFeedback: allowsInstantFeedback(quiz),
     questions: formattedQuestions,
-    attempts
+    attempts,
+    bestScore
   }), { status: 200, headers: CORS_HEADERS });
 };
 
@@ -115,13 +124,6 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   const shortAnswerInserts: D1PreparedStatement[] = [];
   const review: any[] = [];
 
-  const normalizeSet = (v: unknown): string[] => {
-    try {
-      const arr = typeof v === 'string' ? JSON.parse(v) : v;
-      return Array.isArray(arr) ? [...arr].map(String).sort() : [];
-    } catch { return []; }
-  };
-
   for (const q of questions as any[]) {
     const userAnswer = body.answers[q.id];
 
@@ -135,22 +137,19 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
       `).bind(crypto.randomUUID(), attemptId, q.id, user.id, quizId, typeof userAnswer === 'string' ? userAnswer : '', nowIso));
       review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correct: null, pendingGrading: true });
-    } else if (q.question_type === 'multi_select') {
-      const correct = normalizeSet(q.correct_answer);
-      const given = normalizeSet(userAnswer);
-      const isCorrect = correct.length > 0 && correct.length === given.length && correct.every((c, i) => c === given[i]);
-      if (isCorrect) earnedPoints += q.points;
-      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correctAnswer: correct, correct: isCorrect, explanation: q.explanation || null });
     } else {
-      // Covers 'mcq' and 'true_false' — both are exact-match against a single stored answer.
-      const isCorrect = userAnswer === q.correct_answer;
+      // mcq, true_false and multi_select, graded by the shared rules.
+      const { correct: isCorrect, correctAnswer } = gradeQuestion(q, userAnswer);
       if (isCorrect) earnedPoints += q.points;
-      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correctAnswer: q.correct_answer, correct: isCorrect, explanation: q.explanation || null });
+      review.push({ questionId: q.id, questionText: q.question_text, type: q.question_type, userAnswer, correctAnswer, correct: isCorrect, explanation: q.explanation || null });
     }
   }
 
   const scorePercentage = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
   const passed = scorePercentage >= quiz.passing_score ? 1 : 0;
+
+  // Points are for the first pass only, so a retake to improve the score cannot be farmed.
+  const earlierPass = !!(await db.prepare('SELECT 1 AS ok FROM academy_quiz_attempts WHERE user_id = ? AND quiz_id = ? AND passed = 1 LIMIT 1').bind(user.id, quizId).first());
 
   await db.prepare(`
     INSERT INTO academy_quiz_attempts (id, user_id, quiz_id, score, answers, passed, attempted_at, time_taken_seconds, session_id)
@@ -161,19 +160,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     await db.batch(shortAnswerInserts);
   }
 
-  if (passed) {
+  const firstPass = !!passed && !earlierPass;
+  if (firstPass) {
     await onQuizPassed(db, user.id, scorePercentage);
   }
 
   await db.prepare('UPDATE academy_quiz_sessions SET status = "completed", completed_at = ? WHERE id = ?')
     .bind(nowIso, body.sessionId).run();
 
-    // Passing a certification exam never issues a certificate on its own: the same rule as finishing the last lesson
+  // Passing a certification exam never issues a certificate on its own: the same rule as finishing the last lesson
   // applies (published course, every published lesson complete, every certification exam passed). See utils/certificates.
+  // certificateOutcome says why when it is not yet earned.
   let credentialId: string | null = null;
+  let certificate: Awaited<ReturnType<typeof certificateOutcome>> | null = null;
   if (passed && quiz.is_certification_exam) {
     credentialId = (await issueCertificate(db, user.id, quiz.course_id, env, { basis: 'certification_exam', quizAttemptId: attemptId })).credentialId;
+    if (credentialId) await onCertificateIssued(db, user.id);
+    certificate = await certificateOutcome(db, user.id, quiz.course_id, credentialId);
+    credentialId = certificate.credentialId;
   }
+
+  const bestRow = await db.prepare('SELECT MAX(score) AS best FROM academy_quiz_attempts WHERE user_id = ? AND quiz_id = ?').bind(user.id, quizId).first() as any;
+  const bestScore = Math.max(scorePercentage, Number(bestRow?.best) || 0);
+
+  // The AI-written "Why?" for each question, only if an author approved it. It is shown after the attempt is saved and scored, never during it.
+  const aiWhy = await approvedExplanations(db, review.filter(r => !r.pendingGrading).map(r => r.questionId));
+  for (const r of review) if (aiWhy[r.questionId]) r.aiExplanation = aiWhy[r.questionId];
 
   return new Response(JSON.stringify({
     success: true,
@@ -181,6 +193,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
     passed: !!passed,
     attemptId,
     credentialId,
+    certificate,
+    pointsAwarded: firstPass ? POINT_VALUES.QUIZ_PASS : 0,
+    bestScore,
     review
   }), { status: 200, headers: CORS_HEADERS });
 };

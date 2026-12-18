@@ -4,10 +4,11 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), create: vi.fn(), save: vi.fn(), remove: vi.fn(), createCourse: vi.fn(), outline: vi.fn(), align: vi.fn(), interview: vi.fn(),
-  previewImport: vi.fn(), applyImport: vi.fn(), startDraft: vi.fn(), latestDraft: vi.fn(), fillBrief: vi.fn(), analysis: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
+  previewImport: vi.fn(), applyImport: vi.fn(), templateSections: vi.fn(async () => ({ version: 1, sections: [] })), templateExtras: vi.fn(async () => ({ extras: [], fields: [] })), templateMarkdown: vi.fn(), templateSchema: vi.fn(), previewTemplate: vi.fn(), submitTemplate: vi.fn(), decideExtra: vi.fn(), addTemplateSection: vi.fn(), startDraft: vi.fn(), latestDraft: vi.fn(), fillBrief: vi.fn(), analysis: vi.fn(), downloadZip: vi.fn(), resources: vi.fn(), addFile: vi.fn(), addText: vi.fn(), addLink: vi.fn(), resourceText: vi.fn(), editResource: vi.fn(), removeResource: vi.fn(),
+  planTemplates: vi.fn(async () => []), startFromTemplate: vi.fn(), saveAsTemplate: vi.fn(), deleteTemplate: vi.fn(),
   downloadUrl: (id: string) => `/dl/${id}`,
 }));
-vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), discoveryApi: api }));
+vi.mock('../admin/components/discovery/discoveryApi', async (orig) => ({ ...(await orig<any>()), discoveryApi: api, planChangesApi: { list: async () => ({ version: 1, pending: [], decided: [], log: [], stale: [] }) } }));
 vi.mock('../lib/toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import DiscoveryPage from '../admin/pages/academy/DiscoveryPage';
@@ -54,6 +55,19 @@ describe('discovery list', () => {
     expect(await screen.findByText('No discoveries yet.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /generate a course with ai/i })).toHaveAttribute('href', '/admin/academy/courses/wizard');
     expect(screen.getByRole('link', { name: /create an empty course/i })).toHaveAttribute('href', '/admin/academy/courses/new');
+  });
+
+  it('starts a plan from a template, with the topic typed above (ST10)', async () => {
+    api.list.mockResolvedValue([]);
+    api.planTemplates.mockResolvedValueOnce([{ id: 'builtin-refresher', name: 'Short refresher', description: 'Four lessons on one change.', builtIn: true, createdBy: null, createdAt: null, modules: 1, lessons: 4, outline: ['What changed'] }] as any);
+    api.startFromTemplate.mockResolvedValue({ id: 'fromtpl' });
+    render(<MemoryRouter initialEntries={['/admin/academy/courses/discovery']}><Routes><Route path="/admin/academy/courses/discovery" element={<DiscoveryPage />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText(/start from a template/i), { target: { value: 'builtin-refresher' } });
+    expect(screen.getByText('Modules: What changed.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/topic or name/i), { target: { value: 'New renewal rules' } });
+    fireEvent.click(screen.getByRole('button', { name: /start from it/i }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin/academy/courses/discovery/fromtpl'));
+    expect(api.startFromTemplate).toHaveBeenCalledWith('builtin-refresher', 'New renewal rules');
   });
 });
 
@@ -334,22 +348,22 @@ describe('discovery workspace', () => {
     expect(screen.getByLabelText('Note 1 text')).toHaveValue('Indemnity and liability.');
   });
 
-  it('previews an imported zip, then applies it', async () => {
+  it('previews an imported zip, then sends it for approval without touching the plan', async () => {
     api.get.mockResolvedValue(session(doc()));
     const preview = { changes: [{ kind: 'changed', area: 'lesson', label: 'Indemnity', detail: 'key points' }, { kind: 'added', area: 'lesson', label: 'Termination' }], issues: [], readiness: { score: 80, ready: true }, baseVersion: 1, fromVersion: 1, newResources: 0, applied: false };
     api.previewImport.mockResolvedValue(preview);
-    api.applyImport.mockResolvedValue({ ...preview, applied: true, version: 2, doc: doc({ notes: [{ id: 'n', title: 'From the zip', text: 'x' }] }) });
+    api.applyImport.mockResolvedValue({ ...preview, applied: false, proposed: 'p1' });
     workspace();
     fireEvent.click(await screen.findByRole('tab', { name: /export and import/i }));
     const zip = new File(['zip'], 'edited.zip', { type: 'application/zip' });
     fireEvent.change(screen.getByLabelText('Choose the zip'), { target: { files: [zip] } });
     expect(await screen.findByText('1 added, 1 changed')).toBeInTheDocument();
     expect(screen.getByText('Termination')).toBeInTheDocument();
-    expect(api.applyImport).not.toHaveBeenCalled();            // nothing is saved before the creator applies
-    fireEvent.click(screen.getByRole('button', { name: /apply 2 changes/i }));
+    expect(api.applyImport).not.toHaveBeenCalled();            // nothing is sent before the creator asks
+    fireEvent.click(screen.getByRole('button', { name: /send 2 changes for approval/i }));
     await waitFor(() => expect(api.applyImport).toHaveBeenCalledWith('d1', zip, 1, false));
     fireEvent.click(screen.getByRole('tab', { name: /notes/i }));
-    expect(await screen.findByLabelText('Note 1 title')).toHaveValue('From the zip');
+    expect(screen.queryByLabelText('Note 1 title')).toBeNull();   // D6: the plan itself did not change
   });
 
   it('shows a removals choice that previews again', async () => {

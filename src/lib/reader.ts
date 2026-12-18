@@ -32,13 +32,46 @@ export function splitChapters(markdown: string): Chapter[] {
 }
 
 // ---- callouts and key terms ------------------------------------------------------------------------------------------------------
-export type CalloutKind = 'idea' | 'tip' | 'warning' | 'example';
+export type CalloutKind = 'idea' | 'tip' | 'warning' | 'example' | 'important';
 const CALLOUT_LABELS: Record<string, { kind: CalloutKind; label: string }> = {
   remember: { kind: 'idea', label: 'Remember' }, 'key idea': { kind: 'idea', label: 'Key idea' }, 'why it matters': { kind: 'idea', label: 'Why it matters' },
   note: { kind: 'idea', label: 'Note' }, tip: { kind: 'tip', label: 'Tip' }, warning: { kind: 'warning', label: 'Watch out' }, caution: { kind: 'warning', label: 'Watch out' },
   'watch out': { kind: 'warning', label: 'Watch out' }, example: { kind: 'example', label: 'Example' }, 'in practice': { kind: 'example', label: 'In practice' },
 };
 const RESERVED = new Set(Object.keys(CALLOUT_LABELS));
+
+/** GitHub-style callouts: a quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (and "did you know"). */
+export const GITHUB_CALLOUTS: Record<string, { kind: CalloutKind; label: string }> = {
+  note: { kind: 'idea', label: 'Note' }, tip: { kind: 'tip', label: 'Tip' }, important: { kind: 'important', label: 'Important' },
+  warning: { kind: 'warning', label: 'Warning' }, caution: { kind: 'warning', label: 'Caution' },
+  example: { kind: 'example', label: 'Example' }, 'did-you-know': { kind: 'tip', label: 'Did you know?' },
+};
+const MARKER = /^\s*\[!([A-Za-z][A-Za-z-]*)\][ \t]*\n?/;
+
+/**
+ * Tidies stored lesson text before it is read or cut into chapters: text saved with its line breaks written out as `\n` is given its real
+ * line breaks back, and the stray tags that came from templates (`<did-you-know>`, a lone "did-you-know") become a callout or disappear,
+ * so nobody reads raw markup. Code blocks are left exactly as they are. Safe to run twice.
+ */
+export function cleanLessonText(raw: string): string {
+  let text = String(raw ?? '');
+  const real = (text.match(/\n/g) || []).length;
+  const escaped = (text.match(/\\n/g) || []).length;
+  if (escaped > 0 && escaped > real) text = text.replace(/\\r\\n|\\n/g, '\n').replace(/\\t/g, '\t');
+  text = text.replace(/\r\n?/g, '\n');
+  const parts = text.split(/(^[ \t]*(?:```|~~~)[\s\S]*?^[ \t]*(?:```|~~~)[ \t]*$)/m);
+  return parts.map((part, i) => {
+    if (i % 2 === 1) return part;
+    return part
+      // <did-you-know>text</did-you-know> becomes a callout; any other made-up tag with a dash is dropped and its text kept
+      .replace(/<(did-you-know|tip|note|important|warning|caution|example)>\s*([\s\S]*?)\s*<\/\1>/gi, (_m, k: string, body: string) => `\n\n${body.split('\n').map(l => `> ${l}`.trimEnd()).reduce((a, l) => `${a}\n${l}`, `> [!${k.toUpperCase()}]`)}\n\n`)
+      .replace(/<\/?[a-z]+(?:-[a-z]+)+(?:\s[^>]*)?\/?>/gi, '')
+      // a line that is only the word "did-you-know" (a template left it behind)
+      .replace(/<p>\s*did-you-know\s*<\/p>/gi, '')
+      .replace(/^[ \t]*(?:<p>\s*)?did-you-know(?:\s*<\/p>)?[ \t]*$/gim, '')
+      .replace(/\n{4,}/g, '\n\n\n');
+  }).join('');
+}
 
 type Node = { type: string; value?: string; children?: Node[]; data?: Record<string, unknown> };
 const plain = (n: Node): string => (n.value ?? '') + (n.children || []).map(plain).join('');
@@ -69,7 +102,14 @@ export function remarkReader() {
       if (child.type === 'blockquote') {
         let kind: CalloutKind = 'idea', label = 'Remember';
         const first = child.children?.[0];
-        if (first?.type === 'paragraph' && first.children?.[0]?.type === 'strong') {
+        const lead = first?.type === 'paragraph' ? first.children?.[0] : undefined;
+        const gh = lead?.type === 'text' && lead.value ? MARKER.exec(lead.value) : null;
+        const ghHit = gh ? GITHUB_CALLOUTS[gh[1].toLowerCase()] : undefined;
+        if (gh && ghHit && lead) {
+          kind = ghHit.kind; label = ghHit.label;
+          lead.value = (lead.value as string).slice(gh[0].length);
+          if (!lead.value && first) first.children = (first.children || []).slice(1);
+        } else if (first?.type === 'paragraph' && first.children?.[0]?.type === 'strong') {
           const name = plain(first.children[0]).replace(/:\s*$/, '').trim().toLowerCase();
           const hit = CALLOUT_LABELS[name];
           if (hit) {

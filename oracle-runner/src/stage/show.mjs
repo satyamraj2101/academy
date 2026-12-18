@@ -1,3 +1,4 @@
+import { applyScene } from './course-rules.mjs';
 // The show, written once: who the characters are, what every kind of scene looks like, and a worked example of each.
 // The scene-by-scene writer puts these in front of the model for every scene, so every video in every course comes out the same way.
 
@@ -71,8 +72,8 @@ export const GOLD = {
 };
 
 // the classroom introduction, the same in every course's first lesson (so the characters are always introduced the same, correct way)
-export function castScene(id = 'cast') {
-  return {
+export function castScene(id = 'cast', rules = null) {
+  const sc = {
     id, mood: 'warm', soomy: { pose: 'point' }, focus: 'screen',
     narration: "Now let us meet your classroom. I am Soomy, your teacher robot, and I will explain every idea step by step. Beside me is Indoo, our small and curious helper. Indoo pops up with a short hint and a happy chirp whenever a word is tricky, and you can press the Ask Indoo AI button to ask anything about the lesson. And here is Lily, a new analyst who is learning just like you. When Lily has a question, it appears in a bubble, and I will always answer it. Now let us begin.",
     card: { type: 'cast', data: { title: 'Meet your classroom', people: [
@@ -83,4 +84,13 @@ export function castScene(id = 'cast') {
     indoo: { say: 'Hi, I am Indoo! Ask me anything.', at: 'Beside me is Indoo' },
     terms: [{ term: 'analyst', meaning: 'A person who studies information to help a team decide.' }], hint: 'You can ask Indoo about any word.',
   };
+  const out = rules ? applyScene(sc, rules).scene : sc;
+  const a = rules?.asker;
+  if (!a || a.name === 'Lily') return out;
+  // the asking character is another person in this course: the classroom introduction says so (name and role only; her place on the card is the third tile)
+  const swap = (t) => String(t).replace(/\bLily\b/g, a.name).replace('a new analyst who is learning', `${/^[aeiou]/i.test(a.role) ? 'an' : 'a'} ${a.role} who is learning`);
+  const deep = (o) => (typeof o === 'string' ? swap(o) : Array.isArray(o) ? o.map(deep) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === 'id' ? v : deep(v)])) : o);
+  const res = deep(out);
+  res.card.data.people = res.card.data.people.map(p => (p.id === 'lily' ? { ...p, name: a.name, role: a.role.slice(0, 30) } : p));
+  return res;      // the classroom introduction follows the course too (no exclamation marks when it forbids them)
 }

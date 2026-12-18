@@ -60,6 +60,9 @@ export function inventedNames(text, sourceText = '') {
   return [...out];
 }
 
+/** Is this an ordinary English word (as written, or in lower case)? */
+export const isWord = (w) => get().correct(w) || get().correct(String(w).toLowerCase());
+
 export const wordsOfText = (t) => new Set((String(t).toLowerCase().match(/[a-z][a-z'-]*[a-z]/g) || []));
 
 /** Spelling problems in a script (narration, everything written on the cards, questions), a few per scene. */

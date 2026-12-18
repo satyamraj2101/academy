@@ -47,8 +47,10 @@ export function PlanPanel({ id, courseId, plan, loading, error, flush, version, 
     if (!preview) return;
     setBusy(true);
     try {
-      await discoveryApi.syncCourse(id, version(), preview.direction, false);
-      toast.success(preview.direction === 'push' ? 'The course now follows the plan' : 'The plan now follows the course');
+      const r = await discoveryApi.syncCourse(id, version(), preview.direction, false);
+      if (preview.direction === 'push') toast.success('The course now follows the plan');
+      else if (r.proposed) { toast.success('Sent for approval', 'The plan is not changed until an admin approves it in the Changes tab.'); window.dispatchEvent(new CustomEvent('plan-changes-updated')); }
+      else toast.success('Nothing to change in the plan');
       setPreview(null); await reload(); await refresh();
     } catch (e) { toast.error(parseError(e).message); } finally { setBusy(false); }
   };

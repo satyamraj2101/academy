@@ -37,6 +37,25 @@ def _account_name() -> str:
             name = ""
     return "".join(ch for ch in name.lower() if ch.isalnum() or ch == "-")[:40]
 
+# Redeploy check 2026-12-16: a harmless edit so a change under oracle-runner/cloud/ starts the automatic deploy to every workspace.
+def _deploy_sha() -> str:
+    """The git commit this deployment was built from, so a check can tell whether a workspace is behind main. The deploy workflow sets
+    DEPLOY_SHA; on a machine it falls back to the checkout's HEAD. Not a secret."""
+    sha = os.environ.get("DEPLOY_SHA", "").strip()
+    if not sha:
+        try:
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(RUNNER), capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception:
+            sha = ""
+    return sha if all(c in "0123456789abcdef" for c in sha) and len(sha) in (7, 40) else ""
+
+
+def _deployed_at() -> str:
+    """When this deployment was made (UTC, to the minute), so the workspaces table can show the last deploy. Not a secret."""
+    import datetime as _dt
+    return os.environ.get("DEPLOYED_AT", "").strip() or _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
 # Rough price of what one scene costs on this container size, for the dry-run estimate (USD per container-second).
 # 2 cores at $0.0000131 per core-second + 4 GiB at $0.00000222 per GiB-second. Check modal.com/pricing; a dry run is only a guide.
 USD_PER_CONTAINER_SECOND = 2 * 0.0000131 + 4 * 0.00000222
@@ -58,9 +77,10 @@ image = (
     )
     .pip_install("fastapi")  # only for the small web endpoint that wakes the worker; late in the image so the heavy layers stay cached
     .add_local_file(RUNNER / "cloud" / "cache_prune.py", "/root/cache_prune.py", copy=True)
+    .add_local_file(RUNNER / "cloud" / "render_plan.py", "/root/render_plan.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
-    .env({"ACADEMY_MODAL_ACCOUNT": _account_name()})  # last, so the heavy layers above stay cached
+    .env({"ACADEMY_MODAL_ACCOUNT": _account_name(), "DEPLOY_SHA": _deploy_sha(), "DEPLOYED_AT": _deployed_at()})  # last, so the heavy layers above stay cached
 )
 
 work = modal.Volume.from_name("academy-work", create_if_missing=True)  # scripts persist here, so a paused run resumes later
@@ -216,22 +236,26 @@ def run_jobs() -> str:
 
 
 # One core: drawing the frames is single-threaded (resvg), so a second core was paid for and never used. Halves the frame-drawing CPU cost.
-@app.function(cpu=1, memory=6144, timeout=1800, max_containers=12, retries=modal.Retries(max_retries=2, initial_delay=2.0))
-def render_stage_frames(timeline_json: str, start: int, end: int) -> bytes:
-    """Draws frames [start, end) of a stage video and returns them as a silent video segment."""
+@app.function(cpu=1, memory=6144, timeout=1800, max_containers=64, retries=modal.Retries(max_retries=2, initial_delay=2.0))      # 64 = render_plan.FRAME_MAX_WORKERS
+def render_stage_frames(timeline_json: str, start: int, end: int) -> tuple:
+    """Draws frames [start, end) of a stage video; returns (the silent video segment, the seconds it took here)."""
+    import time
+    t0 = time.time()
     d = tempfile.mkdtemp()
     with open(os.path.join(d, "timeline.json"), "w") as f:
         f.write(timeline_json)
     seg = os.path.join(d, "seg.mp4")
     _node(["src/stage/steps.mjs", "frames", d, str(start), str(end), seg])
     with open(seg, "rb") as f:
-        return f.read()
+        return f.read(), round(time.time() - t0, 1)
 
 
 def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None) -> dict:
     """The new engine, after the AI step: speak every line on a GPU, draw the frames across many workers, join, and publish."""
     import math
     import time
+
+    import render_plan
 
     # how long each step took, saved with the job result: this is how we see where the minutes of a video go (the voice, the frames, the join ...)
     t_start, marks, outer_step = time.time(), [], step
@@ -255,21 +279,31 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
         req = json.load(f)
     raw = os.path.join(out, "voice", "raw")
     os.makedirs(raw, exist_ok=True)
+    voice_gpus = 0
+    voice_batches = []
     if req["items"]:
         speak = modal.Function.from_name("academy-studio-tts", "speak")
         qa = {"account": os.environ.get("CF_ACCOUNT_ID"), "token": os.environ.get("CF_API_TOKEN")}   # lets the voice step listen to its own lines
-        for r in speak.remote(req["items"], req["refs"], qa):
-            with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
-                f.write(r["wav"])
+        # the lines are dealt out to up to four GPUs, which speak at the same time (one GPU took 9 of the 17 minutes of a render); a short video stays on one
+        groups = render_plan.voice_groups(req["items"])
+        print(f"speaking {len(req['items'])} lines on {len(groups)} GPU{'s' if len(groups) != 1 else ''}")
+        voice_gpus = len(groups)
+        batches = [speak.remote(groups[0], req["refs"], qa)] if len(groups) == 1 else list(speak.starmap([(g, req["refs"], qa) for g in groups]))
+        for batch in batches:
+            if batch and batch[0].get("_batch"):
+                voice_batches.append(batch[0]["_batch"])
+            for r in batch:
+                with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
+                    f.write(r["wav"])
     asm = json.loads(_node(["src/stage/steps.mjs", "assemble", out]).strip().splitlines()[-1])
     step("Drawing the frames")
     frames = asm["frames"]
-    n = min(12, max(1, math.ceil(frames / 90)))
-    per = math.ceil(frames / n)
-    ranges = [(i * per, min(frames, (i + 1) * per)) for i in range(n) if i * per < frames]
+    ranges = render_plan.frame_ranges(frames)          # at most 32 pieces (it was 12): the frames of one video are drawn side by side
     with open(os.path.join(out, "timeline.json")) as f:
         tl_text = f.read()
-    segs = list(render_stage_frames.starmap([(tl_text, a, b) for a, b in ranges], order_outputs=True))
+    results = list(render_stage_frames.starmap([(tl_text, a, b) for a, b in ranges], order_outputs=True))
+    segs = [r[0] for r in results]
+    seg_seconds = sorted(r[1] for r in results)      # how long each piece took: if they are all about as long as each other the pieces are what costs, if not the start of a worker is
     step("Joining the video")
     listing = []
     for i, data in enumerate(segs):
@@ -288,7 +322,8 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     for i, (text, t0) in enumerate(marks):
         timings[text] = round((marks[i + 1][1] if i + 1 < len(marks) else t_end) - t0, 1)
     timings["Total"] = round(t_end - t_start, 1)
-    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings,
+    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges), "voice_batches": voice_batches,
+            "frame_seconds": {"min": seg_seconds[0], "median": seg_seconds[len(seg_seconds) // 2], "max": seg_seconds[-1]} if seg_seconds else None,
             "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
             "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
 
@@ -302,7 +337,7 @@ def _reason(e: Exception) -> str:
 def _run_video_edit(job: dict) -> dict:
     """One video job. Five kinds: 'lesson_script_write' writes a script and saves it as a draft for a person to review (nothing is rendered);
     'lesson_video_render' renders a script a person APPROVED and publishes it; 'lesson_video_edit' is the older one-step path (write, render, publish);
-    'lesson_script_translate' translates the narration into another language for a person to review; 'lesson_voice_render' makes the voice and the
+    'lesson_script_review' reviews a saved script whose review had to wait for the free AI limits; 'lesson_script_translate' translates the narration into another language for a person to review; 'lesson_voice_render' makes the voice and the
     captions of an approved translation and puts them on the existing video (the picture is not made again)."""
     jid, p = job["id"], job["payload"]
     jtype = job.get("type") or "lesson_video_edit"
@@ -330,6 +365,15 @@ def _run_video_edit(job: dict) -> dict:
                 return {"job": jid, "ok": True, "deferred": True}
             with open(result_file, "w") as f:
                 json.dump({"draftId": p.get("draftId"), "lessonId": p["lessonId"], "scenes": info.get("scenes"), "minutes": info.get("minutes"), "ai": info.get("ai"), "revised": info.get("revised")}, f)
+            _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
+            return {"job": jid, "ok": True}
+        if jtype == "lesson_script_review":
+            step("Reviewing the saved script")
+            info = json.loads(_node(["src/cloud/video-edit.mjs", "review-script", job_file]).strip().splitlines()[-1])
+            if info.get("deferred"):  # the free reviewers are used up again: the job was put back in the queue for the next reset
+                return {"job": jid, "ok": True, "deferred": True}
+            with open(result_file, "w") as f:
+                json.dump({**info, "lessonId": p.get("lessonId")}, f)
             _node(["src/cloud/video-edit.mjs", "finish", jid, "done", result_file])
             return {"job": jid, "ok": True}
         if jtype == "lesson_script_translate":
@@ -409,7 +453,7 @@ def _claimable_types() -> list:
             return True
         except Exception:
             return False
-    types = ["lesson_script_write", "lesson_script_translate"]               # these only need the AI, not a GPU
+    types = ["lesson_script_write", "lesson_script_translate", "lesson_script_review"]               # these only need the AI, not a GPU
     if has("academy-studio-tts", "speak"):
         types += ["lesson_video_render", "lesson_video_edit"]
     else:
@@ -464,6 +508,11 @@ def web():
         drain_video_jobs.spawn()
         run_jobs.spawn()
         return {"started": True}
+
+    @api.get("/version")
+    def version():
+        """Which commit and account this worker was deployed from. No secrets."""
+        return {"sha": os.environ.get("DEPLOY_SHA", ""), "account": os.environ.get("ACADEMY_MODAL_ACCOUNT", ""), "deployedAt": os.environ.get("DEPLOYED_AT", "")}
 
     return api
 

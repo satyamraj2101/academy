@@ -2,14 +2,20 @@
 //   renderCard(card, st) -> SVG content for one 1920x1080 screen
 //   st.r(id)   progress 0..1 of an item's appearance (items without their own cue appear with the card)
 //   st.focus   id of the item being talked about right now (highlighted)
-import { C, COLOR, T, R, glass, fx, ICONS, frame, esc } from './theme.mjs';
+// Every card follows one look: a heading with a small label that says what kind of screen it is, glass panels, one accent colour per idea,
+// numbered badges, and the item being talked about lifted and lit while the others step back, so the student always knows where to look.
+import { C, COLOR, T, R, glass, fx, ICONS, frame, esc, heading, bulb, tick, flagIcon } from './theme.mjs';
 import { lilyInner } from './lily.mjs';
 import { lockup } from '../video/brand.mjs';
-import { fitLine, fitParagraph, collectOverflows } from './measure.mjs';
+import { fitLine, fitParagraph, collectOverflows, textWidth } from './measure.mjs';
 import { S, sheet, greek, signature, contractPage, P, pageH, SERIF } from './paper.mjs';
 
 // text that is made to fit its box: it shrinks a little, and if it still does not fit the overflow is reported (see overflowsOfScene)
 const TF = (x, y, s, size, o = {}) => { const f = fitLine(s, size, o.w ?? 400, o.maxW, o.min ?? 0.78); return T(x, y, f.text, f.size, o); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad2 = (n) => String(n).padStart(2, '0');
+// an icon drawn smaller, for badges
+const icon = (name, cx, cy, k = 0.62) => `<g transform="translate(${cx} ${cy}) scale(${k}) translate(${-cx} ${-cy})">${(ICONS[name] || ICONS.doc)(cx, cy)}</g>`;
 
 const hook = (d, st) => {
   // a contract page, tilted a little on the desk: serif title, a rule, faint ordinary wording with two highlighter marks, a signature
@@ -27,8 +33,10 @@ const hook = (d, st) => {
   // the welcome: the SpotCLM logo, large, and who is speaking
   const welcome = `${lockup(96, 132, 2.1, { dark: true, id: 'lkWel' })}${T(660, 236, 'Academy', 58, { w: 600, fill: C.sky })}${T(100, 318, "Hello, I'm Soomy, your instructor", 34, { fill: C.soft })}`;
   const learn = (d.learn || []).slice(0, 3);
-  const learnSvg = learn.length ? T(100, 744, 'IN THIS LESSON', 24, { w: 700, fill: C.sky, ls: 4 }) + learn.map((t, i) => fx(st.r('l' + (i + 1)),
-    `<circle cx="120" cy="${796 + i * 58}" r="15" fill="${C.sky}" fill-opacity="0.22" stroke="${C.sky}" stroke-width="2"/><path d="M112 ${797 + i * 58} l6 7 l12 -14" fill="none" stroke="${C.sky}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>${TF(152, 806 + i * 58, t, 38, { w: 600, maxW: 860 })}`, { dx: -20 })).join('') : '';
+  // the lesson's agenda: numbered, so the student can follow "first, then, finally"
+  const learnSvg = learn.length ? T(100, 744, 'IN THIS LESSON', 24, { w: 700, fill: C.sky, ls: 4 }) + `<line x1="372" y1="736" x2="940" y2="736" stroke="${C.sky}" stroke-opacity="0.25" stroke-width="2"/>`
+    + learn.map((t, i) => fx(st.r('l' + (i + 1)),
+      `<circle cx="120" cy="${794 + i * 58}" r="19" fill="url(#active)" stroke="${C.sky}" stroke-width="2"/>${T(120, 802 + i * 58, String(i + 1), 21, { w: 800, anchor: 'middle' })}${TF(156, 806 + i * 58, t, 38, { w: 600, maxW: 860 })}`, { dx: -20 })).join('') : '';
   return frame(`
   <circle cx="1330" cy="560" r="400" fill="none" stroke="${C.sky}" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="6 14"/>
   <circle cx="1330" cy="560" r="320" fill="none" stroke="${C.sky}" stroke-opacity="0.12" stroke-width="2"/>
@@ -38,75 +46,145 @@ const hook = (d, st) => {
   ${fx(st.r('paper'), d.imageUri ? photo : paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
 };
 
+// A process as a connected flow: numbered panels joined by arrows, a rail under them that fills as Soomy moves along, and a detail strip for the
+// step being explained. Steps already explained get a green tick; steps still to come step back, so the eye stays on the current one.
+const RECAP = /remember|recap|summary|summing up|key points|takeaway|in short/i;
 const steps = (d, st) => {
-  const panels = d.panels || [];
+  const panels = d.panels || [], n = Math.max(1, panels.length), recap = RECAP.test(String(d.title || ''));
   const focusId = st.focus && st.r(st.focus) > 0.2 ? st.focus : null;     // the detail strip waits for its card
-  const pw = (1728 - (panels.length - 1) * 32) / panels.length;
+  const fi = panels.findIndex(p => p.id === focusId);
+  const gap = 40, pw = (1728 - (n - 1) * gap) / n, X = (i) => 96 + i * (pw + gap), CX = (i) => X(i) + pw / 2;
+  const word = recap ? 'POINT' : 'STEP';
   const cards = panels.map((p, i) => {
-    const x = 96 + i * (pw + 32), on = p.id === focusId, y = on ? 290 : 310;
-    return fx(st.r(p.id), `<g ${on ? 'filter="url(#shadow)"' : ''}>
-      ${R(x, y, pw, 330, 34, on ? 'url(#active)' : 'url(#glass)', `stroke="${on ? C.sky : '#FFFFFF'}" stroke-opacity="${on ? 0.95 : 0.16}" stroke-width="${on ? 3 : 2}"`)}
-      <circle cx="${x + 78}" cy="${y + 86}" r="46" fill="${C.sky}" fill-opacity="${on ? 0.28 : 0.14}" stroke="${C.sky}" stroke-opacity="0.6" stroke-width="2"/>${(ICONS[p.icon] || ICONS.doc)(x + 78, y + 86)}
-      ${T(x + pw - 36, y + 62, '0' + (i + 1), 24, { w: 700, fill: on ? '#FFFFFF' : C.mute, anchor: 'end', op: 0.8 })}
-      ${TF(x + 36, y + 206, p.name, p.name.length > 11 ? 40 : 46, { w: 700, maxW: pw - 72 })}
-      ${TF(x + 36, y + 256, p.l1 || '', 30, { fill: on ? '#E4EEFF' : C.mute, maxW: pw - 72 })}${TF(x + 36, y + 296, p.l2 || '', 30, { fill: on ? '#E4EEFF' : C.mute, maxW: pw - 72 })}</g>`, { dy: 26 });
+    const x = X(i), on = i === fi, done = fi >= 0 && i < fi, later = fi >= 0 && i > fi, y = on ? 282 : 300;
+    const txt = on ? '#E4EEFF' : C.soft;
+    const corner = done ? tick(x + pw - 46, y + 52, 17) : T(x + pw - 30, y + 62, pad2(i + 1), 26, { w: 800, fill: on ? '#FFFFFF' : C.mute, anchor: 'end', op: on ? 1 : 0.8 });
+    return fx(st.r(p.id), `<g${on ? ' filter="url(#shadow)"' : ''}${later ? ' opacity="0.6"' : ''}>
+      ${R(x, y, pw, 320, 30, on ? 'url(#active)' : 'url(#glass)', `stroke="${on ? C.sky : done ? C.green : '#FFFFFF'}" stroke-opacity="${on ? 0.95 : done ? 0.5 : 0.16}" stroke-width="${on ? 3 : 2}"`)}
+      ${on ? R(x + 36, y - 1, pw - 72, 6, 3, C.sky, 'filter="url(#glow)"') : ''}
+      <circle cx="${x + 72}" cy="${y + 78}" r="42" fill="${C.sky}" fill-opacity="${on ? 0.3 : 0.14}" stroke="${C.sky}" stroke-opacity="0.6" stroke-width="2"/>${(ICONS[p.icon] || ICONS.doc)(x + 72, y + 78)}
+      ${corner}${T(x + 32, y + 168, `${word} ${i + 1}`, 20, { w: 700, fill: on ? C.ice : done ? C.green : C.sky, ls: 3 })}
+      ${TF(x + 32, y + 220, p.name, p.name.length > 11 ? 40 : 46, { w: 700, maxW: pw - 64 })}
+      ${TF(x + 32, y + 264, p.l1 || '', 28, { fill: txt, maxW: pw - 64 })}${TF(x + 32, y + 302, p.l2 || '', 28, { fill: txt, maxW: pw - 64 })}</g>`, { dy: 26 });
   }).join('');
-  const nodes = panels.map((p, i) => { const on = p.id === focusId; return `<circle cx="${96 + i * (pw + 32) + pw / 2}" cy="690" r="${on ? 15 : 11}" fill="${on ? C.sky : '#0A255C'}" stroke="${C.sky}" stroke-width="3" ${on ? 'filter="url(#glow)"' : ''}/>`; }).join('');
+  // an arrow in each gap, once the step after it is on screen (a recap is a list, not a sequence, so it has none)
+  const arrows = recap ? '' : panels.slice(1).map((p, i) => { const cx = X(i) + pw + gap / 2, cy = 460;
+    return fx(st.r(p.id), `<circle cx="${cx}" cy="${cy}" r="21" fill="#0A255C" stroke="${C.sky}" stroke-opacity="0.8" stroke-width="2.5"/><path d="M${cx - 5} ${cy - 9} l9 9 l-9 9" fill="none" stroke="${C.sky}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`, { dx: -12, dy: 0 }); }).join('');
+  // the rail: a track under the panels, filled up to the step being explained, with a numbered node for each step
+  const railY = 674;
+  const rail = `<line x1="${CX(0)}" y1="${railY}" x2="${CX(n - 1)}" y2="${railY}" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6" stroke-linecap="round"/>`
+    + (fi > 0 ? `<line x1="${CX(0)}" y1="${railY}" x2="${CX(fi)}" y2="${railY}" stroke="${C.sky}" stroke-width="6" stroke-linecap="round" filter="url(#glow)"/>` : '');
+  const nodes = panels.map((p, i) => {
+    const on = i === fi, done = fi >= 0 && i < fi, cx = CX(i);
+    const dot = on ? `<circle cx="${cx}" cy="${railY}" r="32" fill="none" stroke="${C.sky}" stroke-opacity="0.35" stroke-width="2"/><circle cx="${cx}" cy="${railY}" r="22" fill="${C.sky}" filter="url(#glow)"/>`
+      : done ? `<circle cx="${cx}" cy="${railY}" r="17" fill="${C.sky}"/>` : `<circle cx="${cx}" cy="${railY}" r="17" fill="#0A255C" stroke="${C.sky}" stroke-width="3"/>`;
+    return fx(st.r(p.id), dot + T(cx, railY + (on ? 8 : 7), String(i + 1), on ? 22 : 19, { w: 800, anchor: 'middle', fill: on || done ? C.navy : C.sky }), { dy: 0 });
+  }).join('');
   const dt = d.details?.[focusId];
-  const detail = dt ? `${glass(96, 744, 1728, 236, 38, C.sky, 0.3)}
-    ${TF(150, 806, dt.label, 26, { w: 700, fill: C.sky, maxW: 780 })}${TF(150, 872, dt.h1, 52, { w: 700, maxW: 780 })}${TF(150, 932, dt.h2 || '', 52, { w: 700, maxW: 780 })}
-    ${dt.example ? R(960, 774, 810, 196, 28, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + TF(996, 816, dt.example.label, 22, { w: 600, fill: C.mute, maxW: 740 }) + TF(996, 868, dt.example.l1, 31, { fill: '#E8F0FF', maxW: 740 }) + TF(996, 910, dt.example.l2 || '', 31, { fill: '#E8F0FF', maxW: 740 }) + (dt.tip ? TF(996, 950, dt.tip, 24, { w: 600, fill: C.sky, maxW: 740 }) : '') : ''}` : '';
+  const detail = dt ? `${glass(96, 734, 1728, 246, 36, C.sky, 0.32)}${R(96, 766, 6, 182, 3, C.sky)}
+    <circle cx="170" cy="798" r="32" fill="url(#active)" stroke="${C.sky}" stroke-width="2"/>${T(170, 808, pad2(fi + 1), 26, { w: 800, anchor: 'middle' })}
+    ${TF(218, 808, dt.label, 26, { w: 700, fill: C.sky, maxW: 700 })}${TF(150, 880, dt.h1, 50, { w: 700, maxW: 780 })}${TF(150, 940, dt.h2 || '', 50, { w: 700, maxW: 780 })}
+    ${dt.example ? R(960, 760, 830, 194, 26, '#FFFFFF', 'fill-opacity="0.07" stroke="#5BC8F5" stroke-opacity="0.3" stroke-width="2"') + R(960, 788, 5, 138, 2.5, C.sky, 'fill-opacity="0.7"')
+      + TF(996, 804, dt.example.label, 22, { w: 600, fill: C.mute, maxW: 760 }) + TF(996, 854, dt.example.l1, 31, { fill: '#E8F0FF', maxW: 760 }) + TF(996, 896, dt.example.l2 || '', 31, { fill: '#E8F0FF', maxW: 760 })
+      + (dt.tip ? bulb(1008, 924) + TF(1032, 940, dt.tip, 24, { w: 600, fill: C.amber, maxW: 730 }) : '') : ''}` : '';
   return frame(`
-  ${fx(st.r('title'), TF(96, 215, d.title, 84, { w: 800, maxW: 1500 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
-  ${cards}<line x1="300" y1="690" x2="1620" y2="690" stroke="url(#beam)" stroke-width="4"/>${nodes}${detail}`, d);
+  ${fx(st.r('title'), heading(d.title, { kind: `${panels.length} ${recap ? 'KEY POINTS' : 'STEPS'}` }))}
+  ${cards}${arrows}${rail}${nodes}${detail}`, d);
 };
 
+// A contract page with a callout per clause: numbered badges that match the clause numbers, and the clause being talked about lit while the others dim.
 const anatomy = (d, st) => {
   const blocks = d.blocks || [];
   const pg = contractPage(d, st, { x: 146, y: 168, w: 620 });            // a real contract page; each block is a clause, with a tab on the page edge
+  const anyFocus = blocks.some(b => b.id === st.focus);
   const calls = blocks.map((b, i) => {
-    const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, a = pg.anchors[b.id] || { x: 786, y: 560 }, mid = a.y;
-    return fx(st.r(b.id), `<path d="M${a.x + 10} ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="3" stroke-opacity="0.9"/><circle cx="${a.x + 10}" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
-      ${glass(1010, cy, 814, 156, 30, col, st.focus === b.id ? 0.95 : 0.55)}${R(1010, cy + 28, 8, 100, 4, col)}
-      ${TF(1052, cy + 66, b.title, 46, { w: 700, maxW: b.chip ? 420 : 740 })}${TF(1052, cy + 110, b.sub, 29, { fill: C.soft, maxW: b.chip ? 420 : 740 })}
-      ${b.chip ? R(1500, cy + 54, 290, 48, 24, col, 'fill-opacity="0.2" stroke-opacity="0.7" stroke-width="2"') + TF(1645, cy + 86, b.chip, 22, { w: 600, anchor: 'middle', maxW: 250 }) : ''}`, { dx: 40, dy: 0 });
+    const cy = 192 + i * 190, col = COLOR[b.color] || C.sky, a = pg.anchors[b.id] || { x: 786, y: 560 }, mid = a.y, on = st.focus === b.id, dim = anyFocus && !on;
+    const no = String(b.no || i + 1), tw = b.chip ? 390 : 670;
+    return fx(st.r(b.id), `<g${dim ? ' opacity="0.55"' : ''}${on ? ' filter="url(#shadow)"' : ''}><path d="M${a.x + 10} ${mid} C 900 ${mid}, 900 ${cy + 78}, 1000 ${cy + 78}" fill="none" stroke="${col}" stroke-width="${on ? 4 : 3}" stroke-opacity="0.9"/><circle cx="${a.x + 10}" cy="${mid}" r="7" fill="${col}"/><circle cx="1000" cy="${cy + 78}" r="7" fill="${col}"/>
+      ${glass(1010, cy, 814, 156, 30, col, on ? 0.95 : 0.5)}${on ? R(1010, cy, 814, 156, 30, col, 'fill-opacity="0.14"') : ''}
+      <circle cx="1070" cy="${cy + 78}" r="30" fill="${col}" fill-opacity="${on ? 1 : 0.2}" stroke="${col}" stroke-width="2"/>${T(1070, cy + 87, no, no.length > 2 ? 19 : 25, { w: 800, anchor: 'middle', fill: on ? C.navy : '#FFFFFF' })}
+      ${TF(1122, cy + 68, b.title, 44, { w: 700, maxW: tw })}${TF(1122, cy + 110, b.sub, 28, { fill: C.soft, maxW: tw })}
+      ${b.chip ? R(1530, cy + 54, 270, 48, 24, col, 'fill-opacity="0.2" stroke-opacity="0.7" stroke-width="2"') + TF(1665, cy + 86, b.chip, 22, { w: 600, anchor: 'middle', maxW: 236 }) : ''}</g>`, { dx: 40, dy: 0 });
   }).join('');
   return frame(`${pg.svg}${calls}`, d);
 };
 
+/**
+ * Puts each timeline marker's label card above or below the track, as the script asks where there is room, and otherwise in the row where it has to
+ * move least, so that no two cards overlap. Sets o.row ('above' | 'below') and o.left on each { x, w, m }; returns the list.
+ */
+export function placeMarkers(ms) {
+  const rows = { above: [], below: [] };
+  for (const o of [...ms].sort((a, b) => a.x - b.x)) {
+    const want = clamp(o.x - o.w / 2, 96, 1824 - o.w);
+    const at = (row) => Math.max(want, ...rows[row].map(p => p.left + p.w + 14));      // cards are placed left to right, so only the last one can be in the way
+    const pref = o.m.below ? 'below' : 'above', other = pref === 'above' ? 'below' : 'above';
+    o.row = at(other) - want < at(pref) - want ? other : pref;
+    o.left = Math.min(at(o.row), 1824 - o.w);
+    rows[o.row].push(o);
+  }
+  return ms;
+}
+
+// Time along a line: phases as tinted bands, a track with day ticks that fills as Soomy moves forward, each moment as a small label card on a stem
+// (placed above or below the track so no two overlap), and the numbers that matter as tiles underneath.
 const timeline = (d, st) => {
-  const X = (f) => 160 + f * 1600;
-  const zones = (d.zones || []).map(z => R(X(z.from), 380, X(z.to) - X(z.from), 260, 30, COLOR[z.color] || C.sky, 'fill-opacity="0.14"') + TF((X(z.from) + X(z.to)) / 2, 612, z.label, 28, { w: 600, fill: COLOR[z.color] || C.sky, anchor: 'middle', maxW: Math.max(120, X(z.to) - X(z.from) - 30) })).join('');
-  const marks = (d.markers || []).map(m => {
-    const x = X(m.x), col = COLOR[m.color] || C.sky;
-    const flag = m.flag ? `<path d="M${x} 510 v-96" stroke="${col}" stroke-width="4"/><path d="M${x} 414 h88 l-18 24 l18 24 h-88z" fill="${col}"/>` : '';
-    const lock = m.lock ? `<rect x="${x - 14}" y="496" width="28" height="22" rx="5" fill="#FFFFFF"/><path d="M${x - 8} 496 v-7 a8 8 0 0 1 16 0 v7" fill="none" stroke="#FFFFFF" stroke-width="4"/>` : '';
-    const above = !m.below;
-    return fx(st.r(m.id), `${flag}<circle cx="${x}" cy="510" r="16" fill="${col}" filter="url(#glow)"/>${lock}
-      ${above ? TF(x, 458, m.label, 26, { w: 700, anchor: 'middle', fill: m.flag ? C.amber : '#FFFFFF', maxW: 320 }) + TF(x, 424, m.date || '', 24, { fill: C.mute, anchor: 'middle', maxW: 320 }) : TF(x, 560, m.label, 26, { w: 700, fill: col, anchor: 'middle', maxW: 320 }) + TF(x, 596, m.date || '', 24, { fill: C.mute, anchor: 'middle', maxW: 320 })}`, { dy: 12 });
+  const X = (f) => 160 + clamp(Number(f) || 0, 0, 1) * 1600, TY = 540;
+  const zones = (d.zones || []).map(z => { const c = COLOR[z.color] || C.sky, x0 = X(z.from), x1 = X(z.to);
+    return R(x0 + 3, 350, x1 - x0 - 6, 326, 26, c, 'fill-opacity="0.08"') + R(x0 + 3, TY - 8, x1 - x0 - 6, 16, 8, c, 'fill-opacity="0.32"')
+      + TF(x0 + 26, 384, z.label, 23, { w: 700, fill: c, maxW: Math.max(90, x1 - x0 - 52) }); }).join('');
+  const ticks = Array.from({ length: 21 }, (_, k) => `<line x1="${X(k / 20)}" y1="${TY + 16}" x2="${X(k / 20)}" y2="${TY + (k % 5 === 0 ? 30 : 23)}" stroke="#FFFFFF" stroke-opacity="${k % 5 === 0 ? 0.35 : 0.2}" stroke-width="2"/>`).join('');
+  const ms = (d.markers || []).map(m => {
+    const col = COLOR[m.color] || C.sky, lw = textWidth(String(m.label || ''), 26, 700), dw = m.date ? textWidth(String(m.date), 21, 500) : 0;
+    return { m, col, x: X(m.x), w: Math.round(Math.min(340, Math.max(lw, dw) + 48 + (m.flag ? 30 : 0))) };
+  });
+  placeMarkers(ms);
+  let fill = 160;
+  const marks = ms.map(o => {
+    const { m, col, x, w, left } = o, above = o.row === 'above', h = m.date ? 84 : 58, top = above ? TY - 38 - h : TY + 42, r = st.r(m.id);
+    fill = Math.max(fill, 160 + (x - 160) * r);
+    const tx = left + 24 + (m.flag ? 30 : 0), tw = w - 48 - (m.flag ? 30 : 0);
+    // the stem runs straight up (or down) to the card; a card moved aside to make room is reached with a bend
+    const edge = above ? top + h : top, ex = clamp(x, left + 22, left + w - 22), knee = above ? edge + 14 : edge - 14, from = above ? TY - 18 : TY + 18;
+    const stem = `<path d="M${x} ${from} V${knee} H${ex} V${edge}" fill="none" stroke="${col}" stroke-opacity="0.75" stroke-width="3" stroke-linejoin="round"/>`;
+    const box = R(left, top, w, h, 16, m.flag ? col : '#0A255C', m.flag ? `fill-opacity="0.22" stroke="${col}" stroke-width="2.5"` : `fill-opacity="0.78" stroke="${col}" stroke-opacity="0.6" stroke-width="2"`);
+    const words = (m.date ? T(tx, top + 32, m.date, 21, { w: 500, fill: C.mute }) : '') + TF(tx, top + (m.date ? 66 : 38), m.label, 26, { w: 700, maxW: tw });
+    const lock = m.lock ? `<rect x="${x - 14}" y="${TY - 14}" width="28" height="22" rx="5" fill="#FFFFFF"/><path d="M${x - 8} ${TY - 14} v-7 a8 8 0 0 1 16 0 v7" fill="none" stroke="#FFFFFF" stroke-width="4"/>` : '';
+    return fx(r, `${stem}<circle cx="${x}" cy="${TY}" r="24" fill="${col}" fill-opacity="0.18"/><circle cx="${x}" cy="${TY}" r="14" fill="${col}" filter="url(#glow)"/>${lock}${box}${m.flag ? flagIcon(left + 22, top + h / 2 - 10, col) : ''}${words}`, { dy: above ? 12 : -12 });
   }).join('');
-  const br = d.bracket ? fx(st.r('bracket'), `<path d="M${X(d.bracket.from) + 6} 662 h${X(d.bracket.to) - X(d.bracket.from) - 12}" stroke="${C.amber}" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>${T((X(d.bracket.from) + X(d.bracket.to)) / 2, 700, d.bracket.label, 26, { w: 600, fill: C.amber, anchor: 'middle' })}`) : '';
-  const n = (d.stats || []).length || 1, sw = (1728 - (n - 1) * 24) / n;
-  const stats = (d.stats || []).map((s, i) => {
-    const x = 96 + i * (sw + 24), col = COLOR[s.color] || '#FFFFFF';
-    return fx(st.r(s.id), `<g ${s.hot ? 'filter="url(#shadow)"' : ''}>${glass(x, 760, sw, 220, 34, col, s.hot ? 0.9 : 0.35)}${s.hot ? R(x, 760, sw, 220, 34, col, 'fill-opacity="0.12"') : ''}
-      ${TF(x + 40, 872, s.big, n > 3 ? 84 : 100, { w: 800, fill: s.hot ? col : '#FFFFFF', maxW: sw - 80 })}${TF(x + 42, 930, s.label, 30, { fill: C.soft, maxW: sw - 84 })}</g>`, { dy: 24 });
+  const track = `<line x1="160" y1="${TY}" x2="1760" y2="${TY}" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="6" stroke-linecap="round"/>`
+    + (fill > 166 ? `<line x1="160" y1="${TY}" x2="${fill.toFixed(1)}" y2="${TY}" stroke="${C.sky}" stroke-width="6" stroke-linecap="round" filter="url(#glow)"/>` : '');
+  const br = d.bracket ? (() => { const x0 = X(d.bracket.from), x1 = X(d.bracket.to);
+    return fx(st.r('bracket'), `<path d="M${x0 + 6} 686 v10 h${x1 - x0 - 12} v-10" fill="none" stroke="${C.amber}" stroke-width="3" stroke-linejoin="round"/>${TF((x0 + x1) / 2, 730, d.bracket.label, 26, { w: 600, fill: C.amber, anchor: 'middle', maxW: Math.max(260, x1 - x0) })}`); })() : '';
+  const stats = d.stats || [], n = stats.length || 1, sw = Math.min(600, (1728 - (n - 1) * 24) / n), sx0 = 96 + (1728 - (n * sw + (n - 1) * 24)) / 2;
+  const tiles = stats.map((s, i) => {
+    const x = sx0 + i * (sw + 24), col = COLOR[s.color] || C.sky;
+    return fx(st.r(s.id), `<g${s.hot ? ' filter="url(#shadow)"' : ''}>${glass(x, 752, sw, 228, 32, col, s.hot ? 0.9 : 0.35)}${s.hot ? R(x, 752, sw, 228, 32, col, 'fill-opacity="0.12"') : ''}${R(x, 784, 6, 164, 3, col)}
+      ${TF(x + 44, 870, s.big, n > 3 ? 84 : 96, { w: 800, fill: s.hot ? col : '#FFFFFF', maxW: sw - 80 })}${TF(x + 46, 928, s.label, 29, { fill: C.soft, maxW: sw - 84 })}</g>`, { dy: 24 });
   }).join('');
   return frame(`
-  ${fx(st.r('title'), TF(96, 215, d.title, 84, { w: 800, maxW: 1500 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"') + (d.subtitle ? TF(100, 300, d.subtitle, 34, { fill: C.soft, maxW: 1500 }) : ''))}
-  ${zones}<line x1="160" y1="510" x2="1760" y2="510" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="6" stroke-linecap="round"/>${marks}${br}${stats}`, d);
+  ${fx(st.r('title'), heading(d.title, { kind: 'TIMELINE', sub: d.subtitle }))}
+  ${zones}${track}${ticks}${marks}${br}${tiles}`, d);
 };
 
 const story = (d, st) => {
   const rows = d.paper?.rows || [];
   // the page rises from the bottom of the area: only its top part is seen, as a document lying on the desk
-  let ry = 580;
-  const rowSvg = rows.map((r, i) => {
+  let ry = 584;
+  const placed = rows.map(r => {
     const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 600 : 740, 2, SERIF), lh = Math.round(p.size * 1.4), bh = 26 + p.lines.length * lh + 14;
-    const y = ry; ry += bh + 78;
-    return fx(st.r(r.id), `${R(934, y - 6, 814, bh + 12, 0, P.page)}${R(938, y, 806, bh, 5, col, 'fill-opacity="0.32"')}${R(938, y, 6, bh, 3, col)}${p.lines.map((l, k) => S(956, y + 12 + p.size + k * lh, l, p.size)).join('')}
-      ${r.chip ? R(1604, y + (bh - 40) / 2, 124, 40, 20, col, 'fill-opacity="0.95"') + T(1666, y + (bh - 40) / 2 + 28, r.chip, 20, { w: 700, fill: P.ink, anchor: 'middle' }) : ''}`, { dy: 14 });
-  }).join('');
+    const y = ry; ry += bh + 26;
+    return { r, col, p, lh, bh, y };
+  });
+  const rowSvg = placed.map(({ r, col, p, lh, bh, y }) => fx(st.r(r.id), `${R(938, y, 806, bh, 5, col, 'fill-opacity="0.32"')}${R(938, y, 6, bh, 3, col)}${p.lines.map((l, k) => S(956, y + 12 + p.size + k * lh, l, p.size)).join('')}
+      ${r.chip ? R(1604, y + (bh - 40) / 2, 124, 40, 20, col, 'fill-opacity="0.95"') + T(1666, y + (bh - 40) / 2 + 28, r.chip, 20, { w: 700, fill: P.ink, anchor: 'middle' }) : ''}`, { dy: 14 })).join('');
+  // the ordinary wording of the page, only in whole lines in the space the rows leave free, so no line is half hidden behind a row or the screen edge
+  const GL = 27, bottom = 962;
+  const spans = [];
+  let from = 584;
+  for (const o of placed) { spans.push([from, o.y]); from = o.y + o.bh; }
+  spans.push([from, bottom + 40]);
+  const filler = spans.map(([a, b], k) => { const y0 = a + 40, n = Math.floor((Math.min(b - 22, bottom) - y0) / GL) + 1; return n >= 1 ? greek(950, y0, 780, n, 19, { op: 0.38, seed: k + 1 }).svg : ''; }).join('');
   const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
   const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
   const ring = sp > 0.02 ? `<rect x="88" y="142" width="716" height="836" rx="46" fill="none" stroke="${C.sky}" stroke-width="${(4 + 5 * la).toFixed(1)}" stroke-opacity="${(0.35 + 0.65 * sp).toFixed(2)}" filter="url(#glow)"/>` : '';
@@ -116,21 +194,24 @@ const story = (d, st) => {
   return frame(`
   <circle cx="446" cy="560" r="340" fill="${C.sky}" fill-opacity="0.10"/>
   ${glass(96, 150, 700, 820, 40, C.sky, 0.35)}
-  ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile')}</g></g>
-  ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, 'Lily · CLM analyst', 26, { w: 600 })}${bars}
-  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
+  ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile', st.asker?.look)}</g></g>
+  ${R(150, 880, 330, 56, 28, C.navy, 'stroke="#5BC8F5" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, `${st.asker?.name || 'Lily'} · ${st.asker?.role || 'CLM analyst'}`, 26, { w: 600 })}${bars}
+  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF"/>${R(850, 170, 974, bh, 40, '#FFFFFF')}</g>${R(850, 194, 8, bh - 48, 4, C.sky)}${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
   <clipPath id="stpage"><rect x="850" y="430" width="974" height="540"/></clipPath>
   <g clip-path="url(#stpage)">${sheet(907, 452, 860, pageH(860))}
     ${S(1337, 508, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 28, { w: 600, anchor: 'middle', ls: 2 })}${d.paper?.date ? S(1337, 540, d.paper.date, 21, { anchor: 'middle', i: true, fill: P.soft }) : ''}
-    <line x1="947" y1="556" x2="1727" y2="556" stroke="${P.rule}" stroke-width="2"/>${greek(950, 600, 780, 9, 20, { op: 0.42, seed: 1 }).svg}${rowSvg}</g>`, d);
+    <line x1="947" y1="556" x2="1727" y2="556" stroke="${P.rule}" stroke-width="2"/>${filler}${rowSvg}</g>`, d);
 };
 
 // A question scene. The video says only "Quiz time" and waits; the question, the options and the answer are drawn by the player from the lesson's data
 // (so they can be edited later without making the video again). Nothing here depends on, or gives away, the answer.
 const quiz = (d, st) => {
   const left = 1 - (st.quiz?.think || 0), C0 = 2 * Math.PI * 150;
+  const dial = Array.from({ length: 60 }, (_, k) => { const a = (k / 60) * 2 * Math.PI, r0 = k % 5 === 0 ? 176 : 182, r1 = 192;
+    return `<line x1="${(960 + r0 * Math.sin(a)).toFixed(1)}" y1="${(470 - r0 * Math.cos(a)).toFixed(1)}" x2="${(960 + r1 * Math.sin(a)).toFixed(1)}" y2="${(470 - r1 * Math.cos(a)).toFixed(1)}" stroke="#FFFFFF" stroke-opacity="${k % 5 === 0 ? 0.4 : 0.18}" stroke-width="3"/>`; }).join('');
   return frame(`
-  ${fx(st.r('title'), `<circle cx="960" cy="470" r="230" fill="${C.sky}" fill-opacity="0.07"/>
+  ${fx(st.r('title'), `${R(840, 150, 240, 48, 24, C.amber, 'fill-opacity="0.18" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"')}${T(960, 182, 'QUICK CHECK', 22, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 })}
+    <circle cx="960" cy="470" r="230" fill="${C.sky}" fill-opacity="0.07"/>${dial}
     <circle cx="960" cy="470" r="150" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="14"/>
     <circle cx="960" cy="470" r="150" fill="none" stroke="${C.amber}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C0 * Math.max(0.02, left)).toFixed(1)} ${C0.toFixed(1)}" transform="rotate(-90 960 470)" filter="url(#glow)"/>
     ${T(960, 520, '?', 150, { w: 800, fill: C.amber, anchor: 'middle' })}
@@ -139,22 +220,35 @@ const quiz = (d, st) => {
 };
 
 // A key idea: the term, its plain-words meaning, an example and why it matters. Used whenever Soomy defines something.
-const wrap = (text, cpl) => { const out = []; let cur = ''; for (const w of String(text || '').split(' ')) { if (cur && (cur + ' ' + w).length > cpl) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) out.push(cur); return out; };
+// The meaning sits in a quote panel under the term; the example and the reason are cards sized to their words, each with its own icon.
 const define = (d, st) => {
-  const big = String(d.term || '').length <= 8 ? 190 : String(d.term || '').length <= 12 ? 140 : 100;
-  const mp = fitParagraph(d.meaning, [52, 48, 44, 40], 500, 870, 4), mean = mp.lines;
-  const box = (y, h, label, color, lines) => glass(1010, y, 814, h, 34, color, 0.4) + R(1010, y + 30, 8, h - 60, 4, color)
-    + T(1054, y + 56, label, 24, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => TF(1054, y + 112 + i * 52, l, 40, { w: 500, maxW: 740 })).join('');
+  const term = String(d.term || ''), big = term.length <= 8 ? 190 : term.length <= 12 ? 140 : 100;
+  const mp = fitParagraph(d.meaning, [46, 42, 38, 34], 500, 780, 4), mlh = Math.round(mp.size * 1.25), my = 478;
+  const mh = 78 + mp.size + (mp.lines.length - 1) * mlh + 36;
+  const meaning = glass(96, my, 860, mh, 34, C.sky, 0.35) + R(96, my + 30, 6, mh - 60, 3, C.sky)
+    + T(140, my + 54, 'IN PLAIN WORDS', 22, { w: 700, fill: C.sky, ls: 3 }) + mp.lines.map((l, i) => T(140, my + 78 + mp.size + i * mlh, l, mp.size, { w: 500 })).join('');
   const img = d.imageUri, ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
-  const why = d.why ? fitParagraph(d.why, [40, 36, 32], 500, 740, img ? 2 : 3).lines : [];
+  const why = d.why ? fitParagraph(d.why, [38, 34, 30], 500, 740, img ? 2 : 3) : null;
+  // a card on the right, as tall as its words
+  const card = (label, color, ic, lines, size) => {
+    const lh = Math.round(size * 1.3), h = 74 + size + (lines.length - 1) * lh + 34;
+    return { h, draw: (y) => glass(1010, y, 814, h, 30, color, 0.45) + R(1010, y + 26, 6, h - 52, 3, color)
+      + `<circle cx="1068" cy="${y + 46}" r="24" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-opacity="0.6" stroke-width="2"/>${icon(ic, 1068, y + 46, 0.58)}`
+      + T(1108, y + 55, label, 22, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => TF(1048, y + 74 + size + i * lh, l, size, { w: 500, maxW: 740 })).join('') };
+  };
+  const exCard = ex.length ? card(String(d.example.label || 'EXAMPLE').toUpperCase(), C.sky, 'doc', ex, 38) : null;
+  const whyCard = why?.lines.length ? card('WHY IT MATTERS', C.green, 'target', why.lines, why.size) : null;
+  const stack = [exCard, whyCard].filter(Boolean), total = stack.reduce((a, c) => a + c.h, 0) + (stack.length - 1) * 28;
+  let y = img ? 504 : Math.max(150, Math.round(150 + (830 - total) / 2));
+  const ys = stack.map(c => { const at = y; y += c.h + 28; return at; });
   const picture = img ? `${R(1010, 150, 814, 330, 34, '#FFFFFF', 'fill-opacity="0.06"')}<clipPath id="dclip"><rect x="1012" y="152" width="810" height="326" rx="32"/></clipPath><image href="${img}" x="1012" y="152" width="810" height="326" preserveAspectRatio="xMidYMid slice" clip-path="url(#dclip)"/>${R(1010, 150, 814, 330, 34, 'none', 'stroke="#5BC8F5" stroke-opacity="0.5" stroke-width="2"')}` : '';
   return frame(`
   ${fx(st.r('term'), R(96, 140, 190, 50, 25, C.amber, 'fill-opacity="0.2" stroke="#F2B134" stroke-opacity="0.8" stroke-width="2"') + T(191, 174, 'KEY IDEA', 24, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 })
     + TF(96, 360, d.term, big, { w: 800, fill: C.sky, maxW: 880 }) + (d.full ? TF(100, 430, d.full, 50, { w: 700, maxW: 880 }) : ''), { dy: 24 })}
-  ${fx(st.r('meaning'), T(100, 540, 'IN PLAIN WORDS', 24, { w: 700, fill: C.mute, ls: 3 }) + mean.map((l, i) => T(100, 606 + i * Math.round(mp.size * 1.23), l, mp.size, { w: 500 })).join(''), { dy: 22 })}
+  ${fx(st.r('meaning'), meaning, { dy: 22 })}
   ${img ? fx(st.r('term'), picture, { dx: 40 }) : ''}
-  ${ex.length ? fx(st.r('example'), box(img ? 500 : 150, img ? 222 : 330, d.example.label || 'EXAMPLE', C.sky, ex), { dx: 40 }) : ''}
-  ${why.length ? fx(st.r('why'), box(img ? 744 : (ex.length ? 520 : 150), img ? 222 : 330, 'WHY IT MATTERS', C.green, why), { dx: 40 }) : ''}`, d);
+  ${exCard ? fx(st.r('example'), exCard.draw(ys[0]), { dx: 40 }) : ''}
+  ${whyCard ? fx(st.r('why'), whyCard.draw(ys[stack.indexOf(whyCard)]), { dx: 40 }) : ''}`, d);
 };
 
 // The people of the classroom: who they are and how they help.
@@ -167,21 +261,23 @@ const cast = (d, st) => {
   const tiles = people.map((p, i) => {
     const x = 96 + i * (w + 28), cx = x + w / 2, a = AVATAR[p.id];
     let pic = '';
-    if (p.id === 'lily') pic = `<g transform="translate(${cx - 124} 300) scale(0.38)">${lilyInner(st.lilyFace || 'smile')}</g>`;
-    else if (a && st.sprites?.[a.key]) pic = `<svg x="${cx - 150}" y="290" width="300" height="300" viewBox="${a.crop}" overflow="hidden"><image href="${st.sprites[a.key]}" width="${a.w || 1600}" height="${a.h || 1600}"/></svg>`;
-    else pic = `<circle cx="${cx}" cy="440" r="120" fill="${C.sky}" fill-opacity="0.2"/>`;
+    if (p.id === 'lily') pic = `<g transform="translate(${cx - 124} 330) scale(0.38)">${lilyInner(st.lilyFace || 'smile', st.asker?.look)}</g>`;
+    else if (a && st.sprites?.[a.key]) pic = `<svg x="${cx - 150}" y="320" width="300" height="300" viewBox="${a.crop}" overflow="hidden"><image href="${st.sprites[a.key]}" width="${a.w || 1600}" height="${a.h || 1600}"/></svg>`;
+    else pic = `<circle cx="${cx}" cy="470" r="120" fill="${C.sky}" fill-opacity="0.2"/>`;
     const on = st.focus === p.id;
-    return fx(st.r(p.id), `${glass(x, 250, w, 700, 36, on ? C.sky : '#FFFFFF', on ? 0.9 : 0.18)}<circle cx="${cx}" cy="440" r="168" fill="${C.sky}" fill-opacity="0.10"/>${pic}
-      ${TF(cx, 654, p.name, 60, { w: 800, anchor: 'middle', maxW: w - 40 })}${TF(cx, 702, p.role, 28, { w: 600, fill: C.sky, anchor: 'middle', maxW: w - 40 })}
-      ${(() => { const hp = fitParagraph(p.help, [34, 31, 28], 400, w - 60, 4); return hp.lines.map((l, k) => T(cx, 766 + k * Math.round(hp.size * 1.3), l, hp.size, { fill: '#E8F0FF', anchor: 'middle' })).join(''); })()}`, { dy: 26 });
+    const role = fitLine(p.role, 24, 600, w - 80, 0.78), rw = Math.min(w - 40, textWidth(role.text, role.size, 600) + 48);
+    return fx(st.r(p.id), `${glass(x, 282, w, 690, 36, on ? C.sky : '#FFFFFF', on ? 0.9 : 0.18)}${on ? R(x + 40, 281, w - 80, 6, 3, C.sky, 'filter="url(#glow)"') : ''}<circle cx="${cx}" cy="470" r="164" fill="${C.sky}" fill-opacity="0.10"/>${pic}
+      ${TF(cx, 684, p.name, 60, { w: 800, anchor: 'middle', maxW: w - 40 })}${R(cx - rw / 2, 704, rw, 42, 21, C.sky, 'fill-opacity="0.16" stroke="#5BC8F5" stroke-opacity="0.5" stroke-width="1.5"')}${T(cx, 733, role.text, role.size, { w: 600, fill: C.sky, anchor: 'middle' })}
+      ${(() => { const hp = fitParagraph(p.help, [34, 31, 28], 400, w - 60, 4); return hp.lines.map((l, k) => T(cx, 800 + k * Math.round(hp.size * 1.3), l, hp.size, { fill: '#E8F0FF', anchor: 'middle' })).join(''); })()}`, { dy: 26 });
   }).join('');
   return frame(`
-  ${fx(st.r('title'), TF(96, 215, d.title || 'Meet your classroom', 84, { w: 800, maxW: 1500 }) + R(100, 244, 150, 8, 4, C.blue, 'filter="url(#glow)"'))}
+  ${fx(st.r('title'), heading(d.title || 'Meet your classroom', { kind: 'YOUR CLASSROOM' }))}
   ${tiles}`, d);
 };
 
-// What the big screen shows when a scene has no card of its own (Soomy talking to the student): the SpotCLM logo, calm and still.
-const idle = (d, st) => frame(`${lockup(567, 380, 3.0, { dark: true, id: 'lkIdle' })}${T(960, 690, 'Academy', 64, { w: 600, fill: C.sky, anchor: 'middle' })}`, d);
+// What the big screen shows when a scene has no card of its own (Soomy talking to the student): the SpotCLM logo, calm and still, and the lesson's title.
+const idle = (d, st) => frame(`${lockup(567, 360, 3.0, { dark: true, id: 'lkIdle' })}${T(960, 670, 'Academy', 64, { w: 600, fill: C.sky, anchor: 'middle' })}
+  ${st?.title ? `<line x1="860" y1="744" x2="1060" y2="744" stroke="${C.sky}" stroke-opacity="0.4" stroke-width="2"/>${TF(960, 818, st.title, 44, { w: 600, fill: C.soft, anchor: 'middle', maxW: 1400 })}` : ''}`, d);
 
 export const CARDS = { hook, steps, anatomy, timeline, story, quiz, define, cast, idle };
 export const IDLE_CARD = { type: 'idle', data: {} };

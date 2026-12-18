@@ -156,3 +156,21 @@ Three groups of work, with what exists today (judged from the menu and the endpo
 - **Leaving Clerk:** a workspace admin can export all users as a CSV from the dashboard, including password digests, so students could move into our own database without resetting passwords. The command-line and API exports do not include passwords. We should take a CSV export regularly and avoid features that tie us in.
 - **Moving in:** if prod already has legacy students (passwords are hashed with PBKDF2), Clerk can import accounts with their hashes; the exact format needs checking, otherwise those students reset their password once.
 - **Risks:** a Clerk outage stops logins; sign-in data sits with Clerk (privacy policy and the data-export request must say so); the token check must fit Workers' CPU limit (do the benchmark from LAUNCH_PLAN before committing; the paid Workers plan removes the worry).
+
+## 11. D1 read budget and the paid plan (ISS-011, added 2026-12-17)
+
+**What happened.** On 2026-12-17 the dev database hit Cloudflare's free-tier limit on D1 row reads (5 million a day for the whole account). Sign-in and every page that reads the database failed with "An error occurred" until the limit reset at midnight UTC (5:30am IST), and the video engine stalled. Heavy use the night before: 168 lesson scripts, reviews, a render, the engine polling the queue, and admin pages that read many rows each time they open.
+
+**What we know.** The limit counts rows read across all D1 databases in one Cloudflare account, so a second database in the same account does not help. A separate Cloudflare account has its own quota, but the account that holds the live site must not be used for dev load: its D1 quota is shared with the live marketing site and `academy.spotclm.com`. Moving to Postgres through Hyperdrive was considered and rejected for now (a rewrite of most of the 238 function files for a $5 problem).
+
+**Plan for production**
+1. **Workers Paid ($5 a month) on every account that serves real students or the engine**, before launch (the dev account too, while it runs the engine). The owner of each account pays; nobody else can. Prod must never depend on a free quota.
+2. **Cut the reads before launch**, on every build:
+   - measure first: after the daily reset, count rows read per endpoint and per engine call for one normal day (D1 reports rows read per query; log the largest);
+   - engine polling: claim, quota and "due" checks should read a handful of rows, use indexes, and back off when idle;
+   - the AI Engine page and the Failures and Modal workspace tabs: replace "read 1,500 jobs and group in code" with SQL that counts, with limits and short caching;
+   - any query that scans a whole table: add the missing index or a bounded range;
+   - batches: spread the 78-script batches over the free-quota days as already planned.
+3. **Alarm before the wall:** show D1 rows read today (from the Cloudflare API) on the AI Engine page, warn at 70% and pause the engine's non-urgent jobs at 90%, so sign-in always keeps its share.
+4. **Acceptance:** one week on dev with the real engine running and daily reads under 30% of the free tier; a read budget per endpoint in the tests where practical.
+5. **Fallback if paying is refused:** a separate free Cloudflare account for dev only (new Pages project, D1 copy, secrets, Access, R2, worker settings), never the prod account. It only restarts the clock, so step 2 is still required.

@@ -96,23 +96,23 @@ export function DiscussionPanel({ lessonId, hasVideo = false, ask = null }: { le
   const renderPost = (d: Discussion, isReply: boolean) => (
     <div key={d.id} className={`rounded-lg p-3 border ${d.is_best_answer ? 'bg-emerald-50 dark:bg-emerald-900/10 border-emerald-300 dark:border-emerald-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}`}>
       <div className="flex items-center gap-2 mb-1.5">
-        <div className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-medium text-[11px] shrink-0">
+        <div className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-medium text-xs shrink-0">
           {d.user_name?.charAt(0) || '?'}
         </div>
         <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{d.user_name}</span>
         {(d.user_role === 'admin' || d.user_role === 'superadmin') && (
-          <span className="flex items-center gap-0.5 text-[11px] font-semibold text-slate-500"><ShieldCheck className="w-3 h-3" /> Instructor</span>
+          <span className="flex items-center gap-0.5 text-xs font-semibold text-slate-500"><ShieldCheck className="w-3 h-3" /> Instructor</span>
         )}
         {!!d.is_best_answer && (
-          <span className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600"><Award className="w-3 h-3" /> Best Answer</span>
+          <span className="flex items-center gap-0.5 text-xs font-semibold text-emerald-600"><Award className="w-3 h-3" /> Best Answer</span>
         )}
-        <span className="text-[11px] text-slate-400 ml-auto">{new Date(d.created_at).toLocaleDateString()}</span>
+        <span className="text-xs text-slate-400 ml-auto">{new Date(d.created_at).toLocaleDateString()}</span>
       </div>
       {hasVideo && !isReply && d.video_time !== null && d.video_time !== undefined && (
         <button onClick={() => requestSeek({ lessonId, time: d.video_time!, videoId: d.video_id })} aria-label={`Play the video from ${formatTime(d.video_time)}`}
           className="mb-1.5 inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 font-mono text-xs tabular-nums text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-400/15 dark:text-indigo-200 dark:hover:bg-indigo-400/25">
           <Play className="h-3 w-3" fill="currentColor" aria-hidden="true" />{formatTime(d.video_time)}
-          {nearIds.has(d.id) && <span className="font-sans text-[11px] text-emerald-700 dark:text-emerald-300">near now</span>}
+          {nearIds.has(d.id) && <span className="font-sans text-xs text-emerald-700 dark:text-emerald-300">near now</span>}
         </button>
       )}
       <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-wrap">{d.message}</p>
@@ -149,7 +149,10 @@ export function DiscussionPanel({ lessonId, hasVideo = false, ask = null }: { le
     <div className="flex flex-col h-full">
       <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
         <MessageCircle className="w-4 h-4 text-slate-500" />
-        <h4 className="font-medium text-sm text-slate-900 dark:text-white">Lesson Q&amp;A</h4>
+        <div>
+          <h4 className="font-medium text-sm text-slate-900 dark:text-white">Lesson Q&amp;A</h4>
+          <p className="text-xs text-slate-500">Visible to all learners in this course</p>
+        </div>
       </div>
       {timedCount > 0 && (
         <div role="group" aria-label="Order questions" className="flex items-center gap-1 border-b border-slate-200 px-4 py-2 dark:border-slate-800">
@@ -217,7 +220,7 @@ export function DiscussionPanel({ lessonId, hasVideo = false, ask = null }: { le
             ref={composerRef}
             value={message}
             onChange={e => setMessage(e.target.value)}
-            placeholder="Ask a question about this lesson..."
+            placeholder="Ask a question about this lesson..." aria-label="Your question. Visible to all learners in this course."
             rows={2}
             className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:border-indigo-500"
           />

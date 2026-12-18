@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import { withTelemetry, record, stage, mark } from '../src/telemetry.mjs';
 

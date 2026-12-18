@@ -45,7 +45,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!lesson) return errorResponse('Lesson not found', 404);
 
   const videoId = crypto.randomUUID();
-  const built = buildVideoContent(body.video, videoId);
+  // B8: a replacing video keeps the old video's buttons unless new ones are sent; any that now sit after the end of a shorter video are marked late and stop the publish check.
+  const replaceWanted = body.replaceVideoId ? String(body.replaceVideoId) : null;
+  let carried: unknown;
+  if (replaceWanted && body.video && body.video.buttons === undefined) {
+    const { results: olds } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video'").bind(lessonId).all();
+    for (const o of (olds || []) as any[]) { try { const c = JSON.parse(o.content); if (c.videoId === replaceWanted) carried = c.buttons; } catch { /* skip */ } }
+  }
+  const built = buildVideoContent(carried ? { ...body.video, buttons: carried } : body.video, videoId);
   if (!built.content) return errorResponse(built.error || 'Invalid video', 400);
   const json = JSON.stringify(built.content);
   if (json.length > 60_000) return errorResponse('Video metadata is too large', 413);

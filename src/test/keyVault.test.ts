@@ -32,7 +32,7 @@ describe('what a pasted key may look like', () => {
     expect(bad('gemini', 1, { GEMINI_API_KEY: `${GEM} extra` })).toMatch(/space or a line break/);
     expect(bad('gemini', 1, { GEMINI_API_KEY: 'AIza' + 'z'.repeat(700) })).toMatch(/too long/);
     expect(bad('gemini', 10, { GEMINI_API_KEY_10: GEM })).toMatch(/1 to 9/);
-    expect(bad('groq', 2, { GROQ_API_KEY_2: 'gsk_' + 'a'.repeat(30) })).toMatch(/forbid/);
+    expect(validateKeyValues('groq', 2, { GROQ_API_KEY_2: 'gsk_' + 'a'.repeat(30) })).toMatchObject({ ok: true });       // several Groq keys are allowed (confirmed with Groq)
     expect(bad('cloudflare', 1, { CF_ACCOUNT_ID: 'z'.repeat(32), CF_API_TOKEN: 't'.repeat(40) })).toMatch(/32 letters and digits/);
     expect(bad('modal', 1, { MODAL_LLM_URL: 'http://x.modal.run', MODAL_LLM_KEY: 'k'.repeat(12) })).toMatch(/https/);
     for (const v of [{ GEMINI_API_KEY: 'AIza' + 'q'.repeat(10) }, { GEMINI_API_KEY: `${GEM} x` }]) expect(bad('gemini', 1, v)).not.toContain('qqqq');

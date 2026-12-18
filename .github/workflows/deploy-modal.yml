@@ -1,0 +1,96 @@
+name: Deploy video worker to Modal
+
+# Deploys the worker (oracle-runner) to every Modal workspace that has a Modal token stored on the AI Engine page.
+# Nothing per workspace lives in GitHub: the workspace list and their tokens are read from the Academy site at run time.
+# Set these four repository secrets once (they let this workflow ask the site): ACADEMY_ADMIN_BASE_URL, ACADEMY_SERVICE_API_KEY,
+# CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET. Tests run first; workspaces deploy one at a time and the rest are skipped if one fails.
+on:
+  push:
+    branches: [main]
+    paths: ['oracle-runner/**', '.github/workflows/deploy-modal.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-modal
+  cancel-in-progress: false
+
+env:
+  ACADEMY_ADMIN_BASE_URL: ${{ secrets.ACADEMY_ADMIN_BASE_URL }}
+  ACADEMY_SERVICE_API_KEY: ${{ secrets.ACADEMY_SERVICE_API_KEY }}
+  CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+  CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: oracle-runner } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: m
+        run: echo "matrix=$(node scripts/modal-workspaces.mjs matrix)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [test, plan]
+    if: ${{ fromJSON(needs.plan.outputs.matrix).include[0] != null }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m pip install --quiet modal
+      - name: Load the tokens for ${{ matrix.name }}
+        run: node scripts/modal-workspaces.mjs env "${{ matrix.name }}"
+      - name: Set up the workspace's secrets if they are missing
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          existing=$(python -X utf8 -m modal secret list 2>/dev/null || true)
+          if ! printf '%s' "$existing" | grep -qw academy-cloud; then
+            f=$(mktemp); umask 077
+            printf 'ACADEMY_ADMIN_BASE_URL=%s\nACADEMY_SERVICE_API_KEY=%s\nCF_ACCESS_CLIENT_ID=%s\nCF_ACCESS_CLIENT_SECRET=%s\nMODAL_JOBS_TOKEN=%s\n' \
+              "$ACADEMY_ADMIN_BASE_URL" "$ACADEMY_SERVICE_API_KEY" "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET" "$MODAL_JOBS_TOKEN" > "$f"
+            python -X utf8 -m modal secret create academy-cloud --from-dotenv "$f"
+            rm -f "$f"
+            echo "Created the secret academy-cloud."
+          fi
+          if ! printf '%s' "$existing" | grep -qw academy-llm; then
+            key=$(openssl rand -hex 24)
+            python -X utf8 -m modal secret create academy-llm "LLM_API_KEY=$key" "MODAL_LLM_KEY=$key"
+            echo "Created the secret academy-llm."
+          fi
+      - name: Deploy to ${{ matrix.name }}
+        working-directory: oracle-runner
+        env:
+          ACADEMY_MODAL_ACCOUNT: ${{ matrix.name }}
+          PYTHONUTF8: '1'
+        run: |
+          # the version a worker reports is the last commit that changed what goes into the worker image, so a later docs, test or site-only commit does not make it look behind
+          export DEPLOY_SHA=$(git log -1 --format=%H -- src assets cloud package.json)
+          # voice apps first (the video app looks them up); an unchanged app is skipped quickly
+          python -X utf8 -m modal deploy cloud/studio_tts.py
+          python -X utf8 -m modal deploy cloud/studio_tts_lang.py
+          python -X utf8 -m modal deploy cloud/modal_app.py

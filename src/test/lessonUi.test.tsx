@@ -53,18 +53,20 @@ describe('LessonChecklist', () => {
     expect(screen.getByRole('heading', { name: 'One thing left' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Answer.*Answer the video questions/ }));
     expect(rows[0].onAction).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('recommended')).toBeTruthy(); // the notes are advice, not a blocker
+    expect(screen.getByText('(recommended)')).toBeTruthy(); // the notes are advice, not a blocker
     expect(screen.queryByRole('button', { name: /Mark lesson complete/ })).toBeNull();
   });
-  it('offers the final click only when everything is done, and only when it is allowed', () => {
+  it('has no second Mark complete button: the bottom bar owns the one action', () => {
     const done = rows.map(r => ({ ...r, done: true }));
-    const { rerender } = render(<LessonChecklist {...base} rows={done} ready canClick={false} />);
-    expect((screen.getByRole('button', { name: /Mark lesson complete/ }) as HTMLButtonElement).disabled).toBe(true);
-    rerender(<LessonChecklist {...base} rows={done} ready canClick />);
-    const b = screen.getByRole('button', { name: /Mark lesson complete/ });
-    expect((b as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(b);
-    expect(base.onComplete).toHaveBeenCalledTimes(1);
+    render(<LessonChecklist {...base} rows={done} ready canClick />);
+    expect(screen.queryByRole('button', { name: /Mark (lesson )?complete/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Ready to mark complete' })).toBeTruthy();
+  });
+  it('never says everything is done while the time gate is still counting down', () => {
+    const done = rows.map(r => ({ ...r, done: true }));
+    render(<LessonChecklist {...base} rows={done} ready={false} canClick={false} waitSeconds={45} />);
+    expect(screen.getByRole('heading', { name: 'Mark complete opens in 0:45' })).toBeTruthy();
+    expect(screen.queryByText(/Everything is done/)).toBeNull();
   });
   it('shows the next lesson once the lesson is complete', () => {
     const go = vi.fn();

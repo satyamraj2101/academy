@@ -1,0 +1,40 @@
+name: Check Modal workers are current
+
+# Every day, asks each workspace's worker which commit it was deployed from. When one is behind main (or a workspace was just added on the
+# AI Engine page and has never been deployed), it starts the deploy workflow, then fails so GitHub notifies you. The workers' addresses come from
+# the Academy site, so nothing is set per workspace here. Needs the same four repository secrets as the deploy workflow.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      ACADEMY_ADMIN_BASE_URL: ${{ secrets.ACADEMY_ADMIN_BASE_URL }}
+      ACADEMY_SERVICE_API_KEY: ${{ secrets.ACADEMY_SERVICE_API_KEY }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Compare each worker with main
+        id: check
+        continue-on-error: true
+        run: |
+          export MODAL_WAKE_URLS=$(node scripts/modal-workspaces.mjs addresses)
+          node scripts/check-modal-versions.mjs
+      - name: Start the deploy when a worker is behind
+        if: steps.check.outcome == 'failure'
+        run: |
+          gh workflow run deploy-modal.yml --ref "${{ github.event.repository.default_branch }}"
+          echo "A worker is behind main or unreachable. The deploy workflow was started."
+          exit 1

@@ -1,6 +1,7 @@
 import { dayFor } from './_aiQuota';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { cleanAccount, kickAll, kickConfigs, modalAccounts, withAccount } from './_videoEdit';
+import { withWorkspaces } from './_workspaceVault';
 import { budgetFrom, budgetState } from './_aiBudget';
 import { keyMetas, openAll, forgetVaultCache } from './_keyVaultStore';
 import { fieldsFor, last4, masterKeyProblem, openValues, sealValues, validateKeyValues } from './_keyVault';
@@ -42,6 +43,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
 
   // The Modal accounts a job can be sent to (for the "Run on" choice before discovery, script writing, review and video making). Names only, never a token.
+  env = await withWorkspaces(env as any, db) as any;   // workspaces stored on the AI Engine page
   if (p.get('modalAccounts') === '1') return corsResponse({ accounts: modalAccounts(env as any).map(({ id, label }) => ({ id, label })) });
 
   const [acc, snap, usage, quota, jobs, month, waitingBy] = await Promise.all([
@@ -196,6 +198,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   }
 
   if (body?.action === 'check') {
+    env = await withWorkspaces(env as any, db) as any;
     const acct = cleanAccount(env as any, body?.account);   // the check can be run on one Modal account only
     if ('error' in acct) return errorResponse(acct.error, 400);
     const active = await db.prepare("SELECT id, created_at FROM academy_ai_jobs WHERE type = ? AND status IN ('queued', 'running')").bind(CHECK_JOB).first() as any;

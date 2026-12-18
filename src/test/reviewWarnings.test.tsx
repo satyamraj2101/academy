@@ -25,6 +25,22 @@ const serve = (d: object, answer: object = { draftId: 'd2' }) => admin.fetch.moc
 
 beforeEach(() => vi.clearAllMocks());
 
+describe('a script waiting for its review', () => {
+  it('says so, says when, and cannot be approved until the review is done', async () => {
+    serve(draft({ status: 'review', review: { ...review, pending: true, retryAt: '2026-12-16T08:00:00.000Z' } }));
+    open();
+    expect(await screen.findByText(/waiting for its review: the free AI reviewers were used up when it was written and start again about 2026-12-16 08:00 UTC/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /approve and make the video/i })).toBeDisabled();
+  });
+  it('can be approved as before once nothing is pending', async () => {
+    serve(draft({ status: 'review', review: { ...review, pending: false } }));
+    open();
+    await screen.findByText(/Approve and make the video/);
+    expect(screen.queryByText(/waiting for its review/)).toBeNull();
+    expect(screen.getByRole('button', { name: /approve and make the video/i })).toBeEnabled();
+  });
+});
+
 describe('problems the writer could not put right', () => {
   const BLOCK = 'scene 2 (s2-steps): Soomy counts up to "sixth" but the card shows only 4 items; show every item he names (or count fewer)';
   it('says why the script cannot be approved yet, and points at the scene', () => {
@@ -109,10 +125,11 @@ describe('warnings on the review screen', () => {
   });
   it('dismisses a warning that is expected', async () => {
     serve(draft(), { ok: true, dismissed: [REPEAT] });
+    vi.spyOn(window, 'prompt').mockReturnValue('The recap repeats on purpose');
     open();
     fireEvent.click(await screen.findByLabelText(`Details: ${REPEAT}`));
     fireEvent.click(screen.getByRole('button', { name: /this is expected/i }));
     expect(await screen.findByRole('button', { name: /show 1 dismissed/i })).toBeInTheDocument();
-    expect(posted()).toEqual({ action: 'dismiss', draftId: 'd1', text: REPEAT, dismissed: true });
+    expect(posted()).toEqual({ action: 'dismiss', draftId: 'd1', text: REPEAT, dismissed: true, reason: 'The recap repeats on purpose' });
   });
 });

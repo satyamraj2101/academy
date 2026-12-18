@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ClipboardList, MessageSquareText, PenLine, X } from 'lucide-react';
+import { ClipboardList, MessageSquareText, Mic, PenLine, X } from 'lucide-react';
 import { adminFetch } from '../../hooks/useD1Query';
 import { CourseBriefPanel } from './CourseBriefPanel';
 import { ScriptsPanel, type ModuleLite } from './ScriptsPanel';
 import { FeedbackInbox } from './FeedbackInbox';
+import { CourseVoicePanel } from './CourseVoicePanel';
 import type { BriefProgress } from './videoWorkflowApi';
 
-export type StudioTab = 'brief' | 'scripts' | 'feedback';
+export type StudioTab = 'brief' | 'scripts' | 'feedback' | 'voice';
 export const OPEN_STUDIO = 'open-video-studio';
 export interface OpenStudio { tab?: StudioTab; lessonId?: string }
 
@@ -17,6 +18,7 @@ const TABS: { key: StudioTab; label: string; icon: typeof PenLine }[] = [
   { key: 'brief', label: '1. Questions', icon: ClipboardList },
   { key: 'scripts', label: '2. Scripts and videos', icon: PenLine },
   { key: 'feedback', label: '3. Learner feedback', icon: MessageSquareText },
+  { key: 'voice', label: 'Voice and pronunciation', icon: Mic },
 ];
 
 /** The place a course's videos are planned, written, reviewed and improved: one full-screen window with three steps. */
@@ -65,6 +67,7 @@ export function VideoStudioHost({ courseId, modules, onChanged }: { courseId: st
         <div className="flex-1 min-h-0">
           {tab === 'brief' && <CourseBriefPanel courseId={courseId} onProgress={setBrief} focusLessonId={lessonId} />}
           {tab === 'scripts' && <ScriptsPanel courseId={courseId} modules={modules} brief={brief} onNeedBrief={() => setTab('brief')} onChanged={onChanged} openLessonId={lessonId} />}
+          {tab === 'voice' && <CourseVoicePanel courseId={courseId} />}
           {tab === 'feedback' && <FeedbackInbox courseId={courseId} modules={modules} onChanged={onChanged} onReview={(id) => { setLessonId(id); setTab('scripts'); }} />}
         </div>
       </div>

@@ -1,5 +1,6 @@
 // The resource orchestrator: benchmark verdicts, policy order, learned limits, re-ranking, status and probes.
 import test from 'node:test';
+import './_allow-paid.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

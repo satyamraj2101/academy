@@ -3,6 +3,7 @@ import { Plus, Trash2, Loader2, CheckCircle2, Settings2, Library, X, Pencil } fr
 import { adminFetch } from '../../hooks/useD1Query';
 import { toast } from '../../../lib/toast';
 import { QuizAiPanel } from './QuizAiPanel';
+import { useQuizGoals, QuizGoalsSummary, QuestionGoals } from './QuizGoals';
 
 interface QuizTemplate {
   id: string;
@@ -63,6 +64,9 @@ export function QuizBlockEditor({ courseId, value, onChange }: QuizBlockEditorPr
   useEffect(() => {
     if (selectedQuizId) fetchQuestions(selectedQuizId);
   }, [selectedQuizId]);
+
+  // Q13: the learning goals each question tests
+  const goals = useQuizGoals(courseId, selectedQuizId, questions.length);
 
   const fetchQuizzes = async () => {
     setLoading(true);
@@ -199,8 +203,12 @@ export function QuizBlockEditor({ courseId, value, onChange }: QuizBlockEditorPr
 
           <div className="p-4 space-y-3">
             <QuizAiPanel quizId={selectedQuizId} questions={questions} onChanged={() => fetchQuestions(selectedQuizId)} />
+            <QuizGoalsSummary scope={goals.scope} />
             {questions.map((q, i) => (
-              <QuestionRow key={q.id} index={i} question={q} onChanged={() => fetchQuestions(selectedQuizId)} />
+              <div key={q.id}>
+                <QuestionRow index={i} question={q} onChanged={() => fetchQuestions(selectedQuizId)} />
+                <QuestionGoals scope={goals.scope} questionId={q.id} onSave={goals.save} />
+              </div>
             ))}
 
             {questions.length === 0 && !addingQuestion && (
@@ -461,12 +469,18 @@ function QuestionForm({ quizId, existing, onDone, onCancel }: { quizId: string; 
         <p className="text-[11px] text-slate-500">No answer options needed. Student responses are routed to the Grading Desk for manual scoring.</p>
       )}
 
-      <input
-        value={explanation}
-        onChange={e => setExplanation(e.target.value)}
-        placeholder="Why this is the answer (shown after answering, optional)"
-        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500"
-      />
+      <div>
+        <label htmlFor="quiz-explanation" className="mb-1 block text-xs font-medium text-slate-500">Explanation (optional)</label>
+        <textarea
+          id="quiz-explanation"
+          value={explanation}
+          onChange={e => setExplanation(e.target.value)}
+          rows={2}
+          maxLength={600}
+          className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500"
+        />
+        <p className="mt-1 text-[11px] text-slate-500">Why this is the answer. Students see it behind a "Why?" link after they answer. Leave it empty and the link is hidden.</p>
+      </div>
 
       <div className="flex items-center gap-2">
         <label className="text-xs font-medium text-slate-500">Points</label>

@@ -1,5 +1,6 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse } from '../../middleware';
 import { claimTypes, claimAccount } from '../_videoEdit';
+import { isOn, PAUSE_ALL } from '../_engineSwitches';
 
 interface Env { DB?: D1Database }
 
@@ -16,6 +17,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const { admin, db } = auth.context;
   if (admin.role !== 'service' && admin.role !== 'superadmin') return errorResponse('Forbidden — runner only', 403);
 
+  // X7: one switch stops all writing, review and rendering. The jobs stay queued and nothing is lost.
+  if (await isOn(db, PAUSE_ALL)) return corsResponse({ job: null, paused: true });
+
   const now = new Date();
   const nowIso = now.toISOString();
   const lease = new Date(now.getTime() + LEASE_SECONDS * 1000).toISOString();
@@ -25,6 +29,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     UPDATE academy_ai_jobs SET status = 'failed', error = 'Runner lost the job ' || attempts || ' times', finished_at = ?
     WHERE status = 'running' AND locked_until < ? AND attempts >= ?
   `).bind(nowIso, nowIso, MAX_ATTEMPTS).run();
+
+  // A job whose runner died keeps a note of it (when and which try), so a slow job can be explained afterwards: the next try starts as if nothing happened otherwise.
+  await db.prepare(`
+    UPDATE academy_ai_jobs SET payload = json_set(payload, '$.lostRunner', COALESCE(json_extract(payload, '$.lostRunner'), '') || 'try ' || attempts || ' lost its runner (lease ended ' || locked_until || '); ')
+    WHERE status = 'running' AND locked_until < ? AND attempts < ? AND json_valid(payload)
+      AND COALESCE(json_extract(payload, '$.lostRunner'), '') NOT LIKE '%try ' || attempts || ' lost%'
+  `).bind(nowIso, MAX_ATTEMPTS).run();
 
   // A worker may ask for only some kinds of job ({ types: [...] }) so the course writer and the video builder never take each
   // other's work. No list means any kind.
@@ -37,15 +48,17 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const job = await db.prepare(`
     UPDATE academy_ai_jobs
-    SET status = 'running', attempts = attempts + 1, locked_until = ?, started_at = COALESCE(started_at, ?)
+    SET status = 'running', attempts = attempts + 1, locked_until = ?, started_at = COALESCE(started_at, ?),
+        payload = CASE WHEN ? <> '' THEN json_set(payload, '$.ranOn', ?) ELSE payload END   -- remember which workspace took it, for the workspaces table
     WHERE id = (
       SELECT id FROM academy_ai_jobs
       WHERE ((status = 'queued' AND (run_after IS NULL OR run_after <= ?)) OR (status = 'running' AND locked_until < ? AND attempts < ?))${typeFilter}
         AND COALESCE(json_extract(payload, '$.account'), '') IN ('', ?)
-      ORDER BY created_at LIMIT 1
+        AND NOT EXISTS (SELECT 1 FROM academy_engine_switches sw WHERE sw.value = '1' AND sw.key = 'pause:course:' || COALESCE(json_extract(payload, '$.courseId'), ''))
+      ORDER BY priority DESC, created_at LIMIT 1
     )
     RETURNING *
-  `).bind(lease, nowIso, nowIso, nowIso, MAX_ATTEMPTS, ...types, account).first() as any;
+  `).bind(lease, nowIso, account, account, nowIso, nowIso, MAX_ATTEMPTS, ...types, account).first() as any;
 
   if (!job) return corsResponse({ job: null });
   const j = (s: string | null) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };

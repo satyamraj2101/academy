@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
 import { ROOT, LIMITS, cleanDoc, emptyDoc, exportFiles, mergeImport, newId, parseFiles, readiness, resourceFilePath, slug, type DResource } from './_discovery';
+import { propose } from './_planChangeDb';
 import { clipText } from './_extract';
 
 interface Env { DB?: D1Database; ASSETS_BUCKET?: R2Bucket }
@@ -88,7 +89,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const removals = form.get('applyRemovals') === '1';
   const merged = mergeImport(d.doc, parsed, { applyRemovals: removals, resourceIds: d.resources.map(r => r.id) }, d.resources);
   const rd = readiness(merged.doc);
-  const base = { changes: merged.changes, issues: parsed.issues, readiness: { score: rd.score, ready: rd.ready }, baseVersion: d.row.version, fromVersion: parsed.manifest?.version ?? null, newResources: merged.newResources.length };
+  const base = { changes: merged.changes, issues: [...parsed.issues, ...merged.problems], readiness: { score: rd.score, ready: rd.ready }, baseVersion: d.row.version, fromVersion: parsed.manifest?.version ?? null, newResources: merged.newResources.length };
   if (form.get('apply') !== '1') return corsResponse({ ...base, applied: false });
 
   const version = Number(form.get('version'));
@@ -107,9 +108,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     chars += nr.text.length; added++;
     stmts.push(db.prepare('INSERT INTO academy_discovery_resources (id, discovery_id, kind, name, url, r2_key, mime, size, text, extracted, note, created_by, created_at) VALUES (?, ?, \'text\', ?, NULL, NULL, \'text/plain\', ?, ?, \'\', \'imported from a zip\', ?, ?)').bind(newId('res'), id, nr.name.slice(0, 200), nr.text.length, clipText(nr.text), admin.email, now));
   }
-  stmts.push(db.prepare('UPDATE academy_discovery SET doc = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND version = ?').bind(JSON.stringify(merged.doc), admin.email, now, id, version));
-  const res = await db.batch(stmts);
-  if (!res[res.length - 1].meta?.changes) return corsResponse({ error: 'The discovery changed while the zip was being applied. Preview it again.' }, 409);
-  await logAdminAction(db, admin.email, 'academy.discovery.import', 'discovery', id, { changes: merged.changes.length, removals }, request);
-  return corsResponse({ ...base, applied: true, version: version + 1, doc: merged.doc, skippedResources: skipped });
+  // D6: the plan itself is not written. Sources (the text of documents) are added now; the plan changes wait for an admin's approval.
+  if (stmts.length) await db.batch(stmts);
+  const p = await propose(db, { discoveryId: id, source: 'import', after: merged.doc, actor: admin.email, why: 'Import of a discovery zip' });
+  if ('error' in p) return corsResponse({ error: p.error }, p.status);
+  await logAdminAction(db, admin.email, 'academy.discovery.import', 'discovery', id, { changes: merged.changes.length, removals, proposal: 'id' in p ? p.id : null }, request);
+  return corsResponse({ ...base, applied: false, proposed: 'id' in p ? p.id : null, nothing: 'nothing' in p, skippedResources: skipped });
 };

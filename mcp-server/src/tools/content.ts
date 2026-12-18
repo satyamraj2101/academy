@@ -103,14 +103,14 @@ export const contentTools: ToolDef<any>[] = [
   }),
   tool({
     name: 'merge_lessons', title: 'Merge lessons into one', destructive: true,
-    description: 'Joins several lessons into the target lesson (in course order) and deletes the others. Videos are kept whole: scripts, languages and watch history move to the target. The target\'s earlier content is kept as a version. If learners have progress on a lesson that will be removed, it is refused until you pass accept_learner_progress_loss: true. Refused while a script or video is being made for any of them. The course plan, if there is one, follows.',
+    description: 'Joins several lessons into the target lesson (in course order) and deletes the others. Videos are kept whole: scripts, languages and watch history move to the target. The target\'s earlier content is kept as a version. If learners have progress on a lesson that will be removed, it is refused until you pass accept_learner_progress_loss: true. Refused while a script or video is being made for any of them. The course plan, if there is one, is offered the matching change as a proposal a person approves in its Changes tab (the lessons in the course change now).',
     input: { course_id: z.string(), target_lesson_id: z.string(), lesson_ids: z.array(z.string()).min(1).max(9).describe('The OTHER lessons to join into the target (not the target itself).'), title: z.string().optional().describe('A new title for the merged lesson. Default: the target\'s.'), accept_learner_progress_loss: z.boolean().optional() },
     run: ({ course_id, target_lesson_id, lesson_ids, title, accept_learner_progress_loss }, { api }) =>
       api.post('/academy/lesson-restructure', { action: 'merge', courseId: course_id, targetId: target_lesson_id, lessonIds: lesson_ids, ...(title ? { title } : {}), confirm: accept_learner_progress_loss === true }),
   }),
   tool({
     name: 'split_lesson', title: 'Split one lesson into several',
-    description: 'Turns one lesson into 1 + new_titles.length lessons placed right after it. assign has one number per piece (see get_lesson_parts): 0 keeps the piece in the original lesson, 1 sends it to the first new lesson, 2 to the second, and so on. Each lesson needs at least one piece. A video goes whole to one lesson with its script, languages and watch history. The original keeps its history as a version.',
+    description: 'Turns one lesson into 1 + new_titles.length lessons placed right after it. assign has one number per piece (see get_lesson_parts): 0 keeps the piece in the original lesson, 1 sends it to the first new lesson, 2 to the second, and so on. Each lesson needs at least one piece. A video goes whole to one lesson with its script, languages and watch history. The original keeps its history as a version. The course plan, if there is one, is offered the matching change as a proposal a person approves in its Changes tab.',
     input: { course_id: z.string(), lesson_id: z.string(), new_titles: z.array(z.string().min(1)).min(1).max(4), assign: z.array(z.number().int().min(0).max(4)).min(2) },
     run: ({ course_id, lesson_id, new_titles, assign }, { api }) => api.post('/academy/lesson-restructure', { action: 'split', courseId: course_id, lessonId: lesson_id, titles: new_titles, assign }),
   }),

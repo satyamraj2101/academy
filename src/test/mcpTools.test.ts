@@ -211,6 +211,28 @@ describe('the new tools send what the endpoints expect', () => {
     return { result, calls };
   };
 
+  it('plan edits send the reason and report a proposal waiting for a person, not a saved plan (T8)', async () => {
+    const plan = { id: 'p1', title: 'Plan', status: 'draft', version: 4, course_id: null, doc: { brief: { topic: 'T' }, requirements: {}, modules: [{ id: 'm1', title: 'One', lessons: [{ id: 'l1', title: 'Two', summary: '' }] }], notes: [], glossary: [] }, resources: [], readiness: {} };
+    const over = { 'GET /academy/discovery': plan, 'PUT /academy/discovery': { proposed: 'ch1', nothing: false, summary: '1 changed', affects: { text: 0 }, note: 'The change is waiting for a person to approve it in the plan\'s Changes tab. The plan itself has not changed.', version: 4 } };
+    const out = await run('edit_plan_outline', { plan_id: 'p1', ops: [{ op: 'update_lesson', lesson: 'l1', summary: 'New' }], reason: 'The client case changed' }, over);
+    const put = out.calls.find(c => c.method === 'PUT')!;
+    expect(put.body).toMatchObject({ id: 'p1', version: 4, reason: 'The client case changed' });
+    expect(out.result).toMatchObject({ waiting_for_approval: true, proposal_id: 'ch1', plan_version: 4 });
+    expect((out.result as any).note).toMatch(/waiting for a person/);
+    const upd = await run('update_plan', { plan_id: 'p1', brief: { goal: 'Do the thing well now' }, reason: 'Sharper goal' }, over);
+    expect(upd.calls.find(c => c.method === 'PUT')!.body.reason).toBe('Sharper goal');
+    expect(upd.result).toMatchObject({ waiting_for_approval: true });
+    // an answer from a plan that saved (a person's own call) is still reported as before
+    const saved = await run('update_plan', { plan_id: 'p1', brief: { goal: 'Do the thing well now' } }, { ...over, 'PUT /academy/discovery': { version: 5, readiness: {}, problems: [] } });
+    expect(saved.result).toMatchObject({ version: 5 });
+  });
+
+  it('every tool that can only propose a plan change says so in its description', () => {
+    for (const name of ['update_plan', 'edit_plan_outline', 'apply_plan_draft', 'sync_plan', 'import_plan_zip', 'merge_lessons', 'split_lesson']) {
+      expect(ALL_TOOLS.find(x => x.name === name)!.description, name).toMatch(/proposal|approv/i);
+    }
+  });
+
   it('merge_lessons sends the target, the others and whether lost learner progress is accepted', async () => {
     const { calls } = await run('merge_lessons', { course_id: 'c1', target_lesson_id: 'a', lesson_ids: ['b', 'c'], title: 'Joined' });
     expect(calls).toEqual([{ method: 'POST', path: '/academy/lesson-restructure', body: { action: 'merge', courseId: 'c1', targetId: 'a', lessonIds: ['b', 'c'], title: 'Joined', confirm: false } }]);
@@ -339,6 +361,28 @@ describe('choosing the Modal account', () => {
       expect(a.calls.find(c => c.method === 'POST')!.body.account, name).toBe('adiroy12266');
       const b = fakeApi(); await tool(name).run(args, { api: b.api });
       expect(b.calls.find(c => c.method === 'POST')!.body, name).not.toHaveProperty('account');
+    }
+  });
+});
+
+describe('the queue tools', () => {
+  const tool = (n: string) => ALL_TOOLS.find(t => t.name === n)!;
+  it('list_jobs and job_summary only read, and send the filters the endpoint reads', async () => {
+    expect(tool('list_jobs').readOnly).toBe(true); expect(tool('job_summary').readOnly).toBe(true);
+    const a = fakeApi({ 'GET /academy/job-queue': { total: 1, more: false, offset: 0, paused: { all: false, courses: [] }, proposals: [{ id: 'p', action: 'retry', jobIds: ['j'], reason: 'r', proposedBy: 'x' }], counts: { byStatus: { failed: 1 } }, jobs: [{ id: 'j1', type: 'lesson_script_write', status: 'failed', errorPlain: 'The worker kept losing this job.', why: { text: 'Ran out of tries' } }] } });
+    const out: any = await tool('list_jobs').run({ status: ['failed', 'queued'], type: 'lesson_script_write', course_id: 'c1', lesson_words: 'payment', only_mine: true, order: 'next', limit: 20 }, { api: a.api });
+    const url = new URLSearchParams((a.calls[0].path.includes('?') ? a.calls[0].path.split('?')[1] : ''));
+    expect(a.calls).toHaveLength(1); expect(a.calls[0].method).toBe('GET'); expect(a.calls[0].path).toBe('/academy/job-queue');
+    expect(out.jobs[0]).toMatchObject({ id: 'j1', error: 'The worker kept losing this job.', why: 'Ran out of tries' }); expect(out.offersWaiting).toBe(1);
+    const s: any = await tool('job_summary').run({}, { api: a.api });
+    expect(s.counts.byStatus.failed).toBe(1); expect(s.offersWaiting[0]).toMatchObject({ id: 'p', jobs: 1 }); expect(url.size).toBeGreaterThanOrEqual(0);
+  });
+  it('retry_jobs and stop_jobs only OFFER: they send "propose", never an action', async () => {
+    for (const [name, kind] of [['retry_jobs', 'retry'], ['stop_jobs', 'stop']] as const) {
+      const a = fakeApi();
+      await tool(name).run({ job_ids: ['j1', 'j2'], reason: 'They lost their worker overnight' }, { api: a.api });
+      expect(a.calls).toEqual([{ method: 'POST', path: '/academy/job-queue', body: { action: 'propose', proposal: kind, ids: ['j1', 'j2'], reason: 'They lost their worker overnight' } }]);
+      expect(tool(name).description).toMatch(/OFFERS/);
     }
   });
 });

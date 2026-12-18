@@ -27,6 +27,7 @@ function timeAgo(iso: string): string {
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -52,8 +53,18 @@ export function NotificationBell() {
         setOpen(false);
       }
     };
+    // Escape closes the list and puts the focus back on the bell, as keyboard users expect from a popup.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); buttonRef.current?.focus(); }
+    };
     document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('touchstart', onClickOutside as any);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      document.removeEventListener('touchstart', onClickOutside as any);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const handleNotificationClick = (n: AcademyNotification) => {
@@ -65,13 +76,16 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={containerRef}>
       <button
+        ref={buttonRef}
+        aria-expanded={open}
+        aria-haspopup="true"
         onClick={() => setOpen(o => !o)}
         className="relative p-1.5 border border-slate-200 dark:border-slate-800 rounded-control hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
         aria-label="Notifications"
       >
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-indigo-600 rounded-full text-[9px] font-medium text-white flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-indigo-600 rounded-full text-xs font-medium text-white flex items-center justify-center">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -105,7 +119,7 @@ export function NotificationBell() {
                   <div className={n.is_read ? 'pl-4' : ''}>
                     <p className="text-sm font-medium text-slate-900 dark:text-white leading-snug">{n.title}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{n.message}</p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-600 mt-1 font-semibold">{timeAgo(n.created_at)}</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-600 mt-1 font-semibold">{timeAgo(n.created_at)}</p>
                   </div>
                 </button>
               ))}

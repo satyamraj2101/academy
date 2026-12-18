@@ -45,7 +45,7 @@ export function LifecycleLine({ percent, labels = false, label = 'Course progres
         })}
       </div>
       {labels && (
-        <div className={`mt-2 flex justify-between font-mono text-[11px] ${dark ? 'text-white/50' : 'text-slate-500'}`} aria-hidden="true">
+        <div className={`mt-2 flex justify-between font-mono text-xs ${dark ? 'text-white/50' : 'text-slate-500'}`} aria-hidden="true">
           {LIFECYCLE_STOPS.map((name, i) => (
             <span key={name} className={i === reached ? (dark ? 'text-white' : 'text-slate-900 dark:text-white') : ''}>{name}</span>
           ))}

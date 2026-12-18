@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
+import { Env, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -28,7 +28,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const { lessonId, mode = 'ask' } = body;
   if (!lessonId) return errorResponse('lessonId is required', 400, request);
-  if (mode === 'ask' && !body.question?.trim()) return errorResponse('question is required', 400, request);
+  // Questions to the tutor now go to /api/academy/ai/tutor (graded-attempt guard, daily cap, cited answers). This endpoint keeps only the ungraded practice quiz.
+  if (mode === 'ask') return errorResponse('Ask Soomy has moved: use /api/academy/ai/tutor.', 410, request);
 
   // Student-facing AI calls are much higher-volume than admin authoring
   // calls — cap each student to 20 AI requests per 10 minutes, separate from
@@ -102,26 +103,5 @@ Generate exactly ${numQuestions} multiple-choice practice questions (4 options e
       return errorResponse('Failed to generate practice questions', 500, request);
     }
   }
-
-  const prompt = `You are a Socratic AI Tutor for an e-learning platform called SpotCLM Academy.
-You are helping a student with the following lesson:
-Course: ${lesson.course_title}
-Module: ${lesson.module_title}
-Lesson: ${lesson.title}
-Lesson Content (context): ${lessonText.slice(0, 5000) || 'None provided'}
-
-The student asks: "${body.question}"
-
-Please provide a helpful, encouraging response grounded in the lesson content above. Do not give direct answers to quizzes or exact solutions if they should figure it out. Instead, guide them Socratically with hints and probing questions. Format your response cleanly.`;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    return new Response(JSON.stringify({ answer: response.text }), { status: 200, headers: CORS_HEADERS });
-  } catch (err: any) {
-    console.error('AI ask error:', err);
-    return errorResponse('Failed to contact the AI tutor', 500, request);
-  }
+  return errorResponse('Unknown mode', 400, request);
 };

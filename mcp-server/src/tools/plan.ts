@@ -35,12 +35,17 @@ async function load(api: any, id: string) {
   return s as { id: string; title: string; status: string; version: number; course_id: string | null; doc: PlanDoc; resources: any[]; readiness: any };
 }
 /** Read, change, save with the version; one retry when someone saved in between. */
-async function change(api: any, id: string, edit: (cur: { doc: PlanDoc; title: string }) => { doc: PlanDoc; title?: string }) {
+/**
+ * Read, then send the edit with the plan's version. The Academy never lets an outside AI change a plan by itself (requirement T8): the edit comes back as a proposal
+ * that a person approves in the plan's Changes tab, and the plan stays as it is until then. One retry when someone saved in between.
+ */
+async function change(api: any, id: string, edit: (cur: { doc: PlanDoc; title: string }) => { doc: PlanDoc; title?: string }, reason?: string) {
   for (let attempt = 0; ; attempt++) {
     const cur = await load(api, id);
     const next = edit({ doc: cur.doc, title: cur.title });
     try {
-      const r = await api.put('/academy/discovery', { id, version: cur.version, doc: next.doc, ...(next.title ? { title: next.title } : {}) });
+      const r = await api.put('/academy/discovery', { id, version: cur.version, doc: next.doc, ...(next.title ? { title: next.title } : {}), ...(reason ? { reason } : {}) });
+      if (r.proposed !== undefined) return { waiting_for_approval: !!r.proposed, proposal_id: r.proposed, summary: r.summary, affects: r.affects, note: r.note, ...(r.titleNotApplied ? { title_not_applied: true } : {}), plan_version: r.version, ...(r.rejectedBefore ? { rejected_before: r.rejectedBefore } : {}) };
       return { version: r.version, readiness: r.readiness, problems: r.problems };
     } catch (e: any) { if (e?.status === 409 && attempt < 1) continue; throw e; }
   }
@@ -65,7 +70,7 @@ export const planTools: ToolDef<any>[] = [
   }),
   tool({
     name: 'create_plan', title: 'Start a course plan',
-    description: 'Starts a new plan. This is where every course begins: write the brief first (topic, audience, level, goal, duration), then the requirements, then the outline. Returns the plan id.',
+    description: 'Starts a new plan. This is where every course begins: write the brief first (topic, audience, level, goal, duration), then the requirements, then the outline. Returns the plan id. A new plan is written directly (there is nothing approved yet to protect); every later change to it goes through approval.',
     input: { title: z.string().optional(), brief: briefShape.optional(), requirements: requirementsShape.optional() },
     run: async ({ title, brief, requirements }, { api }) => {
       const doc: any = { brief: { topic: title || '', ...(brief || {}) }, requirements: requirements || {} };
@@ -74,24 +79,25 @@ export const planTools: ToolDef<any>[] = [
   }),
   tool({
     name: 'update_plan', title: 'Change the brief, requirements, notes or glossary of a plan',
-    description: 'Changes the plan\'s title, brief, requirements, notes and glossary. Use edit_plan_outline for modules and lessons. Brief fields you leave out stay; a list you give replaces that list. Works at any time, including after the course exists.',
+    description: 'Changes the plan\'s title, brief, requirements, notes and glossary. Use edit_plan_outline for modules and lessons. Brief fields you leave out stay; a list you give replaces that list. Works at any time, including after the course exists. It does not change the plan: it is kept as a proposal that a person approves in the plan\'s Changes tab (the plan itself stays as it is until then, so make all outline changes in one call and read the plan again after the person approves). A new title is not applied this way; change the title in the app.',
     input: {
       plan_id: z.string(), title: z.string().optional(), brief: briefShape.optional(), requirements: requirementsShape.optional(),
       notes: z.array(z.object({ title: z.string(), text: z.string() })).optional().describe('Replaces all notes.'),
       glossary: z.array(z.object({ term: z.string(), definition: z.string() })).optional().describe('Replaces the glossary.'),
+      reason: z.string().optional().describe('Why, in a sentence. The approver sees it.'),
     },
-    run: ({ plan_id, title, brief, requirements, notes, glossary }, { api }) => change(api, plan_id, ({ doc, title: t }) => {
+    run: ({ plan_id, title, brief, requirements, notes, glossary, reason }, { api }) => change(api, plan_id, ({ doc, title: t }) => {
       const d = { ...doc, brief: { ...doc.brief, ...(brief || {}) }, requirements: { ...doc.requirements, ...(requirements || {}) }, ...(notes ? { notes } : {}), ...(glossary ? { glossary } : {}) };
       return { doc: d, title: title || t };
-    }),
+    }, reason),
   }),
   tool({
     name: 'edit_plan_outline', title: 'Edit the outline of a plan',
-    description: 'Changes the modules and lessons of the plan with a list of small edits applied in order (add, change, remove or move a module or a lesson). Items are found by id or exact title. Each lesson should end up with a summary, an objective, two key points and an example; get_plan shows what each still needs. Removing from the plan never deletes from an existing course.',
-    input: { plan_id: z.string(), ops: z.array(opSchema).min(1).max(60) },
-    run: async ({ plan_id, ops }, { api }) => {
+    description: 'Changes the modules and lessons of the plan with a list of small edits applied in order (add, change, remove or move a module or a lesson). Items are found by id or exact title. Each lesson should end up with a summary, an objective, two key points and an example; get_plan shows what each still needs. Removing from the plan never deletes from an existing course. It does not change the plan: it is kept as a proposal that a person approves in the plan\'s Changes tab (the plan itself stays as it is until then, so make all outline changes in one call and read the plan again after the person approves).',
+    input: { plan_id: z.string(), ops: z.array(opSchema).min(1).max(60), reason: z.string().optional().describe('Why, in a sentence. The approver sees it.') },
+    run: async ({ plan_id, ops, reason }, { api }) => {
       let log: string[] = [];
-      const r = await change(api, plan_id, ({ doc }) => { const out = applyOps(doc, ops as Op[]); log = out.log; return { doc: out.doc }; });
+      const r = await change(api, plan_id, ({ doc }) => { const out = applyOps(doc, ops as Op[]); log = out.log; return { doc: out.doc }; }, reason);
       return { ...r, did: log };
     },
   }),
@@ -128,12 +134,12 @@ export const planTools: ToolDef<any>[] = [
   }),
   tool({
     name: 'apply_plan_draft', title: 'Use the drafted outline',
-    description: 'Puts the newest finished draft into the plan. "replace" swaps the outline (modules and lessons with the same title keep their links to the real course); "append" adds the chosen modules after the existing ones. Read get_plan_draft first.',
-    input: { plan_id: z.string(), mode: z.enum(['replace', 'append']), module_ids: z.array(z.string()).optional().describe('Only these proposed modules. Default: all.'), add_glossary: z.boolean().optional() },
-    run: async ({ plan_id, mode, module_ids, add_glossary }, { api }) => {
+    description: 'Offers the newest finished draft as a change to the plan. "replace" swaps the outline (modules and lessons with the same title keep their links to the real course); "append" adds the chosen modules after the existing ones. Read get_plan_draft first. It does not change the plan: it is kept as a proposal that a person approves in the plan\'s Changes tab (the plan itself stays as it is until then, so make all outline changes in one call and read the plan again after the person approves).',
+    input: { plan_id: z.string(), mode: z.enum(['replace', 'append']), module_ids: z.array(z.string()).optional().describe('Only these proposed modules. Default: all.'), add_glossary: z.boolean().optional(), reason: z.string().optional().describe('Why, in a sentence. The approver sees it.') },
+    run: async ({ plan_id, mode, module_ids, add_glossary, reason }, { api }) => {
       const job = (await api.get(`/academy/discovery-draft${q({ discoveryId: plan_id })}`)).job;
       if (!job || job.status !== 'done' || !job.result?.modules?.length) throw new Error(`There is no finished draft to use (${job ? `the newest is "${job.status}"` : 'none was started'}). Check get_plan_draft.`);
-      const out = await change(api, plan_id, ({ doc }) => ({ doc: applyDraft(doc, job.result, { mode, moduleIds: module_ids, addGlossary: add_glossary }) }));
+      const out = await change(api, plan_id, ({ doc }) => ({ doc: applyDraft(doc, job.result, { mode, moduleIds: module_ids, addGlossary: add_glossary }) }), reason);
       return { ...out, modulesUsed: (module_ids || job.result.modules.map((m: any) => m.id)).length, questionsFromTheEngine: job.result.questions || [] };
     },
   }),
@@ -151,7 +157,7 @@ export const planTools: ToolDef<any>[] = [
   }),
   tool({
     name: 'sync_plan', title: 'Bring the plan and the course in line',
-    description: 'direction "push": the plan decides, so missing modules and lessons are created in the course and titles, descriptions and order follow the plan. direction "pull": the course decides, so the plan gains what only the course has and follows its titles and order. Lesson text is never changed and nothing is deleted. dry_run defaults to true, which only shows the changes; pass dry_run: false to make them.',
+    description: 'direction "push": the plan decides, so missing modules and lessons are created in the course and titles, descriptions and order follow the plan. direction "pull": the course decides, so the plan is offered what only the course has and its titles and order (a proposal a person approves in the Changes tab; the plan does not change until then). Lesson text is never changed and nothing is deleted. dry_run defaults to true, which only shows the changes; pass dry_run: false to make them.',
     input: { plan_id: z.string(), direction: z.enum(['push', 'pull']), dry_run: z.boolean().optional() },
     run: async ({ plan_id, direction, dry_run }, { api }) => { const cur = await load(api, plan_id); return api.post('/academy/discovery', { action: 'sync-course', id: plan_id, version: cur.version, direction, dryRun: dry_run !== false }); },
   }),
@@ -160,6 +166,35 @@ export const planTools: ToolDef<any>[] = [
     description: 'Builds a plan from a course that has none (one made by hand or by an older tool): its modules and lessons become the outline, and from then on progress is tracked against it.',
     input: { course_id: z.string() },
     run: ({ course_id }, { api }) => api.post('/academy/discovery', { action: 'adopt-course', courseId: course_id }),
+  }),
+  tool({
+    name: 'get_plan_template', title: 'Get the plan template', readOnly: true,
+    description: 'The discovery template: one markdown file with fixed headings that you (or any AI) fill in, and the schema that says what each field takes. kind "filled" (needs plan_id) holds the plan as it stands, with an id line per module and lesson; kind "blank" is an empty copy with instructions; kind "schema" is the JSON schema with types and allowed values. Fill it in by keeping every heading and id line, then send it back with check_plan_template and submit_plan_template. Content that has no heading goes under "## Extra sections" as "### Extra: <name>" with a "Reason:" line.',
+    input: { kind: z.enum(['filled', 'blank', 'schema']).optional().describe('Default: filled when plan_id is given, otherwise blank.'), plan_id: z.string().optional() },
+    run: async ({ kind, plan_id }, { api }) => {
+      const k = kind || (plan_id ? 'filled' : 'blank');
+      if (k === 'schema') return api.get(`/academy/discovery-template${q({ kind: 'schema' })}`);
+      if (k === 'filled' && !plan_id) throw new Error('plan_id is required for a filled template.');
+      return api.get(`/academy/discovery-template${q({ kind: k, ...(k === 'filled' ? { id: plan_id } : {}), format: 'json' })}`);
+    },
+  }),
+  tool({
+    name: 'check_plan_template', title: 'Check a filled template', readOnly: true,
+    description: 'Checks a filled template against the plan without changing anything: missing fields, invalid fields with the reason, every change it would make, and the extra sections with a report on how each could fit. A copy of a newer or unknown template version is refused; an older one is read with a note.',
+    input: { plan_id: z.string(), markdown: z.string().describe('The whole filled template.'), apply_removals: z.boolean().optional().describe('Treat modules, lessons and notes missing from the copy as removed. Default false: they are kept.') },
+    run: ({ plan_id, markdown, apply_removals }, { api }) => api.post('/academy/discovery-template', { action: 'preview', id: plan_id, markdown, applyRemovals: apply_removals === true }),
+  }),
+  tool({
+    name: 'submit_plan_template', title: 'Send a filled template',
+    description: 'Sends a filled template. The plan does not change: its changes wait as one proposal in the plan\'s Changes tab, under your name, for a person to approve, and extra sections wait in the template tray for a person to decide. Run check_plan_template first and fix what it lists.',
+    input: { plan_id: z.string(), markdown: z.string(), apply_removals: z.boolean().optional() },
+    run: ({ plan_id, markdown, apply_removals }, { api }) => api.post('/academy/discovery-template', { action: 'submit', id: plan_id, markdown, applyRemovals: apply_removals === true }),
+  }),
+  tool({
+    name: 'list_plan_extras', title: 'List extra sections waiting', readOnly: true,
+    description: 'The extra sections that filled templates brought for this plan, with a report on what the course site already handles for each, what it cannot yet, and the options. A person decides each one in the admin panel.',
+    input: { plan_id: z.string() },
+    run: ({ plan_id }, { api }) => api.get(`/academy/discovery-template${q({ kind: 'extras', id: plan_id })}`),
   }),
   tool({
     name: 'delete_plan', title: 'Delete a plan', destructive: true,

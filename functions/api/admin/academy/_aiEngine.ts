@@ -34,10 +34,10 @@ export const PROVIDER_INFO: Record<Provider, ProviderInfo> = {
     terms: 'Cloudflare\'s terms do not forbid several accounts, but check them before adding accounts only to get more free neurons.',
   },
   groq: {
-    id: 'groq', name: 'Groq', cost: 'free', oneAccountOnly: true, vars: n => [`GROQ_API_KEY${sfx(n)}`], callsPerDay: 95, tokensPerDay: 200_000,
+    id: 'groq', name: 'Groq', cost: 'free', oneAccountOnly: false, vars: n => [`GROQ_API_KEY${sfx(n)}`], callsPerDay: 95, tokensPerDay: 200_000,
     where: 'console.groq.com, API Keys.',
     limits: 'Free plan: 8,000 tokens a minute and 200,000 a day. About two lesson scripts a day.',
-    terms: 'Groq\'s acceptable-use policy forbids using several accounts to get past its limits, so only one Groq account may be used. A second one is refused here. The Developer plan lifts the limits.',
+    terms: 'Several Groq accounts may be connected: the team confirmed this with Groq. Keep Groq\'s written reply where the team can find it, in case it is asked for. Each account has its own limits, and its calls and tokens are counted separately.',
   },
   meta: {
     id: 'meta', name: 'Meta Model API', cost: 'paid', oneAccountOnly: false, vars: n => [`META_API_KEY${sfx(n)}`], callsPerDay: 0, tokensPerDay: 0,
@@ -74,8 +74,30 @@ export const PROVIDER_INFO: Record<Provider, ProviderInfo> = {
 // ---------------------------------------------------------------- capacity
 /** What one lesson script costs the free providers. Estimated from the scene count (about 11) and the measured 1.56 calls a scene, plus the plan, the review and the repairs. */
 export const LESSON = { calls: 25, tokens: 100_000 } as const;
-/** What one rendered video costs and takes on Modal, measured on 2026-12-06 (lesson 6: 16 minutes, $0.55 to $0.70). */
-export const RENDER = { usd: 0.62, minutes: 16, parallelPerWorkspace: 2 } as const;
+/** Modal's plan lets a workspace run 10 GPUs at once (its "You have reached your GPU limit" email of 2026-12-15). A render uses up to 10 of them for the voice, so one render
+ *  runs at a time per workspace and a second waits in line; raising the plan raises gpuLimit and the number that can build at once follows. */
+export const MODAL_GPU_LIMIT = 10, GPUS_PER_VIDEO = 10;
+/** What one rendered video costs and takes on Modal: $0.55 to $0.70 (measured 2026-12-06); about 4.3 to 5 minutes from approval to published since the render speed-ups (ten voice
+ *  GPUs, 128 frame pieces; measured 2026-12-15 on three lessons: 284 s, 258 s). A workspace still on the old render code takes about 16 minutes. */
+export const RENDER = { usd: 0.62, minutes: 4.5, parallelPerWorkspace: Math.max(1, Math.floor(MODAL_GPU_LIMIT / GPUS_PER_VIDEO)) } as const;
+
+/**
+ * F4: what one render costs, by the video's length. The $0.62 was measured on videos of about 4.5 minutes; a normal lesson (Q11: 4 to 6 minutes) is
+ * counted at that, and a longer one in proportion to its minutes, so the credit left and the number of renders it covers stay true.
+ */
+export function renderUsdFor(minutes?: number | null): number {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m <= 6) return RENDER.usd;
+  return Math.round((RENDER.usd * m / RENDER.minutes) * 100) / 100;
+}
+/** The length of a video from its script, the same way the engine measures it (oracle-runner/src/batch.mjs estimateMinutes, voice speed 1.3). */
+export function scriptMinutes(script: any): number | null {
+  const scenes = Array.isArray(script?.scenes) ? script.scenes : null;
+  if (!scenes || !scenes.length) return null;
+  const words = scenes.reduce((a: number, s: any) => a + String(s?.narration || '').split(/\s+/).filter(Boolean).length, 0);
+  const pauses = scenes.reduce((a: number, s: any) => a + (s?.quiz ? 8 : 0) + (Number(s?.pause) || 0), 0);
+  return Math.round(((words * 0.5 / 1.3 + pauses + scenes.length * 1.2) / 60) * 10) / 10;
+}
 
 export interface AccountRow { provider: Provider; slot: number; enabled: boolean; cap?: number | null; healthy?: boolean | null }
 
@@ -115,10 +137,15 @@ export function renderCapacity(workspaces: number, creditLeftUsd: number | null)
 }
 
 /** How long a batch of lessons takes and what it costs, from the capacity above. */
-export function planBatch(lessons: number, freePerDay: number, render: RenderCapacity) {
+export function planBatch(lessons: number, freePerDay: number, render: RenderCapacity, longerMinutes: number[] = []) {
   const scriptDays = freePerDay > 0 ? Math.ceil(lessons / freePerDay) : null;
-  const renderHours = render.perHour > 0 ? Math.round((lessons / render.perHour) * 10) / 10 : null;
-  return { scriptDays, renderHours, renderUsd: Math.round(lessons * RENDER.usd * 100) / 100 };
+  // a longer lesson (Q11) renders for longer and costs more, in proportion to its minutes
+  const longer = longerMinutes.slice(0, lessons), normal = lessons - longer.length;
+  const units = normal + longer.reduce((a, m) => a + renderUsdFor(m) / RENDER.usd, 0);
+  const renderHours = render.perHour > 0 ? Math.round((units / render.perHour) * 10) / 10 : null;
+  const renderUsd = Math.round((normal * RENDER.usd + longer.reduce((a, m) => a + renderUsdFor(m), 0)) * 100) / 100;
+  // a whole course is many days of free quota: the requests it needs, and how many daily limits (resets) it crosses
+  return { scriptDays, requests: lessons * LESSON.calls, resets: scriptDays === null ? null : Math.max(0, scriptDays - 1), renderHours, renderUsd };
 }
 
 /** How many more lesson scripts an account can write today, from the calls it has already made. */

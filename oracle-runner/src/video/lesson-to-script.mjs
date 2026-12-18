@@ -23,7 +23,44 @@ export function htmlToText(html) {
 }
 
 // What the lesson actually teaches: its HTML body and its text sections, in order. Video, slide and quiz blocks are not text.
+// A video-first lesson has no text yet: then the approved lesson record in the plan is what the script is written from (ST-G).
+export const MIN_TEXT_CHARS = 120;
+
+/** The lesson record from the course plan as plain text the writer can read, or null when there is none. */
+export function planSource(lesson) {
+  const r = lesson?.planRecord;
+  if (!r || typeof r !== 'object') return null;
+  const list = (a) => (Array.isArray(a) ? a : []).map(x => `- ${x}`).join('\n');
+  const blocks = [
+    `LESSON PLAN: ${r.title || lesson.title || ''}`,
+    r.summary && `What this lesson is about:\n${r.summary}`,
+    list(r.objectives) && `After this lesson the learner can:\n${list(r.objectives)}`,
+    list(r.keyPoints) && `Key points to teach:\n${list(r.keyPoints)}`,
+    r.example && `Example to use:\n${r.example}`,
+    r.mistake && `A common mistake to warn about:\n${r.mistake}`,
+    r.include && `Must include:\n${r.include}`,
+    r.notes && `Notes from the course team:\n${r.notes}`,
+  ].filter(Boolean);
+  const text = blocks.join('\n\n').slice(0, MAX_SOURCE_CHARS).trim();
+  return { text, hash: createHash('sha1').update(text).digest('hex').slice(0, 12), kind: 'plan' };
+}
+
+/** A saved script still matches the lesson when it was written from the lesson text as it is, or from the plan record as it is. */
+export function sourceMatches(script, lesson) {
+  const h = script?.source?.hash;
+  return !!h && (h === textSource(lesson).hash || h === planSource(lesson)?.hash);
+}
+
+// A lesson made from its plan starts with the plan copied in, ending with this line. That is not a written lesson.
+export const STARTER_MARK = 'Expand this lesson with the AI studio tab';
+
 export function lessonSource(lesson) {
+  const t = textSource(lesson);
+  if (t.text.length >= MIN_TEXT_CHARS && !t.text.includes(STARTER_MARK)) return t;
+  return planSource(lesson) || t;
+}
+
+function textSource(lesson) {
   const parts = [];
   const body = String(lesson.content_body || '').trim();
   if (body && lesson.content_type !== 'blocks') parts.push(/^\s*</.test(body) ? htmlToText(body) : body);
@@ -40,7 +77,7 @@ export function lessonSource(lesson) {
     seen.add(key); blocks.push(kept);
   }
   const text = blocks.join('\n\n').slice(0, MAX_SOURCE_CHARS).trim();
-  return { text, hash: createHash('sha1').update(text).digest('hex').slice(0, 12) };
+  return { text, hash: createHash('sha1').update(text).digest('hex').slice(0, 12), kind: 'text' };
 }
 
 export async function fetchLesson(courseId, lessonId) {
@@ -50,7 +87,10 @@ export async function fetchLesson(courseId, lessonId) {
     const lesson = (m.lessons || []).find(l => l.id === lessonId);
     if (lesson) {
       const n = all.findIndex(l => l.id === lessonId) + 1;
-      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson, position: { n, total: all.length, first: n === 1, prev: all[n - 2]?.title || '', next: all[n]?.title || '' } };
+      // the lesson record in the course plan (older servers and courses without a plan answer nothing: then only the text counts)
+      let planRecord = null, memory = null, coursePlan = null;
+      try { const rec = await api(`/academy/lesson-record?courseId=${encodeURIComponent(courseId)}&lessonId=${encodeURIComponent(lessonId)}`); planRecord = rec?.record || null; memory = rec?.memory?.text ? rec.memory : null; coursePlan = rec?.plan || null; } catch { /* no plan record, no memory */ }
+      return { course: { id: courseId, title: r.course?.title || courseId }, module: { title: m.title }, lesson: planRecord || memory || coursePlan ? { ...lesson, ...(planRecord ? { planRecord } : {}), ...(memory ? { memory } : {}), ...(coursePlan ? { coursePlan } : {}) } : lesson, position: { n, total: all.length, first: n === 1, prev: all[n - 2]?.title || '', next: all[n]?.title || '' } };
     }
   }
   throw new Error(`Lesson "${lessonId}" was not found in course "${courseId}"`);
@@ -101,7 +141,7 @@ COURSE: ${course.title}
 MODULE: ${module.title}
 LESSON: ${lesson.title}
 
-LESSON TEXT:
+${source.kind === 'plan' ? `LESSON TEXT: there is no written lesson yet, so the LESSON PLAN below is the lesson. It was approved by the course team. Use only what it states, and write fewer, shorter scenes if it is thin.` : 'LESSON TEXT:'}
 ${source.text}
 ${instruction ? editBlock(instruction, base) : ''}${feedback ? `\nYOUR PREVIOUS ANSWER WAS REJECTED. Fix these problems and return the full corrected JSON:\n${feedback}\n` : ''}`;
 }
@@ -198,7 +238,7 @@ export async function lessonToScript({ course, module, lesson }, { intro = false
   if (hadIntro) { intro = true; base = { ...base, scenes: base.scenes.slice(1) }; }
   if (base) base = { title: base.title, scenes: base.scenes };
   const source = lessonSource(lesson);
-  if (source.text.length < 120) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from. Write the lesson first.`);
+  if (source.text.length < MIN_TEXT_CHARS) throw new Error(`"${lesson.title}" has too little text (${source.text.length} characters) to make a video from, and its lesson record in the plan is not complete. Write the lesson, or complete the plan record, first.`);
   const meta = { course, lesson };
   let feedback = '', last = null;
   for (let attempt = 1; attempt <= 3; attempt++) {

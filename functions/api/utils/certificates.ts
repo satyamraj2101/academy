@@ -15,6 +15,8 @@
 // IT Act 2000 (that needs an asymmetric key pair and a certifying authority). Third-party verifiable signatures
 // (Ed25519 / Open Badges 3.0) are a later step; the signed payload below already has the fields that will need.
 
+import { loadCertificateStatus, type CertificateReason } from '../academy/_courseCompletion';
+
 export const CREDENTIAL_PREFIX = 'CERT-';
 // Crockford base32: no I, L, O or U, so codes are easy to read aloud and type. 32 symbols = no modulo bias from a byte.
 export const CREDENTIAL_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -202,7 +204,7 @@ export async function checkCertificateEligibility(db: D1Database, userId: string
   ).bind(courseId).first() as any;
   if (!course) return { eligible: false, reason: 'course not found' };
   if (!course.has_certification) return { eligible: false, reason: 'course does not offer a certificate' };
-  if (!(course.status === 'published' || course.is_published === 1)) return { eligible: false, reason: 'course is not published' };
+  if (course.status !== 'published') return { eligible: false, reason: 'course is not published' };
 
   const enrolment = await db.prepare(
     "SELECT id FROM academy_enrollments WHERE user_id = ? AND course_id = ? AND status = 'active'"
@@ -212,10 +214,10 @@ export async function checkCertificateEligibility(db: D1Database, userId: string
   const counts = await db.prepare(`
     SELECT
       (SELECT COUNT(l.id) FROM academy_lessons l JOIN academy_modules m ON l.module_id = m.id
-        WHERE m.course_id = ?1 AND l.is_published = 1) AS total,
+        WHERE m.course_id = ?1 AND l.is_published = 1 AND m.is_published = 1) AS total,
       (SELECT COUNT(DISTINCT p.lesson_id) FROM academy_lesson_progress p
         JOIN academy_lessons l ON p.lesson_id = l.id JOIN academy_modules m ON l.module_id = m.id
-        WHERE m.course_id = ?1 AND l.is_published = 1 AND p.user_id = ?2 AND p.completed = 1) AS done,
+        WHERE m.course_id = ?1 AND l.is_published = 1 AND m.is_published = 1 AND p.user_id = ?2 AND p.completed = 1) AS done,
       (SELECT COUNT(q.id) FROM academy_quizzes q WHERE q.course_id = ?1 AND q.is_certification_exam = 1
         AND NOT EXISTS (SELECT 1 FROM academy_quiz_attempts a WHERE a.quiz_id = q.id AND a.user_id = ?2 AND a.passed = 1)) AS exams_open
   `).bind(courseId, userId).first() as any;
@@ -347,3 +349,13 @@ export async function needsCertificateName(db: D1Database, userId: string, cours
 }
 
 export const CONFIRM_NAME_ERROR = 'Confirm the name to print on your certificate before you enrol.';
+
+/** What to tell the student about the certificate right after a lesson or quiz: issued, already had it, or why not. */
+export async function certificateOutcome(db: D1Database, userId: string, courseId: string, justIssued: string | null): Promise<{ state: 'issued' | 'have' | CertificateReason | 'unavailable'; message: string; credentialId: string | null }> {
+  if (justIssued) return { state: 'issued', message: 'Your certificate is ready.', credentialId: justIssued };
+  const { status } = await loadCertificateStatus(db, userId, courseId);
+  if (!status.eligible) return { state: status.reason, message: status.message, credentialId: null };
+  const row = await db.prepare("SELECT credential_id FROM academy_user_certificates WHERE user_id = ? AND course_id = ? AND COALESCE(status, 'valid') = 'valid'").bind(userId, courseId).first() as any;
+  if (row) return { state: 'have', message: 'You already have this certificate.', credentialId: row.credential_id };
+  return { state: 'unavailable', message: 'Your certificate is being prepared. It will appear on the Certificates tab.', credentialId: null };
+}

@@ -24,6 +24,7 @@ import PartnersPage from './pages/academy/PartnersPage';
 import CouponsPage from './pages/academy/CouponsPage';
 import NotificationsPage from './pages/academy/NotificationsPage';
 import ReferralProgramPage from './pages/academy/ReferralProgramPage';
+import LearnerStatsPage from './pages/academy/LearnerStatsPage';
 
 
 // The studio (dev) and the school (prod) are separate builds. The authoring screens are only imported when building the studio:
@@ -34,6 +35,7 @@ const LibraryPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academ
 const CourseWizardPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/CourseWizardPage')) : null) as unknown as ComponentType;
 const DiscoveryPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/DiscoveryPage')) : null) as unknown as ComponentType;
 const DiscoveryWorkspacePage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/DiscoveryWorkspacePage')) : null) as unknown as ComponentType;
+const IncomingCoursesPage = (__TARGET__ === 'school' ? lazy(() => import('./pages/academy/IncomingCoursesPage')) : null) as unknown as ComponentType;
 const AiEnginePage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/AiEnginePage')) : null) as unknown as ComponentType;
 const InstructorApplicationsPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/InstructorApplicationsPage')) : null) as unknown as ComponentType;
 
@@ -110,7 +112,9 @@ function AdminAppInner() {
             <Route path="academy/instructor-applications" element={<ProtectedRoute requireAdmin permission="academy"><InstructorApplicationsPage /></ProtectedRoute>} />
           </>
         )}
+        {__TARGET__ === 'school' && <Route path="academy/incoming" element={<ProtectedRoute requireAdmin permission="academy.publish"><IncomingCoursesPage /></ProtectedRoute>} />}
         <Route path="academy/courses" element={<ProtectedRoute requireAdmin permission="academy"><CourseManagerPage /></ProtectedRoute>} />
+        <Route path="academy/learner-stats" element={<ProtectedRoute requireAdmin permission="academy"><LearnerStatsPage /></ProtectedRoute>} />
         <Route path="academy/grading" element={<ProtectedRoute requireAdmin permission="academy"><GradingDeskPage /></ProtectedRoute>} />
         <Route path="academy/certificates" element={<ProtectedRoute requireAdmin permission="academy"><CertificatesPage /></ProtectedRoute>} />
         <Route path="academy/users" element={<ProtectedRoute requireAdmin permission="academy"><UserManagementPage /></ProtectedRoute>} />

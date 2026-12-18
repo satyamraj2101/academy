@@ -4,6 +4,7 @@
 // judge models favour text written by their own family (research on LLM-as-judge self-preference bias). It is advisory: if no reviewer is
 // available the script is still produced and the review pack says it was not reviewed.
 import { createHash } from 'node:crypto';
+import { rulesBlock } from './memory.mjs';
 import { complete, routeFor, thinkingFor } from '../ai.mjs';
 import { parseIssues } from './review-pass.mjs';
 
@@ -17,6 +18,16 @@ export function topWriterFamily(writers) {
   const counts = {};
   for (const [k, n] of writers || []) { const i = k.indexOf(':'); const f = familyOf(k.slice(0, i), k.slice(i + 1)); counts[f] = (counts[f] || 0) + n; }
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+/**
+ * Did any of these scores come from a model of the family that wrote most of the script? The review notes say "reviewed by the same family as the writer" only when this is
+ * true: a later stage of the judge chain answering is not enough (the chain can also end on, or simply include, a model of another family).
+ */
+export function ranInWriterFamily(rows, writers) {
+  const top = topWriterFamily(writers);
+  if (!top) return false;
+  return (rows || []).some(r => { const by = String(r?.by || '').replace(/^panel:/, '').split('+'); return by.some(b => { const i = b.indexOf(':'); return i > 0 && familyOf(b.slice(0, i), b.slice(i + 1)) === top; }); });
 }
 
 export function withDifferentJudge(env, writers) {
@@ -51,6 +62,29 @@ export function judgeWithFallback(stages, onStage) {
       }
     }
   };
+}
+
+/**
+ * The staged judge for one review: other families than the writer first, then the whole free chain, and (unless `allowPaid` is false) our own model on Modal last.
+ * `onKind(kind, why)` is told once when a stage after the first answered. Returns { judged, narrowed }: `judged(call)` runs call(env) through the stages, and
+ * `narrowed` is the first stage's environment (the one a panel replaces).
+ */
+export function makeJudge(env, writers, onKind, { allowPaid = true } = {}) {
+  const narrowed = withDifferentJudge(env, writers);
+  const paidRoute = allowPaid ? routeFor('judge_paid', env) : [];
+  const paid = paidRoute.length ? { ...env, AI_JUDGE: [...new Set(paidRoute.map(e => `${e.provider}:${e.model}`))].join(',') } : null;
+  const stages = [{ env: narrowed, kind: 'independent' }, ...(narrowed !== env ? [{ env, kind: 'same-family' }] : []), ...(paid ? [{ env: paid, kind: 'paid' }] : [])];
+  return { judged: judgeWithFallback(stages, onKind), narrowed };
+}
+
+/**
+ * The studio shows a course's first lesson with a fixed classroom scene second, so the written scenes' numbers from the second on are one more in what a person sees.
+ * `no` turns a written scene's number into the number in the studio; `txt` does the same for "scene 4" and "#4" inside a sentence.
+ */
+export function finishedNumbering(firstLesson) {
+  const no = (n) => (firstLesson && n >= 2 ? n + 1 : n);
+  const txt = (t) => (firstLesson ? String(t).replace(/\b(scenes?\s+#?|#)(\d{1,2})\b/gi, (m, p, d) => `${p}${no(Number(d))}`) : String(t));
+  return { no, txt };
 }
 
 export const DIMENSIONS = ['accuracy', 'clarity', 'concreteness', 'flow', 'focus'];
@@ -108,7 +142,7 @@ export function reviewPrompt({ lessonTitle, source, plan, scenes, kinds, from, t
 LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
 LESSON TEXT:
-${source.text}
+${source.text}${rulesBlock(source)}
 
 ${prev ? `The scene before the first one below ends with: "${prev}"\n` : ''}SCENES TO REVIEW (numbered as in the video):
 ${JSON.stringify(items)}
@@ -141,7 +175,7 @@ async function scoreChunk({ prompt, from, to, env, think, cache }) {
   // a reply that covers fewer scenes than asked is asked for once more, then kept as it is (the review pack says how many scenes were reviewed)
   let rows = [], by = '';
   for (let attempt = 1; attempt <= 2 && rows.length < to - from; attempt++) {
-    const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, thinking: think });
+    const r = await complete('judge', prompt, { json: true, env, maxOut: 2200, estOut: 1000, thinking: think });      // four scenes of scores come to well under 1,000 tokens
     const got = parseReview(r.text, from, to);
     if (got.length > rows.length) { rows = got; by = `${r.provider}:${r.model}`; }
   }
@@ -252,7 +286,7 @@ export async function reviewLesson({ lessonTitle, source, plan, scenes, kinds, e
 ${firstLesson ? `${CAST_NOTE}\n` : ''}LESSON: ${lessonTitle}
 LEARNING OBJECTIVES: ${(plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join(' ')}
 LESSON TEXT:
-${source.text}
+${source.text}${rulesBlock(source)}
 SCENES: ${JSON.stringify(list)}
 Reply with ONLY JSON: {"coverage":[{"objective":1,"taught":true,"checked":true,"note":"empty if fine"}],"issues":[{"type":"order|repeat|empty|ahead","scenes":[5],"action":"rewrite|move|drop","after":4,"note":"what is wrong, in one sentence"}],"summary":"two sentences"}
 "scenes" lists the scene numbers that must CHANGE (for a repeat, the LATER scene). "action": "move" puts that scene after scene "after" (use it when the content is fine but comes too early); "drop" removes a scene that adds nothing; otherwise "rewrite". An empty "issues" list means the lesson is fine.`;

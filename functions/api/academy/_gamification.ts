@@ -3,11 +3,7 @@
 // (lesson progress, quiz submission, course completion, certificate issuance)
 // instead of duplicating this logic at each call site.
 
-const POINTS = {
-  LESSON_COMPLETE: 10,
-  COURSE_COMPLETE: 50,
-  QUIZ_PASS: 25,
-};
+import { POINT_VALUES as POINTS } from './_courseCompletion';
 
 const BADGE_SLUGS = {
   FIRST_LESSON: 'first_lesson_complete',

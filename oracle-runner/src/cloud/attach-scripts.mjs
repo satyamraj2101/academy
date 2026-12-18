@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { api } from '../api.mjs';
-import { fetchLesson, lessonSource } from '../video/lesson-to-script.mjs';
+import { fetchLesson, sourceMatches } from '../video/lesson-to-script.mjs';
 import { findVideo } from './video-edit.mjs';
 
 const [courseId, dir] = process.argv.slice(2);
@@ -32,7 +32,7 @@ for (const m of r.structure || []) for (const l of m.lessons || []) {
   if (!existsSync(file)) { console.log(`no saved script for "${l.title}"`); skipped++; continue; }
   const script = JSON.parse(readFileSync(file, 'utf8'));
   const found = await fetchLesson(courseId, l.id);
-  if (script.source?.hash !== lessonSource(found.lesson).hash) { console.log(`script for "${l.title}" is from older lesson text: skipped`); skipped++; continue; }
+  if (!sourceMatches(script, found.lesson)) { console.log(`script for "${l.title}" is from older lesson text: skipped`); skipped++; continue; }
   const scriptSrc = await upload(file, `${l.id}.script.json`);
   await api('/academy/lesson-videos', { method: 'PATCH', body: { lessonId: l.id, videoId: video.videoId, scriptSrc } });
   console.log(`attached script to "${l.title}"`); done++;

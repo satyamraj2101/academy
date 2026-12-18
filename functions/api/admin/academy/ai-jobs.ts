@@ -1,12 +1,14 @@
 import { verifyAdminRequest, corsResponse, corsOptionsResponse, errorResponse, hasPermission, logAdminAction } from '../middleware';
+import { MAX_ATTEMPTS } from './_failures';
 
-import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, cleanAccount, kickAll, validateVideoEdit, withAccount } from './_videoEdit';
+import { COURSE_JOB_TYPES, VIDEO_EDIT_JOB, STUDY_AIDS_JOB, cleanAccount, kickAll, validateVideoEdit, validateStudyAids, withAccount } from './_videoEdit';
+import { withWorkspaces } from './_workspaceVault';
 import { SCRIPT_JOB, RENDER_JOB } from './_videoWorkflow';
 import { TRANSLATE_JOB, VOICE_JOB } from './_locales';
 
 interface Env { DB?: D1Database; MODAL_JOBS_URL?: string; MODAL_JOBS_TOKEN?: string; [more: string]: unknown }
 
-const JOB_TYPES: string[] = [...COURSE_JOB_TYPES, VIDEO_EDIT_JOB];
+const JOB_TYPES: string[] = [...COURSE_JOB_TYPES, VIDEO_EDIT_JOB, STUDY_AIDS_JOB];
 const MAX_PAYLOAD_BYTES = 900_000; // D1 row limit is 1MB; leave headroom for the other columns
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
@@ -23,10 +25,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const { db } = auth.context;
 
   const params = new URL(request.url).searchParams;
-  // GET /ai-jobs?due=1 -> how many jobs that were waiting for the free AI limit are ready to start again (for the worker's half-hourly wake-up)
+  // GET /ai-jobs?due=1 -> how many jobs are ready to start again: waiting for the free AI limit and due, or left running by a dead runner (for the worker's half-hourly wake-up)
   if (params.get('due') === '1') {
     if (auth.context.admin.role !== 'service' && auth.context.admin.role !== 'superadmin') return errorResponse('Forbidden — workers only', 403);
-    const row = await db.prepare("SELECT COUNT(*) AS n FROM academy_ai_jobs WHERE status = 'queued' AND run_after IS NOT NULL AND run_after <= ?").bind(new Date().toISOString()).first() as any;
+    // Two kinds of job are ready for a worker without anyone queueing anything new: one that waited for the free AI limit and its time has come, and one whose
+    // runner died (status running, lease expired, tries left). The second used to be missed: a render that lost its runner sat stuck until something else woke a worker.
+    const now = new Date().toISOString();
+    const row = await db.prepare("SELECT COUNT(*) AS n FROM academy_ai_jobs WHERE (status = 'queued' AND run_after IS NOT NULL AND run_after <= ?) OR (status = 'running' AND locked_until < ? AND attempts < ?)").bind(now, now, MAX_ATTEMPTS).first() as any;
     return corsResponse({ due: row?.n || 0 });
   }
   const id = params.get('id');
@@ -64,6 +69,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const auth = await verifyAdminRequest(request, env);
   if ('error' in auth) return auth.error;
   const { admin, db } = auth.context;
+  env = await withWorkspaces(env as any, db) as any;   // workspaces stored on the AI Engine page
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
 
   let body: { type?: string; payload?: unknown; account?: unknown };
@@ -90,6 +96,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     if (!create && !hasVideo) return errorResponse('That video is not in this lesson any more. Reload the lesson and try again.', 404);
     const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type IN (?, ?, ?, ?, ?) AND status IN ('queued','running') AND json_extract(payload, '$.lessonId') = ?").bind(VIDEO_EDIT_JOB, SCRIPT_JOB, RENDER_JOB, TRANSLATE_JOB, VOICE_JOB, lessonId).first();
     if (busy) return errorResponse('This video is already being rebuilt. Wait for it to finish.', 409);
+    jobPayload = v.payload;
+  }
+  if (body.type === STUDY_AIDS_JOB) {
+    const v = validateStudyAids(body.payload);
+    if ('error' in v) return errorResponse(v.error, 400);
+    const course = await db.prepare('SELECT id FROM academy_courses WHERE id = ?').bind(v.payload.courseId).first();
+    if (!course) return errorResponse('Course not found', 404);
+    const busy = await db.prepare("SELECT id FROM academy_ai_jobs WHERE type = ? AND status IN ('queued','running') AND json_extract(payload, '$.courseId') = ?").bind(STUDY_AIDS_JOB, v.payload.courseId).first();
+    if (busy) return errorResponse('The study aids of this course are already being written. Wait for that to finish.', 409);
     jobPayload = v.payload;
   }
   const payload = JSON.stringify(withAccount(jobPayload as object, acct.account));

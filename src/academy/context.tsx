@@ -22,23 +22,44 @@ interface AcademyContextType {
 
 const AcademyContext = createContext<AcademyContextType | undefined>(undefined);
 
+// The last signed-in user, kept on this device so a hard load can paint the signed-in shell at once instead of flashing "Sign in"
+// while /auth/me is in flight. It is only a hint: /auth/me still decides, and a "not signed in" answer clears it.
+const USER_HINT_KEY = 'spotclm_user_hint';
+
+export function readUserHint(): User | null {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(USER_HINT_KEY) : null;
+    const u = raw ? JSON.parse(raw) : null;
+    return u && typeof u.id === 'string' && typeof u.email === 'string' ? (u as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeUserHint(u: User | null) {
+  try {
+    if (u) localStorage.setItem(USER_HINT_KEY, JSON.stringify(u));
+    else localStorage.removeItem(USER_HINT_KEY);
+  } catch { /* private mode or full storage: the hint is optional */ }
+}
+
 export function AcademyProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(() => readUserHint());
+  // True only while we have no answer at all (no cached user and /auth/me still pending). With a cached user the app renders
+  // signed-in straight away, and /auth/me quietly confirms or corrects it.
+  const [verifying, setVerifying] = useState(true);
 
   const fetchUser = async () => {
     try {
-      setLoading(true);
       const res = await academyAPI.auth.me();
-      if (res && res.success) {
-        setUser(res.user);
-      } else {
-        setUser(null);
-      }
+      const next = res && res.success ? (res.user as User) : null;
+      setUser(next);
+      writeUserHint(next);
     } catch (err) {
       setUser(null);
+      writeUserHint(null);
     } finally {
-      setLoading(false);
+      setVerifying(false);
     }
   };
 
@@ -51,12 +72,13 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       await academyAPI.auth.logout();
     } finally {
       setUser(null);
+      writeUserHint(null);
       window.location.href = '/login';
     }
   };
 
   return (
-    <AcademyContext.Provider value={{ user, loading, refreshUser: fetchUser, logout }}>
+    <AcademyContext.Provider value={{ user, loading: verifying && !user, refreshUser: fetchUser, logout }}>
       {children}
     </AcademyContext.Provider>
   );

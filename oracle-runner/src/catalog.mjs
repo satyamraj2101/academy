@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 export const VERDICT_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'config', 'provider-verdicts.json');
 
 // cost: 'free' (a free tier), 'paid' (pay per token), 'own' (a GPU we rent by the second: the dearest). trains: the vendor may use the content to
-// improve its products or let people read it (true for Google's free tier). oneAccount: its policy forbids several accounts to get past limits.
+// improve its products or let people read it (true for Google's free tier). oneAccount: its policy limits a team to one account (none of the listed providers now).
 export const CATALOG = [
   { provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b', roles: ['script'], cost: 'free', trains: false, note: 'free up to 10,000 "neurons" a day for the whole Cloudflare account (shared with pictures and speech checks); same open weights as Groq and Meta' },
   { provider: 'gemini', model: 'gemini-3.5-flash-lite', roles: ['script'], cost: 'free', trains: true, note: 'free tier per project: 15 requests/min, 250K tokens/min, 500/day; Google may use free-tier content and people may read it' },
@@ -24,7 +24,7 @@ export const CATALOG = [
   { provider: 'gemini', model: 'gemma-4-31b-it', roles: ['script'], cost: 'free', trains: true, note: 'open Gemma 4 on the Gemini API: 25 requests/min, 14.4K requests/day but only 16K tokens/min per project; same Google free-tier data terms' },
   { provider: 'gemini', model: 'gemma-4-26b-a4b-it', roles: ['script'], cost: 'free', trains: true, note: 'smaller, faster Gemma 4 (4B active); same limits and terms' },
   { provider: 'nvidia', model: 'moonshotai/kimi-k3.1-pro', roles: ['script'], cost: 'free', trains: true, trialOnly: true, note: 'NVIDIA API Catalog trial: testing and evaluation ONLY (its terms forbid production use), NVIDIA may use content to improve its models; credits limited, amount not stated. Benchmarks only.' },
-  { provider: 'groq', model: 'openai/gpt-oss-120b', roles: ['script'], cost: 'free', trains: false, oneAccount: true, note: 'free plan 8K tokens/min and 200K/day; the Developer plan (pay per token) lifts it; ONE account only (its policy)' },
+  { provider: 'groq', model: 'openai/gpt-oss-120b', roles: ['script'], cost: 'free', trains: false, oneAccount: false, note: 'free plan 8K tokens/min and 200K/day per account; several accounts are allowed (confirmed with Groq); the Developer plan (pay per token) lifts the limits' },
   { provider: 'meta', model: 'muse-ember-1.0', roles: ['script'], cost: 'paid', trains: false, note: 'no free tier (a payment method is needed); $0.10 in / $0.50 out per million tokens; 3,000 requests/min' },
   { provider: 'deepinfra', model: 'openai/gpt-oss-120b', roles: ['script'], cost: 'paid', trains: false, note: 'cheapest per token, slow' },
   { provider: 'modal', model: 'llm', roles: ['script'], cost: 'own', trains: false, note: 'our own gpt-oss-120b on an H200: about $4.50 an hour of GPU, the dearest' },
