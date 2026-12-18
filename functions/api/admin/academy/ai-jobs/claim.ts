@@ -55,7 +55,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       WHERE ((status = 'queued' AND (run_after IS NULL OR run_after <= ?)) OR (status = 'running' AND locked_until < ? AND attempts < ?))${typeFilter}
         AND COALESCE(json_extract(payload, '$.account'), '') IN ('', ?)
         AND NOT EXISTS (SELECT 1 FROM academy_engine_switches sw WHERE sw.value = '1' AND sw.key = 'pause:course:' || COALESCE(json_extract(payload, '$.courseId'), ''))
-      ORDER BY created_at LIMIT 1
+      ORDER BY priority DESC, created_at LIMIT 1
     )
     RETURNING *
   `).bind(lease, nowIso, account, account, nowIso, nowIso, MAX_ATTEMPTS, ...types, account).first() as any;

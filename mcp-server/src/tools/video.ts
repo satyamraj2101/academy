@@ -75,12 +75,6 @@ export const videoTools: ToolDef<any>[] = [
     run: ({ draft_id, note }, { api }) => api.post('/academy/video-drafts', { action: 'reject', draftId: draft_id, ...(note ? { note } : {}) }),
   }),
   tool({
-    name: 'list_jobs', title: 'See what the engine is doing', readOnly: true,
-    description: 'The newest video jobs of a course (scripts being written, videos being rendered, languages being made) with their step and any failure. A job may be waiting for the free AI limit to start again.',
-    input: { course_id: z.string() },
-    run: ({ course_id }, { api }) => api.get(`/academy/ai-jobs${q({ courseId: course_id })}`),
-  }),
-  tool({
     name: 'get_job', title: 'Read one job', readOnly: true,
     description: 'One background job: its type, state, progress step, result and error.',
     input: { job_id: z.string() },

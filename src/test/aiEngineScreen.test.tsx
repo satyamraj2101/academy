@@ -137,11 +137,13 @@ describe('AI engine console', () => {
     expect(screen.getByText(/the queue clears in about 3 days/)).toBeInTheDocument();
   });
 
-  it('shows recent jobs with what went wrong', async () => {
+  it('shows the jobs with what went wrong, from the queue manager', async () => {
+    const row = (o: any) => ({ id: 'job-1', type: 'lesson_video_render', typeName: 'Render a video', status: 'failed', state: 'failed', courseId: '', courseTitle: '', lessonId: '', lessonTitle: 'Payment terms', attempts: 2, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, runAfter: null, lockedUntil: null, ranOn: '', account: '', createdBy: 'sam@x.y', priority: 0, step: '', error: 'No frames were produced', errorPlain: 'No frames were produced', errorNext: '', why: { kind: 'failed', text: 'Try again.' }, ...o });
+    const base = admin.fetch.getMockImplementation()!;
+    admin.fetch.mockImplementation(async (path: string, o?: any) => path.startsWith('/academy/job-queue') ? { jobs: [row({})], total: 1, more: false, limit: 50, offset: 0, pageMax: 100, counts: { byStatus: { failed: 1 }, byType: { lesson_video_render: 1 }, windowDays: 30, olderActive: 0 }, paused: { all: false, allReason: '', courses: [] }, proposals: [], now: new Date().toISOString(), me: { email: 'sam@x.y', bulk: true, person: true } } : base(path, o));
     render(<AiEnginePage />);
     await goTab('Queue and jobs');
-    expect(await screen.findByText('Outline draft')).toBeInTheDocument();
-    expect(screen.getByText(/took 55 s/)).toBeInTheDocument();
+    expect(await screen.findByText('Payment terms')).toBeInTheDocument();
     expect(screen.getByText('No frames were produced')).toBeInTheDocument();
   });
 

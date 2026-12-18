@@ -9,6 +9,7 @@ export type Retry = 'safe' | 'after_fix' | 'wait' | 'operator';
 export interface Explained { title: string; why: string; next: string; retry: Retry }
 
 const RULES: { re: RegExp; out: (m: RegExpMatchArray) => Explained }[] = [
+  { re: /^Stopped by ([^:]+)(?:: (.*))?$/s, out: m => ({ title: 'Stopped by an admin', why: `${m[1]} stopped it${m[2] ? `: ${m[2].slice(0, 120)}` : ''}.`, next: 'Nothing. Use Retry now in the queue manager if it should run again.', retry: 'operator' }) },
   { re: /AI capacity (is )?used up|rate.?limit|\b429\b|quota|daily limit|exhausted/i, out: () => ({ title: 'Waiting for free AI capacity', why: 'The free AI limit for today is used up.', next: 'Nothing: it starts again by itself when the limit resets.', retry: 'wait' }) },
   { re: /too little (lesson )?text|plan (record )?is not complete|lesson record/i, out: () => ({ title: 'Not enough to write from', why: 'The lesson has no text and its plan record is not complete.', next: 'Complete the lesson in the plan (summary, one goal, two key points), then write the script again.', retry: 'after_fix' }) },
   { re: /budget|over the monthly/i, out: () => ({ title: 'Monthly render budget reached', why: 'Rendering would go over the budget that was set.', next: 'Raise the budget on the AI Engine page, or wait for next month.', retry: 'operator' }) },

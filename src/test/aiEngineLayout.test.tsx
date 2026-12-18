@@ -38,7 +38,9 @@ function engine(over: any = {}) {
     ...over,
   };
 }
-const serve = (e = engine(), f: any = failuresData()) => admin.fetch.mockImplementation(async (path: string, o?: any) => (o?.method === 'POST' ? { ok: true } : path.startsWith('/academy/failures') ? f : e));
+const jobRow = (o: any = {}) => ({ id: 'job-aaaa-1111', type: 'lesson_script_write', typeName: 'Write a script', status: 'done', state: 'done', courseId: 'c1', courseTitle: 'Contract Basics', lessonId: 'l1', lessonTitle: 'What is a contract', attempts: 1, createdAt: new Date(Date.now() - 600_000).toISOString(), startedAt: null, finishedAt: null, runAfter: null, lockedUntil: null, ranOn: '', account: '', createdBy: 'sam@x.y', priority: 0, step: '', error: '', errorPlain: '', errorNext: '', why: { kind: 'done', text: 'Finished.' }, ...o });
+const jobPage = (jobs: any[] = [jobRow(), jobRow({ id: 'job-bbbb-2222', type: 'lesson_video_render', typeName: 'Render a video', status: 'failed', state: 'failed', error: 'No frames were produced', errorPlain: 'Something went wrong making the video. No frames were produced', why: { kind: 'failed', text: 'Something went wrong making the video.' } })]) => ({ jobs, total: jobs.length, more: false, limit: 50, offset: 0, pageMax: 100, counts: { byStatus: { done: 1, failed: 1 }, byType: { lesson_script_write: 1, lesson_video_render: 1 }, windowDays: 30, olderActive: 0 }, paused: { all: false, allReason: '', courses: [] }, proposals: [], now: new Date().toISOString(), me: { email: 'sam@x.y', bulk: true, person: true } });
+const serve = (e = engine(), f: any = failuresData()) => admin.fetch.mockImplementation(async (path: string, o?: any) => (o?.method === 'POST' ? { ok: true } : path.startsWith('/academy/failures') ? f : path.startsWith('/academy/job-queue') ? jobPage() : e));
 beforeEach(() => { window.history.replaceState(null, '', '/'); vi.clearAllMocks(); serve(); });
 const open = async (name: string) => fireEvent.click(await screen.findByRole('tab', { name: new RegExp(name) }));
 
@@ -56,7 +58,7 @@ describe('the layout', () => {
   it('opens on the tab named in the address', async () => {
     window.history.replaceState(null, '', '/#queue');
     render(<AiEnginePage />);
-    expect(await screen.findByRole('table', { name: 'Recent jobs' })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Jobs in the queue' })).toBeInTheDocument();
   });
 });
 
@@ -169,14 +171,13 @@ describe('capacity, queue and spend tables', () => {
     expect(screen.getByRole('table', { name: 'Scripts a day by account' })).toBeInTheDocument();
   });
 
-  it('lists the jobs in a table that can be filtered', async () => {
+  it('lists the jobs in a table, each with its course, lesson and the error in plain words', async () => {
     render(<AiEnginePage />);
     await open('Queue and jobs');
-    const table = await screen.findByRole('table', { name: 'Recent jobs' });
+    const table = await screen.findByRole('table', { name: 'Jobs in the queue' });
     expect(within(table).getAllByRole('row')).toHaveLength(3);
-    fireEvent.change(screen.getByLabelText('Filter recent jobs'), { target: { value: 'frames' } });
-    expect(within(table).getAllByRole('row')).toHaveLength(2);
-    expect(within(table).getByText('No frames were produced')).toBeInTheDocument();
+    expect(within(table).getAllByText('Contract Basics').length).toBe(2);
+    expect(within(table).getAllByText(/Something went wrong making the video/).length).toBeGreaterThan(0);
   });
 
   it('shows the month in a table, the spending switch, the website settings and the rules', async () => {
