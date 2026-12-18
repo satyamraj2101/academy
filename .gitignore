@@ -25,3 +25,4 @@ share/
 
 # staged deployments (npm run stage:studio / stage:school)
 .deploy/
+__pycache__/

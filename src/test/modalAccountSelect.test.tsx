@@ -36,4 +36,24 @@ describe('"Run on" Modal account picker', () => {
     await waitFor(() => expect(admin.fetch).toHaveBeenCalled());
     expect(container.innerHTML).toBe('');
   });
+  it('offers Google Colab where the screen asks for it, and keeps that choice', async () => {
+    admin.fetch.mockResolvedValue({ accounts: [{ id: 'satyamraj620', label: 'satyamraj620' }] });
+    render(<ModalAccountSelect colab />);
+    const box = await screen.findByLabelText(/modal account to run on/i);
+    expect([...(box as unknown as HTMLSelectElement).options].map(o => o.value)).toEqual(['', 'satyamraj620', 'colab']);
+    fireEvent.change(box, { target: { value: 'colab' } });
+    expect(modalAccountBody()).toEqual({ account: 'colab' });
+    expect(await screen.findByText(/wait until you open the Colab notebook/i)).toBeTruthy();
+  });
+
+  it('a screen without Colab shows a Colab choice as any account, and says so', async () => {
+    localStorage.setItem('spotclm_modal_account', 'colab');
+    admin.fetch.mockResolvedValue({ accounts: [{ id: 'satyamraj620', label: 'satyamraj620' }] });
+    render(<ModalAccountSelect />);
+    const box = await screen.findByLabelText(/modal account to run on/i) as unknown as HTMLSelectElement;
+    expect(box.value).toBe('');
+    expect([...box.options].map(o => o.value)).not.toContain('colab');
+    expect(getModalAccount()).toBe('colab');          // the choice is kept for the screens that can use it
+    expect(screen.getByText(/goes to a Modal account/i)).toBeTruthy();
+  });
 });

@@ -148,7 +148,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   if (!hasPermission(admin, 'academy')) return errorResponse('Forbidden', 403);
   let body: any; try { body = await request.json(); } catch { return errorResponse('Invalid JSON body', 400); }
   // Which Modal account should do the work of this request (empty = any). Only actions that start a job use it.
-  const acct = cleanAccount(env as any, body?.account);
+  const acct = cleanAccount(env as any, body?.account, [SCRIPT_JOB, RENDER_JOB]);   // write, write-all and approve can run in Colab
   if ('error' in acct) return errorResponse(acct.error, 400);
   const account = acct.account;
 

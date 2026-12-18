@@ -217,6 +217,11 @@
       "why": "Video script packs"
     },
     {
+      "match": "functions/api/admin/academy/_colab.ts",
+      "target": "studio",
+      "why": "Colab job queue helpers"
+    },
+    {
       "match": "functions/api/admin/academy/_video*.ts",
       "target": "studio",
       "why": "Video workflow"
