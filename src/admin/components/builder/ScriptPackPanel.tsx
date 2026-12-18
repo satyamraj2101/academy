@@ -17,6 +17,12 @@ const STATE: Record<Row['state'], { label: string; cls: string }> = {
   invalid: { label: 'Breaks a rule', cls: 'bg-rose-100 text-rose-900' },
 };
 const CHUNK = 25;
+/** The same repair is reported once per scene; show each kind once with how many scenes it touched. */
+function summariseRepairs(repairs: string[]): string[] {
+  const n = new Map<string, number>();
+  for (const r of repairs) { const k = r.replace(/^scene [^:]+: /, ''); n.set(k, (n.get(k) || 0) + 1); }
+  return [...n].map(([k, c]) => (c > 1 ? `${k} (${c} scenes)` : k));
+}
 
 /** Export the scripts of a course (or one module) as a pack, and read an edited pack back: every change is shown first, nothing is saved until you apply, and an import can be undone. */
 export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: string; modules: ModuleLite[]; onChanged: () => void }) {
@@ -83,7 +89,7 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
   return (
     <details className="mt-3 rounded-lg border border-slate-200 bg-white">
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-900">Script packs: export, edit with AI, import back</summary>
-      <div className="px-4 pb-4 space-y-4 text-sm text-slate-700">
+      <div className="px-4 pb-4 space-y-4 text-sm text-slate-700 max-h-[65vh] overflow-y-auto">
         <p className="max-w-3xl">A pack is one JSON file per lesson with only the words of each scene. Another AI can edit it. When you import it you see every change first; lessons you did not touch, and the cards and camera, are never changed. Nothing here approves a script or starts a video.</p>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -112,7 +118,13 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
           <div className="space-y-2">
             <p className="font-medium text-slate-900">{preview.counts.ok} to save · {preview.counts.none} unchanged · {preview.counts.held} left alone · {preview.counts.invalid} break a rule</p>
             {preview.issues.map((s, i) => <p key={i} className="text-amber-900">{s}</p>)}
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={apply} disabled={!picked.size || busy === 'apply'} className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50">
+                {busy === 'apply' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />} Save {picked.size} lesson{picked.size === 1 ? '' : 's'}
+              </button>
+              <button type="button" onClick={() => { setPreview(null); setFile(null); if (input.current) input.current.value = ''; }} className="min-h-[40px] px-3 text-sm text-slate-700">Cancel</button>
+            </div>
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 max-h-[45vh] overflow-y-auto">
               {preview.lessons.filter(l => l.state !== 'none').map(l => (
                 <li key={l.lessonId} className="px-3 py-2">
                   <div className="flex flex-wrap items-center gap-3">
@@ -124,7 +136,7 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
                   </div>
                   {l.reason && <p className="ml-7 mt-1 text-xs text-slate-600">{l.reason}</p>}
                   {l.problems.map((p, i) => <p key={i} className="ml-7 mt-1 text-xs text-rose-800">{p}</p>)}
-                  {l.repairs.map((p, i) => <p key={i} className="ml-7 mt-1 text-xs text-sky-900">Fixed for you: {p}</p>)}
+                  {summariseRepairs(l.repairs).map((p, i) => <p key={i} className="ml-7 mt-1 text-xs text-sky-900">Fixed for you: {p}</p>)}
                   {l.changeRequests?.map((p, i) => <p key={i} className="ml-7 mt-1 text-xs text-slate-700">For a person: {p}</p>)}
                   {openRow === l.lessonId && l.changes.map(c => (
                     <div key={c.sceneId} className="ml-7 mt-2 rounded-lg bg-slate-50 p-2 text-xs">
@@ -140,12 +152,6 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={apply} disabled={!picked.size || busy === 'apply'} className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium disabled:opacity-50">
-                {busy === 'apply' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />} Save {picked.size} lesson{picked.size === 1 ? '' : 's'}
-              </button>
-              <button type="button" onClick={() => { setPreview(null); setFile(null); if (input.current) input.current.value = ''; }} className="min-h-[40px] px-3 text-sm text-slate-700">Cancel</button>
-            </div>
           </div>
         )}
 
