@@ -522,7 +522,17 @@ body {
    Callouts are drawn by the Callout component; these rules cover everything else inside a chapter. */
 /* Lesson reading text defaults to 18/30 (the student can still change the size) and is capped at about 68 characters per line. */
 .academy-ui .reader-prose { font-size: var(--reader-size, 18px); line-height: 1.667; }
-.academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 68ch; }
+.academy-ui .reader-prose > :where(p, ul, ol, h4, h5, dl) { max-width: 72ch; }
+/* Key phrases read like a highlighter pass, and headings inside a chapter get a short accent so the page has a rhythm to scan. */
+.academy-ui .reader-prose strong { background: linear-gradient(transparent 58%, rgb(253 230 138 / 0.6) 0); padding: 0 0.12em; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.dark .academy-ui .reader-prose strong { background: linear-gradient(transparent 58%, rgb(250 204 21 / 0.22) 0); }
+.academy-ui .reader-prose h4 { position: relative; padding-left: 0.9rem; }
+.academy-ui .reader-prose h4::before { content: ""; position: absolute; left: 0; top: 0.2em; bottom: 0.2em; width: 3px; border-radius: 3px; background: var(--color-indigo-400); }
+.academy-ui .reader-prose ul > li::marker { content: none; }
+.academy-ui .reader-prose ul { list-style: none; padding-left: 0; }
+.academy-ui .reader-prose ul > li { position: relative; padding-left: 1.6rem; }
+.academy-ui .reader-prose ul > li::before { content: ""; position: absolute; left: 0.35rem; top: 0.72em; width: 0.45rem; height: 0.45rem; border-radius: 2px; transform: rotate(45deg); background: var(--color-indigo-400); }
+.academy-ui .reader-prose p + p { margin-top: 1.1em; }
 .academy-ui .reader-prose > p:first-child { font-size: calc(var(--reader-size, 18px) * 1.12); line-height: 1.7; color: var(--color-slate-900); }
 .dark .academy-ui .reader-prose > p:first-child { color: #fff; }
 .academy-ui .reader-prose > :first-child { margin-top: 0; }

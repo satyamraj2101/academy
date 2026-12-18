@@ -5,7 +5,7 @@ import { PlayerSkeleton, LessonAreaSkeleton } from '../../components/skeletons';
 import { lessonQuery } from '../../lib/routeLoaders';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
-import { Dialog, DialogPanel, DialogBackdrop } from '@headlessui/react';
+import { Dialog, DialogPanel, DialogBackdrop, Menu as DropMenu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { useAcademy } from '../../academy/context';
 import { academyAPI, APIError } from '../../academy/api';
 import { HapticButton } from '../../components/HapticButton';
@@ -15,7 +15,7 @@ import { Flag,
   Loader2, ArrowLeft, CheckCircle2, PlayCircle, FileText, ChevronRight,
   ChevronLeft, ChevronDown, ChevronUp, StickyNote, X,
   AlertCircle, CheckCheck, Lightbulb, Menu, MessageCircle, Sun, Moon,
-  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock, Ellipsis, PanelLeftClose, PanelLeftOpen, ListTree, Keyboard
+  Maximize, Minimize, MonitorPlay, Timer, ListChecks, Lock, Ellipsis, PanelLeftClose, PanelLeftOpen, ListTree, Keyboard, Compass
 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import { LESSON_PROSE, MarkdownSection, VideoSection, ImageSection, PptSection, QuizSection, AssignmentSection, InteractiveVideoSection, VIDEO_PROGRESS_KEY, type VideoProgressData } from './LessonSectionBlocks';
@@ -35,6 +35,7 @@ import { LessonFeedback } from './LessonFeedback';
 import { ASK_IN_QA, requestSeek, sendPlayerCommand } from '../../lib/videoClock';
 import { SectionFrame } from '../../components/player/SectionFrame';
 import { ShortcutsDialog } from '../../components/player/ShortcutsDialog';
+import { LessonTour, START_LESSON_TOUR, tourSeen } from '../../components/player/LessonTour';
 import { BookmarkList } from '../../components/player/BookmarkList';
 import { finishFirstText, loadOutlineOpen, loadSpeed, nextUnlocksIn, saveOutlineOpen, saveSpeed, sectionMinutes, shortcutFor, type SectionKind } from '../../lib/playerPrefs';
 import { AIAssistantPanel } from './AIAssistantPanel';
@@ -53,7 +54,7 @@ function ToolButton({ icon: Icon, label, active, onClick, className = '' }: { ic
   return (
     <button
       onClick={onClick} aria-pressed={active} aria-label={label} title={label}
-      className={`inline-flex items-center justify-center gap-1.5 h-11 min-w-11 px-2 @4xl:px-2.5 rounded-control text-[13px] font-medium transition-colors ${active ? 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 ring-1 ring-slate-200 dark:ring-slate-700' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-10 min-w-10 px-2.5 @4xl:px-3.5 rounded-full text-[13px] font-medium transition-colors ${active ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 shadow-rest' : 'text-slate-600 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'} ${className}`}
     >
       <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden={true} />
       <span className="hidden @4xl:inline">{label}</span>
@@ -97,6 +98,8 @@ export function CoursePlayerComponent() {
   const [outlineOpen, setOutlineOpen] = useState(loadOutlineOpen);
   const toggleOutline = () => setOutlineOpen(o => { saveOutlineOpen(!o); return !o; });
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // The guided tour: once by itself on a learner's first lesson, then from More > Take the tour.
+  const [tourOpen, setTourOpen] = useState(false);
   const [bookmarkSignal, setBookmarkSignal] = useState(0);
   const [theaterMode, setTheaterMode] = useState(false);
   const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(null);
@@ -283,6 +286,18 @@ export function CoursePlayerComponent() {
 
 
   const lesson = lessonData?.lesson;
+  // The first lesson a learner opens shows the tour once the page has settled; the event lets other screens start it too.
+  const lessonReady = !!lesson && !lessonLoading;
+  useEffect(() => {
+    if (!lessonReady || tourSeen()) return;
+    const t = window.setTimeout(() => setTourOpen(true), 900);
+    return () => window.clearTimeout(t);
+  }, [lessonReady]);
+  useEffect(() => {
+    const start = () => setTourOpen(true);
+    window.addEventListener(START_LESSON_TOUR, start);
+    return () => window.removeEventListener(START_LESSON_TOUR, start);
+  }, []);
   const course = courseData?.course;
   const modules = courseData?.modules || [];
   const knowledgeCheck = kcData?.check;
@@ -639,7 +654,7 @@ export function CoursePlayerComponent() {
 
       {/* Desktop Sidebar */}
       {!theaterMode && (
-        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline">
+        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline" data-tour="outline">
           {renderSidebar()}
         </div>
       )}
@@ -662,7 +677,7 @@ export function CoursePlayerComponent() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col h-full overflow-clip relative min-w-0">
         {/* Header: where you are, how far along, and the lesson tools */}
-        <header className="@container relative shrink-0 h-[52px] flex items-center gap-2 pl-2 pr-2 sm:pl-4 sm:pr-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+        <header className="@container relative shrink-0 h-14 flex items-center gap-2 pl-2 pr-2 sm:gap-3 sm:pl-4 sm:pr-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
           <button onClick={() => navigate(`/courses/${course?.id || courseId}`)} aria-label="Back to the course page" className="sm:hidden inline-flex items-center justify-center h-11 w-11 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
             <ArrowLeft className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
@@ -672,35 +687,50 @@ export function CoursePlayerComponent() {
           <button onClick={toggleOutline} aria-label={outlineOpen ? 'Hide the outline' : 'Show the outline'} aria-expanded={outlineOpen} aria-controls="lesson-outline" title={outlineOpen ? 'Hide the outline' : 'Show the outline'} className="hidden xl:inline-flex items-center justify-center h-11 w-11 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
             {outlineOpen ? <PanelLeftClose className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" /> : <PanelLeftOpen className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />}
           </button>
-          <nav aria-label="Where you are" className="min-w-0 flex-1 flex items-center gap-2 text-sm">
+          <nav aria-label="Where you are" data-tour="where" className="min-w-0 flex-1 flex items-center gap-2.5 text-sm">
             <span className="sm:hidden truncate font-medium text-slate-900 dark:text-white">{course?.title}</span>
-            <span className="hidden @2xl:block truncate max-w-[16rem] text-slate-500">{course?.title}</span>
-            {curModule && <ChevronRight className="hidden @2xl:block w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
+            {!outlineOpen && <span className="hidden xl:block truncate max-w-[14rem] text-slate-500">{course?.title}</span>}
+            {!outlineOpen && curModule && <ChevronRight className="hidden xl:block w-3.5 h-3.5 shrink-0 text-slate-400" strokeWidth={1.5} aria-hidden="true" />}
             {curModule && (
-              <span className="hidden min-w-0 items-baseline gap-2 sm:flex">
-                <span className="shrink-0 font-mono text-xs text-slate-500">Module {curModuleIndex + 1}</span>
-                <span className="hidden sm:block truncate font-medium text-slate-900 dark:text-white">{stripModulePrefix(curModule.title)}</span>
+              <span className="hidden min-w-0 items-center gap-2.5 sm:flex">
+                <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 font-mono text-xs font-medium text-indigo-700 dark:bg-indigo-400/10 dark:text-indigo-300">Module {curModuleIndex + 1}</span>
+                <span className="truncate font-medium text-slate-900 dark:text-white" title={stripModulePrefix(curModule.title)}>{stripModulePrefix(curModule.title)}</span>
               </span>
             )}
           </nav>
           {lesson && (
-            <button onClick={() => scrollToId('lesson-progress')} aria-label={`This lesson: ${lessonPct}% done. Show what is left.`} title="This lesson" className="inline-flex shrink-0 items-center gap-2 rounded-control px-1.5 py-1 text-xs text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800">
+            <button data-tour="lesson-progress-chip" onClick={() => scrollToId('lesson-progress')} aria-label={`This lesson: ${lessonPct}% done. Show what is left.`} title="Show what is left in this lesson" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-slate-200 pl-1 pr-1 @3xl:pr-3.5 text-xs text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-900">
               <ProgressRing percent={lessonPct} size={30} stroke={3} decorative />
-              <span className="hidden @3xl:block"><span className="tabular text-slate-900 dark:text-white">{lessonPct}%</span> of this lesson</span>
+              <span className="hidden @3xl:block whitespace-nowrap">{currentIndex >= 0 && <>Lesson <span className="tabular font-medium text-slate-900 dark:text-white">{currentIndex + 1}</span> of {totalLessons} · </>}<span className="tabular font-medium text-slate-900 dark:text-white">{lessonPct}%</span> done</span>
             </button>
           )}
-          <p className="hidden @6xl:block shrink-0 pr-2 text-xs text-slate-500"><span className="tabular text-slate-900 dark:text-white">{courseProg.label}</span></p>
-          {/* Wide: one row of labelled tools. Phones: one "Tools" button that opens a sheet where every tool has its name. */}
-          <div role="toolbar" aria-label="Lesson tools" className="hidden shrink-0 items-center gap-0.5 sm:flex">
+          {/* Wide: the three learning tools in one group, everything else under More. Phones: one "Tools" button that opens a sheet. */}
+          <div role="toolbar" aria-label="Lesson tools" data-tour="tools" className="hidden shrink-0 items-center gap-0.5 rounded-full bg-slate-100 p-0.5 dark:bg-slate-900 sm:flex">
             <ToolButton icon={Lightbulb} label="Ask Soomy" active={sidePanel === 'ai'} onClick={() => setSidePanel(sidePanel === 'ai' ? 'none' : 'ai')} />
             <ToolButton icon={StickyNote} label="Notes" active={sidePanel === 'notes'} onClick={() => setSidePanel(sidePanel === 'notes' ? 'none' : 'notes')} />
             <ToolButton icon={MessageCircle} label="Q&A" active={sidePanel === 'discussion'} onClick={() => setSidePanel(sidePanel === 'discussion' ? 'none' : 'discussion')} />
-            <ToolButton icon={Flag} label="Feedback" active={sidePanel === 'feedback'} onClick={() => setSidePanel(sidePanel === 'feedback' ? 'none' : 'feedback')} />
-            <span className="hidden lg:block w-px h-5 mx-1 bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
-            <ToolButton className="hidden lg:inline-flex" icon={theaterMode ? Minimize : Maximize} label="Theater" active={theaterMode} onClick={() => setTheaterMode(!theaterMode)} />
-            <ToolButton icon={theme === 'dark' ? Sun : Moon} label={theme === 'dark' ? 'Light' : 'Dark'} active={false} onClick={toggleTheme} />
-            <ToolButton className="hidden xl:inline-flex" icon={Keyboard} label="Shortcuts" active={shortcutsOpen} onClick={() => setShortcutsOpen(true)} />
           </div>
+          <DropMenu as="div" className="relative hidden shrink-0 sm:block" data-tour="more">
+            <MenuButton aria-label="More lesson options" title="More" className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors data-[open]:bg-slate-100 dark:data-[open]:bg-slate-800 ${sidePanel === 'feedback' || theaterMode ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}>
+              <Ellipsis className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" /><span className="hidden @4xl:inline">More</span>
+            </MenuButton>
+            <MenuItems anchor="bottom end" className="z-50 mt-2 w-64 origin-top-right rounded-card border border-slate-200 bg-white p-1.5 shadow-floating outline-none focus:outline-none focus-visible:outline-none dark:border-slate-800 dark:bg-slate-900">
+              {([
+                { icon: Flag, label: 'Feedback', hint: 'Tell us what to improve', on: () => setSidePanel(sidePanel === 'feedback' ? 'none' : 'feedback'), cls: '' },
+                { icon: theaterMode ? Minimize : Maximize, label: theaterMode ? 'Leave theater view' : 'Theater view', hint: 'Hide the outline, widen the video', on: () => setTheaterMode(!theaterMode), cls: 'hidden lg:flex' },
+                { icon: theme === 'dark' ? Sun : Moon, label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: 'Change the colour theme', on: toggleTheme, cls: '' },
+                { icon: Keyboard, label: 'Keyboard shortcuts', hint: 'Play, seek and move between lessons', on: () => setShortcutsOpen(true), cls: 'hidden xl:flex' },
+                { icon: Compass, label: 'Take the tour', hint: 'What each part of this page does', on: () => setTourOpen(true), cls: '' },
+              ] as const).map(t => (
+                <MenuItem key={t.label}>
+                  <button type="button" onClick={t.on} className={`${t.cls || 'flex'} w-full items-start gap-3 rounded-control px-3 py-2.5 text-left data-[focus]:bg-slate-100 dark:data-[focus]:bg-slate-800`}>
+                    <t.icon className="mt-0.5 h-[18px] w-[18px] shrink-0 text-slate-500" strokeWidth={1.5} aria-hidden={true} />
+                    <span><span className="block text-sm font-medium text-slate-900 dark:text-white">{t.label}</span><span className="block text-xs text-slate-500">{t.hint}</span></span>
+                  </button>
+                </MenuItem>
+              ))}
+            </MenuItems>
+          </DropMenu>
           {lesson && (
             <button
               disabled={!lesson.completed} onClick={goNext}
@@ -744,7 +774,7 @@ export function CoursePlayerComponent() {
             {/* Lesson Area */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 scroll-smooth lesson-scroll">
           {lesson.content_type === 'video' && videoSrc && (
-            <div id="lesson-watch" data-section="video" className="scroll-mt-16 mx-auto w-full max-w-[960px] bg-slate-900 aspect-video relative flex items-center justify-center xl:mt-6 xl:rounded-card xl:overflow-hidden">
+            <div id="lesson-watch" data-section="video" className="scroll-mt-16 mx-auto w-full bg-slate-900 aspect-video relative flex items-center justify-center xl:mt-6 xl:rounded-card xl:overflow-hidden" style={{ maxWidth: 'min(90rem, max(36rem, calc((100dvh - 11rem) * 16 / 9)))' }}>
               {lesson.video_url.includes('youtube.com') || lesson.video_url.includes('youtu.be') || lesson.video_url.includes('cloudflarestream.com') ? (
                 <iframe
                   ref={iframeRef}
@@ -761,8 +791,8 @@ export function CoursePlayerComponent() {
               
             </div>
           )}
-          <div className="mx-auto w-full max-w-[960px] px-4 pb-24 pt-6 sm:px-6 sm:pt-8 sm:pb-16">
-            <div className="mx-auto mb-6 max-w-[760px]">
+          <div className="mx-auto w-full max-w-[1600px] px-4 pb-24 pt-6 sm:px-6 sm:pt-8 sm:pb-16 lg:px-10">
+            <div className="mb-6">
               {currentIndex >= 0 && <p className="mb-2 font-mono text-xs text-slate-500">{curModule ? `Module ${curModuleIndex + 1} · ` : ''}Lesson {currentIndex + 1} of {totalLessons}</p>}
               <h1 className="text-2xl lg:text-[1.75rem] font-medium tracking-tight text-slate-900 dark:text-white leading-tight text-balance">{lesson.title}</h1>
               <p className="mt-2 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
@@ -778,7 +808,7 @@ export function CoursePlayerComponent() {
             {ivSections.length > 0 && (
               <section id="lesson-watch" aria-label="Lesson video" className="scroll-mt-16 space-y-6">
                 {ivSections.map((section: any, i: number) => (
-                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'min(60rem, max(36rem, calc((100dvh - 13rem) * 16 / 9)))' }}>
+                  <div key={section.id} className="mx-auto w-full" style={{ maxWidth: 'min(90rem, max(36rem, calc((100dvh - 12rem) * 16 / 9)))' }}>
                     <SectionFrame kind="video" title={ivContents[i]?.title || section.title || lesson.title} minutes={sectionMinutes('video', { videoMinutes: ivContents[i] ? Math.round(ivContents[i].duration / 60) : lesson.video_duration_minutes })} bare>
                     <InteractiveVideoSection content={section.content} lessonId={lessonId!} onNext={nextLessonInfo ? () => navigate(`/course-player/${courseId}/lesson/${nextLessonInfo.id}`) : undefined} nextLocked={nextLockedReason || undefined} onShowChecklist={() => scrollToId('lesson-progress')} />
                     </SectionFrame>
@@ -789,7 +819,7 @@ export function CoursePlayerComponent() {
 
             {/* 2. What is left in this lesson, and how far along it is. */}
             {(checklistRows.length > 0 || lesson.completed) && (
-              <div className={`mx-auto max-w-[760px] ${hasWatch ? 'mt-8' : ''}`}>
+              <div className={hasWatch ? 'mt-8' : ''}>
                 <LessonChecklist
                   percent={lessonPct} rows={checklistRows} completed={!!lesson.completed} checking={checkingProgress}
                   ready={status === 'ready'} canClick={canMarkComplete} waitSeconds={blockers.length === 0 ? gate.left : 0}
@@ -800,7 +830,7 @@ export function CoursePlayerComponent() {
 
             {/* 3. Read: the written lesson, laid out as a place to read. */}
             {hasRead && readerItems.length > 0 && (
-              <div className="mx-auto mt-8 max-w-[760px]">
+              <div className="mt-10">
                 <LessonReader
                   lessonId={lessonId!} items={readerItems} onProgress={setReadFraction}
                   footer={lesson.pdf_url || offersSummary ? (
@@ -824,7 +854,7 @@ export function CoursePlayerComponent() {
 
             {/* 4. Check: the video's questions and the lesson's Knowledge Check, in one place. */}
             {hasCheck && (
-              <div className="mx-auto mt-8 max-w-[760px]"><SectionFrame kind="check" id="lesson-check" title="Check your understanding" minutes={sectionMinutes('check')} bare>
+              <div className="mt-10"><SectionFrame kind="check" id="lesson-check" title="Check your understanding" minutes={sectionMinutes('check')} bare>
               <section aria-label="Check your understanding" className="overflow-hidden rounded-card border border-slate-200 bg-white shadow-rest dark:border-slate-800 dark:bg-slate-900">
                 <div className="space-y-4 px-5 py-6 sm:px-8">
 
@@ -942,7 +972,7 @@ export function CoursePlayerComponent() {
           {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
             <p aria-hidden="true" className="sm:hidden flex items-center gap-1.5 px-4 py-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />{markCompleteBlockedReason}</p>
           )}
-          <div className="page-frame page-frame--wide flex min-h-14 items-center gap-2 pb-[env(safe-area-inset-bottom)] sm:gap-3">
+          <div data-tour="actions" className="page-frame page-frame--wide flex min-h-14 items-center gap-2 pb-[env(safe-area-inset-bottom)] sm:gap-3">
             <button
               disabled={!prevLessonInfo}
               onClick={() => prevLessonInfo && navigate(`/course-player/${courseId}/lesson/${prevLessonInfo.id}`)}
@@ -1003,7 +1033,7 @@ export function CoursePlayerComponent() {
           </nav>
         </div>
             {quizOpen && (
-              <div className="absolute inset-x-0 bottom-0 top-[52px] z-30 overflow-y-auto bg-slate-50 dark:bg-slate-950">
+              <div className="absolute inset-x-0 bottom-0 top-14 z-30 overflow-y-auto bg-slate-50 dark:bg-slate-950">
                 <div className="page-frame page-frame--wide py-8">
                   <QuizRunner
                     quizId={quizOpen} backLabel="Back to the lesson" returnLabel="Back to the lesson"
@@ -1019,6 +1049,7 @@ export function CoursePlayerComponent() {
       </div>
 
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <LessonTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       {/* Phone tools sheet: every tool with its name */}
       <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} className="relative z-50 sm:hidden">
@@ -1033,6 +1064,7 @@ export function CoursePlayerComponent() {
                 { icon: MessageCircle, label: 'Q&A', hint: 'Questions and answers from learners', on: () => setSidePanel('discussion') },
                 { icon: Flag, label: 'Feedback', hint: 'Tell us what to improve', on: () => setSidePanel('feedback') },
                 { icon: theme === 'dark' ? Sun : Moon, label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: 'Change the colour theme', on: () => toggleTheme() },
+                { icon: Compass, label: 'Take the tour', hint: 'What each part of this page does', on: () => setTourOpen(true) },
               ] as const).map(t => (
                 <li key={t.label}>
                   <button onClick={() => { t.on(); setToolsOpen(false); }} className="flex min-h-[56px] w-full items-center gap-4 text-left">
