@@ -197,6 +197,16 @@
       "why": "Video scripts"
     },
     {
+      "match": "functions/api/admin/academy/_scriptPack.ts",
+      "target": "studio",
+      "why": "Video script packs"
+    },
+    {
+      "match": "functions/api/admin/academy/script-pack.ts",
+      "target": "studio",
+      "why": "Video script packs"
+    },
+    {
       "match": "functions/api/admin/academy/_video*.ts",
       "target": "studio",
       "why": "Video workflow"

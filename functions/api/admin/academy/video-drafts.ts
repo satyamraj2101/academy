@@ -51,7 +51,7 @@ async function planRecord(db: D1Database, courseId: string, lessonId: string) {
 }
 
 /** Everything the lesson material itself says (text, plan record), so a case or statute it names is allowed and one it never mentions is flagged (Q6). */
-async function groundText(db: D1Database, courseId: string, lessonId: string): Promise<string> {
+export async function groundText(db: D1Database, courseId: string, lessonId: string): Promise<string> {
   const parts: string[] = [];
   const { results } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'markdown'").bind(lessonId).all();
   for (const r of (results || []) as any[]) parts.push(String(r.content || ''));
