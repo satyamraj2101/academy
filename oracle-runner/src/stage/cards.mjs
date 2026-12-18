@@ -9,6 +9,7 @@ import { lilyInner } from './lily.mjs';
 import { lockup } from '../video/brand.mjs';
 import { fitLine, fitParagraph, collectOverflows, textWidth } from './measure.mjs';
 import { S, sheet, greek, signature, contractPage, P, pageH, SERIF } from './paper.mjs';
+import { prop, propFor, ICON_PROP } from './props.mjs';
 
 // text that is made to fit its box: it shrinks a little, and if it still does not fit the overflow is reported (see overflowsOfScene)
 const TF = (x, y, s, size, o = {}) => { const f = fitLine(s, size, o.w ?? 400, o.maxW, o.min ?? 0.78); return T(x, y, f.text, f.size, o); };
@@ -25,12 +26,13 @@ const hook = (d, st) => {
     <line x1="1090" y1="288" x2="1570" y2="288" stroke="${P.rule}" stroke-width="2"/><line x1="1090" y1="293" x2="1570" y2="293" stroke="${P.rule}" stroke-width="1"/>
     ${R(1080, 388, 500, 56, 5, C.amber, 'fill-opacity="0.38"')}${R(1080, 520, 500, 30, 5, C.sky, 'fill-opacity="0.35"')}${g.svg}
     ${signature(1096, 842, 150)}<line x1="1090" y1="858" x2="1300" y2="858" stroke="${P.ink}" stroke-width="1.5"/>
-    <circle cx="1528" cy="838" r="40" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1509 838 l13 14 l24 -29" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    <circle cx="1528" cy="838" r="40" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1509 838 l13 14 l24 -29" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+    ${prop('pen', 1690, 760 + 8 * Math.sin((d.t || 0) * 1.5), 200, { tilt: 10 })}${prop('calendar', 1700, 270 + 8 * Math.sin((d.t || 0) * 1.3 + 1), 170, { tilt: 8 })}${prop('cap', 1020, 210 + 8 * Math.sin((d.t || 0) * 1.4 + 2), 150, { tilt: -10 })}`;
   const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#FFFFFF', 'stroke="#1460C8" stroke-opacity="0.5" stroke-width="2"')}
     ${TF(866, 806, d.chip.label, 22, { w: 600, fill: C.sky, maxW: 380 })}${TF(866, 856, d.chip.title, 46, { w: 700, maxW: 380 })}${TF(866, 896, d.chip.line, 28, { fill: C.soft, maxW: 380 })}</g>` : '';
   // a picture of the idea, in a white photo frame, in place of the paper
   // the picture is square (as the image model makes it), so it is shown whole in a square frame: nothing important is cropped away
-  const photo = d.imageUri ? `<g transform="rotate(-3 1340 540)" filter="url(#shadow)">${R(1030, 230, 620, 620, 28, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}<clipPath id="phclip"><rect x="1050" y="250" width="580" height="580" rx="18"/></clipPath><image href="${d.imageUri}" x="1050" y="250" width="580" height="580" preserveAspectRatio="xMidYMid slice" clip-path="url(#phclip)"/></g>` : '';
+  const photo = d.imageUri ? `${prop('cap', 1020, 210 + 8 * Math.sin((d.t || 0) * 1.4 + 2), 150, { tilt: -10 })}${prop('pen', 1700, 860 + 8 * Math.sin((d.t || 0) * 1.5), 170, { tilt: 10 })}<g transform="rotate(-3 1340 540)" filter="url(#shadow)">${R(1030, 230, 620, 620, 28, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}<clipPath id="phclip"><rect x="1050" y="250" width="580" height="580" rx="18"/></clipPath><image href="${d.imageUri}" x="1050" y="250" width="580" height="580" preserveAspectRatio="xMidYMid slice" clip-path="url(#phclip)"/></g>` : '';
   // the welcome: the SpotCLM logo, large, and who is speaking
   // (the welcome itself is the video's own opening screen; here Soomy only says who he is)
   const welcome = `${R(96, 270, 8, 44, 4, C.sky)}${T(124, 304, "Hello, I'm Soomy, your instructor", 34, { w: 600, fill: C.soft })}`;
@@ -64,7 +66,7 @@ const steps = (d, st) => {
     return fx(st.r(p.id), `<g${on ? ' filter="url(#shadow)"' : ''}${later ? ' opacity="0.6"' : ''}>
       ${R(x, y, pw, 320, 30, on ? 'url(#active)' : 'url(#glass)', `stroke="${on ? C.sky : done ? C.green : C.line}" stroke-opacity="${on ? 0.95 : done ? 0.6 : 1}" stroke-width="${on ? 3 : 2}"`)}
       ${on ? R(x + 36, y - 1, pw - 72, 6, 3, C.sky, 'filter="url(#glow)"') : ''}
-      <circle cx="${x + 72}" cy="${y + 78}" r="42" fill="${C.sky}" fill-opacity="${on ? 0.3 : 0.14}" stroke="${C.sky}" stroke-opacity="0.6" stroke-width="2"/>${(ICONS[p.icon] || ICONS.doc)(x + 72, y + 78)}
+      ${R(x + 24, y + 22, 108, 108, 26, on ? '#DCEBFF' : '#EEF4FC')}${prop(ICON_PROP[p.icon] || propFor(p.name, 'checklist'), x + 78, y + 76 + (on ? 4 * Math.sin((d.t || 0) * 2.4) : 0), 104, { t: d.t || 0 })}
       ${corner}${T(x + 32, y + 168, `${word} ${i + 1}`, 20, { w: 700, fill: done ? C.green : C.sky, ls: 3 })}
       ${TF(x + 32, y + 220, p.name, p.name.length > 11 ? 40 : 46, { w: 700, maxW: pw - 64 })}
       ${TF(x + 32, y + 264, p.l1 || '', 28, { fill: txt, maxW: pw - 64 })}${TF(x + 32, y + 302, p.l2 || '', 28, { fill: txt, maxW: pw - 64 })}</g>`, { dy: 26 });
@@ -162,7 +164,7 @@ const timeline = (d, st) => {
   const tiles = stats.map((s, i) => {
     const x = sx0 + i * (sw + 24), col = COLOR[s.color] || C.sky;
     return fx(st.r(s.id), `<g${s.hot ? ' filter="url(#shadow)"' : ''}>${glass(x, 752, sw, 228, 32, col, s.hot ? 0.9 : 0.35)}${s.hot ? R(x, 752, sw, 228, 32, col, 'fill-opacity="0.12"') : ''}${R(x, 784, 6, 164, 3, col)}
-      ${TF(x + 44, 870, s.big, n > 3 ? 84 : 96, { w: 800, fill: s.hot ? col : C.ink, maxW: sw - 80 })}${TF(x + 46, 928, s.label, 29, { fill: C.soft, maxW: sw - 84 })}</g>`, { dy: 24 });
+      ${TF(x + 44, 870, s.big, n > 3 ? 84 : 96, { w: 800, fill: s.hot ? col : C.ink, maxW: sw - 200 })}${TF(x + 46, 928, s.label, 29, { fill: C.soft, maxW: sw - 200 })}${prop(propFor(`${s.label} ${s.big}`, 'calendar'), x + sw - 90, 866, 130, { t: d.t || 0 })}</g>`, { dy: 24 });
   }).join('');
   return frame(`
   ${fx(st.r('title'), heading(d.title, { kind: 'TIMELINE', sub: d.subtitle }))}
@@ -217,6 +219,7 @@ const quiz = (d, st) => {
     <circle cx="960" cy="470" r="150" fill="none" stroke="#0D1F4A" stroke-opacity="0.14" stroke-width="14"/>
     <circle cx="960" cy="470" r="150" fill="none" stroke="${C.amber}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C0 * Math.max(0.02, left)).toFixed(1)} ${C0.toFixed(1)}" transform="rotate(-90 960 470)" filter="url(#glow)"/>
     ${T(960, 520, '?', 150, { w: 800, fill: C.amber, anchor: 'middle' })}
+    ${prop('bulb', 560, 430 + 10 * Math.sin((d.t || 0) * 1.6), 230, { t: d.t || 0, tilt: -8 })}${prop('magnifier', 1370, 400 + 10 * Math.sin((d.t || 0) * 1.4 + 1), 210, { tilt: 8 })}${prop('checklist', 1440, 640 + 8 * Math.sin((d.t || 0) * 1.2 + 2), 150, { tilt: -6 })}
     ${T(960, 800, 'Quiz time', 120, { w: 800, anchor: 'middle' })}
     ${T(960, 884, 'Think about it, then answer on your screen.', 44, { fill: C.soft, anchor: 'middle' })}`, { dy: 20 })}`, d);
 };
@@ -225,7 +228,7 @@ const quiz = (d, st) => {
 // Sized like a slide on a big screen, not a poster: the term is a heading, not a banner, so the meaning and the example carry the screen.
 // With a picture, the words take the left column and the picture (square, as the image model makes it) is shown whole on the right with its caption.
 const define = (d, st) => {
-  const img = d.imageUri, colW = img ? 900 : 1728, term = String(d.term || ''), big = term.length <= 10 ? 104 : term.length <= 14 ? 88 : 76;
+  const img = d.imageUri, colW = 900, term = String(d.term || ''), big = term.length <= 10 ? 104 : term.length <= 14 ? 88 : 76;
   const chip = R(96, 140, 190, 50, 25, C.amber, 'fill-opacity="0.1" stroke="#B45309" stroke-opacity="0.6" stroke-width="2"') + T(191, 174, 'KEY IDEA', 24, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 });
   const head = TF(96, 196 + big, term, big, { w: 800, fill: C.sky, maxW: colW }) + (d.full ? TF(100, 196 + big + 54, d.full, 36, { w: 600, fill: C.soft, maxW: colW }) : '');
   let y = 196 + big + (d.full ? 92 : 44);
@@ -245,7 +248,7 @@ const define = (d, st) => {
       + T(x + 88, yy + 48, label, 20, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => TF(x + 38, yy + 62 + size + i * lh, l, size, { w: 500, maxW: w - 76 })).join('') };
   };
   let exSvg = '', whySvg = '';
-  if (img) {          // stacked under the meaning, in the left column
+  if (true) {         // stacked under the meaning, in the left column
     const e = ex.length ? card(96, colW, String(d.example.label || 'EXAMPLE').toUpperCase(), C.sky, 'doc', ex, 32) : null;
     if (e) { exSvg = e.draw(y); y += e.h + 20; }
     const w2 = why?.lines.length ? card(96, colW, 'WHY IT MATTERS', C.green, 'target', why.lines, why.size) : null;
@@ -261,6 +264,15 @@ const define = (d, st) => {
   // the picture: a white mat, the whole square image, and its caption under it
   const P0 = { x: 1060, y: 150, s: 700 };
   const cap = d.imageAlt ? fitLine(String(d.imageAlt), 24, 500, P0.s, 0.8) : null;
+  // no picture: the idea as an illustration, a large object on a lit stage with two smaller ones around it, gently floating
+  const tt = d.t || 0, main = propFor(`${term} ${d.meaning || ''}`), near = ['bulb', 'magnifier', 'checklist', 'calendar', 'shield', 'pen'].filter(n => n !== main);
+  const side = [near[(term.length) % near.length], near[(term.length + 2) % near.length]];
+  const hero = `<g><ellipse cx="1440" cy="560" rx="330" ry="330" fill="#5BC8F5" fill-opacity="0.12"/><ellipse cx="1440" cy="560" rx="250" ry="250" fill="#FFFFFF" fill-opacity="0.7" stroke="#DCE4F0" stroke-width="2"/>
+    <circle cx="1440" cy="560" r="300" fill="none" stroke="#1460C8" stroke-opacity="0.18" stroke-width="2" stroke-dasharray="4 14" transform="rotate(${(tt * 8 % 360).toFixed(1)} 1440 560)"/>
+    <ellipse cx="1440" cy="800" rx="210" ry="30" fill="#1460C8" fill-opacity="0.08"/>
+    ${prop(main, 1440, 540 + 8 * Math.sin(tt * 1.6), 360, { t: tt })}
+    ${prop(side[0], 1190, 330 + 10 * Math.sin(tt * 1.3 + 1), 150, { t: tt, tilt: -8 })}${prop(side[1], 1700, 760 + 10 * Math.sin(tt * 1.4 + 2), 150, { t: tt, tilt: 8 })}
+    ${[[1230, 760], [1680, 330], [1320, 220]].map(([x, y], i) => `<path transform="translate(${x} ${y}) scale(${(0.8 + 0.3 * Math.sin(tt * 2 + i * 2)).toFixed(3)})" d="M0 -14 L4 -4 L14 0 L4 4 L0 14 L-4 4 L-14 0 L-4 -4Z" fill="${['#F2B134', '#5BC8F5', '#1460C8'][i]}" fill-opacity="0.7"/>`).join('')}</g>`;
   const picture = img ? `<g filter="url(#shadow)">${R(P0.x, P0.y, P0.s + 64, P0.s + (cap ? 110 : 64), 26, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}</g>
     <clipPath id="dclip"><rect x="${P0.x + 32}" y="${P0.y + 32}" width="${P0.s}" height="${P0.s}" rx="16"/></clipPath>
     <image href="${img}" x="${P0.x + 32}" y="${P0.y + 32}" width="${P0.s}" height="${P0.s}" preserveAspectRatio="xMidYMid slice" clip-path="url(#dclip)"/>
@@ -272,7 +284,7 @@ const define = (d, st) => {
   ${fx(st.r('meaning'), meaning, { dy: 22 })}
   ${exSvg ? fx(st.r('example'), exSvg, { dy: 22 }) : ''}
   ${whySvg ? fx(st.r('why'), whySvg, { dy: 22 }) : ''}</g>
-  ${img ? fx(st.r('term'), picture, { dx: 40 }) : ''}`, d);
+  ${fx(st.r('term'), img ? picture : hero, { dx: 40 })}`, d);
 };
 
 // The people of the classroom: who they are and how they help.
@@ -367,7 +379,7 @@ export function renderCard(card, st) {
   const fn = CARDS[card.type];
   if (!fn) throw new Error(`Unknown card type "${card.type}"`);
   // frame() takes (inner, meta); cards pass their data object so unit and step can come with it
-  const data = { unit: st.unit, step: st.step, total: st.total, pill: st.pill || '', ...(card.data || {}) };
+  const data = { unit: st.unit, step: st.step, total: st.total, pill: st.pill || '', t: st.t || 0, ...(card.data || {}) };
   return fn(data, st);
 }
 export { esc };

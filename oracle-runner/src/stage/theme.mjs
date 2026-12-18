@@ -1,6 +1,7 @@
 // The look of everything drawn on the studio's big screen: colours, text and shape helpers, icons, and the common frame (header, brand, progress).
 import { lockup } from '../video/brand.mjs';
 import { fitLine, textWidth } from './measure.mjs';
+import { PROP_DEFS } from './props.mjs';
 
 // A white screen with dark ink: every text colour here reads on white at WCAG AA or better (accent blue 6.0:1, ink 15:1, secondary 7.5:1).
 // "sky" is the accent: SpotCLM's mid blue for text and lines, with the light comet blue (glow) only for soft fills and highlights.
@@ -17,8 +18,9 @@ export const glass = (x, y, w, h, rx = 32, stroke = C.line, so = 1) => `<g filte
 // A group that fades and slides in. p is progress from 0 to 1.
 export const fx = (p, inner, { dy = 22, dx = 0 } = {}) => {
   if (p <= 0.001) return '';
-  const e = Math.min(1, p);
-  return `<g opacity="${e.toFixed(3)}" transform="translate(${((1 - e) * dx).toFixed(1)} ${((1 - e) * dy).toFixed(1)})">${inner}</g>`;
+  // it arrives with a small spring: a touch past its place, then settles (opacity comes in a little faster than the movement)
+  const e = Math.min(1, p), c = 1.6, back = 1 + (c + 1) * Math.pow(e - 1, 3) + c * Math.pow(e - 1, 2), o = Math.min(1, e * 1.6);
+  return `<g opacity="${o.toFixed(3)}" transform="translate(${((1 - back) * dx).toFixed(1)} ${((1 - back) * dy).toFixed(1)})">${inner}</g>`;
 };
 
 // Simple line icons, drawn around (cx, cy), about 50 px across.
@@ -52,6 +54,22 @@ export function heading(title, { kind = '', sub = '', y = 215, maxW = 1500 } = {
     + (sub ? (() => { const g = fitLine(sub, 34, 400, maxW, 0.78); return T(100, y + 88, g.text, g.size, { fill: C.soft }); })() : '');
 }
 
+/**
+ * What is behind every card, so the screen feels like a place and not a slide: two slow lights, a large comet ring turning in the corner,
+ * soft rolling hills along the bottom and a few small shapes drifting upward. All of it is pale, so the words in front always win.
+ */
+function scenery(t) {
+  const sway = (a, f, ph = 0) => (a * Math.sin(t * f + ph)).toFixed(1);
+  const floaters = [[260, 0.0, 9, '#5BC8F5'], [720, 0.35, 6, '#1460C8'], [1180, 0.7, 8, '#F2B134'], [1560, 0.15, 7, '#34D399'], [1820, 0.55, 5, '#5BC8F5']]
+    .map(([x, ph, r, col], i) => { const y = 1080 - (((t * 18 + ph * 1080) % 1180)); return `<circle cx="${(x + 20 * Math.sin(t * 0.6 + i)).toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${col}" fill-opacity="0.18"/>`; }).join('');
+  return `<circle cx="${(1700 + +sway(40, 0.15)).toFixed(1)}" cy="90" r="340" fill="#5BC8F5" fill-opacity="0.12" filter="url(#blur60)"/>
+  <circle cx="${(180 + +sway(50, 0.12, 2)).toFixed(1)}" cy="980" r="300" fill="#1460C8" fill-opacity="0.06" filter="url(#blur60)"/>
+  <g transform="translate(1790 960) rotate(${((t * 6) % 360).toFixed(1)})" opacity="0.07"><path transform="scale(1.5) translate(-256 -256)" d="M 256 60 A 196 196 0 1 1 92 149 C 105 158 130 175 145 185 A 140 140 0 1 0 256 90 A 28 28 0 0 1 256 60 Z" fill="#1460C8"/></g>
+  <path d="M0 ${(1000 + +sway(6, 0.4)).toFixed(1)} C 360 950, 700 1040, 1060 990 S 1700 950, 1920 990 V1080 H0z" fill="#5BC8F5" fill-opacity="0.08"/>
+  <path d="M0 1040 C 420 1000, 820 1070, 1240 1030 S 1760 1010, 1920 1040 V1080 H0z" fill="#1460C8" fill-opacity="0.06"/>
+  ${floaters}`;
+}
+
 /** The lesson's progress along the bottom: one segment per scene (done, this one, still to come), and the count at the end. */
 function progress(step, total) {
   const s = Math.max(1, Math.min(total, step));
@@ -68,7 +86,7 @@ function progress(step, total) {
 }
 
 // The common frame of every card: backdrop, dot grid, unit chip, brand mark and the lesson's progress.
-export function frame(inner, { unit = '', step = 1, total = 8, pill = '' } = {}) {
+export function frame(inner, { unit = '', step = 1, total = 8, pill = '', t = 0 } = {}) {
   const uw = unit ? Math.round(textWidth(unit, 22, 600)) + 76 : 0;
   return `<defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1F5FC"/></linearGradient>
@@ -81,9 +99,10 @@ export function frame(inner, { unit = '', step = 1, total = 8, pill = '' } = {})
     <filter id="blur60" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
     <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="18"/><feOffset dy="14"/><feComponentTransfer><feFuncA type="linear" slope="0.16"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <filter id="soft" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="6"/><feComponentTransfer><feFuncA type="linear" slope="0.07"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    ${PROP_DEFS}
   </defs>
   <rect width="1920" height="1080" fill="url(#bg)"/>
-  <circle cx="1720" cy="80" r="320" fill="#5BC8F5" fill-opacity="0.10" filter="url(#blur60)"/>
+  ${scenery(t)}
   <rect width="1920" height="1080" fill="url(#dots)"/>
   ${unit ? R(96, 54, uw, 46, 23, C.ice, 'stroke="#1460C8" stroke-opacity="0.25" stroke-width="1.5"') + `<circle cx="125" cy="77" r="6" fill="${C.sky}"/>` + T(146, 85, unit, 22, { w: 600, fill: C.soft }) : ''}
   ${lockup(1478, 50, 0.9, { dark: false, id: 'lkTop' })}${T(1722, 92, 'Academy', 26, { w: 600, fill: C.sky })}
