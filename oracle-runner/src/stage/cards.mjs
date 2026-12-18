@@ -313,6 +313,48 @@ const define = (d, st) => {
   ${fx(st.r('term'), img ? picture : hero, { dx: 40 })}`, d);
 };
 
+// A key idea on the desk: the screen is a desk seen from above, and the idea is a real page on it. The term is typed in the page's serif and
+// underlined by hand in blue marker as Soomy names it; the meaning is the page's body; the example is a yellow sticky note pressed onto the
+// page; why it matters is a note in the margin with an arrow; the picture, if there is one, is a photo clipped to the page.
+const defineDesk = (d, st) => {
+  const tt = d.t || 0, term = String(d.term || ''), img = d.imageUri;
+  const PX = 250, PY = 170, PW = 900, PH = 800;                                     // the page
+  const desk = `<rect x="40" y="130" width="1840" height="880" rx="28" fill="url(#dkMat)"/><rect x="40" y="130" width="1840" height="880" rx="28" fill="url(#dkGrain)" opacity="0.5"/>
+    ${prop('pen', 1780, 900, 160, { tilt: 50 })}${prop('calendar', 150, 900, 150, { tilt: -10 })}
+    <g transform="translate(120 260) rotate(-12)" filter="url(#shadow)">${R(0, 0, 140, 190, 3, '#FFFFFF', `stroke="${P.edge}" stroke-width="1.5"`)}${[0, 1, 2, 3, 4, 5].map(i => R(16, 24 + i * 24, i === 5 ? 60 : 108, 5, 2.5, '#C9D2E0')).join('')}</g>`;
+  // the page, tilted a little, with the term, a hand-drawn underline and the meaning
+  const tSize = term.length <= 10 ? 96 : term.length <= 14 ? 80 : 66, tf = fitLine(term, tSize, 600, PW - 140, 0.7, SERIF), tw = Math.min(PW - 140, textWidth(tf.text, tf.size, 600, SERIF));
+  const ul = st.r('meaning'), ulLen = tw + 30;
+  const underline = ul > 0 ? `<path d="M${PX + 64} ${PY + 236} c ${ulLen * 0.25} 10, ${ulLen * 0.6} -8, ${ulLen} 4" fill="none" stroke="#1460C8" stroke-width="9" stroke-linecap="round" stroke-opacity="0.8" stroke-dasharray="${(ulLen * 1.1 * Math.min(1, ul)).toFixed(1)} 4000"/>` : '';
+  const mp = fitParagraph(d.meaning, [40, 36, 33], 400, PW - 140, 4, SERIF), mlh = Math.round(mp.size * 1.45);
+  const page = `<g transform="rotate(-1.5 ${PX + PW / 2} ${PY + PH / 2})">${sheet(PX, PY, PW, PH)}
+    <g transform="translate(${PX + PW - 200} ${PY + 60}) rotate(8)"><rect x="-10" y="-34" width="170" height="52" rx="6" fill="none" stroke="#B45309" stroke-width="4" stroke-opacity="0.75"/>${T(75, 2, 'KEY IDEA', 26, { w: 800, fill: '#B45309', anchor: 'middle', ls: 4, op: 0.85 })}</g>
+    ${S(PX + 64, PY + 92, 'Definition', 24, { i: true, fill: P.soft })}
+    ${fx(st.r('term'), S(PX + 64, PY + 210, tf.text, tf.size, { w: 600, fill: C.ink }) + (d.full ? S(PX + 64, PY + 270, d.full, 30, { i: true, fill: P.soft }) : ''), { dy: 10 })}
+    ${underline}
+    ${fx(st.r('meaning'), mp.lines.map((l, i) => S(PX + 64, PY + 340 + i * mlh, l, mp.size)).join(''), { dy: 12 })}
+    ${greek(PX + 64, PY + 360 + mp.lines.length * mlh, PW - 140, 3, 20, { op: 0.35 }).svg}
+    <line x1="${PX + 40}" y1="${PY + PH - 60}" x2="${PX + PW - 40}" y2="${PY + PH - 60}" stroke="${P.rule}" stroke-width="1.5"/>${S(PX + PW - 64, PY + PH - 28, 'SpotCLM Academy · Glossary', 18, { i: true, fill: P.faint, anchor: 'end' })}</g>`;
+  // the example: a sticky note pressed onto the lower part of the page
+  const ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
+  const note = ex.length ? (() => { const x = PX + 420, y = PY + 520, w = 520, lines = ex.flatMap(l => fitParagraph(l, [30, 28], 500, w - 60, 2).lines).slice(0, 4);
+    return `<g transform="rotate(3 ${x + w / 2} ${y + 110})"><g filter="url(#shadow)"><path d="M${x} ${y} h${w} v210 l-34 34 h-${w - 34}z" fill="#FDE68A"/></g><path d="M${x + w} ${y + 210} l-34 34 v-34z" fill="#F5C842"/>
+      <rect x="${x + w / 2 - 60}" y="${y - 14}" width="120" height="30" fill="#FFFFFF" fill-opacity="0.55" transform="rotate(-3 ${x + w / 2} ${y})"/>
+      ${T(x + 30, y + 52, String(d.example.label || 'Example').replace(/^EXAMPLE$/, 'For example'), 24, { w: 700, fill: '#92400E' })}${lines.map((l, i) => T(x + 30, y + 98 + i * 40, l, 30, { w: 500, fill: '#3B2A06' })).join('')}</g>`; })() : '';
+  // why it matters: a note in the right margin, in blue ink, with a hand-drawn arrow to the page
+  const why = d.why ? fitParagraph(d.why, [34, 31, 28], 600, 520, 4, SERIF) : null;
+  const marginX = img ? 1250 : 1250, marginY = img ? 760 : 330;
+  const margin = why ? `${why.lines.map((l, i) => S(marginX, marginY + i * Math.round(why.size * 1.35), l, why.size, { w: 600, i: true, fill: '#1460C8' })).join('')}
+    ${T(marginX, marginY - 56, 'Why it matters', 24, { w: 800, fill: C.green, ls: 1 })}
+    <path d="M${marginX - 20} ${marginY - 10} c -40 0, -70 20, -90 60" fill="none" stroke="#1460C8" stroke-width="4" stroke-linecap="round"/><path d="M${marginX - 118} ${marginY + 38} l8 26 l18 -20z" fill="#1460C8"/>` : '';
+  // the picture: a photo with a white border, held on by a paper clip
+  const photo = img ? `<g transform="rotate(4 1520 420)"><g filter="url(#shadow)">${R(1260, 180, 520, 520, 6, '#FFFFFF')}</g><clipPath id="dkPh"><rect x="1282" y="202" width="476" height="476"/></clipPath><image href="${img}" x="1282" y="202" width="476" height="476" preserveAspectRatio="xMidYMid slice" clip-path="url(#dkPh)"/>
+    <path d="M1320 160 v70 a14 14 0 0 0 28 0 v-60 a8 8 0 0 0 -16 0 v54" fill="none" stroke="#94A3B8" stroke-width="5" stroke-linecap="round"/></g>` : (!why ? `${prop(propFor(`${term} ${d.meaning || ''}`), 1520, 520 + 8 * Math.sin(tt * 1.5), 360, { t: tt })}` : `${prop(propFor(`${term} ${d.meaning || ''}`), 1540, 760 + 8 * Math.sin(tt * 1.5), 240, { t: tt })}`);
+  return frame(`${desk}${fx(st.r('term'), photo, { dx: 30 })}${fx(st.r('term'), page, { dy: 18 })}${fx(st.r('example'), note, { dy: -30 })}${fx(st.r('why'), margin, { dx: 20 })}
+    <defs><linearGradient id="dkMat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E9EEF5"/><stop offset="1" stop-color="#D8E0EB"/></linearGradient>
+    <pattern id="dkGrain" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="none"/><circle cx="1" cy="1" r="0.8" fill="#0D1F4A" fill-opacity="0.05"/></pattern></defs>`, d);
+};
+
 // The people of the classroom: who they are and how they help.
 const AVATAR = {
   soomy: { crop: '380 90 880 880', key: 'rest' },
@@ -341,7 +383,7 @@ const cast = (d, st) => {
 const idle = (d, st) => frame(`${lockup(567, 360, 3.0, { dark: false, id: 'lkIdle' })}${T(960, 670, 'Academy', 64, { w: 600, fill: C.sky, anchor: 'middle' })}
   ${st?.title ? `<line x1="860" y1="744" x2="1060" y2="744" stroke="${C.sky}" stroke-opacity="0.4" stroke-width="2"/>${TF(960, 818, st.title, 44, { w: 600, fill: C.soft, anchor: 'middle', maxW: 1400 })}` : ''}`, d);
 
-export const CARDS = { hook, steps, anatomy, timeline, story, quiz, define, cast, idle };
+export const CARDS = { hook, steps, anatomy, timeline, story, quiz, define: defineDesk, cast, idle };
 export const IDLE_CARD = { type: 'idle', data: {} };
 
 // The ids of every item a card type can reveal, in the order they would normally appear (the script's cues refer to these).
