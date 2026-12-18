@@ -17,7 +17,7 @@ const sha = (s) => createHash('sha1').update(s).digest('hex').slice(0, 12);
 const prompts = () => ({
   plan: planPrompt({ course, module, lesson, source, position: { first: false } }),
   hook: scenePrompt({ spec: plan.scenes[0], n: 1, total: 4, plan, prevText: '', source, feedback: '', position: { first: true, next: 'Liability' } }),
-  define: scenePrompt({ spec: plan.scenes[1], n: 2, total: 4, plan, prevText: 'the previous scene was about: Why', source, feedback: '', position: {} }),
+  define: scenePrompt({ spec: plan.scenes[1], n: 2, total: 4, plan, prevText: 'Why', source, feedback: '', position: {} }),
   recap: scenePrompt({ spec: plan.scenes[3], n: 4, total: 4, plan, prevText: '', source, feedback: '', position: { next: 'Liability' } }),
   quiz: quizPrompt({ spec: plan.scenes[2], n: 3, total: 4, plan, source, feedback: '' }),
   review: reviewPrompt({ lessonTitle: 'Indemnity', source, plan, scenes: plan.scenes.map(() => ({ narration: 'Hello.' })), kinds: plan.scenes.map(s => s.kind), from: 0, to: 4 }),

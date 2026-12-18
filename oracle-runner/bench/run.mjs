@@ -155,7 +155,7 @@ async function runScene() {
     out.lessons[lesson.id] = [];
     for (const i of chosen) {
       const spec = lesson.plan.scenes[i], n = i + 1, total = lesson.plan.scenes.length;
-      const prompt = scenePrompt({ spec, n, total, plan: lesson.plan, prevText: i > 0 && lesson.plan.scenes[i - 1].kind !== 'quiz' ? `the previous scene was about: ${lesson.plan.scenes[i - 1].topic}` : '', source: { text: lesson.source }, feedback: '', position: { first: false } });
+      const prompt = scenePrompt({ spec, n, total, plan: lesson.plan, prevText: i > 0 && lesson.plan.scenes[i - 1].kind !== 'quiz' ? lesson.plan.scenes[i - 1].topic : '', source: { text: lesson.source }, feedback: '', position: { first: false } });
       for (const s of settings) {
         const env = { ...process.env, AI_REGISTRY: 'off', AI_SCRIPT_STRONG: model, AI_THINKING_SCRIPT_STRONG: level(s), AI_MAX_WAIT_MS: '600000', AI_TIMEOUT_MS: '300000' };
         const t = Date.now(); let row;

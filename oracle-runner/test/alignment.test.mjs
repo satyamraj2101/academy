@@ -34,3 +34,12 @@ test('pictures are made only for scenes whose card draws them', () => {
   assert.deepEqual(pictureScenes(script).map(s => s.id), ['a', 'b']);
   for (const type of PICTURE_CARDS) assert.ok(CARDS[type], `${type} is a card the video engine draws`);
 });
+
+test('writing notes given to the model are never spoken', async () => {
+  const { dropStageTalk, buildScene } = await import('../src/stage/write-chunked.mjs');
+  const said = 'The previous scene was about: Defining CLM software. Software supports the way of working. It does not replace it.';
+  assert.equal(dropStageTalk(said), 'Software supports the way of working. It does not replace it.');
+  assert.equal(dropStageTalk('A scene in a film is not a contract.'), 'A scene in a film is not a contract.');
+  const sc = buildScene({ narration: said, card: null }, { kind: 'bridge' }, 3);
+  assert.ok(!/previous scene/i.test(sc.narration));
+});
