@@ -6,7 +6,7 @@
 // cookie (POST /api/academy/auth/clerk). Every other route keeps reading that cookie exactly as before.
 //
 // Clerk is on only when both keys are set for the Pages project:
-//   CLERK_PUBLISHABLE_KEY  plain variable; also handed to the page at run time (GET /api/academy/auth/config), so one build works
+//   CLERK_PUBLISHABLE_KEY  plain text or secret (both reach the server at run time); handed to the page at run time (GET /api/academy/auth/config), so one build works
 //                          with the dev Clerk app on dev and the separate prod Clerk app on prod
 //   CLERK_SECRET_KEY       secret; used only to read a new learner's verified email and name from Clerk's Backend API
 // Optional:
