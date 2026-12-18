@@ -607,3 +607,115 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
 }
 .clerk-embed .cl-socialButtonsBlockButton:hover { background-color: var(--surface-2); }
 .clerk-embed .cl-formButtonPrimary { box-shadow: none !important; }
+
+/* ── Glass layer for the student view ──────────────────────────────────────────────────────────────────────────────────────────────
+   Frosted panels over a soft brand backdrop: navy ink, sky and cyan light. Panels are translucent white (light) or translucent
+   navy (dark) with an 18px blur, a 1px bright edge and a hairline inner highlight, so cards lift off the page without heavy shadows.
+   Everything is scoped to .academy-ui, so the admin app is unchanged. Without backdrop-filter support panels fall back to solid. */
+.academy-ui {
+  --glass-bg: rgb(255 255 255 / 0.66);
+  --glass-bg-strong: rgb(255 255 255 / 0.82);
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --glass-line: rgb(10 37 92 / 0.09);
+  --glass-blur: saturate(170%) blur(18px);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(10 37 92 / 0.04), 0 10px 30px -12px rgb(10 37 92 / 0.16);
+  --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 2px 4px rgb(10 37 92 / 0.05), 0 18px 40px -14px rgb(10 37 92 / 0.24);
+}
+.dark .academy-ui, .dark.academy-ui {
+  --glass-bg: rgb(17 31 62 / 0.55);
+  --glass-bg-strong: rgb(17 31 62 / 0.78);
+  --glass-edge: rgb(255 255 255 / 0.09);
+  --glass-line: rgb(255 255 255 / 0.08);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.55);
+  --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 44px -14px rgb(0 0 0 / 0.7);
+}
+
+/* The backdrop: two soft lights and a faint grid at the top of the page, fixed so panels always have something to frost. */
+body.academy-ui {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(60rem 36rem at 8% -6%, rgb(56 189 248 / 0.20), transparent 60%),
+    radial-gradient(52rem 32rem at 100% 4%, rgb(10 37 92 / 0.12), transparent 62%),
+    radial-gradient(48rem 40rem at 70% 110%, rgb(0 180 250 / 0.10), transparent 60%);
+  background-attachment: fixed;
+}
+.dark body.academy-ui, html.dark body.academy-ui {
+  background-image:
+    radial-gradient(60rem 36rem at 8% -6%, rgb(56 189 248 / 0.14), transparent 60%),
+    radial-gradient(52rem 32rem at 100% 4%, rgb(37 99 235 / 0.16), transparent 62%),
+    radial-gradient(48rem 40rem at 70% 110%, rgb(0 180 250 / 0.08), transparent 60%);
+}
+body.academy-ui::before {
+  content: ""; position: fixed; inset: 0 0 auto 0; height: 34rem; pointer-events: none; z-index: 0;
+  background-image: linear-gradient(rgb(10 37 92 / 0.045) 1px, transparent 1px), linear-gradient(90deg, rgb(10 37 92 / 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 30%, transparent 75%);
+}
+html.dark body.academy-ui::before { background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px); }
+/* Pages that painted their own flat background let the backdrop through. */
+.academy-ui main :is(.bg-bg, .min-h-screen.bg-slate-50) { background-color: transparent; }
+
+/* Panels */
+.academy-ui .glass,
+.academy-ui main :is(.rounded-card, .rounded-feature, .rounded-2xl, .rounded-xl):is(.bg-white, .bg-surface):not(.no-glass) {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+}
+.academy-ui .glass { border: 1px solid var(--glass-edge); }
+.academy-ui .glass-strong { background-color: var(--glass-bg-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); }
+.academy-ui .glass-hover { transition: transform 200ms var(--default-transition-timing-function), box-shadow 200ms var(--default-transition-timing-function); }
+.academy-ui .glass-hover:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow-hover); }
+@media (prefers-reduced-motion: reduce) { .academy-ui .glass-hover:hover { transform: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .academy-ui :is(.glass, .glass-strong, .glass-bar, .glass-chip),
+  .academy-ui main :is(.rounded-card, .rounded-feature, .rounded-2xl, .rounded-xl):is(.bg-white, .bg-surface) { background-color: var(--surface); }
+}
+
+/* Small rounded counters and tags */
+.academy-ui .glass-chip {
+  display: inline-flex; align-items: center; gap: 0.375rem; min-height: 1.75rem; padding: 0 0.625rem; border-radius: 9999px;
+  background: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+
+/* The site bar: frosted, with a hairline under it */
+.academy-ui .glass-bar {
+  background-color: rgb(255 255 255 / 0.9); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-line); box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 6px 24px -18px rgb(10 37 92 / 0.35);
+}
+html.dark .academy-ui .glass-bar { background-color: rgb(7 15 34 / 0.78); box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 6px 24px -18px rgb(0 0 0 / 0.8); }
+.academy-ui .nav-pill { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.875rem; border-radius: 9999px; font-size: 0.875rem; color: var(--muted); transition: color 150ms, background-color 150ms, box-shadow 150ms; }
+.academy-ui .nav-pill:hover { color: var(--ink); background: rgb(10 37 92 / 0.05); }
+html.dark .academy-ui .nav-pill:hover { background: rgb(255 255 255 / 0.06); }
+.academy-ui .nav-pill--on { color: var(--ink); font-weight: 500; background: var(--glass-bg-strong); box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgb(10 37 92 / 0.08); }
+html.dark .academy-ui .nav-pill--on { background: rgb(255 255 255 / 0.08); }
+
+/* The brand moment: deep navy glass with a sky glow, for hero panels */
+.academy-ui .glass-navy {
+  position: relative; isolation: isolate; color: #fff;
+  background:
+    radial-gradient(40rem 22rem at 100% 0%, rgb(56 189 248 / 0.28), transparent 60%),
+    radial-gradient(30rem 20rem at 0% 100%, rgb(0 112 184 / 0.35), transparent 60%),
+    linear-gradient(135deg, #0a255c 0%, #071b45 55%, #05143a 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 24px 60px -24px rgb(10 37 92 / 0.6);
+}
+.academy-ui .glass-navy::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background-image: linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: linear-gradient(120deg, transparent 30%, #000 100%); mask-image: linear-gradient(120deg, transparent 30%, #000 100%);
+}
+html.dark .academy-ui .glass-navy { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.8); }
+/* A frosted tile on navy */
+.academy-ui .glass-on-navy { background: rgb(255 255 255 / 0.08); border: 1px solid rgb(255 255 255 / 0.14); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* Footer sits on the backdrop as a frosted band. */
+.academy-ui > footer, .academy-ui footer.z-10 { background-color: rgb(255 255 255 / 0.5) !important; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-top-color: var(--glass-line) !important; }
+html.dark .academy-ui footer.z-10 { background-color: rgb(7 15 34 / 0.55) !important; }
+/* Text tokens re-pointed for content that sits on navy glass, so existing text-ink / text-body / text-link classes read light there. */
+.academy-ui .on-navy { --ink: #ffffff; --body: rgb(255 255 255 / 0.82); --muted: rgb(255 255 255 / 0.66); --subtle: rgb(255 255 255 / 0.6); --link: #7dd3fc; --line: rgb(255 255 255 / 0.16); --line-strong: rgb(255 255 255 / 0.3); --surface-2: rgb(255 255 255 / 0.08); }
+.academy-ui .on-navy :is(.text-slate-900, .text-slate-700) { color: #fff; }

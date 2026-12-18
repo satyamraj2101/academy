@@ -223,7 +223,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
   );
 
   return (
-    <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen">
       <Helmet>
         <title>Courses | SpotCLM Academy</title>
         <meta name="description" content="Courses on contract lifecycle management, from contract basics to running CLM platforms like Ironclad, Icertis, Sirion and Leah." />
@@ -271,7 +271,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
       ) : activeTab === 'catalog' ? (
         <div>
           {/* Toolbar: Filters, then category chips that scroll sideways, then Sort and the view switch as their own controls */}
-          <div className="sticky top-[60px] z-30 border-b border-line bg-bg/95 backdrop-blur md:top-[68px]">
+          <div className="glass-bar sticky top-[60px] z-30 md:top-[68px]">
             <div className="page-frame flex items-center gap-3 py-3">
               <button
                 type="button" onClick={() => (isDesktop ? setSidebarOpen(o => !o) : setSheetOpen(true))}
@@ -288,7 +288,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                   return (
                     <button
                       key={cat} type="button" aria-pressed={on} onClick={() => set('category', cat)}
-                      className={`min-h-[44px] shrink-0 rounded-full border px-3.5 text-sm transition-colors lg:min-h-[40px] ${on ? 'border-primary bg-surface-2 font-medium text-primary' : 'border-line bg-surface text-muted hover:bg-surface-2'}`}
+                      className={`min-h-[44px] shrink-0 rounded-full border px-3.5 text-sm transition-colors lg:min-h-[40px] ${on ? 'border-primary bg-primary font-medium text-on-primary shadow-[0_6px_16px_-8px_rgb(10_37_92/0.6)]' : 'border-[color:var(--glass-edge)] bg-[color:var(--glass-bg)] text-body hover:bg-[color:var(--glass-bg-strong)] hover:text-ink'}`}
                     >
                       {on && <Check className="mr-1.5 inline h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />}{cat}
                     </button>
@@ -364,7 +364,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
       ) : (
         <div className="page-frame grid gap-5 py-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {enrollments.map((enr: any) => (
-            <article key={enr.enrollment_id} className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900">
+            <article key={enr.enrollment_id} className="glass glass-hover flex flex-col overflow-hidden rounded-card">
               <div className="relative aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
                 <CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} />
               </div>

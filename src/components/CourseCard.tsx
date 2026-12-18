@@ -71,15 +71,15 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
   // On a phone (under 640 px) the grid card becomes a row: a small cover on the left, the facts on the right, so a screen shows
   // three or four courses instead of one. From 640 px it is the full card.
   return (
-    <article className={`group relative flex overflow-hidden rounded-card border border-line bg-surface transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-strong hover:shadow-raised focus-within:ring-2 focus-within:ring-focus focus-within:ring-offset-2 focus-within:ring-offset-bg ${list ? 'flex-col sm:flex-row' : 'max-sm:flex-row sm:flex-col'}`}>
-      <div className={`relative shrink-0 overflow-hidden bg-surface-2 ${list ? 'aspect-[16/9] max-sm:w-28 max-sm:aspect-auto sm:aspect-auto sm:w-[340px]' : 'max-sm:w-28 sm:aspect-[16/9]'}`}>
+    <article className={`group relative flex overflow-hidden glass glass-hover rounded-card focus-within:ring-2 focus-within:ring-focus focus-within:ring-offset-2 focus-within:ring-offset-bg ${list ? 'flex-col sm:flex-row' : 'max-sm:flex-row sm:flex-col'}`}>
+      <div className={`relative shrink-0 overflow-hidden bg-surface-2 sm:m-1.5 sm:rounded-[0.75rem] ${list ? 'aspect-[16/9] max-sm:w-28 max-sm:aspect-auto sm:aspect-auto sm:w-[340px]' : 'max-sm:w-28 sm:aspect-[16/9]'}`}>
         <CourseThumbnail imageUrl={course.image_url} title={course.title} category={course.category} />
         {badge && (
-          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-primary shadow-rest max-sm:left-2 max-sm:right-auto max-sm:top-2 max-sm:px-1.5 max-sm:py-0.5">{badge}</span>
+          <span className="absolute right-3 top-3 z-10 glass-strong rounded-full px-2.5 py-1 text-xs font-medium text-primary max-sm:left-2 max-sm:right-auto max-sm:top-2 max-sm:px-1.5 max-sm:py-0.5">{badge}</span>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col p-5 max-sm:p-3">
+      <div className="flex min-w-0 flex-1 flex-col px-5 pb-5 pt-3 max-sm:p-3">
         <p className="truncate text-xs text-muted">
           {course.category}{course.instructor_name ? <> <span aria-hidden="true">·</span> {course.instructor_name}</> : null}
         </p>

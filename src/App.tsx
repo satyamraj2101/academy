@@ -174,7 +174,7 @@ function AppLayout() {
 
       {!isBareLayout && (
         <div className="fixed top-0 z-50 w-full flex flex-col">
-          <header className={`w-full border-b border-line bg-surface/80 backdrop-blur-md supports-[not(backdrop-filter)]:bg-surface transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
+          <header className={`glass-bar w-full transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
             <div className="page-frame flex items-center justify-between z-10 relative">
               <HapticButton onClick={() => handlePageNavigation('/')} className="flex items-center gap-2">
                 <SpotLogoLight className="h-8 md:h-10 w-auto block dark:hidden" />
@@ -183,13 +183,13 @@ function AppLayout() {
               </HapticButton>
 
               <div className="hidden md:flex items-center gap-3 lg:gap-6">
-                <nav className="flex items-center gap-1 whitespace-nowrap lg:gap-2">
+                <nav className="flex items-center gap-1 whitespace-nowrap">
                   {user && (
-                    <Link to="/dashboard" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'dashboard' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>My learning</Link>
+                    <Link to="/dashboard" aria-current={activePage === 'dashboard' ? 'page' : undefined} className={`nav-pill ${activePage === 'dashboard' ? 'nav-pill--on' : ''}`}>My learning</Link>
                   )}
-                  <Link to="/courses" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'courses' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Catalogue</Link>
-                  <Link to="/certifications" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'certifications' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Certifications</Link>
-                  <Link to="/help" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'help' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Help</Link>
+                  <Link to="/courses" aria-current={activePage === 'courses' ? 'page' : undefined} className={`nav-pill ${activePage === 'courses' ? 'nav-pill--on' : ''}`}>Catalogue</Link>
+                  <Link to="/certifications" aria-current={activePage === 'certifications' ? 'page' : undefined} className={`nav-pill ${activePage === 'certifications' ? 'nav-pill--on' : ''}`}>Certifications</Link>
+                  <Link to="/help" aria-current={activePage === 'help' ? 'page' : undefined} className={`nav-pill ${activePage === 'help' ? 'nav-pill--on' : ''}`}>Help</Link>
                   
                   <div className="w-px h-4 bg-line mx-1 lg:mx-2" />
                   

@@ -89,10 +89,10 @@ export function LessonReader({ lessonId, items, footer, onProgress }: { lessonId
   return (
     <section ref={rootRef} id="lesson-read" aria-label="Lesson notes" className="@container scroll-mt-16" style={{ ['--reader-size' as string]: `${textPx}px` }}>
       {/* The header: where the notes start, how long they are, and the chapters as a route. */}
-      <header className="relative overflow-hidden rounded-feature bg-[#0a255c] px-5 py-6 text-white dark:bg-slate-900 dark:ring-1 dark:ring-white/10 sm:px-8 sm:py-8">
+      <header className="glass-navy relative overflow-hidden rounded-feature px-5 py-5 text-white sm:px-7 sm:py-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-sm text-white/60">Lesson notes</p>
+            <p className="text-xs font-medium uppercase tracking-[0.08em] text-sky-300">Lesson notes</p>
             <h2 className="mt-1 text-2xl font-medium leading-tight tracking-tight text-balance sm:text-[1.75rem]">Read it at your own pace</h2>
             <p className="mt-2 text-sm text-white/70">
               {stops.length > 0 ? `${stops.length} chapter${stops.length === 1 ? '' : 's'}` : 'One short read'}{minutes > 0 ? ` · about ${minutes} min` : ''}
