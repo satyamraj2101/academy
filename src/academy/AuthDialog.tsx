@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dialog, DialogBackdrop, DialogPanel } from '@headlessui/react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { AlertCircle, BadgeCheck, CheckCircle2, ClipboardCheck, Eye, EyeOff, Loader2, PlayCircle, X } from 'lucide-react';
 import { academyAPI } from './api';
 import { useAcademy } from './context';
-import { openClerk, rememberReferral } from './clerk';
+import { clerkFormProps, rememberReferral, type ClerkLike } from './clerk';
+import { embeddedClerkAppearance } from './clerkAppearance';
+import { SpotLogoDark } from '../components/SpotLogo';
 import { toast } from 'sonner';
 
 export type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset' | '2fa';
@@ -229,6 +231,108 @@ function AuthForm({ mode, options, setMode, close }: {
   );
 }
 
+const TITLES = {
+  signin: ['Welcome back', 'Sign in to pick up where you left off.'],
+  signup: ['Create your free account', 'Joining is free. Browse the catalog and enroll in a course when you are ready.'],
+} as const;
+
+/** Grey blocks the size of Clerk's form, shown until it has drawn, so the dialog does not jump. */
+function ClerkFormSkeleton() {
+  const bar = 'rounded-control bg-surface-2 motion-safe:animate-pulse';
+  return (
+    <div aria-hidden="true" className="space-y-4">
+      <div className="grid grid-cols-2 gap-3"><div className={`h-11 ${bar}`} /><div className={`h-11 ${bar}`} /></div>
+      <div className="flex items-center gap-3"><div className="h-px flex-1 bg-line" /><div className="h-3 w-5 rounded bg-surface-2" /><div className="h-px flex-1 bg-line" /></div>
+      <div className="h-4 w-28 rounded bg-surface-2" />
+      <div className={`h-12 ${bar}`} />
+      <div className={`h-12 ${bar}`} />
+    </div>
+  );
+}
+
+/** Clerk's own sign-in or sign-up form, drawn inside the site's dialog with the site's look (clerkAppearance.ts). */
+function ClerkForm({ clerk, mode, redirect }: { clerk: ClerkLike; mode: 'signin' | 'signup'; redirect?: string }) {
+  const node = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const el = node.current;
+    if (!el) return;
+    setReady(false);
+    const drawn = () => !!el.querySelector('input, button');
+    const watch = new MutationObserver(() => { if (drawn()) { setReady(true); watch.disconnect(); } });
+    watch.observe(el, { childList: true, subtree: true });
+    const props = { ...clerkFormProps(redirect), appearance: embeddedClerkAppearance() };
+    if (mode === 'signup') clerk.mountSignUp(el, props);
+    else clerk.mountSignIn(el, props);
+    return () => {
+      watch.disconnect();
+      if (mode === 'signup') clerk.unmountSignUp(el);
+      else clerk.unmountSignIn(el);
+      // Clerk keeps the step it is on in the address (#/factor-one ...): leave a clean address behind.
+      if (window.location.hash.startsWith('#/')) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    };
+  }, [clerk, mode, redirect]);
+
+  return (
+    <div className="clerk-embed relative mt-6 min-h-[248px]">
+      {!ready && <div className="absolute inset-0"><ClerkFormSkeleton /></div>}
+      {/* Clerk takes over the node's own class list, so React must never set one on it. */}
+      <div className={`transition-opacity duration-200 ${ready ? 'opacity-100' : 'opacity-0'}`}><div ref={node} /></div>
+    </div>
+  );
+}
+
+const POINTS = [
+  { icon: PlayCircle, text: 'Short video lessons with quizzes' },
+  { icon: ClipboardCheck, text: 'Graded assignments on real contracts' },
+  { icon: BadgeCheck, text: 'A certificate anyone can verify' },
+];
+
+/** The navy side of the Clerk dialog on wider screens: what the learner is signing in to. */
+function BrandSide() {
+  return (
+    <div className="relative hidden overflow-hidden bg-[#0A255C] p-10 text-white dark:bg-[#0B1C3D] md:flex md:flex-col">
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -right-40 h-[420px] w-[420px] rounded-full border border-white/10" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -right-24 h-[260px] w-[260px] rounded-full border border-white/10" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-8 -right-8 h-[100px] w-[100px] rounded-full bg-[#00B4FA]/20 blur-2xl" />
+      <SpotLogoDark className="h-8 w-auto self-start" />
+      <p className="mt-10 text-sm font-medium text-sky-300">SpotCLM Academy</p>
+      <p className="mt-2 text-[1.75rem] font-semibold leading-tight tracking-tight">Understand contracts and the technology that runs them.</p>
+      <ul className="mt-8 space-y-4">
+        {POINTS.map(({ icon: Icon, text }) => (
+          <li key={text} className="flex items-center gap-3 text-[0.9375rem] text-white/85">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-white/10"><Icon className="h-[18px] w-[18px] text-sky-300" strokeWidth={1.5} aria-hidden="true" /></span>
+            {text}
+          </li>
+        ))}
+      </ul>
+      <p className="relative mt-auto pt-10 text-sm text-white/60">Free to join. Enroll in a course when you are ready.</p>
+    </div>
+  );
+}
+
+/** Sign in and sign up with Clerk, in the site's own dialog: the site's heading and switch, Clerk's form in between. */
+function ClerkAuth({ clerk, mode, options, setMode }: { clerk: ClerkLike; mode: 'signin' | 'signup'; options: OpenOptions; setMode: (m: AuthMode) => void }) {
+  const [title, subtitle] = TITLES[mode];
+  return (
+    <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <BrandSide />
+      <div className="flex flex-col p-6 sm:p-8 md:p-10">
+        <h2 className="pr-8 text-2xl font-semibold tracking-tight text-ink">{title}</h2>
+        <p className="mt-1 text-sm text-muted">{subtitle}</p>
+        <ClerkForm clerk={clerk} mode={mode} redirect={options.redirect} />
+        <div className="min-h-6 flex-1" />
+        <p className="mt-auto border-t border-line pt-5 text-center text-sm text-muted">
+          {mode === 'signup'
+            ? <>Already have an account? <button type="button" onClick={() => setMode('signin')} className={LINK}>Sign in</button></>
+            : <>New here? <button type="button" onClick={() => setMode('signup')} className={LINK}>Create an account</button></>}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** Sign in, sign up and password reset in one dialog that opens over whatever page the person is on. */
 export function AuthDialogProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<{ mode: AuthMode; options: OpenOptions; path: string } | null>(null);
@@ -242,8 +346,8 @@ export function AuthDialogProvider({ children }: { children: React.ReactNode }) 
     if (authProvider === 'clerk') {
       // Students sign in with Clerk: its own window does sign up, sign in, password reset and two-step codes.
       rememberReferral(new URLSearchParams(window.location.search).get('ref'));
-      if (clerk) openClerk(clerk, mode === 'signup' ? 'signup' : 'signin', options.redirect);
-      else toast.error('Sign-in could not load. Check your connection and try again.');
+      if (!clerk) { toast.error('Sign-in could not load. Check your connection and try again.'); options.onDismiss?.(); return; }
+      setState({ mode: mode === 'signup' ? 'signup' : 'signin', options, path: window.location.pathname });
       return;
     }
     setState({ mode, options, path: window.location.pathname });
@@ -272,17 +376,24 @@ export function AuthDialogProvider({ children }: { children: React.ReactNode }) 
     cb?.();
   };
 
+  const useClerk = authProvider === 'clerk';
+
   return (
     <AuthDialogContext.Provider value={api}>
       {children}
       <Dialog open={!!state} onClose={dismiss} className="relative z-[80]">
         <DialogBackdrop className="fixed inset-0 bg-slate-900/60 transition-opacity data-[closed]:opacity-0" />
         <div className="fixed inset-0 flex items-end justify-center overflow-y-auto p-0 sm:items-center sm:p-6">
-          <DialogPanel className="relative w-full max-w-[440px] rounded-t-feature bg-white p-6 shadow-floating dark:bg-slate-900 sm:rounded-feature sm:p-8">
-            <button type="button" onClick={dismiss} aria-label="Close" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
+          <DialogPanel className={useClerk
+            ? 'relative w-full max-w-[460px] overflow-hidden rounded-t-feature bg-surface shadow-floating sm:rounded-feature md:max-w-[920px]'
+            : 'relative w-full max-w-[440px] rounded-t-feature bg-white p-6 shadow-floating dark:bg-slate-900 sm:rounded-feature sm:p-8'}>
+            <button type="button" onClick={dismiss} aria-label="Close" className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
               <X className="h-5 w-5" strokeWidth={1.5} />
             </button>
-            {state && (
+            {state && useClerk && clerk && (
+              <ClerkAuth clerk={clerk} mode={state.mode === 'signup' ? 'signup' : 'signin'} options={state.options} setMode={(m) => setState(s => (s ? { ...s, mode: m } : s))} />
+            )}
+            {state && !useClerk && (
               <AuthForm
                 key={state.mode === 'signup' ? 'signup' : state.mode === 'signin' || state.mode === '2fa' ? 'signin' : state.mode}
                 mode={state.mode}

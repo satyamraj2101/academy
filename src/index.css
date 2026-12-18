@@ -595,3 +595,15 @@ body {
 /* While the cookie banner is open the footer keeps room under its last row, so the Help links are never covered. */
 body.cookie-banner-open footer { padding-bottom: 15rem; }
 @media (min-width: 768px) { body.cookie-banner-open footer { padding-bottom: 13rem; } }
+
+/* Clerk's sign-in form inside the site's dialog (AuthDialog.tsx, clerkAppearance.ts). Clerk draws borders as faint shadows; these
+   give its fields and buttons the site's own 1px line and focus ring, in light and dark. */
+.clerk-embed :is(.cl-formFieldInput, .cl-socialButtonsBlockButton, .cl-otpCodeFieldInput, .cl-phoneInputBox) {
+  box-shadow: 0 0 0 1px var(--line) !important;
+}
+.clerk-embed :is(.cl-formFieldInput, .cl-otpCodeFieldInput):focus,
+.clerk-embed .cl-phoneInputBox:focus-within {
+  box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px rgb(56 189 248 / 0.3) !important;
+}
+.clerk-embed .cl-socialButtonsBlockButton:hover { background-color: var(--surface-2); }
+.clerk-embed .cl-formButtonPrimary { box-shadow: none !important; }
