@@ -18,6 +18,22 @@ export interface SceneEdit {
 export interface ScriptEdit { title?: string; unit?: string; scenes: Record<string, SceneEdit> }
 export interface EditResult { script: any; parts: any[] | null; problems: string[]; changed: string[] }
 
+/** The ids a cue may reveal or highlight on each card: a copy of itemIds in oracle-runner/src/stage/cards.mjs (keep the two the same). An empty list
+ * means the card is unknown here, and then no id is checked (the video maker checks it). */
+export function cardItemIds(card: any): string[] {
+  const d = card?.data || {};
+  switch (card?.type) {
+    case 'hook': return ['welcome', 'title', ...(Array.isArray(d.learn) ? d.learn : []).slice(0, 3).map((_: unknown, i: number) => 'l' + (i + 1)), 'paper', 'chip'];
+    case 'define': return ['term', 'meaning', ...(d.example ? ['example'] : []), ...(d.why ? ['why'] : [])];
+    case 'cast': return ['title', ...(Array.isArray(d.people) ? d.people : []).slice(0, 3).map((p: any) => p?.id)];
+    case 'steps': return ['title', ...(Array.isArray(d.panels) ? d.panels : []).map((p: any) => p?.id)];
+    case 'anatomy': return (Array.isArray(d.blocks) ? d.blocks : []).map((b: any) => b?.id);
+    case 'timeline': return ['title', ...(Array.isArray(d.markers) ? d.markers : []).map((m: any) => m?.id), 'bracket', ...(Array.isArray(d.stats) ? d.stats : []).map((x: any) => x?.id)];
+    case 'story': return ['bubble', ...(Array.isArray(d.paper?.rows) ? d.paper.rows : []).map((r: any) => r?.id)];
+    default: return [];
+  }
+}
+
 const has = (text: string, phrase: string) => String(text).toLowerCase().includes(String(phrase).toLowerCase());
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim().slice(0, max + 1) : '');   // one extra character, so a too-long text is still seen as too long
 
@@ -57,9 +73,12 @@ export function sceneProblems(sc: any, where: string): string[] {
   }
   if (sc.mood && !(MOODS as readonly string[]).includes(sc.mood)) err(`mood must be one of ${MOODS.join(', ')}`);
   if (sc.hint && sc.hint.length > LIMITS.hint) err(`the hint is longer than ${LIMITS.hint} characters`);
+  const valid = new Set(cardItemIds(sc.card).filter(Boolean));
   (Array.isArray(sc.cues) ? sc.cues : []).forEach((c: Cue, k: number) => {
     if (!c.at || !has(narration, c.at)) err(`cue ${k + 1}: the phrase "${c.at ?? ''}" is not in the narration, so it cannot trigger anything`);
-    if (!c.item && !c.focus) err(`cue ${k + 1}: needs an item (something to reveal) or a focus (something to highlight)`);
+    const target = c.item ?? c.focus;
+    if (!target) err(`cue ${k + 1}: needs an item (something to reveal) or a focus (something to highlight)`);
+    else if (valid.size && !valid.has(target)) err(`cue ${k + 1}: "${target}" is not part of this card (it has: ${[...valid].join(', ')})`);   // the same check as the video maker's, so the plan step does not fail later
   });
   if ((sc.cues || []).length > LIMITS.cues) err(`use at most ${LIMITS.cues} cues`);
   if (sc.indoo) {

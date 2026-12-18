@@ -4,9 +4,9 @@ import { buildLessonFile, planImport, repointPhrases, baselineOf, editableOf, PA
 const script = () => ({
   title: 'Tracking performance', unit: 'Unit 8',
   scenes: [
-    { id: 's1', narration: 'We just learned how to handle changes. Today we look at tracking. Finally, you will learn why it matters.', mood: 'warm', card: { type: 'hook', data: { heading: 'Tracking' } },
-      cues: [{ item: 'p1', at: 'Today we look at' }, { item: 'p2', at: 'Finally, you will learn' }], indoo: { say: 'Ask me!', at: 'Finally, you will learn' }, terms: [], hint: 'Ask me.' },
-    { id: 's2', narration: 'A target comes from the contract.', mood: 'calm', card: { type: 'steps', data: {} }, cues: [{ item: 'p1', at: 'A target' }] },
+    { id: 's1', narration: 'We just learned how to handle changes. Today we look at tracking. Finally, you will learn why it matters.', mood: 'warm', card: { type: 'hook', data: { title1: 'Tracking', learn: ['What tracking is', 'Why it matters'] } },
+      cues: [{ item: 'l1', at: 'Today we look at' }, { item: 'l2', at: 'Finally, you will learn' }], indoo: { say: 'Ask me!', at: 'Finally, you will learn' }, terms: [], hint: 'Ask me.' },
+    { id: 's2', narration: 'A target comes from the contract.', mood: 'calm', card: { type: 'steps', data: { title: 'Targets', panels: [{ id: 'p1', name: 'Target' }, { id: 'p2', name: 'Check' }] } }, cues: [{ item: 'p1', at: 'A target' }] },
     { id: 's3', narration: 'Quiz time.', card: { type: 'quiz', data: {} }, quiz: { question: 'Which is checkable?', options: ['fast', 'under 2 seconds', 'good'], answer: 1, explanation: 'It has a number.' } },
   ],
 });
@@ -111,6 +111,13 @@ describe('script pack: import plan', () => {
     expect(q.state).toBe('ok');
     expect(q.changeRequests).toEqual(['Add a scene on service credits.']);
     expect(q.script.scenes).toHaveLength(3);
+  });
+
+  it('refuses a cue that points at a part the card does not have, as the video maker would', () => {
+    const f = file(); f.scenes[1].cues = [{ item: 'p5', at: 'A target' }];
+    const p = planImport(f, cur());
+    expect(p.state).toBe('invalid');
+    expect(p.problems.join('\n')).toMatch(/"p5" is not part of this card \(it has: title, p1, p2\)/);
   });
 
   it('does not change the input script', () => {
