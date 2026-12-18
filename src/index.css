@@ -581,6 +581,8 @@ body {
 .hide-scrollbar { scrollbar-width: none; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 .page-frame { width: 100%; margin-inline: auto; max-width: 1320px; padding-inline: 1rem; }
+/* Wide screens get a wider frame, so a 1920px monitor is filled instead of leaving two empty bands. */
+@media (min-width: 1680px) { .page-frame { max-width: 1560px; } }
 /* The lesson player keeps the wide frame so the outline and the reading column both fit. */
 .page-frame.page-frame--wide { max-width: 1840px; }
 @media (min-width: 640px) { .page-frame { padding-inline: 1.5rem; } }
@@ -719,3 +721,22 @@ html.dark .academy-ui footer.z-10 { background-color: rgb(7 15 34 / 0.55) !impor
 /* Text tokens re-pointed for content that sits on navy glass, so existing text-ink / text-body / text-link classes read light there. */
 .academy-ui .on-navy { --ink: #ffffff; --body: rgb(255 255 255 / 0.82); --muted: rgb(255 255 255 / 0.66); --subtle: rgb(255 255 255 / 0.6); --link: #7dd3fc; --line: rgb(255 255 255 / 0.16); --line-strong: rgb(255 255 255 / 0.3); --surface-2: rgb(255 255 255 / 0.08); }
 .academy-ui .on-navy :is(.text-slate-900, .text-slate-700) { color: #fff; }
+
+/* Learner navigation panel (LearnerShell) */
+.academy-ui .learner-nav-item { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; color: var(--muted); transition: color 150ms, background-color 150ms, box-shadow 150ms; }
+.academy-ui .learner-nav-item:hover { color: var(--ink); background: rgb(10 37 92 / 0.05); }
+html.dark .academy-ui .learner-nav-item:hover { background: rgb(255 255 255 / 0.06); }
+.academy-ui .learner-nav-item--on { position: relative; color: var(--ink); font-weight: 500; background: var(--glass-bg-strong); box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgb(10 37 92 / 0.06); }
+.academy-ui .learner-nav-item--on::before { content: ""; position: absolute; left: -0.5rem; top: 0.55rem; bottom: 0.55rem; width: 3px; border-radius: 0 3px 3px 0; background: var(--sky); }
+html.dark .academy-ui .learner-nav-item--on { background: rgb(255 255 255 / 0.08); }
+
+/* Smooth feel: each page eases in when it opens, and anchors scroll smoothly. Reduced-motion users get neither (rule above). */
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes page-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Whole pages only fade (a transform here would break position: fixed bars inside them); the learner content also rises a few px. */
+.academy-ui main > * { animation: page-fade 260ms ease-out both; }
+.academy-ui .page-in { animation: page-in 340ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both; }
+html:has(body.academy-ui) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(body.academy-ui) { scroll-behavior: auto; } }
+/* Buttons and links press in slightly, so clicks feel answered. */
+.academy-ui main :is(a, button):not(:disabled):active { transform: translateY(0.5px); }

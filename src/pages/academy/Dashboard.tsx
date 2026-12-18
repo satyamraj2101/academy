@@ -6,7 +6,7 @@ import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
-import { Award, ArrowRight, BookOpen, Flame, GraduationCap, Linkedin, Loader2, PlayCircle, ShieldCheck, Target, Trophy, Users } from 'lucide-react';
+import { Award, ArrowRight, BookOpen, Flame, GraduationCap, Linkedin, Loader2, PlayCircle, ShieldCheck, Target, Trophy } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { formatDate, formatNumber } from '../../lib/format';
 import { POINT_RULES, statusFromPercent } from '../../../functions/api/academy/_courseCompletion';
@@ -14,19 +14,15 @@ import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { ProgressRing } from '../../components/ProgressRing';
+import { LearnerShell } from '../../components/LearnerShell';
 import { motion, AnimatePresence } from 'motion/react';
 
 // Referrals and the wallet live on their own page (/wallet): this page is only about learning.
 type Tab = 'courses' | 'certificates';
-const TAB_LABEL: Record<Tab, string> = { courses: 'My courses', certificates: 'Certificates' };
-const TAB_ICON: Record<Tab, typeof BookOpen> = { courses: BookOpen, certificates: Award };
 
 const card = 'glass rounded-card';
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-control bg-indigo-600 text-sm font-medium text-white transition-colors hover:bg-indigo-700';
 const secondaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-control border border-slate-200/80 bg-white/70 text-sm font-medium text-slate-900 transition-colors hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10';
-const navItem = 'flex h-10 w-full items-center gap-3 rounded-control px-3 text-sm transition-colors';
-const navIdle = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
-const navOn = 'glass-strong font-medium text-slate-900 dark:text-white';
 
 const BADGE_ICONS: Record<string, React.ReactNode> = {
   first_lesson_complete: <PlayCircle className="w-4 h-4" strokeWidth={1.5} />,
@@ -53,13 +49,8 @@ export function DashboardComponent() {
   const navigate = useNavigate();
   const { user, loading } = useAcademy();
   // The section lives in the address (?tab=certificates), so Back, refresh and a shared link all keep it.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const activeTab: Tab = searchParams.get('tab') === 'certificates' ? 'certificates' : 'courses';
-  const setActiveTab = (tab: Tab) => setSearchParams(prev => {
-    const next = new URLSearchParams(prev);
-    if (tab === 'courses') next.delete('tab'); else next.set('tab', tab);
-    return next;
-  });
 
   // Auth is enforced by <ProtectedRoute> at the route level (App.tsx).
 
@@ -107,8 +98,6 @@ export function DashboardComponent() {
   const upNext = inProgress[0] || notStarted[0];
   const upNextLesson = upNext ? Math.min((upNext.lessons_done || 0) + 1, upNext.lessons_total || 1) : 0;
 
-  const tabs: Tab[] = ['courses', 'certificates'];
-  const count = (t: Tab) => (t === 'courses' ? enrollments.length : certificates.length);
   const badges = game?.badges || [];
 
   const stats = [
@@ -120,55 +109,10 @@ export function DashboardComponent() {
   ];
 
   return (
-    <div className="pt-24 pb-16 min-h-screen">
+    <LearnerShell current={activeTab} counts={{ courses: enrollments.length, certificates: certificates.length }}>
       <Helmet>
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
-
-      <div className="page-frame lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10">
-
-        {/* Navigation: where everything a learner needs lives */}
-        <aside className="hidden lg:block">
-          <nav aria-label="Dashboard" className="sticky top-24 flex max-h-[calc(100dvh-7rem)] flex-col gap-6 overflow-y-auto">
-            <div>
-              <p className="px-3 pb-1.5 text-xs text-slate-500">Learn</p>
-              <ul className="space-y-0.5">
-                {(['courses', 'certificates'] as Tab[]).map(t => {
-                  const Icon = TAB_ICON[t], n = count(t);
-                  return (
-                    <li key={t}>
-                      <button onClick={() => setActiveTab(t)} aria-current={activeTab === t ? 'page' : undefined} className={`${navItem} ${activeTab === t ? navOn : navIdle}`}>
-                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                        <span className="flex-1 text-left">{TAB_LABEL[t]}</span>
-                        {n !== null && n > 0 && <span className="tabular font-mono text-xs text-slate-500">{n}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-                <li><Link to="/courses" className={`${navItem} ${navIdle}`}><GraduationCap className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Browse courses</span></Link></li>
-              </ul>
-            </div>
-            <div>
-              <p className="px-3 pb-1.5 text-xs text-slate-500">Community</p>
-              <ul className="space-y-0.5">
-                <li><Link to="/leaderboard" className={`${navItem} ${navIdle}`}><Trophy className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Leaderboard</span></Link></li>
-                <li><Link to="/peer-reviews" className={`${navItem} ${navIdle}`}><Users className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Peer reviews</span></Link></li>
-              </ul>
-            </div>
-          </nav>
-        </aside>
-
-        <div className="min-w-0">
-          {/* On small screens the navigation becomes a row of tabs */}
-          <div role="tablist" aria-label="Dashboard sections" className="mb-6 flex overflow-x-auto overflow-y-hidden border-b border-slate-200 hide-scrollbar dark:border-slate-800 lg:hidden">
-            {tabs.map(tab => (
-              <button key={tab} role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}
-                className={`-mb-px min-h-[44px] whitespace-nowrap border-b-2 px-4 text-sm transition-colors ${activeTab === tab ? 'border-indigo-600 font-medium text-slate-900 dark:border-indigo-400 dark:text-white' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-                {TAB_LABEL[tab]}
-              </button>
-            ))}
-          </div>
-
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -315,7 +259,7 @@ export function DashboardComponent() {
 
               {activeTab === 'certificates' && (
                 <div>
-                  <h1 className="mb-2 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
+                  <h1 className="mb-2 text-2xl font-semibold text-slate-900 dark:text-white">Certificates</h1>
                   <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">A certificate is issued when you finish every lesson of a course that offers one. Each has a code anyone can verify.</p>
                   {loadingCertificates ? (
                     <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
@@ -349,8 +293,6 @@ export function DashboardComponent() {
               )}
             </motion.div>
           </AnimatePresence>
-        </div>
-      </div>
-    </div>
+    </LearnerShell>
   );
 }
