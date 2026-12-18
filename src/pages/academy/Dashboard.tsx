@@ -6,7 +6,7 @@ import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
-import { Award, ArrowRight, BookOpen, Flame, GraduationCap, Linkedin, Loader2, PlayCircle, ShieldCheck, Target, Trophy, Users } from 'lucide-react';
+import { Award, ArrowRight, BookOpen, Flame, GraduationCap, Linkedin, Loader2, PenLine, PlayCircle, ShieldCheck, Target, Trophy, Users } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { formatDate, formatNumber } from '../../lib/format';
 import { POINT_RULES, statusFromPercent } from '../../../functions/api/academy/_courseCompletion';
@@ -145,6 +145,7 @@ export function DashboardComponent() {
                   );
                 })}
                 <li><Link to="/courses" className={`${navItem} ${navIdle}`}><GraduationCap className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Browse courses</span></Link></li>
+                <li><Link to="/practice" className={`${navItem} ${navIdle}`}><PenLine className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Practice simulator</span></Link></li>
               </ul>
             </div>
             <div>
