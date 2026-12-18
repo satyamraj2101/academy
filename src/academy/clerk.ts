@@ -15,12 +15,17 @@ export interface ClerkLike {
   openSignIn: (props?: Record<string, unknown>) => void;
   openSignUp: (props?: Record<string, unknown>) => void;
   openUserProfile: (props?: Record<string, unknown>) => void;
+  /** Puts Clerk's sign-in or sign-up form inside a node of the site's own dialog, so it looks like the rest of the site. */
+  mountSignIn: (node: HTMLDivElement, props?: Record<string, unknown>) => void;
+  unmountSignIn: (node: HTMLDivElement) => void;
+  mountSignUp: (node: HTMLDivElement, props?: Record<string, unknown>) => void;
+  unmountSignUp: (node: HTMLDivElement) => void;
   signOut: (opts?: Record<string, unknown>) => Promise<void>;
   addListener: (cb: (resources: { user?: { id: string } | null; session?: unknown }) => void) => () => void;
 }
 
 declare global {
-  interface Window { Clerk?: ClerkLike }
+  interface Window { Clerk?: ClerkLike; __internal_ClerkUICtor?: unknown }
 }
 
 let configPromise: Promise<AuthConfig> | null = null;
@@ -43,30 +48,43 @@ export function loadAuthConfig(fetchImpl: typeof fetch = fetch): Promise<AuthCon
   return configPromise;
 }
 
-/** The clerk-js address for a Frontend API host (Clerk's documented script-tag install). Major version pinned. */
-export const clerkScriptUrl = (frontendApi: string) => `https://${frontendApi}/npm/@clerk/clerk-js@5/dist/clerk.browser.js`;
+/**
+ * Clerk's browser bundles on a Frontend API host (Clerk's documented script-tag install, Core 3). Major versions are pinned.
+ * Core 3 split the sign-in screens out of clerk-js into @clerk/ui; clerk-js 5 (Core 2) is refused by Clerk with "This app uses an
+ * outdated version of Clerk", so both files are needed.
+ */
+export const clerkScriptUrl = (frontendApi: string) => `https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`;
+export const clerkUiScriptUrl = (frontendApi: string) => `https://${frontendApi}/npm/@clerk/ui@1/dist/ui.browser.js`;
+
+function addScript(src: string, attrs: Record<string, string> = {}): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Clerk did not load'));
+    document.head.appendChild(s);
+  });
+}
 
 let clerkPromise: Promise<ClerkLike> | null = null;
 let loadedClerk: ClerkLike | null = null;
 
-export function loadClerk(config: Extract<AuthConfig, { provider: 'clerk' }>): Promise<ClerkLike> {
+export function loadClerk(config: Extract<AuthConfig, { provider: 'clerk' }>, loadOptions: Record<string, unknown> = {}): Promise<ClerkLike> {
   if (!clerkPromise) {
-    clerkPromise = new Promise<ClerkLike>((resolve, reject) => {
-      const ready = async () => {
-        const clerk = window.Clerk;
-        if (!clerk) { reject(new Error('Clerk did not load')); return; }
-        try { await clerk.load(); loadedClerk = clerk; resolve(clerk); } catch (e) { reject(e); }
-      };
-      if (window.Clerk) { void ready(); return; }
-      const s = document.createElement('script');
-      s.src = clerkScriptUrl(config.clerkFrontendApi);
-      s.async = true;
-      s.crossOrigin = 'anonymous';
-      s.setAttribute('data-clerk-publishable-key', config.clerkPublishableKey);
-      s.onload = () => { void ready(); };
-      s.onerror = () => reject(new Error('Clerk did not load'));
-      document.head.appendChild(s);
-    }).catch((e) => { clerkPromise = null; throw e; });
+    clerkPromise = (async () => {
+      await Promise.all([
+        window.__internal_ClerkUICtor ? Promise.resolve() : addScript(clerkUiScriptUrl(config.clerkFrontendApi)),
+        window.Clerk ? Promise.resolve() : addScript(clerkScriptUrl(config.clerkFrontendApi), { 'data-clerk-publishable-key': config.clerkPublishableKey }),
+      ]);
+      const clerk = window.Clerk;
+      if (!clerk || !window.__internal_ClerkUICtor) throw new Error('Clerk did not load');
+      await clerk.load({ ...loadOptions, ui: { ClerkUI: window.__internal_ClerkUICtor } });
+      loadedClerk = clerk;
+      return clerk;
+    })().catch((e) => { clerkPromise = null; throw e; });
   }
   return clerkPromise;
 }
@@ -110,12 +128,20 @@ export function exchangeClerkSession(clerk: ClerkLike, fetchImpl: typeof fetch =
   return exchanging;
 }
 
-/** Opens Clerk's own sign-in or sign-up window. After it, Clerk reloads the page at `redirect`, where the session is swapped. */
-export function openClerk(clerk: ClerkLike, mode: 'signin' | 'signup', redirect?: string) {
+/**
+ * The props for Clerk's sign-in or sign-up form inside the site's dialog. After a sign-in Clerk loads `redirect` (default the
+ * dashboard), where the session is swapped for the site's cookie. Google and LinkedIn open in a popup so the dialog and the page
+ * stay put while the learner signs in there.
+ */
+export function clerkFormProps(redirect?: string) {
   const to = new URL(redirect || '/dashboard', window.location.origin).toString();
-  const props = { forceRedirectUrl: to, signInForceRedirectUrl: to, signUpForceRedirectUrl: to };
-  if (mode === 'signup') clerk.openSignUp(props);
-  else clerk.openSignIn(props);
+  return {
+    routing: 'hash',
+    oauthFlow: 'popup',
+    forceRedirectUrl: to,
+    signInForceRedirectUrl: to,
+    signUpForceRedirectUrl: to,
+  };
 }
 
 /** For tests: forget the loaded config and Clerk. */

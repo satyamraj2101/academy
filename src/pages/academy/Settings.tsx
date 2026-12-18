@@ -7,6 +7,7 @@ import { HapticButton } from '../../components/HapticButton';
 import { toast } from '../../lib/toast';
 import { BottomCTA } from '../shared';
 import { useTheme } from '../../hooks/useTheme';
+import { clerkAppearance } from '../../academy/clerkAppearance';
 
 export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
   const { user, refreshUser, authProvider, clerk } = useAcademy();
@@ -179,7 +180,7 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
               {authProvider === 'clerk' ? (
                 <div className="max-w-md">
                   <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">Your email, password, connected accounts and two-step verification are managed in your account settings.</p>
-                  <HapticButton onClick={() => clerk?.openUserProfile()} disabled={!clerk} className="px-6 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-control font-medium flex items-center justify-center gap-2">
+                  <HapticButton onClick={() => clerk?.openUserProfile({ appearance: clerkAppearance() })} disabled={!clerk} className="px-6 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-control font-medium flex items-center justify-center gap-2">
                     <ShieldCheck className="w-4 h-4" /> Manage sign-in and security
                   </HapticButton>
                 </div>

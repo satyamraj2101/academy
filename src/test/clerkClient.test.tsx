@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { academyAPI, setUnauthorizedHandler } from '../academy/api';
-import { exchangeClerkSession, loadAuthConfig, rememberReferral, resetClerkForTests, clerkScriptUrl, type ClerkLike } from '../academy/clerk';
+import { exchangeClerkSession, loadAuthConfig, loadClerk, rememberReferral, resetClerkForTests, clerkScriptUrl, clerkUiScriptUrl, type ClerkLike } from '../academy/clerk';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -15,7 +15,35 @@ describe('which sign-in the site uses', () => {
   it('uses Clerk when the server says so, with the key from the server rather than the build', async () => {
     const f = vi.fn(async () => json({ provider: 'clerk', clerkPublishableKey: 'pk_test_x', clerkFrontendApi: 'clerk.academy.example' }));
     expect(await loadAuthConfig(f as any)).toEqual({ provider: 'clerk', clerkPublishableKey: 'pk_test_x', clerkFrontendApi: 'clerk.academy.example' });
-    expect(clerkScriptUrl('clerk.academy.example')).toBe('https://clerk.academy.example/npm/@clerk/clerk-js@5/dist/clerk.browser.js');
+    // Core 3: clerk-js 6 plus the separate @clerk/ui bundle. clerk-js 5 is refused by Clerk as "an outdated version of Clerk".
+    expect(clerkScriptUrl('clerk.academy.example')).toBe('https://clerk.academy.example/npm/@clerk/clerk-js@6/dist/clerk.browser.js');
+    expect(clerkUiScriptUrl('clerk.academy.example')).toBe('https://clerk.academy.example/npm/@clerk/ui@1/dist/ui.browser.js');
+  });
+
+  it('loads clerk-js and the Clerk UI bundle, and hands the UI to Clerk.load', async () => {
+    const load = vi.fn(async () => {});
+    const appended: HTMLScriptElement[] = [];
+    const spy = vi.spyOn(document.head, 'appendChild').mockImplementation((n: any) => {
+      appended.push(n);
+      if (n.src.includes('@clerk/ui@1')) (window as any).__internal_ClerkUICtor = class UI {};
+      else (window as any).Clerk = fakeClerk({ load });
+      queueMicrotask(() => n.onload?.());
+      return n;
+    });
+    try {
+      const clerk = await loadClerk({ provider: 'clerk', clerkPublishableKey: 'pk_test_x', clerkFrontendApi: 'clerk.academy.example' }, { appearance: { variables: {} } });
+      expect(appended.map(s => s.src).sort()).toEqual([
+        'https://clerk.academy.example/npm/@clerk/clerk-js@6/dist/clerk.browser.js',
+        'https://clerk.academy.example/npm/@clerk/ui@1/dist/ui.browser.js',
+      ]);
+      expect(appended.find(s => s.src.includes('clerk-js'))!.getAttribute('data-clerk-publishable-key')).toBe('pk_test_x');
+      expect(load).toHaveBeenCalledWith({ appearance: { variables: {} }, ui: { ClerkUI: (window as any).__internal_ClerkUICtor } });
+      expect(clerk).toBe((window as any).Clerk);
+    } finally {
+      spy.mockRestore();
+      delete (window as any).Clerk;
+      delete (window as any).__internal_ClerkUICtor;
+    }
   });
 
   it('falls back to the password sign-in when the answer is missing, broken or names an odd host', async () => {
@@ -29,7 +57,8 @@ describe('which sign-in the site uses', () => {
 
 const fakeClerk = (over: Partial<ClerkLike> = {}): ClerkLike => ({
   load: async () => {}, user: { id: 'user_lily' }, session: { getToken: async () => 'clerk-session-token' },
-  openSignIn: vi.fn(), openSignUp: vi.fn(), openUserProfile: vi.fn(), signOut: vi.fn(async () => {}), addListener: () => () => {}, ...over,
+  openSignIn: vi.fn(), openSignUp: vi.fn(), openUserProfile: vi.fn(),
+  mountSignIn: vi.fn(), unmountSignIn: vi.fn(), mountSignUp: vi.fn(), unmountSignUp: vi.fn(), signOut: vi.fn(async () => {}), addListener: () => () => {}, ...over,
 });
 
 describe('swapping the Clerk session for the site cookie', () => {
@@ -135,5 +164,47 @@ describe('the provider with Clerk on', () => {
     await act(async () => { (clerk as any).user = null; (clerk as any).session = null; listener!({ user: null }); });
     await waitFor(() => expect(screen.getByTestId('p').textContent).toBe('clerk:out'));
     expect(calls).toContain('POST /api/academy/auth/logout');
+  });
+});
+
+describe('the sign-in dialog with Clerk on', () => {
+  async function open(clerk: ClerkLike, mode: 'signin' | 'signup', path = '/courses?ref=SPOT-MEER') {
+    vi.resetModules();
+    vi.doMock('../academy/context', () => ({ useAcademy: () => ({ authProvider: 'clerk', clerk, user: null, loading: false, refreshUser: async () => {} }) }));
+    const { AuthDialogProvider, useAuthDialog } = await import('../academy/AuthDialog');
+    const { MemoryRouter } = await import('react-router-dom');
+    window.history.replaceState(null, '', path);
+    function Opener() { const { openAuth } = useAuthDialog(); return <button onClick={() => openAuth(mode, { redirect: '/learn/clm' })}>open</button>; }
+    render(<MemoryRouter><AuthDialogProvider><Opener /></AuthDialogProvider></MemoryRouter>);
+    await act(async () => { screen.getByText('open').click(); });
+  }
+
+  afterEach(() => { vi.doUnmock('../academy/context'); window.history.replaceState(null, '', '/'); });
+
+  it('puts Clerk\'s sign-in form in the site\'s own dialog, styled with the site\'s tokens, and never opens Clerk\'s window', async () => {
+    const clerk = fakeClerk({ user: null, session: null });
+    await open(clerk, 'signin');
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+    expect(clerk.openSignIn).not.toHaveBeenCalled();
+    expect(clerk.mountSignIn).toHaveBeenCalledTimes(1);
+    const [node, props] = (clerk.mountSignIn as any).mock.calls[0];
+    expect(node).toBeInstanceOf(HTMLDivElement);
+    expect(props.forceRedirectUrl).toBe(`${window.location.origin}/learn/clm`);
+    expect(props.routing).toBe('hash');
+    expect(props.appearance.variables.colorPrimary).toBeTruthy();
+    expect(props.appearance.elements.header).toEqual({ display: 'none' });
+    expect(props.appearance.elements.footerAction).toEqual({ display: 'none' });
+    expect(sessionStorage.getItem('spotclm_ref')).toBe('SPOT-MEER');
+  });
+
+  it('switches between sign in and sign up inside the dialog', async () => {
+    const clerk = fakeClerk({ user: null, session: null });
+    await open(clerk, 'signup');
+    expect(screen.getByRole('heading', { name: 'Create your free account' })).toBeTruthy();
+    expect(clerk.mountSignUp).toHaveBeenCalledTimes(1);
+    await act(async () => { screen.getByRole('button', { name: 'Sign in' }).click(); });
+    expect(clerk.unmountSignUp).toHaveBeenCalledTimes(1);
+    expect(clerk.mountSignIn).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy();
   });
 });

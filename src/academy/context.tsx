@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { toast } from 'sonner';
 import { academyAPI, setUnauthorizedHandler } from './api';
 import { exchangeClerkSession, loadAuthConfig, loadClerk, type ClerkLike } from './clerk';
+import { clerkAppearance } from './clerkAppearance';
 
 interface User {
   id: string;
@@ -121,7 +122,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       setAuthProvider('clerk');
       let c: ClerkLike;
       try {
-        c = await loadClerk(config);
+        c = await loadClerk(config, { appearance: clerkAppearance() });
       } catch {
         // Clerk could not load (offline, blocked): nobody can be signed in on this page.
         if (!cancelled) apply(null);
