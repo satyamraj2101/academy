@@ -44,8 +44,8 @@ MIN_CHARS = 28          # shorter lines are too short to judge by pace
 # PACE is measured in characters per second of ACTUAL speech: the quiet inside a line is not counted (a long pause at a comma used to hide a line
 # that was spoken far too fast, or make a slow one sound slower). Numbers mirror src/stage/pace.mjs; a test compares them.
 BASE_CPS = 15.0         # a teacher's pace for beginners (about 150 words a minute with natural pauses)
-VOICE_SPEED = 1.30      # lessons are spoken 1.30x faster than that
-TARGET_CPS = round(BASE_CPS * VOICE_SPEED, 1)   # 19.5 characters a second of speech
+VOICE_SPEED = 1.20      # lessons are spoken 1.20x faster than that
+TARGET_CPS = round(BASE_CPS * VOICE_SPEED, 1)   # 18.0 characters a second of speech
 PAUSE_CAP = 0.22        # a pause inside a line is cut to this many seconds: no long gaps at a comma, no breathless run-on
 TEMPO_MIN, TEMPO_MAX = 0.88, 1.18   # how far a line may be slowed or sped up to reach the pace. Kept small: stretching more than this is what made some lines sound rushed, others drawn out and smeared. A voice clip with the right pace in it (see REF below) makes the stretch small.
 

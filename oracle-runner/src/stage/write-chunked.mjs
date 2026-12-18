@@ -17,6 +17,7 @@ import { mergeIssues, reviewAndFix } from './review-pass.mjs';
 import { SHOW, WRITING_RULES, PEDAGOGY, SELF_CHECK, CARD_SPECS, GOLD, castScene } from './show.mjs';
 import { repairPlan, objectiveFloor, sceneRange, lessonReadiness } from './plan-fix.mjs';
 import { PICTURE_CARDS } from './images.mjs';
+import { WORD_PACE } from './pace.mjs';
 import { withTelemetry, mark } from '../telemetry.mjs';
 import { worldText, rulesFromPlan, checkScene, checkScript, termOrderProblems, applyScene, forCourse, lengthReport, lengthScale, scaleWords } from './course-rules.mjs';
 
@@ -105,7 +106,7 @@ export function planProblems(plan, { minObjectives = 3 } = {}) {
 
 // ---------------------------------------------------------------- 2. one scene
 export function scenePrompt({ spec, n, total, plan, prevText, source, feedback, position }) {
-  const scale = lengthScale(source.courseRules);
+  const scale = lengthScale(source.courseRules) * WORD_PACE;            // the voice's pace sets how many words fit in the lesson's minutes
   const kind = spec.kind;
   const outline = plan.scenes.map((s, i) => `${i + 1}. [${s.kind}] ${s.topic}${s.objectives?.length ? ` (objective ${s.objectives.join(', ')})` : ''}`).join('\n');
   const objectiveLines = (plan.objectives || []).map((o, i) => `${i + 1}. ${o}`).join('\n');
@@ -206,7 +207,7 @@ export function structuralProblems(sc, spec, scale = 1) {
     return problems;
   }
   const w = wordCount(spec.kind === 'story' ? narrationWithoutLilyQuestion(sc) : sc.narration);      // a story is measured as it will be HEARD (Lily's question is not read aloud)
-  if (w < MIN_WORDS[spec.kind]) problems.push(`the narration is only ${w} words; write ${scaleWords(WORDS[spec.kind], scale)} words (add the missing explanation, an everyday example, why it matters)`);
+  if (w < Math.round(MIN_WORDS[spec.kind] * WORD_PACE)) problems.push(`the narration is only ${w} words; write ${scaleWords(WORDS[spec.kind], scale)} words (add the missing explanation, an everyday example, why it matters)`);
   if (spec.kind !== 'bridge' && sc.card?.type !== CARD_OF[spec.kind]) problems.push(`this scene needs a "${CARD_OF[spec.kind]}" card`);
   if (spec.kind === 'story' && !sc.lily?.say) problems.push('a story scene needs lily {face, say, before}');
   if (spec.kind !== 'bridge') problems.push(...shapeProblems(sc.card));     // items the screen cannot draw are an error, never dropped silently
@@ -214,7 +215,7 @@ export function structuralProblems(sc, spec, scale = 1) {
 }
 
 export async function sceneProblems(sc, spec, { env, sourceText, shortenCuts = true, firstLesson = false, lessonTitle = '', rules = null }) {
-  const problems = structuralProblems(sc, spec, lengthScale(rules));
+  const problems = structuralProblems(sc, spec, lengthScale(rules) * WORD_PACE);
   // the course's own hard rules (exclamation marks, names, vendors, prices, dates, unbuilt features, terms used before they are taught), fixed by rewriting this scene only
   if (rules) problems.push(...checkScene(sc, rules, { sourceText }).filter(f => !f.soft).map(f => f.say), ...termOrderProblems(sc, rules, { sourceText }).problems);
   if (spec.kind === 'quiz' && !problems.length && sourceText !== undefined) {
@@ -342,7 +343,7 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
     // the structure of every scene is checked again on the finished script: a scene that still cannot be drawn (a card with one block while Soomy names
     // four, a narration far too short) is rewritten on its own, and if it still fails the whole script fails. It is never shipped with a warning.
     const structural = [];
-    sc.forEach((s, i) => { for (const p of structuralProblems(s, pl.scenes[i], lengthScale(rules))) structural.push(`scene ${position?.first ? (i === 0 ? 1 : i + 2) : i + 1} (${s.id}): ${p}`); });
+    sc.forEach((s, i) => { for (const p of structuralProblems(s, pl.scenes[i], lengthScale(rules) * WORD_PACE)) structural.push(`scene ${position?.first ? (i === 0 ? 1 : i + 2) : i + 1} (${s.id}): ${p}`); });
     problems.push(...structural);
     const ruleList = (script) => (rules ? checkScript(script, rules, { sourceText: auditSrc }).problems.map(x => x.message) : []);
     if (v.ok) problems.push(...auditScript(v.script, { firstLesson: !!position?.first, sourceText: auditSrc, lessonTitle: lesson.title }).problems, ...ruleList(v.script));

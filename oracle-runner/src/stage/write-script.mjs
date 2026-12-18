@@ -10,6 +10,8 @@ import { auditScript } from './audit.mjs';
 import { writeChunkedScript } from './write-chunked.mjs';
 import { rulesBlock } from './memory.mjs';
 import { rulesFromPlan, checkScript, applyScene, forCourse, lengthReport, lengthScale, scaleWords } from './course-rules.mjs';
+import { WORD_PACE } from './pace.mjs';
+const W = (range) => scaleWords(range, WORD_PACE);          // word counts at the voice's pace (pace.mjs)
 
 const unitLabel = (title) => String(title || '').replace(/^\s*(Unit\s*\d+)\s*[:·-]\s*/i, '$1 · ');
 
@@ -35,7 +37,7 @@ HARD RULES
 1. Use ONLY facts, names, numbers and examples that are in the LESSON TEXT below. Never invent statistics, percentages, laws or company claims. You may use everyday examples the lesson itself uses.
 2. Plain words. Sentences of 18 words or fewer, one idea each. Explain every new term in simple words the first time it is used. No idioms, no slang. Write for people who may read the captions in a second language.
 3. Write NARRATION as natural speech for Soomy: short sentences, direct address ("you"), a little warmth. Never read bullet lists aloud like a slide.
-4. 8 to 14 scenes in total, about 4 to 6 minutes (650 to 850 words of narration in all; a lesson with an approved longer length may run longer). Each teaching scene's narration is 55 to 85 words (never more than 900 characters). Scene 1 is the welcome (card type "hook"), see THE STRUCTURE.
+4. 8 to 14 scenes in total, about 4 to 6 minutes (${W('650 to 850')} words of narration in all; a lesson with an approved longer length may run longer). Each teaching scene's narration is ${W('55 to 85')} words (never more than 900 characters). Scene 1 is the welcome (card type "hook"), see THE STRUCTURE.
 5. Use varied cards: "define", "steps", "anatomy", "timeline", "story", "cast" and "hook" (see below). Pick the card that SHOWS the idea best. Do not use the same card type three times in a row.
 6. Cues make things appear on the exact word. "at" must be a phrase COPIED EXACTLY from that scene's narration (2 to 6 words). Reveal each card item (and move focus) when Soomy starts talking about it.
 7. Lily: in 1 or 2 scenes at most, ALWAYS a "story" card (that is the only card that shows her face) where Lily asks a short beginner question about what Soomy has just explained. Put the same words in card data "line" and in lily.say (max 160 characters). Her question appears in her bubble and the video has Soomy read it aloud there (in his voice, from lily.say), so it is never part of his narration. lily.before is a phrase from the narration: her question appears just before that sentence, and the sentences from there on are Soomy ANSWERING her (start with a short warm acknowledgement such as "Good question."). Soomy's narration must NEVER read, quote or repeat her question and never say that Lily asks or says something: the video reads lily.say for you at that moment. Never put lily on any other card type. Quick-check question scenes are asked by Soomy, never by Lily.
@@ -97,7 +99,7 @@ CURRENT: ${s.narration}`;
   const text = `You are improving the narration of a lesson video for complete beginners. The narrator is Soomy, a warm and patient teacher robot. Below are the scenes with their current narration, then the LESSON TEXT.
 Rewrite ONLY the narration of every scene so that it teaches fully and warmly. Soomy leads and explains everything. Where Lily asks something, Soomy only answers it AFTER she has spoken: his narration never reads, quotes or repeats her question and never says that Lily asks or says something.
 
-- 70 to 90 words per scene, spoken slowly and clearly (the first scene and the last scene 60 to 85 words). Add the missing explanation: an everyday example, why it matters, a plain-words restatement. Never repeat a sentence.
+- ${W('70 to 90')} words per scene, spoken slowly and clearly (the first scene and the last scene ${W('60 to 85')} words). Add the missing explanation: an everyday example, why it matters, a plain-words restatement. Never repeat a sentence.
 - Open each scene with a relatable moment, a question or a short story beat, then explain the idea step by step in plain words, with an everyday example the lesson itself uses. Close with a short bridge to what comes next.
 - Sentences of 20 words or fewer, one idea each. Explain every new term the first time it appears. Talk to the student as "you".
 - Use ONLY facts, names and numbers from the LESSON TEXT. Do not invent anything. Keep every phrase you were told to keep, word for word.
@@ -157,7 +159,7 @@ export async function writeStageScript({ course, module, lesson, position }, { i
       if (!v.script.scenes.some(s => s.quiz)) problems.push('add at least one question scene (with a "quiz")');
       const sc = v.script.scenes;
       const words = sc.reduce((n, s) => n + (s.quiz ? 0 : s.narration.split(/\s+/).length), 0);
-      if (words < 600 * lengthScale(rules)) problems.push(`the narration is only ${words} words in total; teach the lesson fully and slowly (${scaleWords('650 to 850', lengthScale(rules))} words, about ${rules?.minutes?.longer ? `${rules.minutes.min} to ${rules.minutes.max}` : '4 to 6'} minutes)`);
+      if (words < Math.round(600 * lengthScale(rules) * WORD_PACE)) problems.push(`the narration is only ${words} words in total; teach the lesson fully and slowly (${scaleWords('650 to 850', lengthScale(rules) * WORD_PACE)} words, about ${rules?.minutes?.longer ? `${rules.minutes.min} to ${rules.minutes.max}` : '4 to 6'} minutes)`);
       sc.forEach((s, i) => { const n = s.quiz ? 99 : s.narration.split(/\s+/).length; if (n < (i === sc.length - 1 ? 35 : 45)) problems.push(`scene ${i + 1} (${s.id}) has only ${n} words of narration; write at least 50 (a short story or example, then the explanation)`); });
       if (!sc.some(s => s.lily?.say)) problems.push('add one story scene where Lily asks a beginner question (lily.say, shown in her bubble) and Soomy answers her');
       // the screen must show what Soomy says, and Soomy must say what the screen shows. Any mismatch is an ERROR: the AI is asked to fix it, and a video with a

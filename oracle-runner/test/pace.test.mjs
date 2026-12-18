@@ -10,9 +10,9 @@ import { buildTimeline } from '../src/stage/timeline.mjs';
 import { estimateMinutes, flagsOf } from '../src/batch.mjs';
 import { writeWav } from '../src/stage/wav.mjs';
 
-test('lessons are spoken at 1.30x, and the GPU step holds the same number', () => {
-  assert.equal(VOICE_SPEED, 1.3);
-  assert.equal(TARGET_CPS, 19.5);
+test('lessons are spoken at 1.20x, and the GPU step holds the same number', () => {
+  assert.equal(VOICE_SPEED, 1.2);
+  assert.equal(TARGET_CPS, 18);
   const py = readFileSync(new URL('../cloud/studio_tts.py', import.meta.url), 'utf8');
   assert.match(py, new RegExp(`^BASE_CPS = ${BASE_CPS}\.0`, 'm'));
   assert.match(py, new RegExp(`^VOICE_SPEED = ${VOICE_SPEED.toFixed(2)}`, 'm'));
@@ -25,7 +25,7 @@ test('lessons are spoken at 1.30x, and the GPU step holds the same number', () =
 test('the length of a lesson is estimated at the faster pace, and a short video is judged against it', () => {
   const words = (n) => Array.from({ length: n }, () => 'word').join(' ');
   const script = { scenes: [{ narration: words(600) }, { narration: words(600) }] };
-  assert.equal(estimateMinutes(script), Math.round(((1200 * 0.5 / 1.3 + 2 * 1.2) / 60) * 10) / 10);
+  assert.equal(estimateMinutes(script), Math.round(((1200 * 0.5 / 1.2 + 2 * 1.2) / 60) * 10) / 10);
   assert.ok(estimateMinutes(script) < 1200 * 0.5 / 60 + 0.1, 'shorter than at the old pace');
   assert.ok(!flagsOf({ script, minutes: 4.5, warnings: [] }).some(f => /short/.test(f.text)), '4.5 minutes is no longer "short"');
   assert.ok(flagsOf({ script, minutes: 3.2, warnings: [] }).some(f => /short/.test(f.text)));

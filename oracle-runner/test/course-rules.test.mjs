@@ -199,7 +199,7 @@ test('the engine\'s own template text follows the course: no exclamation marks, 
     scenePrompt({ spec: plan.scenes[1], n: 2, total: 3, plan, prevText: '', source, feedback: '', position: {} }), quizPrompt({ spec: plan.scenes[2], n: 3, total: 3, plan, source })];
   for (const p of prompts) { assert.equal(/!/.test(p), false, 'no exclamation mark reaches the model'); assert.match(p, /COURSE RULES FROM THE COURSE PLAN/); assert.match(p, /Crumb & Co\. \(bakery chain\)/); }
   assert.match(prompts[2], /Quiz time\./);
-  assert.match(prompts[1], /NARRATION: 110 to 145 words/, 'a define scene is longer in an approved longer lesson');
+  assert.match(prompts[1], /NARRATION: 105 to 130 words/, 'a define scene is longer in an approved longer lesson (70 to 90 words, x1.6 for the length, x0.92 for the slower voice)');
   assert.match(prompts[0], /about 6 to 9 minutes in all/);
   assert.match(prompts[0], /"legal entity name" \(lesson 5\.4\)/, 'the terms taught later are named in the prompt');
 });
