@@ -2,6 +2,7 @@
 // (at the very word that triggers it), when Lily and Indoo speak, and the captions and chapters. Everything the renderer needs is in the result.
 import { itemIds } from './cards.mjs';
 import { splitSentences } from './text.mjs';
+import { OPENING } from './opening.mjs';
 
 export const ZOOM = 2.0;       // seconds the camera takes to move between the room and the close teaching layout
 export const SENT_GAP = 0.36;  // silence between sentences: time to take each one in
@@ -19,7 +20,8 @@ const parts = (text, max = 80) => {
 };
 
 export function buildTimeline(script, voice, { fps = 24 } = {}) {
-  let cursor = 0, cur = 0;                     // cur = camera state now (0 room, 1 teach)
+  const opening = script.opening === false ? 0 : OPENING;   // the welcome screen before the classroom (see opening.mjs)
+  let cursor = opening, cur = 0;                     // cur = camera state now (0 room, 1 teach)
   const cam = [];                              // pairs of keyframes: (start of a move, end of a move)
   const goTo = (t, target) => { cam.push({ t, u: cur }, { t: t + ZOOM, u: target }); cur = target; };
   const scenes = [], captions = [], chapters = [], audio = [], checkpoints = [];
@@ -98,8 +100,9 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     cursor = end;
   });
 
+  if (opening && chapters.length) chapters[0].start = 0;     // the first chapter takes in the welcome screen
   const duration = cursor + 0.6;
-  return { fps, duration, frames: Math.ceil(duration * fps), unit: script.unit, prev: script.prev || '', next: script.next || '', title: script.title, asker: script.asker || null, total: script.scenes.length, camera: cam, scenes, captions, chapters, checkpoints, audio };
+  return { fps, opening, duration, frames: Math.ceil(duration * fps), unit: script.unit, prev: script.prev || '', next: script.next || '', title: script.title, asker: script.asker || null, total: script.scenes.length, camera: cam, scenes, captions, chapters, checkpoints, audio };
 }
 
 // camera state at time t: 0 = the whole room, 1 = the close teaching layout (eased between keyframes)

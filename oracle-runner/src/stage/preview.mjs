@@ -71,4 +71,4 @@ async function main() {
     console.log(`${sc.id}: ${sc.card?.type || 'idle'} at ${t.toFixed(1)} s`);
   }
 }
-if (import.meta.url === `file://${process.argv[1]}`) main().catch(e => { console.error(e.message); process.exit(1); });
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.replace(/\\/g, "/").endsWith("stage/preview.mjs")) main().catch(e => { console.error(e.message); process.exit(1); });

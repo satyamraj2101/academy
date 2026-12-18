@@ -1,28 +1,42 @@
-// SpotCLM brand marks, copied from the site's own logo (public/assets/brand/logo-lockup*.svg): the wordmark is
-// Inter ExtraBold and the "o" is a comet ring. Colours are the site's navy/blue and the sky-blue comet tail.
+// SpotCLM brand marks, from the official logo files (assets/brand/spotclm-logo-*.svg, the same lockup as the spotclm.com header): the
+// wordmark is outlined Inter ExtraBold and the "o" is a comet ring. Colours are the site's navy/blue and the sky-blue comet tail.
+export { GLYPHS };
 export const BRAND = { navy: '#0D1F4A', blue: '#1246A0', mid: '#1460C8', sky: '#5BC8F5', ice: '#C0EAFF', wordSky: '#7DD3FC' };
 
-const COMET = 'M 256 100 A 156 156 0 1 1 127 169 C 136 175 154 187 163 193 A 112 112 0 1 0 256 144 A 22 22 0 0 1 256 100 Z';
+// The comet ring exactly as spotclm.com draws it (site header and favicon-mark.svg): an open ring with a tail, a thin halo and a solid core.
+// the letters as outlines from the official file, so they look the same whatever fonts the renderer has
+const GLYPHS = { sp: 'M19.18310546875 47.439453125C27.291015625 47.439453125 32.125 43.72607421875 32.125 37.5078125C32.125 32.2783203125 28.45556640625 29.1142578125 22.12744140625 27.72998046875L19.29296875 27.07080078125C16.37060546875 26.41162109375 14.458984375 25.44482421875 14.458984375 23.42333984375C14.458984375 21.599609375 16.06298828125 20.25927734375 19.1611328125 20.25927734375C22.28125 20.25927734375 24.01708984375 21.6435546875 24.23681640625 24.0166015625H31.685546875C31.59765625 17.9521484375 26.763671875 13.8212890625 19.18310546875 13.8212890625C11.75634765625 13.8212890625 6.43896484375 17.88623046875 6.43896484375 23.95068359375C6.43896484375 28.87255859375 9.86669921875 31.70703125 15.513671875 33.00341796875L18.9853515625 33.81640625C22.56689453125 34.62939453125 24.28076171875 35.6181640625 24.28076171875 37.48583984375C24.28076171875 39.5732421875 22.30322265625 41.00146484375 19.09521484375 41.00146484375C15.5576171875 41.00146484375 13.20654296875 39.37548828125 13.03076171875 36.189453125H5.58203125C5.7138671875 43.748046875 10.9873046875 47.439453125 19.18310546875 47.439453125Z M34.83388671875 56.1845703125H42.50234375V43.02294921875H42.678125C43.644921875 45.2421875 45.82021484375 47.3515625 49.5775390625 47.3515625C55.0267578125 47.3515625 59.4212890625 43.06689453125 59.4212890625 34.7392578125C59.4212890625 26.1259765625 54.78505859375 22.126953125 49.621484375 22.126953125C45.7103515625 22.126953125 43.6009765625 24.43408203125 42.678125 26.6533203125H42.414453125V22.4345703125H34.83388671875ZM46.96279296875 41.375C44.0404296875 41.375 42.3265625 38.76025390625 42.3265625 34.7392578125C42.3265625 30.67431640625 44.0404296875 28.12548828125 46.96279296875 28.12548828125C49.9291015625 28.12548828125 51.53310546875 30.740234375 51.53310546875 34.7392578125C51.53310546875 38.73828125 49.90712890625 41.375 46.96279296875 41.375Z', t: 'M114.7763671875 22.4345703125H110.35986328125V16.58984375H102.69140625V22.4345703125H99.439453125V28.12548828125H102.69140625V40.16650390625C102.69140625 44.8466796875 105.43798828125 47.3515625 110.6455078125 47.3515625C112.095703125 47.3515625 113.7216796875 47.19775390625 115.435546875 46.71435546875L114.44677734375 41.13330078125C114.029296875 41.2431640625 112.8427734375 41.39697265625 112.3154296875 41.39697265625C110.93115234375 41.39697265625 110.35986328125 40.78173828125 110.35986328125 39.4853515625V28.12548828125H114.7763671875Z', clm: 'M137.29248046875 47.439453125C146.19140625 47.439453125 151.17919921875 41.287109375 151.7724609375 35.4423828125H143.92822265625C143.37890625 38.62841796875 140.9619140625 40.6279296875 137.4462890625 40.6279296875C132.744140625 40.6279296875 129.73388671875 37.22216796875 129.73388671875 30.65234375C129.73388671875 24.30224609375 132.67822265625 20.6328125 137.490234375 20.6328125C141.005859375 20.6328125 143.40087890625 22.63232421875 143.90625 25.818359375H151.75048828125C150.849609375 18.19384765625 145.07080078125 13.8212890625 137.29248046875 13.8212890625C128.5693359375 13.8212890625 121.8017578125 19.841796875 121.8017578125 30.65234375C121.8017578125 41.39697265625 128.4375 47.439453125 137.29248046875 47.439453125Z M154.61318359375 47.0H176.05849609375V40.671875H162.36953125V14.2607421875H154.61318359375Z M178.65751953125 47.0H186.43583984375V32.8935546875C186.43583984375 30.45458984375 186.2380859375 25.31298828125 186.1501953125 21.00634765625C187.27080078125 25.62060546875 188.6111328125 30.4765625 189.38017578125 32.8935546875L194.104296875 47.0H200.58623046875L205.24443359375 32.8935546875C206.03544921875 30.388671875 207.4197265625 25.31298828125 208.49638671875 20.6328125C208.40849609375 25.04931640625 208.2107421875 30.41064453125 208.2107421875 32.8935546875V47.0H216.01103515625V14.2607421875H203.9041015625L199.79521484375 27.0048828125C199.13603515625 29.24609375 198.12529296875 33.9482421875 197.37822265625 37.859375C196.6091796875 33.9482421875 195.5984375 29.24609375 194.91728515625 27.0048828125L190.74248046875 14.2607421875H178.65751953125Z' };
+const COMET = 'M 256 60 A 196 196 0 1 1 92 149 C 105 158 130 175 145 185 A 140 140 0 1 0 256 90 A 28 28 0 0 1 256 60 Z';
 
-// Full lockup ("SpotCLM" with the comet ring). `dark` = for dark backgrounds. id must be unique per frame.
+// Full lockup ("SpotCLM" with the comet ring), the same SVG as the site header. `dark` = for dark backgrounds. id must be unique per frame.
 // Drawn inside a 262x64 box; (x, y) is the box's top-left, scale shrinks it.
 export function lockup(x, y, scale, { dark = false, id = 'lk' } = {}) {
-  const word = dark ? '#FFFFFF' : BRAND.navy, clm = dark ? BRAND.wordSky : BRAND.blue;
-  const stops = dark
-    ? ['#2A8FE0', '#5BC5F5', '#C0EAFF'] : [BRAND.navy.replace('0D1F4A', '0A2A6A'), '#1460C8', '#5BC8F5'];
-  const t = (px, fill, s) => `<text x="${px}" y="47" font-family="Inter" font-size="45" font-weight="800" letter-spacing="-1.4" fill="${fill}" stroke="${fill}" stroke-width="4" stroke-linejoin="round">${s}</text>`;
+  const word = dark ? '#FFFFFF' : BRAND.navy, clm = dark ? BRAND.wordSky : BRAND.blue, core = dark ? '#FFFFFF' : '#0A2A63';
+  const stops = dark ? ['#2A8FE0', '#5BC5F5', '#C0EAFF'] : ['#0A2A6A', '#1460C8', '#5BC8F5'];
+  const t = (_px, fill, s) => `<path d="${GLYPHS[s === 'Sp' ? 'sp' : s === 't' ? 't' : 'clm']}" fill="${fill}"/>`;
   return `<g transform="translate(${x} ${y}) scale(${scale})">
-    <defs><linearGradient id="${id}" x1="145" y1="200" x2="270" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${stops[0]}"/><stop offset="0.42" stop-color="${stops[1]}"/><stop offset="1" stop-color="${stops[2]}"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="145" y1="200" x2="270" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${stops[0]}"/><stop offset="${dark ? 0.45 : 0.42}" stop-color="${stops[1]}"/><stop offset="1" stop-color="${stops[2]}"/></linearGradient></defs>
     ${t(4, word, 'Sp')}
-    <g transform="translate(47.8 2) scale(0.122)"><path d="${COMET}" fill="url(#${id})"/><circle cx="256" cy="256" r="40" fill="none" stroke="${dark ? '#FFFFFF' : '#0A2A63'}" stroke-width="3.5" stroke-opacity="0.35"/><circle cx="256" cy="256" r="23" fill="${dark ? '#FFFFFF' : '#0A2A63'}"/></g>
+    <g transform="translate(58 11) scale(0.085)"><path d="${COMET}" fill="url(#${id})"/><circle cx="256" cy="256" r="82" fill="none" stroke="${core}" stroke-width="7" stroke-opacity="${dark ? 0.32 : 0.38}"/><circle cx="256" cy="256" r="47" fill="${core}"/></g>
     ${t(99, word, 't')}${t(120, clm, 'CLM')}
+  </g>`;
+}
+
+/** The comet ring alone, drawn so the intro can animate it: `sweep` 0..1 draws the ring round, `core` 0..1 pops the centre in. */
+export function cometParts(cx, cy, r, { sweep = 1, core = 1, id = 'cmA' } = {}) {
+  const s = r / 196, circ = 2 * Math.PI * 168;
+  return `<g transform="translate(${cx} ${cy}) scale(${s.toFixed(4)}) translate(-256 -256)">
+    <defs><linearGradient id="${id}" x1="145" y1="200" x2="270" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0A2A6A"/><stop offset="0.42" stop-color="#1460C8"/><stop offset="1" stop-color="#5BC8F5"/></linearGradient>
+    <mask id="${id}m"><circle cx="256" cy="256" r="168" fill="none" stroke="#FFFFFF" stroke-width="80" stroke-dasharray="${(circ * sweep).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 256 256)"/><rect x="0" y="0" width="512" height="${sweep >= 0.999 ? 512 : 0}" fill="#FFFFFF"/></mask></defs>
+    <path d="${COMET}" fill="url(#${id})" mask="url(#${id}m)"/>
+    ${core > 0.001 ? `<g transform="translate(256 256) scale(${core.toFixed(3)}) translate(-256 -256)"><circle cx="256" cy="256" r="82" fill="none" stroke="#0A2A63" stroke-width="7" stroke-opacity="0.38"/><circle cx="256" cy="256" r="47" fill="#0A2A63"/></g>` : ''}
   </g>`;
 }
 
 // Comet ring on its own (e.g. on the companion robot). cx, cy = centre, r = visual radius.
 export function cometMark(cx, cy, r, { dark = true, id = 'cm' } = {}) {
-  const s = r / 156;
+  const s = r / 196;
   return `<g transform="translate(${cx} ${cy}) scale(${s}) translate(-256 -256)">
     <defs><linearGradient id="${id}" x1="145" y1="200" x2="270" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${dark ? '#2A8FE0' : '#0A2A6A'}"/><stop offset="0.45" stop-color="${dark ? '#5BC5F5' : '#1460C8'}"/><stop offset="1" stop-color="${dark ? '#C0EAFF' : '#5BC8F5'}"/></linearGradient></defs>
-    <path d="${COMET}" fill="url(#${id})"/><circle cx="256" cy="256" r="23" fill="${dark ? '#FFFFFF' : '#0A2A63'}"/></g>`;
+    <path d="${COMET}" fill="url(#${id})"/><circle cx="256" cy="256" r="47" fill="${dark ? '#FFFFFF' : '#0A2A63'}"/></g>`;
 }

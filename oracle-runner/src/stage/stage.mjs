@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { renderCard, IDLE_CARD } from './cards.mjs';
 import { cameraAt } from './timeline.mjs';
 import { esc } from './theme.mjs';
+import { openingSvg, OPENING_FADE } from './opening.mjs';
 import { FONT_FILES } from './measure.mjs';
 
 const DIR = fileURLToPath(new URL('../../assets/studio/', import.meta.url));
@@ -86,6 +87,10 @@ export class Stage {
     // lesson cards (this scene's, and the previous one fading out)
     const place = `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${m.toFixed(5)}) translate(${(this.q.x0 - 1.5).toFixed(1)} ${(this.q.y0 - 1.5).toFixed(1)}) scale(${((this.qw + 3) / W).toFixed(5)} ${((this.qh + 3) / H).toFixed(5)})`;
     const cardLayer = (scene, op) => (scene && op > 0.003 ? `<g transform="${place}" opacity="${op.toFixed(3)}">${renderCard(scene.card || IDLE_CARD, this.cardState(scene, t))}</g>` : '');
+    // the screen as a big TV in the classroom: a dark bezel with a thin lit edge and a soft light on the wall behind it (only once the camera is close)
+    const bz = ease(seg(u, 0.5, 1));
+    const bezel = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><rect x="-70" y="-60" width="2060" height="1200" rx="80" fill="#5BC8F5" fill-opacity="0.18" filter="url(#tvGlow)"/>
+      <rect x="-22" y="-22" width="1964" height="1124" rx="30" fill="#0B1428"/><rect x="-21" y="-21" width="1962" height="1122" rx="29" fill="none" stroke="#5B7BB4" stroke-opacity="0.55" stroke-width="2"/></g>` : '';
     const swapIn = ease(seg(t, sc.start, sc.start + 0.45));
     const cards = (prev && swapIn < 1 ? cardLayer(prev, 1 - swapIn) : '') + cardLayer(sc, prev && swapIn < 1 ? swapIn : 1);
 
@@ -119,8 +124,16 @@ export class Stage {
       const c = tl.captions.find(x => t >= x.start && t < x.end);
       if (c) { const tw = Math.min(1500, 60 + c.text.length * 15.5); cap = `<g><rect x="${(W - tw) / 2}" y="${H - 96}" width="${tw}" height="54" rx="10" fill="#0D1F4A" fill-opacity="0.9"/><text x="${W / 2}" y="${H - 59}" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" text-anchor="middle">${c.who === 'lily' ? 'Lily: ' : ''}${esc(c.text)}</text></g>`; }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-      ${bg}${cards}${soomy}${indoo}${bubble}${cap}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="tvGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="40"/></filter></defs>
+      ${bg}${bezel}${cards}${soomy}${indoo}${bubble}${cap}${this.opening(t)}</svg>`;
+  }
+
+  // the welcome screen at the start of the video, fading out over the classroom as it ends
+  opening(t) {
+    const d = this.tl.opening || 0;
+    if (!d || t >= d + 0.05) return '';
+    const op = 1 - ease(seg(t, d - OPENING_FADE, d));
+    return op > 0.003 ? `<g opacity="${op.toFixed(3)}">${openingSvg(Math.min(t, d), { title: this.tl.title || '' })}</g>` : '';
   }
 
   render(t, opts) { return png(this.frameSvg(t, opts)); }
