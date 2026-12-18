@@ -9,7 +9,7 @@ import { lilyInner } from './lily.mjs';
 import { lockup } from '../video/brand.mjs';
 import { fitLine, fitParagraph, collectOverflows, textWidth } from './measure.mjs';
 import { S, sheet, greek, signature, contractPage, P, pageH, SERIF } from './paper.mjs';
-import { prop, propFor, ICON_PROP } from './props.mjs';
+import { prop, propFor, ICON_PROP, PROP_DEFS } from './props.mjs';
 
 // text that is made to fit its box: it shrinks a little, and if it still does not fit the overflow is reported (see overflowsOfScene)
 const TF = (x, y, s, size, o = {}) => { const f = fitLine(s, size, o.w ?? 400, o.maxW, o.min ?? 0.78); return T(x, y, f.text, f.size, o); };
@@ -171,40 +171,66 @@ const timeline = (d, st) => {
   ${zones}${track}${ticks}${marks}${br}${tiles}`, d);
 };
 
+// A story is an episode, not a slide: the TV shows Lily at her desk in a real office (window, city, shelves, a lamp), the camera drifts in slowly,
+// a "STORY" tag sits in the corner like a broadcast, her name comes in as a lower third, her question appears in a speech bubble, and the
+// contract she is reading cuts in as a close-up beside her, its rows lit as Soomy explains them.
+const episodeRoom = (tt) => {
+  const cloud = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})" fill="#FFFFFF" fill-opacity="0.9"><ellipse cx="0" cy="0" rx="60" ry="22"/><ellipse cx="-34" cy="8" rx="34" ry="16"/><ellipse cx="38" cy="8" rx="40" ry="16"/></g>`;
+  const towers = [[70, 220, 120], [210, 150, 90], [320, 260, 110], [450, 190, 80], [550, 240, 120], [690, 170, 100]]
+    .map(([x, h, w], i) => `<rect x="${x}" y="${470 - h}" width="${w}" height="${h + 10}" fill="${i % 2 ? '#9CC3EC' : '#B7D5F3'}"/>${Array.from({ length: Math.floor(h / 34) }, (_, r) => [0, 1, 2].map(c => `<rect x="${x + 14 + c * (w - 28) / 3}" y="${470 - h + 16 + r * 34}" width="${(w - 28) / 3 - 10}" height="16" fill="#FFFFFF" fill-opacity="0.45"/>`).join('')).join('')}`).join('');
+  const drift = (tt * 6) % 900;
+  return `
+  <rect width="1920" height="1080" fill="url(#epWall)"/>
+  <rect x="0" y="0" width="1920" height="16" fill="#0D1F4A" fill-opacity="0.06"/>
+  <g transform="translate(980 150)"><rect x="-14" y="-14" width="828" height="528" rx="14" fill="#FFFFFF"/><clipPath id="epWin"><rect width="800" height="500" rx="6"/></clipPath>
+    <g clip-path="url(#epWin)"><rect width="800" height="500" fill="url(#epSky)"/>${cloud(120 + drift * 0.6, 90, 1)}${cloud(520 + drift * 0.4 - (drift > 500 ? 900 : 0), 150, 0.7)}${cloud(-200 + drift, 60, 0.8)}${towers}<rect y="470" width="800" height="30" fill="#7FA9D9"/></g>
+    <rect x="392" y="0" width="16" height="500" fill="#FFFFFF"/><rect x="0" y="242" width="800" height="14" fill="#FFFFFF"/><path d="M0 0 L240 0 L60 500 L0 500z" fill="#FFFFFF" fill-opacity="0.12"/></g>
+  <g transform="translate(180 170)"><rect width="540" height="22" rx="4" fill="#C8A27A"/>${[0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${24 + i * 46}" y="${-110 + (i % 3) * 10}" width="36" height="${110 - (i % 3) * 10}" rx="4" fill="${['#1460C8', '#F2B134', '#34D399', '#0D1F4A', '#5BC8F5', '#FB7185', '#1246A0'][i]}"/>`).join('')}
+    <rect x="380" y="-80" width="120" height="80" rx="6" fill="#FFFFFF" stroke="#DCE4F0" stroke-width="3"/><path d="M398 -20 l26 -30 l20 18 l18 -26 l22 38" fill="none" stroke="#1460C8" stroke-width="5" stroke-linejoin="round"/></g>
+  <g transform="translate(180 360)"><rect width="540" height="22" rx="4" fill="#C8A27A"/>${[0, 1, 2, 3].map(i => `<rect x="${30 + i * 70}" y="-96" width="56" height="96" rx="6" fill="${['#1460C8', '#1246A0', '#5BC8F5', '#0D1F4A'][i]}"/><rect x="${44 + i * 70}" y="-70" width="28" height="18" rx="3" fill="#FFFFFF" fill-opacity="0.85"/>`).join('')}
+    <circle cx="430" cy="-40" r="40" fill="#FFFFFF" stroke="#DCE4F0" stroke-width="3"/><path d="M430 -40 V-66 M430 -40 l18 10" stroke="#0D1F4A" stroke-width="5" stroke-linecap="round"/></g>
+  <g transform="translate(1840 600)"><path d="M-40 0 h80 l-10 90 h-60z" fill="#E8EEF7"/><path d="M0 0 c-10 -60 -60 -90 -90 -100 c40 0 70 30 90 70 c10 -60 40 -100 80 -110 c-30 30 -50 80 -60 140z" fill="#34D399"/><path d="M0 0 c-30 -40 -40 -110 -10 -160 c10 50 20 100 10 160z" fill="#059669"/></g>
+  <g transform="translate(860 0)"><line x1="0" y1="0" x2="0" y2="150" stroke="#0D1F4A" stroke-width="4"/><path d="M-60 210 a60 60 0 0 1 120 0z" fill="#0D1F4A"/><ellipse cx="0" cy="212" rx="40" ry="10" fill="#FCD34D"/><path d="M-40 212 L-180 560 L180 560 L40 212z" fill="#FCD34D" fill-opacity="${(0.10 + 0.02 * Math.sin(tt * 2)).toFixed(3)}"/></g>
+  <rect x="0" y="790" width="1920" height="290" fill="url(#epFloor)"/>`;
+};
 const story = (d, st) => {
-  const rows = d.paper?.rows || [];
-  // the page rises from the bottom of the area: only its top part is seen, as a document lying on the desk
-  let ry = 584;
-  const placed = rows.map(r => {
-    const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 600 : 740, 2, SERIF), lh = Math.round(p.size * 1.4), bh = 26 + p.lines.length * lh + 14;
-    const y = ry; ry += bh + 26;
-    return { r, col, p, lh, bh, y };
-  });
-  const rowSvg = placed.map(({ r, col, p, lh, bh, y }) => fx(st.r(r.id), `${R(938, y, 806, bh, 5, col, 'fill-opacity="0.32"')}${R(938, y, 6, bh, 3, col)}${p.lines.map((l, k) => S(956, y + 12 + p.size + k * lh, l, p.size)).join('')}
-      ${r.chip ? R(1604, y + (bh - 40) / 2, 124, 40, 20, col, 'fill-opacity="0.95"') + T(1666, y + (bh - 40) / 2 + 28, r.chip, 20, { w: 700, fill: '#FFFFFF', anchor: 'middle' }) : ''}`, { dy: 14 })).join('');
-  // the ordinary wording of the page, only in whole lines in the space the rows leave free, so no line is half hidden behind a row or the screen edge
-  const GL = 27, bottom = 962;
-  const spans = [];
-  let from = 584;
-  for (const o of placed) { spans.push([from, o.y]); from = o.y + o.bh; }
-  spans.push([from, bottom + 40]);
-  const filler = spans.map(([a, b], k) => { const y0 = a + 40, n = Math.floor((Math.min(b - 22, bottom) - y0) / GL) + 1; return n >= 1 ? greek(950, y0, 780, n, 19, { op: 0.38, seed: k + 1 }).svg : ''; }).join('');
-  const sp = st.lilySpeak || 0, la = st.lilyAmp || 0, tt = st.t || 0;
-  const bars = sp > 0.02 ? [0, 1, 2].map(i => R(500 + i * 14, 906 - (8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7))), 8, 8 + 22 * la * (0.6 + 0.4 * Math.sin(tt * 14 + i * 1.7)) + 6, 4, C.sky)).join('') : '';
-  const ring = sp > 0.02 ? `<rect x="88" y="142" width="716" height="836" rx="46" fill="none" stroke="${C.sky}" stroke-width="${(4 + 5 * la).toFixed(1)}" stroke-opacity="${(0.35 + 0.65 * sp).toFixed(2)}" filter="url(#glow)"/>` : '';
-  const fp = fitParagraph(String(d.line || ''), [46, 42, 38, 34, 30], 700, 874, 3), fs = fp.size, bl = fp.lines, lh = Math.round(fs * 1.35);   // the question is always shown whole: smaller text, never cut
-  const bh = Math.round(fs * 1.6) + (bl.length - 1) * lh + 48;
-  const bubbleGlow = sp > 0.02 ? `<rect x="850" y="170" width="974" height="${bh}" rx="40" fill="none" stroke="${C.sky}" stroke-width="7" stroke-opacity="${sp.toFixed(2)}" filter="url(#glow)"/>` : '';
-  return frame(`
-  <circle cx="446" cy="560" r="340" fill="${C.sky}" fill-opacity="0.10"/>
-  ${glass(96, 150, 700, 820, 40, C.sky, 0.35)}
-  ${ring}<g transform="translate(446 560) scale(${(1 + 0.012 * la * sp).toFixed(4)}) translate(-446 -560)"><g transform="translate(150 262) scale(0.86)">${lilyInner(st.lilyFace || d.lily?.face || 'smile', st.asker?.look)}</g></g>
-  ${R(150, 880, 330, 56, 28, '#FFFFFF', 'stroke="#1460C8" stroke-opacity="0.7" stroke-width="2"')}<circle cx="182" cy="908" r="8" fill="${C.green}"/>${T(204, 918, `${st.asker?.name || 'Lily'} · ${st.asker?.role || 'CLM analyst'}`, 26, { w: 600 })}${bars}
-  ${fx(st.r('bubble'), `<g filter="url(#shadow)"><path d="M862 258 l-78 44 l78 18 z" fill="#FFFFFF" stroke="#DCE4F0" stroke-width="2"/>${R(850, 170, 974, bh, 40, '#FFFFFF', 'stroke="#DCE4F0" stroke-width="2"')}</g>${R(850, 194, 8, bh - 48, 4, C.sky)}${bl.map((l, i) => T(900, 170 + Math.round(fs * 1.6) + i * lh, l, fs, { w: 700, fill: C.navy })).join('')}${bubbleGlow}`, { dx: -30, dy: 0 })}
-  <clipPath id="stpage"><rect x="850" y="430" width="974" height="540"/></clipPath>
-  <g clip-path="url(#stpage)">${sheet(907, 452, 860, pageH(860))}
-    ${S(1337, 508, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 28, { w: 600, anchor: 'middle', ls: 2 })}${d.paper?.date ? S(1337, 540, d.paper.date, 21, { anchor: 'middle', i: true, fill: P.soft }) : ''}
-    <line x1="947" y1="556" x2="1727" y2="556" stroke="${P.rule}" stroke-width="2"/>${filler}${rowSvg}</g>`, d);
+  const rows = (d.paper?.rows || []).slice(0, 2), tt = st.t || 0, t0 = st.t0 || 0, push = 1 + 0.05 * Math.min(1, Math.max(0, (tt - t0) / 30));
+  const sp = st.lilySpeak || 0, la = st.lilyAmp || 0;
+  // the camera: a slow push in on Lily and her desk
+  const scene = `<g transform="translate(700 620) scale(${push.toFixed(4)}) translate(-700 -620)">${episodeRoom(tt)}
+    <g transform="translate(300 318) scale(${(0.62 * (1 + 0.01 * la * sp)).toFixed(4)})">${lilyInner(st.lilyFace || d.lily?.face || 'smile', st.asker?.look)}</g>
+    <path d="M120 800 h900 l-30 40 h-840z" fill="#A87C55"/><rect x="120" y="760" width="900" height="44" rx="8" fill="#C8A27A"/><rect x="150" y="804" width="840" height="300" fill="#B48A61"/>
+    <g transform="translate(700 622)"><rect x="0" y="0" width="230" height="140" rx="10" fill="#0D1F4A"/><rect x="10" y="10" width="210" height="118" rx="4" fill="#5BC8F5" fill-opacity="0.35"/><path d="M-20 140 h270 l-14 22 h-242z" fill="#94A3B8"/></g>
+    ${sheet(300, 700, 300, 70).replace('filter="url(#shadow)"', '')}<rect x="320" y="716" width="140" height="8" rx="4" fill="#0D1F4A" fill-opacity="0.6"/><rect x="320" y="736" width="230" height="6" rx="3" fill="#9FB3D1"/>
+    ${prop('pen', 640, 740, 90, { tilt: 40 })}${prop('coins', 1060, 720, 120)}</g>`;
+  // her question, in a speech bubble above her, as she asks it
+  const fp = fitParagraph(String(d.line || ''), [40, 36, 33, 30], 700, 660, 3), lh = Math.round(fp.size * 1.3), bh = 60 + fp.size + (fp.lines.length - 1) * lh;
+  const bubble = fx(st.r('bubble'), `<g filter="url(#shadow)"><rect x="560" y="${190 - bh / 2}" width="740" height="${bh}" rx="36" fill="#FFFFFF"/><path d="M600 ${190 + bh / 2 - 6} l-60 70 l100 -64z" fill="#FFFFFF"/></g>
+    ${fp.lines.map((l, i) => T(600, 190 - bh / 2 + 34 + fp.size + i * lh, l, fp.size, { w: 700, fill: C.ink })).join('')}
+    ${sp > 0.02 ? `<rect x="560" y="${190 - bh / 2}" width="740" height="${bh}" rx="36" fill="none" stroke="${C.glow}" stroke-width="6" stroke-opacity="${sp.toFixed(2)}"/>` : ''}`, { dy: 16 });
+  // the contract, cut in as a close-up on the right: a page with a lit row per point
+  let ry = 560;
+  const close = rows.map(r => {
+    const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 450 : 580, 2, SERIF), rlh = Math.round(p.size * 1.35), h = 28 + p.lines.length * rlh;
+    const y = ry; ry += h + 22;
+    return fx(st.r(r.id), `${R(1190, y, 620, h, 6, col, 'fill-opacity="0.22"')}${R(1190, y, 7, h, 3, col)}${p.lines.map((l, k) => S(1212, y + 12 + p.size + k * rlh, l, p.size)).join('')}
+      ${r.chip ? R(1680, y + (h - 38) / 2, 118, 38, 19, col) + T(1739, y + (h - 38) / 2 + 26, r.chip, 19, { w: 700, fill: '#FFFFFF', anchor: 'middle' }) : ''}`, { dx: 24, dy: 0 });
+  }).join('');
+  const anyRow = rows.some(r => st.r(r.id) > 0.01);
+  const cutIn = rows.length ? `<g opacity="${anyRow ? 1 : 0}"><g filter="url(#shadow)">${R(1150, 430, 700, Math.max(260, ry - 430 + 40), 18, '#FFFFFF')}</g>
+    ${S(1190, 480, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 26, { w: 600, ls: 2 })}${d.paper?.date ? S(1190, 512, d.paper.date, 20, { i: true, fill: P.soft }) : ''}<line x1="1190" y1="528" x2="1810" y2="528" stroke="${P.rule}" stroke-width="2"/>${close}</g>` : '';
+  // broadcast touches: the STORY tag, and Lily's name as a lower third
+  const tag = `<g>${R(60, 52, 214, 54, 10, '#0D1F4A', 'fill-opacity="0.88"')}<circle cx="94" cy="79" r="9" fill="#EF4444" fill-opacity="${(0.6 + 0.4 * Math.sin(tt * 4)).toFixed(2)}"/>${T(116, 89, 'STORY', 26, { w: 800, fill: '#FFFFFF', ls: 4 })}</g>`;
+  const lt = Math.min(1, Math.max(0, (tt - t0 - 0.6) / 0.5));
+  const lower = lt > 0 ? `<g transform="translate(${(-(1 - lt) * 420).toFixed(1)} 0)" opacity="${lt.toFixed(3)}">${R(60, 900, 520, 96, 12, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}${R(60, 900, 14, 96, 6, C.sky)}
+    ${T(100, 944, st.asker?.name || 'Lily', 36, { w: 800 })}${T(100, 980, `${st.asker?.role || 'CLM analyst'} · first week on the job`, 24, { w: 500, fill: C.soft })}</g>` : '';
+  return `<defs><linearGradient id="epWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEF4FB"/><stop offset="1" stop-color="#DCE8F6"/></linearGradient>
+    <linearGradient id="epSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7CC4F2"/><stop offset="1" stop-color="#D9F0FF"/></linearGradient>
+    <linearGradient id="epFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D6E8"/><stop offset="1" stop-color="#AFC0D8"/></linearGradient>
+    <radialGradient id="epVig" cx="0.5" cy="0.5" r="0.75"><stop offset="0.6" stop-color="#0D1F4A" stop-opacity="0"/><stop offset="1" stop-color="#0D1F4A" stop-opacity="0.28"/></radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="18"/><feOffset dy="14"/><feComponentTransfer><feFuncA type="linear" slope="0.2"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    ${PROP_DEFS}</defs>
+    <clipPath id="epClip"><rect width="1920" height="1080"/></clipPath><g clip-path="url(#epClip)">${scene}</g><rect width="1920" height="1080" fill="url(#epVig)"/>${cutIn}${bubble}${tag}${lower}`;
 };
 
 // A question scene. The video says only "Quiz time" and waits; the question, the options and the answer are drawn by the player from the lesson's data

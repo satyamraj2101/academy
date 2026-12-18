@@ -58,7 +58,7 @@ export class Stage {
     const lilySpeak = ls ? ease(seg(t, ls.t0 - 0.1, ls.t0 + 0.2)) * (1 - ease(seg(t, ls.t1, ls.t1 + 0.4))) : 0;
     const la = ls?.silent ? 0.3 + 0.12 * Math.sin(t * 5) : this.tl.lilyAmp ? this.tl.lilyAmp[Math.min(this.tl.lilyAmp.length - 1, Math.floor(t * this.tl.fps))] || 0 : 0;
     const qz = sc.quiz ? { answer: sc.quiz.answer, think: seg(t, sc.quiz.t0, sc.quiz.t1), reveal: ease(seg(t, sc.quiz.t1, sc.quiz.t1 + 0.5)) } : null;
-    return { r, focus, asker: this.tl.asker || null, sprites: this.sprites, pill: sc.index === 0 && this.tl.prev ? `Last time: ${this.tl.prev}` : sc.index === this.tl.scenes.length - 1 && this.tl.next ? `Up next: ${this.tl.next}` : '', quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, unit: this.tl.unit, title: this.tl.title || "", step: sc.index + 1, total: this.tl.total };
+    return { r, focus, asker: this.tl.asker || null, sprites: this.sprites, pill: sc.index === 0 && this.tl.prev ? `Last time: ${this.tl.prev}` : sc.index === this.tl.scenes.length - 1 && this.tl.next ? `Up next: ${this.tl.next}` : '', quiz: qz, lilyFace: sc.lily?.face, lilySpeak, lilyAmp: la, t, t0: sc.start, unit: this.tl.unit, title: this.tl.title || "", step: sc.index + 1, total: this.tl.total };
   }
 
   wavePoints(t, amp) {
@@ -91,6 +91,9 @@ export class Stage {
     const bz = ease(seg(u, 0.5, 1));
     const bezel = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><rect x="-70" y="-60" width="2060" height="1200" rx="80" fill="#5BC8F5" fill-opacity="0.18" filter="url(#tvGlow)"/>
       <rect x="-22" y="-22" width="1964" height="1124" rx="30" fill="#0B1428"/><rect x="-21" y="-21" width="1962" height="1122" rx="29" fill="none" stroke="#5B7BB4" stroke-opacity="0.55" stroke-width="2"/></g>` : '';
+    // the glass in front of the picture: a faint diagonal reflection and an inner edge shadow, so it reads as a screen and not a slide
+    const glassTop = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><path d="M0 0 H760 L420 1080 H0z" fill="url(#tvSheen)"/><rect x="0" y="0" width="1920" height="1080" fill="none" stroke="#0B1428" stroke-opacity="0.18" stroke-width="10"/>
+      <circle cx="1890" cy="1101" r="4" fill="#34D399" fill-opacity="0.9"/></g>` : '';
     const swapIn = ease(seg(t, sc.start, sc.start + 0.45));
     const cards = (prev && swapIn < 1 ? cardLayer(prev, 1 - swapIn) : '') + cardLayer(sc, prev && swapIn < 1 ? swapIn : 1);
 
@@ -124,8 +127,8 @@ export class Stage {
       const c = tl.captions.find(x => t >= x.start && t < x.end);
       if (c) { const tw = Math.min(1500, 60 + c.text.length * 15.5); cap = `<g><rect x="${(W - tw) / 2}" y="${H - 96}" width="${tw}" height="54" rx="10" fill="#0D1F4A" fill-opacity="0.9"/><text x="${W / 2}" y="${H - 59}" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" text-anchor="middle">${c.who === 'lily' ? 'Lily: ' : ''}${esc(c.text)}</text></g>`; }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="tvGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="40"/></filter></defs>
-      ${bg}${bezel}${cards}${soomy}${indoo}${bubble}${cap}${this.opening(t)}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="tvGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="40"/></filter><linearGradient id="tvSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>
+      ${bg}${bezel}${cards}${glassTop}${soomy}${indoo}${bubble}${cap}${this.opening(t)}</svg>`;
   }
 
   // the welcome screen at the start of the video, fading out over the classroom as it ends
