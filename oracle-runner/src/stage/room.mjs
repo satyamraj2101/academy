@@ -151,11 +151,22 @@ export function roomSvg({ lit = 1 } = {}) {
 
 // pieces of the room as their own pictures, for the 3D studio (studio3d/studio.py puts them on surfaces): the city at dusk, the lifecycle board and the sign
 export function roomTextureSvg(name) {
-  const defs = `<defs><linearGradient id="rmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1A2A5C"/><stop offset="0.45" stop-color="#3B4F8C"/><stop offset="0.72" stop-color="#8A6AA8"/><stop offset="0.88" stop-color="#F09A68"/><stop offset="1" stop-color="#FAD08A"/></linearGradient>
-    <linearGradient id="rmHaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7C27A" stop-opacity="0"/><stop offset="1" stop-color="#F7C27A" stop-opacity="0.35"/></linearGradient>
+  // the city at the blue hour, in the brand's blues (navy at the top to a pale sky blue at the horizon)
+  const defs = `<defs><linearGradient id="rmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A255C"/><stop offset="0.5" stop-color="#1A4A9A"/><stop offset="0.82" stop-color="#3F86D6"/><stop offset="1" stop-color="#9FDCF7"/></linearGradient>
+    <linearGradient id="rmHaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9FDCF7" stop-opacity="0"/><stop offset="1" stop-color="#9FDCF7" stop-opacity="0.35"/></linearGradient>
     <filter id="rmGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="40"/></filter></defs>`;
-  if (name === 'city') return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${FLOOR}" viewBox="0 0 ${W} ${FLOOR}">${defs}${rect(0, 0, W, FLOOR, 'url(#rmSky)')}<circle cx="420" cy="${FLOOR - 180}" r="90" fill="#FFD9A0" fill-opacity="0.5" filter="url(#rmGlow)"/>${city(seq())}</svg>`;
+  if (name === 'city') return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${FLOOR}" viewBox="0 0 ${W} ${FLOOR}">${defs}${rect(0, 0, W, FLOOR, 'url(#rmSky)')}${city(seq())}</svg>`;
   if (name === 'board') return `<svg xmlns="http://www.w3.org/2000/svg" width="470" height="600" viewBox="1990 280 470 600">${board(true)}</svg>`;
-  if (name === 'sign') return `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="60" viewBox="0 0 420 60">${lockup(0, 4, 0.9, { id: 'sgL', dark: true })}<text x="${262 * 0.9 + 14}" y="44" font-family="Inter" font-size="30" font-weight="600" fill="#FFFFFF">Academy</text></svg>`;
+  // The sign: the logo and "Academy" on one baseline, the same cap height, split by a thin rule. Measured from the logo's own outline at scale 1: its
+  // ink runs x 5 to 216, its capitals from y 14 to the baseline at 47 (33 tall); Inter's capitals are 0.73 of the font size.
+  if (name === 'sign' || name === 'signGlow') {
+    const k = 2, base = 110, cap = 33 * k, x0 = 27, lw = 211 * k, gap = 36, fs = cap / 0.73;
+    const words = `${lockup(x0 - 5 * k, base - 47 * k, k, { id: 'sgL', dark: true })}
+      <rect x="${x0 + lw + gap}" y="${base - cap - 8}" width="3" height="${cap + 22}" rx="1.5" fill="#5BC8F5" fill-opacity="0.8"/>
+      <text x="${x0 + lw + 2 * gap + 3}" y="${base}" font-family="Inter" font-size="${fs.toFixed(1)}" font-weight="500" letter-spacing="1" fill="#FFFFFF">Academy</text>`;
+    if (name === 'sign') return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="160" viewBox="0 0 960 160">${words}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="160" viewBox="0 0 960 160"><defs><filter id="g" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="14"/></filter></defs>
+      <g filter="url(#g)"><rect x="10" y="20" width="940" height="120" rx="60" fill="#2A8FE0" fill-opacity="0.35"/><g opacity="0.9">${words.replace(/#FFFFFF/g, '#5BC8F5')}</g></g></svg>`;
+  }
   throw new Error(`no room texture ${name}`);
 }
