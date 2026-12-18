@@ -3,7 +3,7 @@
 //   - the lesson card, as vector graphics placed exactly on the screen, with items appearing at the words that trigger them
 //   - Soomy (pose pictures, a face that moves with his voice), Indoo (with her bubble) beside the card
 import { Resvg } from '@resvg/resvg-js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderCard, IDLE_CARD } from './cards.mjs';
@@ -39,7 +39,9 @@ export class Stage {
     this.tx1 = WIN.x - this.q.x0 * this.m1; this.ty1 = WIN.y - this.q.y0 * this.m1;
     const f = (n) => readFileSync(join(DIR, n));
     // the room with its lights on (the wide shot) and dimmed for the lesson (the camera fades from one to the other as it moves in)
-    if (VROOM) { this.plateW = uri(png(roomSvg({ lit: 1 }), man.plate.w)); this.plateE = uri(png(roomSvg({ lit: 0 }), man.plate.w)); }
+    // The 3D studio (rendered by studio3d/studio.py) when its pictures are there, else the same room drawn in vector.
+    if (VROOM && existsSync(join(DIR, 'room_lit.png')) && existsSync(join(DIR, 'room_dim.png'))) { this.plateW = uri(f('room_lit.png')); this.plateE = uri(f('room_dim.png')); }
+    else if (VROOM) { this.plateW = uri(png(roomSvg({ lit: 1 }), man.plate.w)); this.plateE = uri(png(roomSvg({ lit: 0 }), man.plate.w)); }
     else { this.plateW = uri(f('plate_with.png')); this.plateE = uri(f('plate_empty.png')); }
     this.sprites = { point: uri(f('sprite_soomy_point.png')), rest: uri(f('sprite_soomy_rest.png')), wave: uri(f('sprite_soomy_wave.png')), indoo: uri(f('sprite_indoo.png')) };
     // the room, softly out of focus: made once, then the teaching background is just this picture moved and darkened
