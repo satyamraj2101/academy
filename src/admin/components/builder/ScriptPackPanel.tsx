@@ -6,7 +6,7 @@ import { errorText } from './videoWorkflowApi';
 import type { ModuleLite } from './ScriptsPanel';
 
 interface Change { sceneId: string; fields: string[]; before: Record<string, string>; after: Record<string, string> }
-interface Row { name: string; lessonId: string; number: string; title: string; state: 'ok' | 'none' | 'held' | 'invalid'; reason?: string; problems: string[]; repairs: string[]; changeRequests?: string[]; changes: Change[] }
+interface Row { newVersion?: boolean; name: string; lessonId: string; number: string; title: string; state: 'ok' | 'none' | 'held' | 'invalid'; reason?: string; problems: string[]; repairs: string[]; changeRequests?: string[]; changes: Change[] }
 interface Preview { issues: string[]; lessons: Row[]; counts: Record<'ok' | 'none' | 'held' | 'invalid', number> }
 interface ApplyResult { lessonId: string; number: string; state: 'applied' | 'skipped' | 'failed'; why?: string; changed?: number }
 
@@ -22,6 +22,7 @@ const CHUNK = 25;
 export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: string; modules: ModuleLite[]; onChanged: () => void }) {
   const [scope, setScope] = useState('');
   const [onlyOpen, setOnlyOpen] = useState(false);
+  const [withVideo, setWithVideo] = useState(false);
   const [busy, setBusy] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -35,7 +36,7 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
     try {
       const headers: Record<string, string> = {};
       try { const dev = localStorage.getItem('spotclm_admin_dev'); if (dev) headers.Authorization = `Bearer ${JSON.parse(dev).email}`; } catch { /* no dev login */ }
-      const qs = new URLSearchParams({ courseId, ...(scope ? { moduleId: scope } : {}), ...(onlyOpen ? { onlyOpen: '1' } : {}) });
+      const qs = new URLSearchParams({ courseId, ...(scope ? { moduleId: scope } : {}), ...(onlyOpen ? { onlyOpen: '1' } : {}), ...(withVideo ? { includeVideo: '1' } : {}) });
       const res = await fetch(`/api/admin/academy/script-pack?${qs}`, { credentials: 'include', headers });
       if (!res.ok) throw new Error(await res.text());
       const blob = await res.blob();
@@ -93,6 +94,7 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
             </select>
           </label>
           <label className="inline-flex items-center gap-2 min-h-[40px]"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} /> Only lessons with open review flags</label>
+          <label className="inline-flex items-center gap-2 min-h-[40px]" title="Their changes are saved as a new version in review. The live video is not touched until you approve that version, which starts a paid render."><input type="checkbox" checked={withVideo} onChange={e => setWithVideo(e.target.checked)} /> Include lessons that already have a video</label>
           <button type="button" onClick={exportPack} disabled={busy === 'export'} className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50">
             {busy === 'export' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />} Download pack
           </button>
@@ -117,6 +119,7 @@ export function ScriptPackPanel({ courseId, modules, onChanged }: { courseId: st
                     <input type="checkbox" disabled={l.state !== 'ok'} checked={picked.has(l.lessonId)} onChange={() => setPicked(s => { const n = new Set(s); n.has(l.lessonId) ? n.delete(l.lessonId) : n.add(l.lessonId); return n; })} aria-label={`Save ${l.number} ${l.title}`} />
                     <span className="font-medium text-slate-900">{l.number} {l.title}</span>
                     <span className={`text-xs font-medium px-2 py-0.5 rounded-md ${STATE[l.state].cls}`}>{STATE[l.state].label}</span>
+                    {l.newVersion && <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-violet-100 text-violet-900" title="This lesson has a video. Saving makes a new version in review; the live video stays until you approve it.">New version, video stays</span>}
                     {l.changes.length > 0 && <button type="button" className="text-xs text-indigo-700 underline underline-offset-2" onClick={() => setOpenRow(openRow === l.lessonId ? '' : l.lessonId)}>{l.changes.length} scene{l.changes.length === 1 ? '' : 's'} changed</button>}
                   </div>
                   {l.reason && <p className="ml-7 mt-1 text-xs text-slate-600">{l.reason}</p>}

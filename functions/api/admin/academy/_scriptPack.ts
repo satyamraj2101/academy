@@ -137,6 +137,8 @@ export interface ImportPlan {
   changeRequests: string[];
   /** Only when state is ok: the script and scene copies to save. */
   script?: any; parts?: any[] | null; changed?: string[];
+  /** True when the lesson has a video: saving makes a new version in review and leaves the live video alone. */
+  newVersion?: boolean;
 }
 
 const FIELDS = ['title', 'narration', 'mood', 'hint', 'indoo', 'lily', 'terms', 'cues', 'quiz'] as const;
@@ -146,7 +148,10 @@ export function planImport(file: any, cur: { draftId: string; version: number; s
   const blank = (state: ImportPlan['state'], reason?: string, problems: string[] = []): ImportPlan => ({ state, reason, problems, repairs: [], changes: [], edits: {}, changeRequests: [] });
   if (!file || file.schema !== PACK_SCHEMA || !Array.isArray(file.scenes) || typeof file.draftId !== 'string') return blank('invalid', 'This is not a script pack lesson file (schema or scenes are missing).');
   if (file.draftId !== cur.draftId) return blank('held', 'The script in the studio is not the one this file was made from. Someone wrote or replaced it since the export.');
-  if (cur.status !== 'review') return blank('held', `The script is "${cur.status}", and only a script in review can be edited from a pack.`);
+  // A script in review is changed in place. A published one (its video exists) becomes a new version in review, like "Read or edit script" does;
+  // the live video is untouched until that version is approved and made again. Only a file that was exported as published may do this.
+  const viaPublished = cur.status === 'published' && file.status === 'published';
+  if (cur.status !== 'review' && !viaPublished) return blank('held', `The script is "${cur.status}", and only a script in review, or a published one exported with its video, can be edited from a pack.`);
   if (file.version !== cur.version) return blank('held', `The studio's script is version ${cur.version}; this file was made from version ${file.version}.`);
   if (file.baselineHash !== baselineOf(cur.script)) return blank('held', 'The words in the studio were edited after this file was exported. Export again so nothing newer is overwritten.');
 
@@ -195,7 +200,7 @@ export function planImport(file: any, cur: { draftId: string; version: number; s
   if (!Object.keys(edits).length) return { state: 'none', problems: [], repairs: [], changes: [], edits: {}, changeRequests };
   const r = applyScriptEdit(cur.script, cur.parts ?? null, { scenes: edits });
   if (r.problems.length) return { state: 'invalid', reason: 'The edit breaks a rule of the video.', problems: r.problems, repairs, changes, edits, changeRequests };
-  return { state: 'ok', problems: [], repairs, changes, edits, changeRequests, script: r.script, parts: r.parts, changed: r.changed };
+  return { state: 'ok', problems: [], repairs, changes, edits, changeRequests, script: r.script, parts: r.parts, changed: r.changed, newVersion: viaPublished };
 }
 
 /** The text AI-INSTRUCTIONS.md holds. Short on purpose: the rules that keep the import working, and the ones the video maker enforces. */

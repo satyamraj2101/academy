@@ -93,7 +93,7 @@ describe('script pack: import plan', () => {
     const f = file(); f.scenes[1].narration = 'A different target sentence.';
     expect(planImport(f, cur({ draftId: 'other' })).state).toBe('held');
     expect(planImport(f, cur({ version: 2 })).state).toBe('held');
-    expect(planImport(f, cur({ status: 'published' })).state).toBe('held');
+    expect(planImport(f, cur({ status: 'published' })).state).toBe('held');           // exported as review, now published: left alone
     const moved = script(); moved.scenes[0].narration = 'Someone edited this after the export. Today we look at tracking. Finally, you will learn why.';
     const p = planImport(f, cur({ script: moved }));
     expect(p.state).toBe('held');
@@ -118,6 +118,20 @@ describe('script pack: import plan', () => {
     const f = file(); f.scenes[1].narration = 'Another target line for the contract.'; f.scenes[1].cues = [{ item: 'p1', at: 'target line' }];
     planImport(f, c);
     expect(JSON.stringify(c.script)).toBe(before);
+  });
+});
+
+describe('script pack: lessons that already have a video', () => {
+  it('plans a new version when the file was exported as published and the script still is', () => {
+    const f = { ...file(), status: 'published' }; f.scenes[1].narration = 'A target comes straight from the contract wording.'; f.scenes[1].cues = [{ item: 'p1', at: 'A target' }];
+    const p = planImport(f, cur({ status: 'published' }));
+    expect(p.state).toBe('ok');
+    expect(p.newVersion).toBe(true);
+    expect(planImport({ ...file(), status: 'published' }, cur({ status: 'published' })).state).toBe('none');
+  });
+  it('still holds a published script for a file that was exported as review', () => {
+    const f = file(); f.scenes[1].narration = 'A target comes straight from the contract wording.';
+    expect(planImport(f, cur({ status: 'published' })).state).toBe('held');
   });
 });
 
