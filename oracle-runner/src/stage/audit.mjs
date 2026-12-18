@@ -49,6 +49,38 @@ export function keyTerms(narration) {
 export const onScreen = (screen, t) => new RegExp(`(^|[^a-z])${String(t).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(screen);
 export const REPEATS_WELCOME = /welcome|spot\s?clm|academy/i;
 
+// The longer texts a card shows (not its titles and labels, which Soomy names on purpose so the student knows where to look).
+function bodyTexts(card) {
+  const d = card?.data || {}, out = [];
+  const add = (v) => { if (typeof v === 'string' && v.trim()) out.push(v); };
+  if (card?.type === 'define') { add(d.meaning); add(d.example?.l1); add(d.example?.l2); add(d.why); }
+  if (card?.type === 'steps') { for (const p of d.panels || []) { add(p.l1); add(p.l2); } for (const x of Object.values(d.details || {})) { add(x?.h1); add(x?.h2); add(x?.example?.l1); add(x?.example?.l2); add(x?.tip); } }
+  if (card?.type === 'anatomy') for (const b of d.blocks || []) { add(b.sub); add(b.text); }
+  if (card?.type === 'timeline') { add(d.subtitle); add(d.bracket?.label); for (const x of d.stats || []) add(x.label); }
+  if (card?.type === 'hook') add(d.subtitle);
+  return out;
+}
+
+/**
+ * The screen texts Soomy reads out instead of explaining: a text of five or more words counts as read when at least three quarters of its words
+ * fall inside runs of four words that the narration says in the same order. [{ text, share }]
+ */
+export function readAloud(sc) {
+  const toks = (x) => String(x).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const nt = toks(sc.narration || ''), grams = new Set();
+  for (let i = 0; i + 4 <= nt.length; i++) grams.add(nt.slice(i, i + 4).join(' '));
+  const out = [];
+  for (const text of bodyTexts(sc.card)) {
+    const t = toks(text);
+    if (t.length < 5) continue;
+    const hit = new Array(t.length).fill(false);
+    for (let i = 0; i + 4 <= t.length; i++) if (grams.has(t.slice(i, i + 4).join(' '))) for (let k = i; k < i + 4; k++) hit[k] = true;
+    const share = hit.filter(Boolean).length / t.length;
+    if (share >= 0.75) out.push({ text, share });
+  }
+  return out;
+}
+
 export function auditScript(script, { firstLesson = false, sourceText, scenesOnly = false, lessonTitle = '' } = {}) {
   const problems = [], warnings = [];
   const sc = script.scenes || [];
@@ -143,12 +175,19 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     for (const o of overflowsOfScene(s).slice(0, 3)) problems.push(`${where}: the text "${o.text}" is too wide for its place on the card (${o.width}px needed, ${o.maxW}px available); write a shorter one`);
     void order;
 
+    // 3b. Soomy explains the screen, he does not read it out: the card holds the short version, the voice adds the meaning, the example and the why
+    const read = readAloud(s);
+    if (read.length) {
+      const msg = `${where}: Soomy reads the screen out word for word (${read.slice(0, 2).map(r => `"${r.text}"`).join(', ')}); the student can already read that, so keep the card text short and have Soomy explain it in other words: what it means, an example, why it matters, and where to look ("on the right", "the second panel")`;
+      (read.length >= 2 ? problems : warnings).push(msg);
+    }
+
     // 4. overall: enough of what he says can be seen (a story scene is mostly Lily's panel, so it is judged on key terms only)
     if (s.card.type !== 'story') {
       const nw = words(narr);
       const seen = nw.filter(w => screen.includes(stem(w)));
       const ratio = nw.length ? seen.length / nw.length : 1;
-      const floor = s.card.type === 'hook' ? 0.14 : 0.2;
+      const floor = s.card.type === 'hook' ? 0.12 : 0.15;     // he explains in his own words, so much of what he says is not printed; a floor still catches a card about something else
       if (ratio < floor) problems.push(`${where}: only ${Math.round(ratio * 100)}% of the ideas Soomy talks about appear on the screen (the card shows "${strings(s.card.data).slice(0, 4).join(' / ').slice(0, 80)}"); make the card show what he is explaining`);
     }
   });

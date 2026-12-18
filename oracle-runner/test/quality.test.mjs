@@ -143,7 +143,7 @@ const loanPlan = () => ({ title: 'How a loan works', objectives: ['Define a loan
 
 test('a revision rewrites only the scene the creator commented on, with the comment, and keeps every other scene exactly', async () => {
   const prompts = [];
-  const rewritten = { ...GOLD.define, narration: GOLD.define.narration.replace('Let us name the first idea.', 'Here is the first idea, said another way.'), cues: GOLD.define.cues };
+  const rewritten = { ...GOLD.define, narration: GOLD.define.narration.replace('Here is the first idea on the screen: a loan.', 'Here is the first idea, said another way.'), cues: GOLD.define.cues };
   globalThis.fetch = async (u, init) => { prompts.push(JSON.parse(init.body).messages[0].content); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(rewritten) } }] }), { status: 200 }); };
   const parts = loanParts(), before = JSON.stringify(parts);
   const env = { AI_RETRY_BASE_MS: '1', AI_SHARED_QUOTA: 'off', AI_NO_REVIEW: '1', AI_SCRIPT: 'groq:openai/gpt-oss-120b', AI_SCRIPT_STRONG: '', GROQ_API_KEY: 'k' };
@@ -163,7 +163,7 @@ test('a revision rewrites only the scene the creator commented on, with the comm
 });
 
 test('in a revision the reviewer may send back only the scenes the creator commented on; another weak scene is left alone and flagged', async () => {
-  const rewritten = { ...GOLD.define, narration: GOLD.define.narration.replace('Let us name the first idea.', 'Here is the first idea, said another way.'), cues: GOLD.define.cues };
+  const rewritten = { ...GOLD.define, narration: GOLD.define.narration.replace('Here is the first idea on the screen: a loan.', 'Here is the first idea, said another way.'), cues: GOLD.define.cues };
   const low = { accuracy: 1, clarity: 1, concreteness: 1, flow: 1, focus: 1 }, fine = { accuracy: 5, clarity: 5, concreteness: 5, flow: 5, focus: 5 };
   let writerCalls = 0;
   globalThis.fetch = async (u, init) => {
