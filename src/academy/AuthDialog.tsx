@@ -263,12 +263,13 @@ function ClerkForm({ clerk, mode, redirect }: { clerk: ClerkLike; mode: 'signin'
     const watch = new MutationObserver(() => { if (drawn()) { setReady(true); watch.disconnect(); } });
     watch.observe(el, { childList: true, subtree: true });
     const props = { ...clerkFormProps(redirect), appearance: embeddedClerkAppearance() };
-    if (mode === 'signup') clerk.mountSignUp(el, props);
-    else clerk.mountSignIn(el, props);
+    // One Clerk form for both: Clerk's combined flow signs in a known email or Google/LinkedIn account and creates an account for a
+    // new one, all inside this form. Clerk's separate sign-up form hands an existing account over to Clerk's sign-in address,
+    // which left people on the home page signed out after "Sign up".
+    clerk.mountSignIn(el, props);
     return () => {
       watch.disconnect();
-      if (mode === 'signup') clerk.unmountSignUp(el);
-      else clerk.unmountSignIn(el);
+      clerk.unmountSignIn(el);
       // Clerk keeps the step it is on in the address (#/factor-one ...): leave a clean address behind.
       if (window.location.hash.startsWith('#/')) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     };
@@ -409,6 +410,19 @@ export function AuthDialogProvider({ children }: { children: React.ReactNode }) 
   );
 }
 
+/** Where Clerk asked to go after signing in, when it sends someone to /login or /signup itself. Only paths on this site. */
+function clerkRedirectParam(params: URLSearchParams): string | undefined {
+  for (const k of ['sign_in_force_redirect_url', 'sign_up_force_redirect_url', 'redirect_url']) {
+    const v = params.get(k);
+    if (!v) continue;
+    try {
+      const u = new URL(v, window.location.origin);
+      if (u.origin === window.location.origin) return u.pathname + u.search;
+    } catch { /* not a URL */ }
+  }
+  return undefined;
+}
+
 /** The /login, /signup and /reset-password addresses still work: they show `children` behind the dialog. */
 export function AuthRoute({ mode, children }: { mode: AuthMode; children: React.ReactNode }) {
   const { openAuth, closeAuth } = useAuthDialog();
@@ -416,7 +430,7 @@ export function AuthRoute({ mode, children }: { mode: AuthMode; children: React.
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const from = (location.state as any)?.from?.pathname as string | undefined;
+  const from = ((location.state as any)?.from?.pathname as string | undefined) || clerkRedirectParam(searchParams);
   const token = searchParams.get('token') || undefined;
 
   useEffect(() => {

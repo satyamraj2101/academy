@@ -122,7 +122,9 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       setAuthProvider('clerk');
       let c: ClerkLike;
       try {
-        c = await loadClerk(config, { appearance: clerkAppearance() });
+        // signInUrl/signUpUrl: wherever Clerk itself sends someone to sign in, it is the site's own dialog, not the Clerk
+        // dashboard's address (the home page on dev, where nothing picks the sign-in up).
+        c = await loadClerk(config, { appearance: clerkAppearance(), signInUrl: '/login', signUpUrl: '/signup' });
       } catch {
         // Clerk could not load (offline, blocked): nobody can be signed in on this page.
         if (!cancelled) apply(null);
