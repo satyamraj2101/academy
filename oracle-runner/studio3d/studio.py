@@ -38,6 +38,7 @@ WALL_Y = 6.0
 SCR_Y = WALL_Y - 0.26
 LENS, SENSOR = 35.0, 36.0
 CEIL = 3.4
+SIGN = (0, 2.74, 2.5, 2.5 * 170 / 1040)     # the sign's white face: centre x, centre z, width, height
 
 
 def tex_plane(name, path, size, loc, emit=0.0, rough=0.5, rot=(math.pi / 2, 0, 0)):
@@ -123,9 +124,10 @@ def build_room():
     # the TV: a slim dark frame, a picture that lights the room, and a blue glow on the wall behind it
     box((SCR_W + 0.09, 0.06, SCR_H + 0.09), (0, SCR_Y + 0.04, SCR_Z), mat("bezel", "#0B0E16", 0.3, metal=0.4), bevel=0.012)
     plane((SCR_W, SCR_H), (0, SCR_Y, SCR_Z), emit_mat("screen", "#EEF3FA", 2.2), rot=(math.pi / 2, 0, 0))
-    # the sign above it: crisp letters on a plain navy panel standing just off the slats, so nothing behind it breaks them up
-    box((2.75, 0.04, 0.56), (0, WALL_Y - 0.12, 2.74), mat("signPanel", "#061637", 0.6), bevel=0.02)
-    tex_plane("sign", TEX / "sign.png", (2.5, 2.5 * 160 / 960), (0, WALL_Y - 0.142, 2.74), emit=1.6, rough=1)
+    # the sign above it: the company logo as on spotclm.com, on a lit white panel in a thin navy frame standing just off the slats
+    box((2.6, 0.04, 0.5), (0, WALL_Y - 0.12, 2.74), mat("signFrame", "#061637", 0.5), bevel=0.015)
+    # the panel glows white; the logo itself is laid on it by the stage, in the logo's exact colours (a render would shift them), at SIGN below
+    plane(SIGN[2:], (0, WALL_Y - 0.142, 2.74), emit_mat("signFace", "#FFFFFF", 1.2 if LIT else 1.0), rot=(math.pi / 2, 0, 0))
     # a low floating console under it, with a thin lit edge
     box((3.4, 0.42, 0.22), (0, WALL_Y - 0.45, 0.2), mat("console", "#F4F7FB", 0.4), bevel=0.02)
     box((3.4, 0.01, 0.012), (0, WALL_Y - 0.665, 0.3), emit_mat("consoleEdge", "#5BC8F5", 4.0))
@@ -210,14 +212,15 @@ def build_lounge():
 
 
 def build_board():
-    """A glass board on a stand, on the right, with the contract lifecycle drawn on it."""
+    """A glass board on a stand, on the right. It is left empty: the stage writes the lesson's outline on it for each frame (boardSvg in room.mjs)."""
     bx, by = 2.95, 4.9
     steel = mat("boardSteel", "#9AA3B5", 0.3, metal=0.8)
     for dx in (-0.62, 0.62):
         cyl(0.02, 1.95, (bx + dx, by, 0.975), steel)
         box((0.05, 0.5, 0.03), (bx + dx, by, 0.015), steel)
     box((1.3, 0.02, 1.66), (bx, by + 0.012, 1.2), mat("boardGlass", "#F4F8FC", 0.15), bevel=0.01)
-    tex_plane("board", TEX / "board.png", (1.22, 1.22 * 600 / 470), (bx, by - 0.003, 1.2), emit=0.15, rough=0.25)
+    tex_plane("board", TEX / "board.png", (1.22, 1.22 * 600 / 470), (bx, by - 0.003, 1.2), emit=0.35, rough=0.6)
+    return (bx, by - 0.003, 1.2, 1.22, 1.22 * 600 / 470)
 
 
 def plant(x, y, s=1.0):
@@ -321,7 +324,7 @@ def render(lit, out, samples, width):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_room()
     lamp = build_lounge()
-    build_board()
+    bd = build_board()
     build_rug()
     plant(4.55, 4.2, 1.25)
     plant(-5.2, 5.2, 1.1)
@@ -344,6 +347,14 @@ def render(lit, out, samples, width):
     from bpy_extras.object_utils import world_to_camera_view
     got = [world_to_camera_view(sc, co, Vector((x, SCR_Y, z))) for x, z in ((-SCR_W / 2, SCR_Z + SCR_H / 2), (SCR_W / 2, SCR_Z - SCR_H / 2))]
     print("screen in plate px:", [(round(c.x * PW, 1), round((1 - c.y) * PH, 1)) for c in got], "want", (SX0, SY0), (SX1, SY1))
+    # where the board's writing area is in the picture, so the stage can write on it (it faces the camera, so it is a plain rectangle)
+    bx, by, bz, bw, bh = bd
+    c0 = world_to_camera_view(sc, co, Vector((bx - bw / 2, by, bz + bh / 2)))
+    c1 = world_to_camera_view(sc, co, Vector((bx + bw / 2, by, bz - bh / 2)))
+    s0 = world_to_camera_view(sc, co, Vector((-SIGN[2] / 2, WALL_Y - 0.142, SIGN[1] + SIGN[3] / 2)))
+    s1 = world_to_camera_view(sc, co, Vector((SIGN[2] / 2, WALL_Y - 0.142, SIGN[1] - SIGN[3] / 2)))
+    px = lambda a, b: [round(a.x * PW, 1), round((1 - a.y) * PH, 1), round(b.x * PW, 1), round((1 - b.y) * PH, 1)]
+    (pathlib.Path(out).parent / "room.json").write_text(json.dumps({"board": px(c0, c1), "sign": px(s0, s1)}, indent=1))
     bpy.ops.render.render(write_still=True)
 
 

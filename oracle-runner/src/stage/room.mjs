@@ -1,12 +1,15 @@
 // The classroom, drawn in vector: a warm, lived-in learning studio high above a city at dusk. The back wall is glass, with towers and their lit
 // windows against a deep blue to amber sky. Inside, the lights are on: a warm ceiling with downlights, a walnut wall holding the TV with a blue
 // glow behind it, a polished oak floor that reflects the screen, a cosy reading corner (sofa, rug, arc lamp, books) on the left and a glass
-// board with the contract lifecycle drawn on it on the right. There are no rows of desks or chairs.
+// board on the right that shows the lesson's outline (boardSvg, drawn per frame). There are no rows of desks or chairs.
 // roomSvg({ lit }) draws it with the lights on (lit 1) or dimmed for the lesson (lit 0): the stage shows the lit room in the wide shot and
 // fades to the dimmed one as the camera moves in, like a cinema, so the white lesson screen is the brightest thing in view.
 // It uses the same 2560 x 1440 picture space and the same TV position as the old room (assets/studio/manifest.json), so the camera, the TV and the
 // characters line up without any other change.
+import { readFileSync } from 'node:fs';
 import { lockup } from '../video/brand.mjs';
+import { textWidth, wrapPx } from './measure.mjs';
+import { esc } from './theme.mjs';
 
 const W = 2560, H = 1440;
 export const SCREEN = { x0: 782.8, y0: 388.6, x1: 1777.2, y1: 947.3 };       // the TV's picture area, as in the manifest
@@ -98,20 +101,6 @@ function lounge(lit) {
       ${lit ? `<path d="M${x + 210} ${y - 554} L${x + 60} ${y + 60} L${x + 470} ${y + 60} L${x + 314} ${y - 554}z" fill="#FFE2A8" fill-opacity="0.12"/><ellipse cx="${x + 262}" cy="${y - 520}" rx="260" ry="190" fill="#FFC870" fill-opacity="0.3" filter="url(#rmGlow)"/>` : ''}</g>`;
 }
 
-// the glass board on the right: the contract lifecycle drawn as a circle of six stages in marker, with a few sticky notes
-function board(lit) {
-  const x = 1990, y = 280, w = 470, h = 600, cx = x + w / 2, cy = y + 320, r = 130;
-  const stages = ['Request', 'Draft', 'Review', 'Sign', 'Manage', 'Renew'];
-  const pts = stages.map((n, i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [cx + r * Math.cos(a), cy + r * Math.sin(a), n, a]; });
-  const ink = lit ? '#1460C8' : '#6B8BC2';
-  return `<g opacity="${lit ? 1 : 0.75}"><rect x="${x + 30}" y="${y + h}" width="10" height="${FLOOR - y - h + 20}" fill="#9AA3B5"/><rect x="${x + w - 40}" y="${y + h}" width="10" height="${FLOOR - y - h + 20}" fill="#9AA3B5"/>
-    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#F4F8FC" fill-opacity="${lit ? 0.9 : 0.35}" stroke="#C9D6EA" stroke-width="4"/>
-    <text x="${x + 30}" y="${y + 56}" font-family="Inter" font-size="28" font-weight="700" fill="${lit ? '#0D1F4A' : '#8A95B0'}">The contract lifecycle</text>
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${ink}" stroke-width="5" stroke-dasharray="14 10"/>
-    ${pts.map(([px, py, n, a]) => `<circle cx="${px.toFixed(0)}" cy="${py.toFixed(0)}" r="20" fill="${ink}"/><text x="${(cx + (r + 52) * Math.cos(a)).toFixed(0)}" y="${(cy + (r + 52) * Math.sin(a) + 9).toFixed(0)}" font-family="Inter" font-size="22" font-weight="600" text-anchor="middle" fill="${lit ? '#0D1F4A' : '#8A95B0'}">${n}</text>`).join('')}
-    <rect x="${x + 330}" y="${y + 520}" width="110" height="60" fill="#FDE68A" transform="rotate(4 ${x + 385} ${y + 550})"/><rect x="${x + 28}" y="${y + 524}" width="100" height="56" fill="#A7F3D0" transform="rotate(-3 ${x + 78} ${y + 552})"/></g>`;
-}
-
 function plant(lit) {
   const x = 2480, y = FLOOR + 60, leaf = lit ? '#2F855A' : '#16352A', leaf2 = lit ? '#38A169' : '#1B3F31';
   return `<ellipse cx="${x}" cy="${y + 4}" rx="110" ry="18" fill="#000" fill-opacity="0.3"/><path d="M${x - 70} ${y} h140 l-16 -170 h-108z" fill="${lit ? '#EDE6DA' : '#1A2036'}"/><rect x="${x - 74}" y="${y - 176}" width="148" height="12" rx="4" fill="${lit ? '#DDD3C3' : '#262D47'}"/>
@@ -142,31 +131,60 @@ export function roomSvg({ lit = 1 } = {}) {
     ${ceiling(on)}
     ${floor(on)}
     ${panel(on)}
-    ${board(on)}
     ${plant(on)}
     ${lounge(on)}
     ${on ? '' : rect(0, 0, W, H, '#050A1A', 'fill-opacity="0.25"')}
   </svg>`;
 }
 
-// pieces of the room as their own pictures, for the 3D studio (studio3d/studio.py puts them on surfaces): the city at dusk, the lifecycle board and the sign
+// pieces of the room as their own pictures, for the 3D studio (studio3d/studio.py puts them on surfaces): the city, the empty board and the sign
 export function roomTextureSvg(name) {
   // the city at the blue hour, in the brand's blues (navy at the top to a pale sky blue at the horizon)
   const defs = `<defs><linearGradient id="rmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A255C"/><stop offset="0.5" stop-color="#1A4A9A"/><stop offset="0.82" stop-color="#3F86D6"/><stop offset="1" stop-color="#9FDCF7"/></linearGradient>
     <linearGradient id="rmHaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9FDCF7" stop-opacity="0"/><stop offset="1" stop-color="#9FDCF7" stop-opacity="0.35"/></linearGradient>
     <filter id="rmGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="40"/></filter></defs>`;
   if (name === 'city') return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${FLOOR}" viewBox="0 0 ${W} ${FLOOR}">${defs}${rect(0, 0, W, FLOOR, 'url(#rmSky)')}${city(seq())}</svg>`;
-  if (name === 'board') return `<svg xmlns="http://www.w3.org/2000/svg" width="470" height="600" viewBox="1990 280 470 600">${board(true)}</svg>`;
-  // The sign: the logo and "Academy" on one baseline, the same cap height, split by a thin rule. Measured from the logo's own outline at scale 1: its
-  // ink runs x 5 to 216, its capitals from y 14 to the baseline at 47 (33 tall); Inter's capitals are 0.73 of the font size.
-  if (name === 'sign' || name === 'signGlow') {
-    const k = 2, base = 110, cap = 33 * k, x0 = 27, lw = 211 * k, gap = 36, fs = cap / 0.73;
-    const words = `${lockup(x0 - 5 * k, base - 47 * k, k, { id: 'sgL', dark: true })}
-      <rect x="${x0 + lw + gap}" y="${base - cap - 8}" width="3" height="${cap + 22}" rx="1.5" fill="#5BC8F5" fill-opacity="0.8"/>
-      <text x="${x0 + lw + 2 * gap + 3}" y="${base}" font-family="Inter" font-size="${fs.toFixed(1)}" font-weight="500" letter-spacing="1" fill="#FFFFFF">Academy</text>`;
-    if (name === 'sign') return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="160" viewBox="0 0 960 160">${words}</svg>`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="160" viewBox="0 0 960 160"><defs><filter id="g" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="14"/></filter></defs>
-      <g filter="url(#g)"><rect x="10" y="20" width="940" height="120" rx="60" fill="#2A8FE0" fill-opacity="0.35"/><g opacity="0.9">${words.replace(/#FFFFFF/g, '#5BC8F5')}</g></g></svg>`;
+  // The sign: the company logo exactly as spotclm.com shows it (assets/brand/spotclm-logo-light.svg: navy "Spot", blue "CLM", the comet) on a lit white
+  // panel, then a thin rule and "Academy" in navy on the logo's baseline at its cap height. The logo file is 262 x 64; its ink runs x 5 to 216 and its
+  // capitals from y 14 to the baseline at 47 (33 tall). Inter's capitals are 0.73 of the font size.
+  if (name === 'sign') {
+    const k = 2, base = 106, cap = 33 * k, lx = 60, lw = 211 * k, gap = 40, fs = cap / 0.73;
+    const logo = readFileSync(new URL('../../assets/brand/spotclm-logo-light.svg', import.meta.url), 'utf8')
+      .replace(/<c2pa:[\s\S]*?<\/c2pa:[^>]*>/g, '').replace(/<svg[^>]*>/, `<svg x="${lx - 5 * k}" y="${base - 47 * k}" width="${262 * k}" height="${64 * k}" viewBox="0 0 262 64">`);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="170" viewBox="0 0 1040 170">
+      <rect width="1040" height="170" rx="22" fill="#FFFFFF"/>${logo}
+      <rect x="${lx + lw + gap}" y="${base - cap - 6}" width="3" height="${cap + 18}" rx="1.5" fill="#BFD2EA"/>
+      <text x="${lx + lw + 2 * gap + 3}" y="${base}" font-family="Inter" font-size="${fs.toFixed(1)}" font-weight="500" fill="#0A255C">Academy</text></svg>`;
   }
+  // the glass board: empty, the stage writes the lesson's outline on it (boardSvg)
+  if (name === 'board') return `<svg xmlns="http://www.w3.org/2000/svg" width="470" height="600" viewBox="0 0 470 600"><rect width="470" height="600" rx="10" fill="#F7FAFD"/><rect x="2" y="2" width="466" height="596" rx="9" fill="none" stroke="#C9D6EA" stroke-width="4"/></svg>`;
   throw new Error(`no room texture ${name}`);
+}
+
+// The board beside the TV in the 3D studio, drawn fresh for each frame (470 x 600): the lesson's title and its parts, with the part Soomy is on now
+// highlighted, the ones already covered ticked and the rest waiting. Long lessons show a window of parts around the current one.
+export function boardSvg(tl, t) {
+  // a part's name on the board: its chapter title, or (when the script gave the scene none and the title is just its id) a name from its card
+  const KIND = { story: 'A real example', quiz: 'Quick check', recap: 'Recap', anatomy: 'Inside the document', define: 'Key term', timeline: 'Timeline', steps: 'Step by step' };
+  const name = (c, i) => { if (c.title && c.title !== c.id) return c.title; const card = tl.scenes?.[i]?.card, d = card?.data || {};
+    return card?.type === 'define' && d.term ? `Key term: ${d.term}` : d.heading || d.title || KIND[card?.type] || c.title; };
+  const ch = (tl.chapters || []).map((c, i) => ({ ...c, title: name(c, i) }));
+  let cur = 0;
+  ch.forEach((c, i) => { if (t >= c.start) cur = i; });
+  const fit = (txt, size, weight, maxW) => { let s = String(txt || ''); if (textWidth(s, size, weight) <= maxW) return s; while (s && textWidth(s + '…', size, weight) > maxW) s = s.slice(0, -1); return s.trimEnd() + '…'; };
+  const title = wrapPx(tl.title || '', 30, 700, 400, 2).lines.slice(0, 2);
+  let out = `<text x="34" y="62" font-family="Inter" font-size="17" font-weight="700" letter-spacing="2.5" fill="#1460C8">TODAY'S LESSON</text>`;
+  title.forEach((l, i) => { out += `<text x="34" y="${104 + i * 38}" font-family="Inter" font-size="30" font-weight="700" fill="#0A255C">${esc(i === 1 && wrapPx(tl.title, 30, 700, 400, 9).lines.length > 2 ? fit(l + ' …', 30, 700, 400) : l)}</text>`; });
+  const top = 104 + title.length * 38 + 6;
+  out += `<rect x="34" y="${top}" width="402" height="2" fill="#DCE4F0"/>`;
+  const rows = 7, rh = Math.min(56, (590 - top - 24) / rows);
+  const first = Math.max(0, Math.min(cur - 2, ch.length - rows));
+  ch.slice(first, first + rows).forEach((c, k) => {
+    const i = first + k, y = top + 22 + k * rh, cy = y + rh / 2 - 4, now = i === cur, done = i < cur;
+    if (now) out += `<rect x="22" y="${(cy - rh / 2 + 4).toFixed(1)}" width="426" height="${(rh - 8).toFixed(1)}" rx="${((rh - 8) / 2).toFixed(1)}" fill="#1460C8"/>`;
+    out += done ? `<circle cx="52" cy="${cy.toFixed(1)}" r="13" fill="#047857"/><path d="M46.5 ${(cy).toFixed(1)} l4 4 l7 -8" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<circle cx="52" cy="${cy.toFixed(1)}" r="13" fill="${now ? '#FFFFFF' : 'none'}" stroke="${now ? '#FFFFFF' : '#9FB3D1'}" stroke-width="2.5"/><text x="52" y="${(cy + 6).toFixed(1)}" font-family="Inter" font-size="16" font-weight="700" text-anchor="middle" fill="${now ? '#1460C8' : '#64748B'}">${i + 1}</text>`;
+    out += `<text x="80" y="${(cy + 8).toFixed(1)}" font-family="Inter" font-size="22" font-weight="${now ? 700 : 500}" fill="${now ? '#FFFFFF' : done ? '#64748B' : '#0D1F4A'}">${esc(fit(c.title, 22, now ? 700 : 500, 350))}</text>`;
+  });
+  return out;
 }

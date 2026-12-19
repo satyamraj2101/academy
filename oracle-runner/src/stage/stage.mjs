@@ -10,7 +10,7 @@ import { renderCard, IDLE_CARD } from './cards.mjs';
 import { cameraAt } from './timeline.mjs';
 import { esc } from './theme.mjs';
 import { openingSvg, OPENING_FADE } from './opening.mjs';
-import { roomSvg } from './room.mjs';
+import { roomSvg, boardSvg, roomTextureSvg } from './room.mjs';
 
 // the bright vector classroom (room.mjs) instead of the old dark starship picture; STAGE_ROOM=classic brings the old one back
 const VROOM = process.env.STAGE_ROOM !== 'classic';
@@ -40,7 +40,15 @@ export class Stage {
     const f = (n) => readFileSync(join(DIR, n));
     // the room with its lights on (the wide shot) and dimmed for the lesson (the camera fades from one to the other as it moves in)
     // The 3D studio (rendered by studio3d/studio.py) when its pictures are there, else the same room drawn in vector.
-    if (VROOM && existsSync(join(DIR, 'room_lit.png')) && existsSync(join(DIR, 'room_dim.png'))) { this.plateW = uri(f('room_lit.png')); this.plateE = uri(f('room_dim.png')); }
+    if (VROOM && existsSync(join(DIR, 'room_lit.png')) && existsSync(join(DIR, 'room_dim.png'))) {
+      this.plateW = uri(f('room_lit.png')); this.plateE = uri(f('room_dim.png'));
+      // the board beside the TV, in room-picture pixels [x0, y0, x1, y1] (studio3d/studio.py writes it): the stage writes the lesson's outline on it
+      const rj = existsSync(join(DIR, 'room.json')) ? JSON.parse(readFileSync(join(DIR, 'room.json'), 'utf8')) : {};
+      this.board = rj.board || null;
+      // the sign above the TV: the company logo laid on the sign's white face in its exact colours (a 3D render would shift them)
+      this.sign = rj.sign || null;
+      this.signImg = this.sign ? uri(png(roomTextureSvg('sign'), 2080)) : null;
+    }
     else if (VROOM) { this.plateW = uri(png(roomSvg({ lit: 1 }), man.plate.w)); this.plateE = uri(png(roomSvg({ lit: 0 }), man.plate.w)); }
     else { this.plateW = uri(f('plate_with.png')); this.plateE = uri(f('plate_empty.png')); }
     this.sprites = { point: uri(f('sprite_soomy_point.png')), rest: uri(f('sprite_soomy_rest.png')), wave: uri(f('sprite_soomy_wave.png')), indoo: uri(f('sprite_indoo.png')) };
@@ -90,6 +98,8 @@ export class Stage {
       ${VROOM ? `<image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(1 - blur).toFixed(3)}"/><image href="${this.plateW}" width="${P.w}" height="${P.h}" opacity="${(lightsOn * (1 - swap)).toFixed(3)}"/>`
         : `<image href="${this.plateW}" width="${P.w}" height="${P.h}" opacity="${(1 - swap).toFixed(3)}"/><image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(swap * (1 - blur)).toFixed(3)}"/>`}
       <image href="${this.plateBlur}" width="${P.w}" height="${P.h}" opacity="${(swap * blur).toFixed(3)}"/>
+      ${this.sign && blur < 0.999 ? `<image href="${this.signImg}" x="${this.sign[0]}" y="${this.sign[1]}" width="${(this.sign[2] - this.sign[0]).toFixed(1)}" height="${(this.sign[3] - this.sign[1]).toFixed(1)}" preserveAspectRatio="none" opacity="${(1 - blur).toFixed(3)}"/>` : ''}
+      ${this.board && blur < 0.999 ? `<g transform="translate(${this.board[0]} ${this.board[1]}) scale(${((this.board[2] - this.board[0]) / 470).toFixed(5)} ${((this.board[3] - this.board[1]) / 600).toFixed(5)})" opacity="${((1 - blur) * (0.7 + 0.3 * lightsOn * (1 - swap))).toFixed(3)}">${boardSvg(tl, t)}</g>` : ''}
       ${this.plateFaceM && swap < 0.999 ? `<g opacity="${(1 - swap).toFixed(3)}"><g transform="matrix(${this.plateFaceM.map(v => v.toFixed(4)).join(' ')})"><rect x="0" y="0" width="560" height="320" rx="14" fill="#07163A"/><polyline points="${this.wavePoints(t, this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0)}" fill="none" stroke="#5BC8F5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g>` : ''}</g>
       <rect width="${W}" height="${H}" fill="#050F2B" opacity="${((VROOM ? 0.06 : 0.34) * seg(u, 0.3, 1)).toFixed(3)}"/>`;
 
@@ -104,7 +114,11 @@ export class Stage {
     const glassTop = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><path d="M0 0 H760 L420 1080 H0z" fill="url(#tvSheen)"/><rect x="0" y="0" width="1920" height="1080" fill="none" stroke="#0B1428" stroke-opacity="0.18" stroke-width="10"/>
       <circle cx="1890" cy="1101" r="4" fill="#34D399" fill-opacity="0.9"/></g>` : '';
     const swapIn = ease(seg(t, sc.start, sc.start + 0.45));
-    const cards = (prev && swapIn < 1 ? cardLayer(prev, 1 - swapIn) : '') + cardLayer(sc, prev && swapIn < 1 ? swapIn : 1);
+    // At the start of every lesson the TV in the room shows the same welcome as the opening screen (SpotCLM Academy, welcome, today's lesson);
+    // the first scene's content takes its place only as the camera moves in to the screen.
+    const hello = sc.index === 0 ? 1 - ease(seg(u, 0.05, 0.5)) : 0;
+    const welcomeTv = hello > 0.003 ? `<g transform="${place}" opacity="${hello.toFixed(3)}">${this.welcomeTv || (this.welcomeTv = openingSvg(6, { title: tl.title || '' }))}</g>` : '';
+    const cards = (prev && swapIn < 1 ? cardLayer(prev, 1 - swapIn) : '') + cardLayer(sc, (prev && swapIn < 1 ? swapIn : 1) * (1 - hello)) + welcomeTv;
 
     // Soomy and Indoo step in as the camera arrives
     const present = VROOM ? 1 : ease(seg(u, 0.55, 1));
