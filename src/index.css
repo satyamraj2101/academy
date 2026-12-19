@@ -432,9 +432,11 @@ body {
   --color-slate-100: #eef3fa;
   --color-slate-200: #d5deeb;
   --color-slate-300: #c5d1e3;
-  --color-slate-400: #5b6b82;
-  --color-slate-500: #5b6b82;
+  --color-slate-400: #4f5f77;
+  --color-slate-500: #4f5f77;
   --color-slate-600: #46556f;
+  --muted: #4f5f77;   /* a notch darker than the site token: stays above 4.5:1 on the desk's navy wash (see body.academy-ui below) */
+  --subtle: #4f5f77;
   --color-slate-700: #314158;
   --color-slate-800: #172851;
   --color-slate-900: #0b1b40;
@@ -477,6 +479,8 @@ body {
 .dark .academy-ui {
   /* Dark surfaces: bg #070F22, surface #0E1A35 (always with a border), raised #142446, border #2B3F66.
      Text: slate-400 = muted #A3B1C6 (7.9:1), slate-500 = subtle #8D9CB4 (6.2:1). */
+  --muted: #A3B1C6;
+  --subtle: #8D9CB4;
   --color-slate-400: #a3b1c6;
   --color-slate-500: #8d9cb4;
   --color-slate-700: #2b3f66;
@@ -629,29 +633,32 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
   --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 44px -14px rgb(0 0 0 / 0.7);
 }
 
-/* The backdrop: two soft lights and a faint grid at the top of the page, fixed so panels always have something to frost. */
-body.academy-ui {
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(60rem 36rem at 8% -6%, rgb(56 189 248 / 0.20), transparent 60%),
-    radial-gradient(52rem 32rem at 100% 4%, rgb(10 37 92 / 0.12), transparent 62%),
-    radial-gradient(48rem 40rem at 70% 110%, rgb(0 180 250 / 0.10), transparent 60%);
-  background-attachment: fixed;
-}
-.dark body.academy-ui, html.dark body.academy-ui {
-  background-image:
-    radial-gradient(60rem 36rem at 8% -6%, rgb(56 189 248 / 0.14), transparent 60%),
-    radial-gradient(52rem 32rem at 100% 4%, rgb(37 99 235 / 0.16), transparent 62%),
-    radial-gradient(48rem 40rem at 70% 110%, rgb(0 180 250 / 0.08), transparent 60%);
-}
+/* The desk: one backdrop for every student page. It is only static gradients, painted once with the document (no fixed attachment,
+   no animation, no script), so it costs nothing on scroll and nothing needs to change for prefers-reduced-motion.
+     ::before  a navy wash from the top edge, so the site bar, the navy band or hero card and the page read as one sheet, and soft
+               navy edges on the left and right, so the side bands are part of the desk and not blank;
+     ::after   faint ruled lines like a ledger page, strongest at the sides and gone before the content column.
+   Wash and edges stay at or under 8.5% so muted text (#4f5f77, 5.1:1 on the darkest spot of the wash) keeps 4.5:1.
+   Dark mode is the same desk lit differently: a blue lift at the top, darker edges, white rules. */
+body.academy-ui { position: relative; isolation: isolate; background-color: var(--bg); }
+body.academy-ui::before, body.academy-ui::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 body.academy-ui::before {
-  content: ""; position: fixed; inset: 0 0 auto 0; height: 34rem; pointer-events: none; z-index: 0;
-  background-image: linear-gradient(rgb(10 37 92 / 0.045) 1px, transparent 1px), linear-gradient(90deg, rgb(10 37 92 / 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 30%, transparent 75%);
-  mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 30%, transparent 75%);
+  background:
+    linear-gradient(180deg, rgb(10 37 92 / 0.085) 0, rgb(10 37 92 / 0.04) 14rem, transparent 34rem),
+    linear-gradient(90deg, rgb(10 37 92 / 0.075), transparent min(18%, 22rem), transparent max(82%, calc(100% - 22rem)), rgb(10 37 92 / 0.075));
 }
-html.dark body.academy-ui::before { background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px); }
+body.academy-ui::after {
+  background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgb(10 37 92 / 0.065) 31px, rgb(10 37 92 / 0.065) 32px);
+  -webkit-mask-image: linear-gradient(90deg, #000, transparent min(20%, 24rem), transparent max(80%, calc(100% - 24rem)), #000);
+  mask-image: linear-gradient(90deg, #000, transparent min(20%, 24rem), transparent max(80%, calc(100% - 24rem)), #000);
+}
+html.dark body.academy-ui::before {
+  background:
+    linear-gradient(180deg, rgb(30 80 170 / 0.22) 0, rgb(30 80 170 / 0.10) 14rem, transparent 36rem),
+    linear-gradient(90deg, rgb(0 0 0 / 0.32), transparent min(18%, 22rem), transparent max(82%, calc(100% - 22rem)), rgb(0 0 0 / 0.32));
+}
+html.dark body.academy-ui::after { background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgb(255 255 255 / 0.04) 31px, rgb(255 255 255 / 0.04) 32px); }
+@media (max-width: 767px) { body.academy-ui::after { display: none; } }
 /* Pages that painted their own flat background let the backdrop through. */
 .academy-ui main :is(.bg-bg, .min-h-screen.bg-slate-50) { background-color: transparent; }
 
@@ -704,8 +711,8 @@ html.dark .academy-ui .nav-pill--on { background: rgb(255 255 255 / 0.08); }
 }
 .academy-ui .glass-navy::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
-  background-image: linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
+  /* ruled like a ledger page, the same lines as the desk behind it, fading out toward the title */
+  background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgb(255 255 255 / 0.06) 31px, rgb(255 255 255 / 0.06) 32px);
   -webkit-mask-image: linear-gradient(120deg, transparent 30%, #000 100%); mask-image: linear-gradient(120deg, transparent 30%, #000 100%);
 }
 html.dark .academy-ui .glass-navy { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.8); }
@@ -719,13 +726,43 @@ html.dark .academy-ui footer.z-10 { background-color: rgb(7 15 34 / 0.55) !impor
 .academy-ui .on-navy { --ink: #ffffff; --body: rgb(255 255 255 / 0.82); --muted: rgb(255 255 255 / 0.66); --subtle: rgb(255 255 255 / 0.6); --link: #7dd3fc; --line: rgb(255 255 255 / 0.16); --line-strong: rgb(255 255 255 / 0.3); --surface-2: rgb(255 255 255 / 0.08); }
 .academy-ui .on-navy :is(.text-slate-900, .text-slate-700) { color: #fff; }
 
-/* Learner navigation panel (LearnerShell) */
-.academy-ui .learner-nav-item { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; color: var(--muted); transition: color 150ms, background-color 150ms, box-shadow 150ms; }
+/* ── Learner shell (LearnerShell): sidebar, content, and a right rail where the frame is wide enough ───────────────────────────────
+   The shell is a size container, so the columns follow the room the frame really has, not the window: the sidebar appears from 940px
+   of frame (about a 990px window), the rail from 1480px (about 1560px). Sidebar and rail are sticky and scroll on their own if the
+   window is short. Content always takes what is left. */
+.academy-ui .learner-shell { container: learner / inline-size; }
+.academy-ui .learner-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+.academy-ui .learner-side, .academy-ui .learner-rail-col { display: none; }
+@container learner (min-width: 940px) {
+  .academy-ui .learner-grid { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .academy-ui .learner-side { display: block; }
+  .academy-ui .learner-chips { display: none; }
+}
+@container learner (min-width: 1480px) {
+  .academy-ui .learner-grid { grid-template-columns: 15.5rem minmax(0, 1fr) 20rem; }
+  .academy-ui .learner-rail-col { display: block; }
+  .academy-ui .learner-grid .rail-dup { display: none; }
+  .academy-ui .learner-grid .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.academy-ui .learner-side { position: sticky; top: 6rem; max-height: calc(100dvh - 7.5rem); overflow-y: auto; scrollbar-width: thin; padding: 0.5rem; margin: -0.5rem; }
+/* The rail follows the page only on windows tall enough to show all of it; on a short window it scrolls with the page rather than hiding its last card. */
+@media (min-height: 880px) { .academy-ui .learner-rail-col { position: sticky; top: 6rem; } }
+.academy-ui .learner-nav-group + .learner-nav-group { margin-top: 1.25rem; }
+.academy-ui .learner-nav-title { padding: 0 0.75rem 0.375rem; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+.academy-ui .learner-nav ul { display: grid; gap: 2px; }
+.academy-ui .learner-nav-item { display: flex; align-items: center; gap: 0.625rem; min-height: 2.25rem; padding: 0 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; color: var(--muted); transition: color 150ms, background-color 150ms, box-shadow 150ms; }
 .academy-ui .learner-nav-item:hover { color: var(--ink); background: rgb(10 37 92 / 0.05); }
 html.dark .academy-ui .learner-nav-item:hover { background: rgb(255 255 255 / 0.06); }
 .academy-ui .learner-nav-item--on { position: relative; color: var(--ink); font-weight: 500; background: var(--glass-bg-strong); box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgb(10 37 92 / 0.06); }
-.academy-ui .learner-nav-item--on::before { content: ""; position: absolute; left: -0.5rem; top: 0.55rem; bottom: 0.55rem; width: 3px; border-radius: 0 3px 3px 0; background: var(--sky); }
+.academy-ui .learner-nav-item--on::before { content: ""; position: absolute; left: -0.625rem; top: 0.5rem; bottom: 0.5rem; width: 3px; border-radius: 0 3px 3px 0; background: var(--sky); }
 html.dark .academy-ui .learner-nav-item--on { background: rgb(255 255 255 / 0.08); }
+.academy-ui .learner-nav-item:focus-visible, .academy-ui .rail-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The rail's cards: one step quieter than the page's hero, a hairline and the glass fill, nothing brighter than the content beside it. */
+.academy-ui .rail-card { padding: 1rem 1.125rem; border-radius: var(--radius-card); background-color: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.academy-ui .rail-h { font-size: 0.8125rem; font-weight: 600; color: var(--ink); letter-spacing: 0; }
+.academy-ui .rail-link { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2rem; border-radius: 0.5rem; font-size: 0.8125rem; font-weight: 500; color: var(--link); transition: color 150ms; }
+.academy-ui .rail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Smooth feel: each page eases in when it opens, and anchors scroll smoothly. Reduced-motion users get neither (rule above). */
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -747,3 +784,11 @@ html:has(body.academy-ui) { scroll-behavior: smooth; }
 /* A clear focus ring on frosted panels and navy glass, where the default outline can get lost. */
 .academy-ui :is(.glass, .glass-strong, .glass-navy, .glass-bar) :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 4px rgb(56 189 248 / 0.25); }
 .academy-ui .glass-navy :focus-visible { outline-color: #7dd3fc; }
+
+/* ── Page polish: one radius, one elevation, one empty state ─────────────────────────────────────────────────────────────────────── */
+/* Older cards written as rounded-xl or rounded-2xl take the card radius (16px) so no page mixes 12 and 16. */
+.academy-ui main :is(.rounded-xl, .rounded-2xl):is(.bg-white, .bg-surface):not(.no-glass) { border-radius: var(--radius-card); }
+/* The navy band that opens catalogue, certification and help pages ends on a sky hairline, like the edge of a binder tab. */
+.academy-ui .page-band { border-bottom: 1px solid rgb(125 211 252 / 0.3); }
+/* Nothing here yet: a blank form's dashed edge, not a card with nothing in it. */
+.academy-ui .empty-state { border: 1px dashed var(--line-strong); border-radius: var(--radius-card); background-color: color-mix(in srgb, var(--surface) 55%, transparent); }

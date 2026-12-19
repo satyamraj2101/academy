@@ -259,7 +259,7 @@ export default function CheckoutPage() {
           <ArrowLeft className="w-4 h-4" /> Back to the course
         </button>
         
-        <div className="grid md:grid-cols-2 gap-8 md:gap-12">
+        <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-2 gap-8 md:gap-12">
           
           {/* Order summary */}
           <div>

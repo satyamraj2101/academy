@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { LearnerRail } from './LearnerRail';
 import { Award, BookOpen, GraduationCap, Settings, Trophy, Users, Wallet } from 'lucide-react';
 
 export type LearnerSection = 'courses' | 'certificates' | 'leaderboard' | 'peer-reviews' | 'wallet' | 'settings';
@@ -22,10 +23,10 @@ const GROUPS: { title: string; items: { id: LearnerSection | 'browse'; label: st
 
 /**
  * The frame every signed-in learner page shares: the same top offset, the same width, and the same navigation panel on the left
- * (a swipeable row of chips on smaller screens), so moving between My courses, Certificates, Leaderboard, Peer reviews, Wallet and
+ * (a swipeable row of chips on smaller screens), and from 1480px of frame a right-hand rail (LearnerRail), so moving between My courses, Certificates, Leaderboard, Peer reviews, Wallet and
  * Settings never shifts the page.
  */
-export function LearnerShell({ current, counts = {}, children }: { current: LearnerSection; counts?: Partial<Record<LearnerSection, number>>; children: ReactNode }) {
+export function LearnerShell({ current, counts = {}, railSkipLead = false, children }: { current: LearnerSection; counts?: Partial<Record<LearnerSection, number>>; railSkipLead?: boolean; children: ReactNode }) {
   const all = GROUPS.flatMap(g => g.items);
   // On a phone the chip row scrolls sideways: bring the current section's chip into view.
   const chipsRef = useRef<HTMLElement>(null);
@@ -35,43 +36,47 @@ export function LearnerShell({ current, counts = {}, children }: { current: Lear
   }, [current]);
   return (
     <div className="min-h-screen pb-16 pt-[84px] md:pt-[100px]">
-      <div className="page-frame lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-8 xl:gap-10">
-        <aside className="hidden lg:block">
-          <nav aria-label="My learning" className="glass sticky top-[96px] flex max-h-[calc(100dvh-7.5rem)] flex-col gap-5 overflow-y-auto rounded-card p-3">
-            {GROUPS.map(g => (
-              <div key={g.title}>
-                <p className="px-3 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">{g.title}</p>
-                <ul className="space-y-0.5">
-                  {g.items.map(it => {
-                    const on = it.id === current, Icon = it.icon, n = it.id !== 'browse' ? counts[it.id] : undefined;
-                    return (
-                      <li key={it.id}>
-                        <Link to={it.to} aria-current={on ? 'page' : undefined} className={`learner-nav-item ${on ? 'learner-nav-item--on' : ''}`}>
-                          <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} aria-hidden="true" />
-                          <span className="flex-1 truncate">{it.label}</span>
-                          {!!n && <span className="tabular rounded-full bg-slate-500/10 px-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">{n}</span>}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </aside>
+      <div className="page-frame learner-shell">
+        <div className="learner-grid">
+          <aside className="learner-side">
+            <nav aria-label="My learning" className="learner-nav glass rounded-card p-2.5">
+              {GROUPS.map(g => (
+                <div key={g.title} className="learner-nav-group">
+                  <p className="learner-nav-title">{g.title}</p>
+                  <ul>
+                    {g.items.map(it => {
+                      const on = it.id === current, Icon = it.icon, n = it.id !== 'browse' ? counts[it.id] : undefined;
+                      return (
+                        <li key={it.id}>
+                          <Link to={it.to} aria-current={on ? 'page' : undefined} className={`learner-nav-item ${on ? 'learner-nav-item--on' : ''}`}>
+                            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                            <span className="flex-1 truncate">{it.label}</span>
+                            {!!n && <span className="tabular text-xs text-slate-600 dark:text-slate-300">{n}</span>}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+          </aside>
 
-        <div className="min-w-0">
-          <nav ref={chipsRef} aria-label="My learning sections" className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 hide-scrollbar sm:-mx-6 sm:px-6 lg:hidden">
-            {all.filter(it => it.id !== 'browse').map(it => {
-              const on = it.id === current, Icon = it.icon;
-              return (
-                <Link key={it.id} to={it.to} aria-current={on ? 'page' : undefined} className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full px-3.5 text-sm transition-colors ${on ? 'bg-primary font-medium text-on-primary' : 'glass-chip text-body hover:text-ink'}`}>
-                  <Icon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />{it.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="page-in">{children}</div>
+          <div className="learner-main min-w-0">
+            <nav ref={chipsRef} aria-label="My learning sections" className="learner-chips -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 hide-scrollbar sm:-mx-6 sm:px-6">
+              {all.filter(it => it.id !== 'browse').map(it => {
+                const on = it.id === current, Icon = it.icon;
+                return (
+                  <Link key={it.id} to={it.to} aria-current={on ? 'page' : undefined} className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full px-3.5 text-sm transition-colors ${on ? 'bg-primary font-medium text-on-primary' : 'glass-chip text-body hover:text-ink'}`}>
+                    <Icon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />{it.label}
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="page-in">{children}</div>
+          </div>
+
+          <div className="learner-rail-col"><LearnerRail skipLead={railSkipLead} /></div>
         </div>
       </div>
     </div>
