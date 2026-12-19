@@ -104,12 +104,12 @@ export function DashboardComponent() {
     { label: 'In progress', value: formatNumber(inProgress.length), icon: PlayCircle, tint: 'bg-sky-500/10 text-sky-600 dark:text-sky-300' },
     { label: 'Not started', value: formatNumber(notStarted.length), icon: BookOpen, tint: 'bg-slate-500/10 text-slate-600 dark:text-slate-300' },
     { label: 'Completed', value: formatNumber(completed.length), icon: GraduationCap, tint: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300' },
-    { label: 'Points', value: formatNumber(game?.points), icon: Trophy, tint: 'bg-violet-500/10 text-violet-600 dark:text-violet-300' },
-    { label: 'Day streak', value: formatNumber(game?.currentStreak), icon: Flame, tint: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' },
+    { label: 'Points', value: formatNumber(game?.points), icon: Trophy, tint: 'bg-violet-500/10 text-violet-600 dark:text-violet-300', dup: true },
+    { label: 'Day streak', value: formatNumber(game?.currentStreak), icon: Flame, tint: 'bg-amber-500/10 text-amber-600 dark:text-amber-300', dup: true },
   ];
 
   return (
-    <LearnerShell current={activeTab} counts={{ courses: enrollments.length, certificates: certificates.length }}>
+    <LearnerShell current={activeTab} railSkipLead={activeTab === 'courses'} counts={{ courses: enrollments.length, certificates: certificates.length }}>
       <Helmet>
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
@@ -128,7 +128,7 @@ export function DashboardComponent() {
                       <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{user?.fullName ? `Welcome back, ${user.fullName.trim().split(/\s+/)[0]}` : 'Welcome back'}</h1>
                       <p className="mt-1 text-sm text-slate-500">{upNext ? `${upNext.lessons_total - upNext.lessons_done} ${upNext.lessons_total - upNext.lessons_done === 1 ? 'lesson' : 'lessons'} left in ${upNext.title}` : enrollments.length > 0 ? 'Every course you started is complete.' : 'Pick a course to get started.'}</p>
                     </div>
-                    <div className="flex items-center gap-2 max-sm:hidden"><Link to="/practice" className={secondaryBtn}><PenLine className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Practice simulator</Link><Link to="/courses" className={`${secondaryBtn} lg:hidden`}>Browse courses</Link></div>
+                    <div className="flex items-center gap-2 max-sm:hidden"><Link to="/practice" className={`${secondaryBtn} rail-dup`}><PenLine className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Practice simulator</Link><Link to="/courses" className={`${secondaryBtn} lg:hidden`}>Browse courses</Link></div>
                   </div>
 
                   {/* The moment: where to carry on, on deep navy glass, with the course's progress ring beside it */}
@@ -177,11 +177,11 @@ export function DashboardComponent() {
                   </section>
 
                   {/* Five numbers, each a small frosted tile */}
-                  <ul aria-label="Your numbers" tabIndex={0} className="focus-visible:outline-offset-4 -mx-4 mt-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 hide-scrollbar sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
+                  <ul aria-label="Your numbers" tabIndex={0} className="stats-row focus-visible:outline-offset-4 -mx-4 mt-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 hide-scrollbar sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
                     {stats.map(st => {
                       const Icon = st.icon;
                       return (
-                        <li key={st.label} className="glass flex min-w-[8.75rem] shrink-0 snap-start items-center gap-3 rounded-card px-3.5 py-3 sm:min-w-0 sm:px-3 xl:px-4">
+                        <li key={st.label} className={`glass flex min-w-[8.75rem] shrink-0 snap-start items-center gap-3 rounded-card px-3.5 py-3 sm:min-w-0 sm:px-3 xl:px-4 ${(st as any).dup ? 'rail-dup' : ''}`}>
                           <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-control max-xl:sm:hidden ${st.tint}`}><Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" /></span>
                           <div className="min-w-0">
                             <p className="truncate text-xs text-slate-500">{st.label}</p>
@@ -207,7 +207,7 @@ export function DashboardComponent() {
                       {([['In progress', inProgress], ['Not started', notStarted], ['Completed', completed]] as const).filter(([, list]) => list.length > 0).map(([title, list]) => (
                         <section key={title} aria-label={title}>
                           <h3 className="mb-3 text-sm font-medium text-slate-900 dark:text-white">{title} <span className="tabular font-normal text-slate-500">({list.length})</span></h3>
-                          <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                          <ul className="grid grid-cols-1 gap-5 sm:grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))]">
                             {list.map((enr: any) => (
                               <li key={enr.enrollment_id} className="glass glass-hover group flex overflow-hidden rounded-card max-sm:flex-row sm:flex-col">
                                 <div className="relative overflow-hidden bg-surface-2 max-sm:w-24 max-sm:shrink-0 sm:m-1.5 sm:aspect-[16/9] sm:rounded-[0.75rem]"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} />
@@ -235,7 +235,7 @@ export function DashboardComponent() {
                       ))}
                     </div>
                   ) : (
-                    <div className={`${card} px-6 py-14 text-center`}>
+                    <div className="empty-state px-6 py-14 text-center">
                       <p className="font-medium text-slate-900 dark:text-white">No courses yet</p>
                       <p className="mt-1 text-sm text-slate-500">Courses you enroll in appear here with your progress.</p>
                       <Link to="/courses" className={`${secondaryBtn} mt-5`}>Browse courses</Link>
@@ -283,7 +283,7 @@ export function DashboardComponent() {
                       })}
                     </ul>
                   ) : (
-                    <div className={`${card} px-6 py-14 text-center`}>
+                    <div className="empty-state px-6 py-14 text-center">
                       <p className="font-medium text-slate-900 dark:text-white">No certificates yet</p>
                       <p className="mt-1 text-sm text-slate-500">Finish every lesson of a course that offers a certificate and it appears here.</p>
                       <button onClick={() => navigate('/certifications')} className={`${secondaryBtn} mt-5`}>About certificates</button>
