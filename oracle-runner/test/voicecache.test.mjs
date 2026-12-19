@@ -46,3 +46,9 @@ test('a finished video is kept before publishing and the publish is tried again 
   const f = readFileSync(new URL('../cloud/finished_video.py', import.meta.url), 'utf8');
   assert.match(f, /RETRY_DELAYS = \(15, 45, 120\)/);
 });
+
+test('the other-language voice also takes the cheapest GPU first and does not idle for a minute', () => {
+  const t = readFileSync(new URL('../cloud/studio_tts_lang.py', import.meta.url), 'utf8');
+  assert.match(t, /gpu=\["T4", "L4", "A10G"\], timeout=2400, volumes=\{"\/cache": cache\}, scaledown_window=10\)\r?\ndef speak_lang/);
+  assert.match(t, /chatterbox-tts==0\.1\.7/, 'the pinned model version is unchanged');
+});

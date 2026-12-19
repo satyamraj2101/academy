@@ -44,7 +44,8 @@ def _speech_seconds(wav, sr: int) -> float:
     return (int(idx[-1]) - int(idx[0])) / sr
 
 
-@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=2400, volumes={"/cache": cache})
+# Cheapest GPU first (USD a spoken line: T4 0.0014, A10G 0.0018 to 0.0022, L4 0.0022; docs/render-cost.md) and a 10 s idle wait (the default is 60 s, paid by the one container of a language render).
+@app.function(image=image, gpu=["T4", "L4", "A10G"], timeout=2400, volumes={"/cache": cache}, scaledown_window=10)
 def speak_lang(items: list, language_id: str) -> list:
     import torch
     import torchaudio
