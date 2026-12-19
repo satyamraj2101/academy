@@ -53,3 +53,22 @@ No horizontal overflow was found at any of the four widths on any page.
 - Contrast, measured on the real rendered desk with the page content hidden (`scripts/ui-contrast.mjs`, content column): muted text #4f5f77 is 5.1:1 in light mode; in dark mode muted #A3B1C6 is at least 7.4:1 and subtle #8D9CB4 at least 5.8:1. Body text is 6.4:1 or better.
 - Keyboard order on the dashboard at 1920 (`scripts/ui-a11y.mjs`): site bar, sidebar, content, rail. Every focused element in the first 45 tab stops shows a ring, in light and dark.
 - Not verified: the real dev site (behind login). All screens use made-up data from `scripts/ui-mock-api.mjs`.
+
+## Combined design (supersedes #72 and #74)
+
+Two threads fixed the same problem. This branch (`claude/student-ui-combined`, from latest `main` plus #72 plus the `claude/project-thread-xrdh81` commits) keeps one system.
+
+| Kept from the SpotCLM thread (#74) | Kept from the layout thread (#72) |
+|---|---|
+| Clean white light theme, solid white panels with a hairline | Sticky 248px sidebar at the frame edge |
+| Pale SpotCLM band under the site bar with the contract-motif texture (`public/textures/*.svg`) | 320px right rail with real learner data, container-query columns |
+| Navy footer, bolder h1 and h2 on the white page | Fluid frame (already in main via #65), 5-per-row grids at 1920 |
+| Dark-mode blue lights and the motif repeat | Backdrop as scrolling layers, not fixed (no repaint on scroll, no phone jank) |
+| More opaque glass panels (80% and 72%) so texture never competes with text | Soft navy side edges, one card radius, dashed empty states, ruled navy bands |
+| | Checkout overflow fix, measured contrast, focus and keyboard-order checks |
+
+Rules that fought, and the choice: both defined `body.academy-ui` background layers. #74's `background-attachment: fixed` lights and fixed `::after` texture were replaced by absolute layers on `::before` and `::after` (same look, scrolls with the page). #72's full-height ruled lines and navy wash were dropped in light mode (the white page plus band is cleaner, two textures would be busy) and the ruled lines stay only on the navy bands. One set of tokens: #72's darker muted text (`#4f5f77`) is kept because the band is tinted.
+
+Contrast measured on the rendered backdrop (`scripts/ui-contrast.mjs`, content column, 390 to 2560): light muted 4.8:1 or better, body 7.6:1 or better; dark muted 5.6:1 or better, subtle 4.75:1 or better. Dark lights were softened once to get there. Keyboard order and focus rings re-checked (`scripts/ui-a11y.mjs`): site bar, sidebar, content, rail, a ring on every stop.
+
+Screens: `docs/screens/aditya/` is #74's branch as it was, `docs/screens/after-72/` is #72, `docs/screens/after/` is the combined design.
