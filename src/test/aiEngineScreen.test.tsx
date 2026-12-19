@@ -113,7 +113,7 @@ describe('AI engine console', () => {
     fireEvent.change(await screen.findByLabelText('Plan a batch'), { target: { value: '40' } });
     expect(screen.getByText(/Scripts: about 1,000 requests, 2 days \(it crosses 1 daily limit reset; the queue waits at each limit and carries on by itself\)\./)).toBeInTheDocument();      // 40 lessons at 38 a day
     expect(screen.getByText(/Videos: about 3 hours\./)).toBeInTheDocument();
-    expect(screen.getByText(/Modal credit: about \$24\.80\./)).toBeInTheDocument();
+    expect(screen.getByText(/Modal credit: about \$37\.60\./)).toBeInTheDocument();
     // a whole course of 78 lessons: the multi-day time and the number of requests are shown
     fireEvent.change(screen.getByLabelText('Plan a batch'), { target: { value: '78' } });
     expect(screen.getByText(/Scripts: about 1,950 requests, 3 days \(it crosses 2 daily limit resets;/)).toBeInTheDocument();

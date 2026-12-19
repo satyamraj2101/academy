@@ -58,7 +58,7 @@ describe('work and credit per workspace', () => {
     const s = workspaceStats('satyamraj620', jobs, now);
     expect(s.rendering).toBe(1); expect(s.running[0]).toMatchObject({ jobId: 'r1', lesson: 'Indemnity' });
     expect(s.videosThisMonth).toBe(3);                       // two done this month plus the one running
-    expect(s.creditUsedUsd).toBeCloseTo(1.86, 2);
+    expect(s.creditUsedUsd).toBeCloseTo(2.82, 2);
     expect(s.gpusInUse).toBeGreaterThan(0);
     expect(s.lastJob).toMatchObject({ status: 'failed', error: 'No frames', lesson: 'Risk' });
     expect(workspaceStats('adiroy12266', jobs, now).videosThisMonth).toBe(1);
