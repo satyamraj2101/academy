@@ -581,13 +581,13 @@ body {
 .hide-scrollbar { scrollbar-width: none; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 .page-frame { width: 100%; margin-inline: auto; max-width: 1320px; padding-inline: 1rem; }
-/* Wide screens get a wider frame, so a 1920px monitor is filled instead of leaving two empty bands. */
-@media (min-width: 1680px) { .page-frame { max-width: 1560px; } }
+/* Wide screens get a wider frame, so a 1920px monitor is filled instead of leaving two empty bands: on 1920px the frame is 1780px with 40px gutters inside it, about 1700px of content (it was 1560px with 56px gutters, about 1450px). Beyond 1780px it stays centred so lines never get too long. */
+@media (min-width: 1680px) { .page-frame { max-width: 1780px; } }
 /* The lesson player keeps the wide frame so the outline and the reading column both fit. */
 .page-frame.page-frame--wide { max-width: 1840px; }
 @media (min-width: 640px) { .page-frame { padding-inline: 1.5rem; } }
 @media (min-width: 1024px) { .page-frame { padding-inline: 2.5rem; } }
-@media (min-width: 1536px) { .page-frame { padding-inline: 3.5rem; } }
+@media (min-width: 1536px) { .page-frame { padding-inline: 2.5rem; } }
 
 /* Student view headings are Inter with tight tracking. Body copy stays in Inter, and the
    lesson reader keeps its own type. */

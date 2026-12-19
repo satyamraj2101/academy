@@ -46,7 +46,7 @@ export function PreviewLessonComponent() {
     </div>
   );
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10 grid lg:grid-cols-[1fr_20rem] gap-8">
+    <div className="page-frame py-10 grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-8">
       <Helmet><title>{`${lesson.title} (free preview) | ${course.title}`}</title><meta name="robots" content="noindex" /></Helmet>
       <article className="space-y-6 min-w-0">
         <header>
