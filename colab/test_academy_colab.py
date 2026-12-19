@@ -52,7 +52,7 @@ class VoiceCode(unittest.TestCase):
         self.assertTrue(callable(tts.speak))
         self.assertEqual(tts.speak.__name__, "speak")
         self.assertFalse(hasattr(tts.speak, "remote"))      # the real function, not a Modal handle
-        self.assertAlmostEqual(tts.TARGET_CPS, 19.5)
+        self.assertAlmostEqual(tts.TARGET_CPS, 18.0)
         self.assertIs(sys.modules.get("modal"), before)       # the stand-in is not left behind
 
 

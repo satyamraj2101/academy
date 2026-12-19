@@ -3,7 +3,7 @@
 //   - the lesson card, as vector graphics placed exactly on the screen, with items appearing at the words that trigger them
 //   - Soomy (pose pictures, a face that moves with his voice), Indoo (with her bubble) beside the card
 import { Resvg } from '@resvg/resvg-js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderCard, IDLE_CARD } from './cards.mjs';
@@ -38,7 +38,10 @@ export class Stage {
     this.m0 = W / man.plate.w; this.m1 = WIN.w / this.qw;
     this.tx1 = WIN.x - this.q.x0 * this.m1; this.ty1 = WIN.y - this.q.y0 * this.m1;
     const f = (n) => readFileSync(join(DIR, n));
-    if (VROOM) { this.plateW = this.plateE = uri(png(roomSvg(), man.plate.w)); }
+    // the room with its lights on (the wide shot) and dimmed for the lesson (the camera fades from one to the other as it moves in)
+    // The 3D studio (rendered by studio3d/studio.py) when its pictures are there, else the same room drawn in vector.
+    if (VROOM && existsSync(join(DIR, 'room_lit.png')) && existsSync(join(DIR, 'room_dim.png'))) { this.plateW = uri(f('room_lit.png')); this.plateE = uri(f('room_dim.png')); }
+    else if (VROOM) { this.plateW = uri(png(roomSvg({ lit: 1 }), man.plate.w)); this.plateE = uri(png(roomSvg({ lit: 0 }), man.plate.w)); }
     else { this.plateW = uri(f('plate_with.png')); this.plateE = uri(f('plate_empty.png')); }
     this.sprites = { point: uri(f('sprite_soomy_point.png')), rest: uri(f('sprite_soomy_rest.png')), wave: uri(f('sprite_soomy_wave.png')), indoo: uri(f('sprite_indoo.png')) };
     // the room, softly out of focus: made once, then the teaching background is just this picture moved and darkened
@@ -79,12 +82,13 @@ export class Stage {
     const txR = (W - this.man.plate.w * mR) / 2, tyR = (H - this.man.plate.h * mR) / 2;
     const tx = txR + (this.tx1 - txR) * wgt, ty = tyR + (this.ty1 - tyR) * wgt;
     const swap = ease(seg(u, 0.1, 0.7)), blur = ease(seg(u, 0.4, 1));
+    const lightsOn = ease(seg(t, (tl.opening || 0) + 0.2, (tl.opening || 0) + 1.2));      // the room's lights come on as the welcome screen fades away
     const P = this.man.plate;
     let bg;
     if (u >= 0.999) bg = `<image href="${this.teachBg}" width="${W}" height="${H}"/>`;
     else bg = `<rect width="${W}" height="${H}" fill="#050F2B"/><g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${m.toFixed(5)})">
-      <image href="${this.plateW}" width="${P.w}" height="${P.h}" opacity="${(1 - swap).toFixed(3)}"/>
-      <image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(swap * (1 - blur)).toFixed(3)}"/>
+      ${VROOM ? `<image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(1 - blur).toFixed(3)}"/><image href="${this.plateW}" width="${P.w}" height="${P.h}" opacity="${(lightsOn * (1 - swap)).toFixed(3)}"/>`
+        : `<image href="${this.plateW}" width="${P.w}" height="${P.h}" opacity="${(1 - swap).toFixed(3)}"/><image href="${this.plateE}" width="${P.w}" height="${P.h}" opacity="${(swap * (1 - blur)).toFixed(3)}"/>`}
       <image href="${this.plateBlur}" width="${P.w}" height="${P.h}" opacity="${(swap * blur).toFixed(3)}"/>
       ${this.plateFaceM && swap < 0.999 ? `<g opacity="${(1 - swap).toFixed(3)}"><g transform="matrix(${this.plateFaceM.map(v => v.toFixed(4)).join(' ')})"><rect x="0" y="0" width="560" height="320" rx="14" fill="#07163A"/><polyline points="${this.wavePoints(t, this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0)}" fill="none" stroke="#5BC8F5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></g>` : ''}</g>
       <rect width="${W}" height="${H}" fill="#050F2B" opacity="${((VROOM ? 0.06 : 0.34) * seg(u, 0.3, 1)).toFixed(3)}"/>`;
