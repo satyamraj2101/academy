@@ -719,13 +719,43 @@ html.dark .academy-ui footer.z-10 { background-color: rgb(7 15 34 / 0.55) !impor
 .academy-ui .on-navy { --ink: #ffffff; --body: rgb(255 255 255 / 0.82); --muted: rgb(255 255 255 / 0.66); --subtle: rgb(255 255 255 / 0.6); --link: #7dd3fc; --line: rgb(255 255 255 / 0.16); --line-strong: rgb(255 255 255 / 0.3); --surface-2: rgb(255 255 255 / 0.08); }
 .academy-ui .on-navy :is(.text-slate-900, .text-slate-700) { color: #fff; }
 
-/* Learner navigation panel (LearnerShell) */
-.academy-ui .learner-nav-item { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; color: var(--muted); transition: color 150ms, background-color 150ms, box-shadow 150ms; }
+/* ── Learner shell (LearnerShell): sidebar, content, and a right rail where the frame is wide enough ───────────────────────────────
+   The shell is a size container, so the columns follow the room the frame really has, not the window: the sidebar appears from 940px
+   of frame (about a 990px window), the rail from 1480px (about 1560px). Sidebar and rail are sticky and scroll on their own if the
+   window is short. Content always takes what is left. */
+.academy-ui .learner-shell { container: learner / inline-size; }
+.academy-ui .learner-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+.academy-ui .learner-side, .academy-ui .learner-rail-col { display: none; }
+@container learner (min-width: 940px) {
+  .academy-ui .learner-grid { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .academy-ui .learner-side { display: block; }
+  .academy-ui .learner-chips { display: none; }
+}
+@container learner (min-width: 1480px) {
+  .academy-ui .learner-grid { grid-template-columns: 15.5rem minmax(0, 1fr) 20rem; }
+  .academy-ui .learner-rail-col { display: block; }
+  .academy-ui .learner-grid .rail-dup { display: none; }
+  .academy-ui .learner-grid .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.academy-ui .learner-side { position: sticky; top: 6rem; max-height: calc(100dvh - 7.5rem); overflow-y: auto; scrollbar-width: thin; padding: 0.5rem; margin: -0.5rem; }
+/* The rail follows the page only on windows tall enough to show all of it; on a short window it scrolls with the page rather than hiding its last card. */
+@media (min-height: 880px) { .academy-ui .learner-rail-col { position: sticky; top: 6rem; } }
+.academy-ui .learner-nav-group + .learner-nav-group { margin-top: 1.25rem; }
+.academy-ui .learner-nav-title { padding: 0 0.75rem 0.375rem; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+.academy-ui .learner-nav ul { display: grid; gap: 2px; }
+.academy-ui .learner-nav-item { display: flex; align-items: center; gap: 0.625rem; min-height: 2.25rem; padding: 0 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; color: var(--muted); transition: color 150ms, background-color 150ms, box-shadow 150ms; }
 .academy-ui .learner-nav-item:hover { color: var(--ink); background: rgb(10 37 92 / 0.05); }
 html.dark .academy-ui .learner-nav-item:hover { background: rgb(255 255 255 / 0.06); }
 .academy-ui .learner-nav-item--on { position: relative; color: var(--ink); font-weight: 500; background: var(--glass-bg-strong); box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 2px rgb(10 37 92 / 0.06); }
-.academy-ui .learner-nav-item--on::before { content: ""; position: absolute; left: -0.5rem; top: 0.55rem; bottom: 0.55rem; width: 3px; border-radius: 0 3px 3px 0; background: var(--sky); }
+.academy-ui .learner-nav-item--on::before { content: ""; position: absolute; left: -0.625rem; top: 0.5rem; bottom: 0.5rem; width: 3px; border-radius: 0 3px 3px 0; background: var(--sky); }
 html.dark .academy-ui .learner-nav-item--on { background: rgb(255 255 255 / 0.08); }
+.academy-ui .learner-nav-item:focus-visible, .academy-ui .rail-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The rail's cards: one step quieter than the page's hero, a hairline and the glass fill, nothing brighter than the content beside it. */
+.academy-ui .rail-card { padding: 1rem 1.125rem; border-radius: var(--radius-card); background-color: var(--glass-bg); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.academy-ui .rail-h { font-size: 0.8125rem; font-weight: 600; color: var(--ink); letter-spacing: 0; }
+.academy-ui .rail-link { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2rem; border-radius: 0.5rem; font-size: 0.8125rem; font-weight: 500; color: var(--link); transition: color 150ms; }
+.academy-ui .rail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Smooth feel: each page eases in when it opens, and anchors scroll smoothly. Reduced-motion users get neither (rule above). */
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
