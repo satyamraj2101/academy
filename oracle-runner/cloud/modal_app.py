@@ -79,6 +79,7 @@ image = (
     .add_local_file(RUNNER / "cloud" / "cache_prune.py", "/root/cache_prune.py", copy=True)
     .add_local_file(RUNNER / "cloud" / "render_plan.py", "/root/render_plan.py", copy=True)
     .add_local_file(RUNNER / "cloud" / "voice_cache.py", "/root/voice_cache.py", copy=True)
+    .add_local_file(RUNNER / "cloud" / "finished_video.py", "/root/finished_video.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
     .env({"ACADEMY_MODAL_ACCOUNT": _account_name(), "DEPLOY_SHA": _deploy_sha(), "DEPLOYED_AT": _deployed_at()})  # last, so the heavy layers above stay cached
@@ -91,6 +92,9 @@ scene_cache = modal.Volume.from_name("academy-scene-cache", create_if_missing=Tr
 # render of the same script speaks only the lines that are new. Only the coordinator (the function that runs a render) touches it, never the GPU function.
 VOICE_CACHE_DIR = "/voice-lines"
 voice_lines = modal.Volume.from_name("academy-voice-lines", create_if_missing=True)
+# A finished video is copied here (under its job id) before it is published, so a failed publish never means a new render (see finished_video.py). It lives on the "academy-work" volume.
+FINISHED_DIR = "/work/finished"
+finished_vol = work
 app = modal.App("academy-video", image=image, secrets=[modal.Secret.from_name("academy-cloud"), modal.Secret.from_name("academy-llm")])
 
 
@@ -211,7 +215,7 @@ def build_from_script(lesson_id: str, script_text: str, info: dict, publish: boo
     return _build_from_script(script_text, lesson_id, publish, replace_video_id, info)
 
 
-@app.function(cpu=1, memory=4096, timeout=3 * 3600, max_containers=2, volumes={VOICE_CACHE_DIR: voice_lines})
+@app.function(cpu=1, memory=4096, timeout=3 * 3600, max_containers=2, volumes={VOICE_CACHE_DIR: voice_lines, "/work": work})
 def build_stage_from_script(lesson_id: str, script_text: str, info: dict, replace_video_id: str = "") -> dict:
     """The stage engine's pictures, voice, frames, join and publish for a script that is already written and checked (no AI call here).
     Used to build a video from a script that was reviewed first (see cloud/build_stage_local.py)."""
@@ -264,11 +268,12 @@ def render_stage_frames(timeline_json: str, start: int, end: int) -> tuple:
         return f.read(), round(time.time() - t0, 1)
 
 
-def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None, use_voice_cache: bool = True) -> dict:
+def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None, use_voice_cache: bool = True, job_id: str = "") -> dict:
     """The new engine, after the AI step: speak every line on a GPU, draw the frames across many workers, join, and publish."""
     import math
     import time
 
+    import finished_video
     import render_plan
     import voice_cache
 
@@ -283,6 +288,44 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     script_file, out = os.path.join(work, "in.json"), os.path.join(work, "out")
     with open(script_file, "w") as f:
         f.write(script_text)
+    kept_root = FINISHED_DIR if os.path.isdir(os.path.dirname(FINISHED_DIR)) else None   # None where the volume is not mounted
+    fkey = finished_video.video_key(os.environ.get("DEPLOY_SHA", ""), lesson_id, script_text)
+    fjob = job_id or f"{lesson_id[:8]}-{fkey[:8]}"
+
+    def publish_finished() -> dict:
+        """Publishes the finished video in `out`; a failure is tried again (three times, with a pause) and then reported WITH the video kept, never discarded."""
+        def once():
+            return json.loads(_node(["src/stage/publish.mjs", out, lesson_id, *([replace_video_id] if replace_video_id else [])]).strip().splitlines()[-1])
+        try:
+            pub_ = finished_video.publish_with_retry(once)
+        except Exception as e:
+            kept_note = " The finished video was kept: trying this job again publishes it without rendering again." if kept_root else ""
+            raise RuntimeError(f"{_reason(e)}{kept_note}")
+        if kept_root:
+            finished_video.forget(kept_root, fjob)
+            try:
+                finished_vol.commit()
+            except Exception:
+                pass
+        return pub_
+
+    if kept_root:
+        try:
+            finished_vol.reload()
+        except Exception:
+            pass
+        old = finished_video.find(kept_root, fkey)
+        if old:       # an earlier try of this same script on this same code drew everything and then could not publish: publish that video, draw nothing
+            print(f"a finished video of this script was kept ({os.path.basename(old)}): publishing it without rendering again")
+            finished_video.restore(old, out)
+            step("Publishing")
+            with open(os.path.join(out, "timeline.json")) as f:
+                tl_done = json.load(f)
+            pub = publish_finished()
+            return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage",
+                    "reused_finished_video": os.path.basename(old), "video_seconds": round(tl_done["duration"], 1), "timings": {"Total": round(time.time() - t_start, 1)},
+                    "voice_gpus": 0, "frame_workers": 0, "voice_batches": [], "voice_lines": {"cached": 0, "spoken": 0, "stored": 0}, "spoken_lines": 0, "rendered_items": 0, "drawn_again": 0,
+                    "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId"), **({"warning": pub["warning"]} if pub.get("warning") else {})}}
     plan = json.loads(_node(["src/stage/steps.mjs", "plan", script_file, out]).strip().splitlines()[-1])
     step("Making the pictures")
     try:
@@ -350,8 +393,15 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
         f.write("\n".join(listing))
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", os.path.join(out, "segments.txt"), "-i", os.path.join(out, "master.wav"),
                     "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", os.path.join(out, "video.mp4")], check=True)
+    if kept_root:       # keep the finished video before the publish step: whatever happens next, the work is not lost
+        if finished_video.keep(kept_root, fjob, fkey, out, lesson_id):
+            try:
+                finished_video.prune(kept_root)
+                finished_vol.commit()
+            except Exception:
+                pass
     step("Publishing")
-    pub = json.loads(_node(["src/stage/publish.mjs", out, lesson_id, *([replace_video_id] if replace_video_id else [])]).strip().splitlines()[-1])
+    pub = publish_finished()
     t_end = time.time()
     timings = {"Planning": round((marks[0][1] if marks else t_end) - t_start, 1)}
     for i, (text, t0) in enumerate(marks):
@@ -360,7 +410,7 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges), "voice_batches": voice_batches, "voice_lines": voice_stats,
             "frame_seconds": {"min": seg_seconds[0], "median": seg_seconds[len(seg_seconds) // 2], "max": seg_seconds[-1]} if seg_seconds else None,
             "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
-            "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
+            "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId"), **({"warning": pub["warning"]} if pub.get("warning") else {})}}
 
 
 def _reason(e: Exception) -> str:
@@ -446,7 +496,7 @@ def _run_video_edit(job: dict) -> dict:
             info = json.loads(_node(["src/cloud/video-edit.mjs", "render-script", job_file, script_file]).strip().splitlines()[-1])
             step("Rendering the scenes")
             with open(script_file) as f:
-                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step, p.get("voiceCache") is not False)
+                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step, p.get("voiceCache") is not False, jid)
             vid = (summary.get("published") or {}).get("videoId") or ""
             _node(["src/cloud/video-edit.mjs", "draft-done", p["draftId"], vid])
             with open(result_file, "w") as f:
@@ -460,7 +510,7 @@ def _run_video_edit(job: dict) -> dict:
         step("Rendering the scenes")
         with open(script_file) as f:
             if engine == "stage":
-                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step, p.get("voiceCache") is not False)
+                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step, p.get("voiceCache") is not False, jid)
             else:
                 summary = _build_from_script(f.read(), p["lessonId"], True, p.get("videoId") or "", info)
         with open(result_file, "w") as f:
@@ -500,7 +550,7 @@ def _claimable_types() -> list:
     return types
 
 
-@app.function(cpu=1, memory=2048, timeout=3600, max_containers=2, volumes={VOICE_CACHE_DIR: voice_lines})
+@app.function(cpu=1, memory=2048, timeout=3600, max_containers=2, volumes={VOICE_CACHE_DIR: voice_lines, "/work": work})
 def drain_video_jobs() -> str:
     """Works through the queued lesson-video edit jobs one after another, then stops (so nothing sits idle and costs credit)."""
     out = []
