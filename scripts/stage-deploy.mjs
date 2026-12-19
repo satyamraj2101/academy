@@ -38,7 +38,6 @@ if (problems.length) {
 
 // 2. Front end, built for this target.
 run('npx', ['vite', 'build'], { APP_TARGET: target });
-run('node', ['scripts/prerender.mjs'], { APP_TARGET: target });
 
 // 3. Stage the folder.
 fs.rmSync(out, { recursive: true, force: true });

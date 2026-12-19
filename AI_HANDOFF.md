@@ -11,7 +11,7 @@
 - **Build Tool:** Vite (configured in `vite.config.ts`)
 - **Styling:** Tailwind CSS v4 + native CSS variables (`index.css`). Heavy use of glassmorphism, dynamic gradients, and custom keyframe animations.
 - **Icons & Animations:** `lucide-react` for icons, `framer-motion` (motion) for complex UI transitions.
-- **SEO & Routing:** `react-helmet-async` for managing meta tags dynamically per route. Custom SSG/pre-rendering script (`scripts/prerender.mjs`) is used to generate static HTML for SEO indexing.
+- **SEO & Routing:** `react-helmet-async` for managing meta tags dynamically per route. `src/components/Seo.tsx` sets canonical, robots and share tags per route; `functions/robots.txt.ts`, `sitemap.xml.ts` and `llms.txt.ts` are built from published courses.
 
 ### Backend & Cloudflare Infrastructure
 - **Hosting:** Cloudflare Pages (Direct Upload, detached from GitHub auto-deployments).
@@ -55,7 +55,7 @@ The deployment pipeline is strictly manual via Wrangler CLI to enforce human int
 │   ├── api/
 │   │   └── submit.ts          # Endpoint handling form submissions (KV storage + Resend email)
 ├── scripts/
-│   └── prerender.mjs          # Custom script to build static HTML for SEO
+│   └── render-og.mjs          # Renders the social share card (public/og-image.png)
 ├── dist/                      # Compiled build output
 ├── wrangler.toml              # Cloudflare Pages & KV configuration
 └── package.json               # Dependencies and custom deploy scripts

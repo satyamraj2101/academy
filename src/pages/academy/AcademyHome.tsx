@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../components/Seo';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { HapticButton, playPremiumHapticSound } from '../../components/HapticButton';
@@ -88,10 +88,7 @@ export function AcademyHomeComponent(_props: any) {
 
   return (
     <div className="w-full">
-      <Helmet>
-        <title>SpotCLM Academy | Understand contracts and the technology that runs them</title>
-        <meta name="description" content="Practical courses on contract lifecycle management (CLM) for legal, procurement and operations teams: video lessons, quizzes, graded assignments and certificates anyone can verify." />
-      </Helmet>
+      <Seo title="SpotCLM Academy | Understand contracts and the technology that runs them" description="Practical courses on contract lifecycle management (CLM) for legal, procurement and operations teams: video lessons, quizzes, graded assignments and certificates anyone can verify." />
 
       {/* Hero: the promise on one side, the lifecycle orbit on the other */}
       <section className="w-full overflow-hidden border-b border-slate-200 bg-surface-50 pb-16 pt-[96px] dark:border-slate-800 dark:bg-surface-950 md:pt-[120px]">

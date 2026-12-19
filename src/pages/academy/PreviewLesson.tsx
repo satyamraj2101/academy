@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../components/Seo';
 import { Loader2 } from 'lucide-react';
 import { InteractiveVideoPlayer } from '../../components/video/InteractiveVideoPlayer';
 import { parseContent } from '../../lib/interactiveVideo';
@@ -47,7 +47,7 @@ export function PreviewLessonComponent() {
   );
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 grid lg:grid-cols-[1fr_20rem] gap-8">
-      <Helmet><title>{`${lesson.title} (free preview) | ${course.title}`}</title><meta name="robots" content="noindex" /></Helmet>
+      <Seo title={`${lesson.title} (free preview) | ${course.title}`} noindex />
       <article className="space-y-6 min-w-0">
         <header>
           <p className="text-sm text-indigo-700 dark:text-indigo-400 font-medium">Free preview</p>

@@ -116,7 +116,7 @@ migrations/0001 ... 0042            D1 schema, applied by hand on dev (section 8
 oracle-runner/                      AI course and video engine (section 6)
 mcp-server/                         MCP wrapper over the admin API
 course-content/course-01/           authored material and review notes for the first course
-scripts/                            dev.mjs (local launcher), prerender.mjs (SEO pages)
+scripts/                            dev.mjs (local launcher), render-og.mjs (share card image)
 ```
 
 Auth model in one paragraph: students log in with their own JWT (`ACADEMY_JWT_SECRET`, `verifyAcademyUser`). Admin endpoints require a Cloudflare Access login (`verifyAdminRequest`, permission `academy`), or a service API key (`sk_...`, table `service_api_keys`, role `service`) plus the Access service token headers for non-browser clients. The runner uses the second route.

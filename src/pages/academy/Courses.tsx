@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../components/Seo';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BottomCTA } from '../shared';
 import { CatalogBodySkeleton } from '../../components/skeletons';
@@ -224,10 +224,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
   return (
     <div className="min-h-screen">
-      <Helmet>
-        <title>Courses | SpotCLM Academy</title>
-        <meta name="description" content="Courses on contract lifecycle management, from contract basics to running CLM platforms like Ironclad, Icertis, Sirion and Leah." />
-      </Helmet>
+      <Seo title="Courses | SpotCLM Academy" description="Courses on contract lifecycle management, from contract basics to running CLM platforms like Ironclad, Icertis, Sirion and Leah." />
 
       <PageBand
         title="Courses"

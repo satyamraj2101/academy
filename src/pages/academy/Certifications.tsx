@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
 import { formatDate } from '../../lib/format';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../components/Seo';
 import { ACADEMY_CERTIFICATIONS } from '../../academy-data';
 import { Search, Loader2, Check, XCircle, BookOpen, FileCheck2, Award, ArrowRight, ShieldCheck, X, Linkedin, Download, CircleDashed } from 'lucide-react';
 import { CertificateSheet } from '../../components/CertificateSheet';
@@ -170,7 +170,7 @@ export function CertificationsComponent() {
 
   return (
     <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
-      <Helmet><title>Certifications | SpotCLM Academy</title></Helmet>
+      <Seo title="Certifications | SpotCLM Academy" description="What a SpotCLM Academy certificate proves, how to earn one, and a form to check that any certificate code is genuine." />
 
       <PageBand
         title="Certifications"
