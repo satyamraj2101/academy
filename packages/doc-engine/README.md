@@ -54,3 +54,12 @@ only, not in the menu). The school build does not include the engine yet.
   also narrow under the Academy's looser root `tsconfig`.
 - A blank document's file properties name the app as SpotCLM Academy.
 - `collab` keeps only its types.
+- `editor/src/styles.css`: every rule is now scoped under `.agmx-editor`. The
+  source had a bare `button {}` rule and generic classes such as `.grow`,
+  `.small` and `.row` that leaked onto the host page; in the Academy they made
+  the lab page's own Tailwind buttons invisible.
+- `editor/src/trackChanges.ts`: a run of typing or deleting by one person is
+  one tracked change, and changing your own pending insertion edits it rather
+  than striking it out. Before, each typed letter was its own change, and each
+  typed space also left a struck-out invisible character behind. Tests are in
+  `trackChanges.test.ts`.

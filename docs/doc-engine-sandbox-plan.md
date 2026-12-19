@@ -28,8 +28,13 @@ Each step needs the ones before it.
    editor change: a list of allowed controls, so the ribbon shows only what the
    exercise needs.
 3. **ISS-187 Redlining.** Review mode with tracked changes and comments,
-   attributed to the student. Engine support already exists; this is wiring
-   and the exercise brief.
+   attributed to the student. Tracked changes, accept and reject already work
+   in the embedded editor (browser-tested on 19 Dec). Comments do not: the
+   comment box and review rail live in the source project's own demo app
+   (`apps/studio/src/CommentsPane.tsx` plus its wiring in `App.tsx`), not in
+   the embeddable editor, so the "New comment" button does nothing here and
+   comments in an opened file are not shown. Port that rail into
+   `@agmx/editor` (or into the sandbox page) as part of this step.
 4. **ISS-188 Template tagging.** Tag mode with an exercise's own field list
    (fake fields such as Supplier name, Start date). The engine reads what the
    student tagged with `collectFieldBindings`.

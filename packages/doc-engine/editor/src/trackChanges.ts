@@ -147,12 +147,59 @@ export function trackTransaction(
   const attrs = revisionAttrs(options);
   const next = state.tr;
 
+  // Academy change: carry on an existing revision instead of starting a new
+  // one for every keystroke. Without this, typing "unless ended" produced
+  // twelve separate one-letter redlines, each needing its own Accept. Word
+  // treats a continuous run of typing (or deleting) by one author as one
+  // revision, so when the text right next to the edit already carries this
+  // author's mark of the same kind, reuse its attributes; equal attrs also make
+  // ProseMirror merge the marks into one run.
+  const sameAuthorMark = (pos: number, type: typeof insType, side: 'before' | 'after'): Record<string, unknown> | null => {
+    if (pos < 0 || pos > state.doc.content.size) return null;
+    const $pos = state.doc.resolve(pos);
+    const node = side === 'before' ? $pos.nodeBefore : $pos.nodeAfter;
+    const mark = node?.marks.find((m) => m.type === type);
+    const ooxml = mark?.attrs['ooxml'] as Record<string, unknown> | undefined;
+    return ooxml !== undefined && ooxml['author'] === options.author ? (mark!.attrs as Record<string, unknown>) : null;
+  };
+  const insAttrs = (insertedSize > 0 ? (sameAuthorMark(to, insType, 'before') ?? sameAuthorMark(to, insType, 'after')) : null)
+    ?? { ...attrs, ooxml: { ...(attrs['ooxml'] as object), kind: 'ins' } };
+  const delAttrs = (deleting ? (sameAuthorMark(from, delType, 'before') ?? sameAuthorMark(to, delType, 'after')) : null)
+    ?? { ...attrs, ooxml: { ...(attrs['ooxml'] as object), kind: 'del' } };
+
+  // Academy change: deleting or retyping text that this same author inserted
+  // earlier in the session just edits that insertion, as Word does, instead of
+  // striking out their own pending words. This also covers the browser's own
+  // habit of typing a trailing space as a non-breaking space and swapping it
+  // for a normal one on the next keystroke: without this, every space typed
+  // with tracking on left a struck-out invisible character and its own
+  // "removed" entry in the redlines list.
+  if (deleting) {
+    let ownInsertion: Record<string, unknown> | null = null;
+    let allOwn = true;
+    state.doc.nodesBetween(from, to, (node) => {
+      if (!node.isInline) return true;
+      const mark = node.marks.find((m) => m.type === insType);
+      const ooxml = mark?.attrs['ooxml'] as Record<string, unknown> | undefined;
+      if (ooxml === undefined || ooxml['author'] !== options.author) allOwn = false;
+      else ownInsertion ??= mark!.attrs as Record<string, unknown>;
+      return false;
+    });
+    if (allOwn && ownInsertion !== null) {
+      next.replace(from, to, slice);
+      if (insertedSize > 0) next.addMark(from, from + insertedSize, insType.create(ownInsertion));
+      next.setSelection(TextSelection.create(next.doc, Math.min(from + insertedSize, next.doc.content.size)));
+      next.setMeta('agmx-tracked', true);
+      return next;
+    }
+  }
+
   // Insert first, at the far end of the range being replaced. Doing it here
   // rather than after the deletion mark keeps `[from, to)` where it is, so the
   // mark below needs no position mapping.
   if (insertedSize > 0) {
     next.replace(to, to, slice);
-    next.addMark(to, to + insertedSize, insType.create({ ...attrs, ooxml: { ...(attrs['ooxml'] as object), kind: 'ins' } }));
+    next.addMark(to, to + insertedSize, insType.create(insAttrs));
   }
 
   // Then mark the old text deleted rather than removing it. `w:delText` is not
@@ -160,7 +207,7 @@ export function trackTransaction(
   // to the AST derives it, so there is one source for that rather than two that
   // can disagree.
   if (deleting) {
-    next.addMark(from, to, delType.create({ ...attrs, ooxml: { ...(attrs['ooxml'] as object), kind: 'del' } }));
+    next.addMark(from, to, delType.create(delAttrs));
   }
 
   // Where the caret goes. After inserted text, so typing continues naturally;
