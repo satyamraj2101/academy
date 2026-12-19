@@ -116,3 +116,12 @@ test('the page really renders to a picture: dark serif text on white paper', () 
   assert.deepEqual(at(300, 940), [255, 255, 255], 'a blank spot on the page is white paper');
   assert.ok(contractPage(contract().data, st(), { x: 146, y: 168, w: 620 }).anchors.b1.x > 700, 'the clause tab is on the right edge of the page');
 });
+
+test('a placeholder date line ("Start date", "Date") is dropped by repair, so the page shows no date rather than a label', () => {
+  for (const date of ['Start date', 'Date', ' effective date ']) {
+    const r = repairScript({ title: 'T', scenes: [{ id: 's1', narration: 'Look at the parties and the term of this agreement now.', mood: 'warm', soomy: { pose: 'point' }, cues: [], card: contract({ date }) }] });
+    assert.equal(r.script.scenes[0].card.data.date, undefined, date);
+  }
+  const kept = repairScript({ title: 'T', scenes: [{ id: 's1', narration: 'Look at the parties and the term of this agreement now.', mood: 'warm', soomy: { pose: 'point' }, cues: [], card: contract({ date: '1 March 2026' }) }] });
+  assert.equal(kept.script.scenes[0].card.data.date, '1 March 2026');
+});

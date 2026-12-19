@@ -52,6 +52,10 @@ function fitCard(card) {
     d.title = fit(d.title || 'Meet your classroom', 28);
     d.people = (d.people || []).filter(p => ['soomy', 'indoo', 'lily'].includes(p?.id)).slice(0, 3).map(p => ({ id: p.id, name: fit(p.name, 12), role: fit(p.role, 30), help: fit(p.help, 130) }));
   }
+  // a date line that is only a placeholder ("Start date", "Date") is dropped: the page then shows no date rather than a label pretending to be one
+  const PLACEHOLDER_DATE = /^\s*(?:start|end|effective|signing|sign|due)?\s*date\s*$/i;
+  if (typeof d.date === 'string' && PLACEHOLDER_DATE.test(d.date)) delete d.date;
+  if (d.paper && typeof d.paper.date === 'string' && PLACEHOLDER_DATE.test(d.paper.date)) delete d.paper.date;
   if (card.type === 'anatomy') {
     d.heading = fit(d.heading, 28);
     d.blocks = (d.blocks || []).slice(0, 4).map((b, i) => ({ ...b, id: b.id || `b${i + 1}`, title: fit(b.title, 14), sub: fit(b.sub, 34), chip: b.chip ? fit(b.chip, 20) : b.chip, lines: (b.lines || []).slice(0, 2).map(l => fit(l, 38)),

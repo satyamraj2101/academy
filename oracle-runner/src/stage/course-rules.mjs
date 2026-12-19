@@ -226,7 +226,8 @@ export function forCourse(text, rules) {
   let t = String(text);
   if (!rules) return t;
   if (rules.noExclamation) t = t.replace(/\?!/g, '?').replace(/!+/g, '.').replace(/\.\.+/g, '.').replace(/ \./g, '.');
-  if (rules.noRealDates) t = t.replace(/1 March 2026/g, 'Start date');
+  // a sample date inside a JSON example is taken out, so the model is never shown a placeholder ("Start date") to copy onto a contract page
+  if (rules.noRealDates) t = t.replace(/"date"\s*:\s*"1 March 2026"\s*,\s*/g, '').replace(/,\s*"date"\s*:\s*"1 March 2026"/g, '').replace(/1 March 2026/g, 'Start date');
   if (rules.noRealPrices) t = t.replace(/12 months · 20 a month/g, '12 months · monthly fee');
   return t;
 }
@@ -268,6 +269,15 @@ export function applyScene(sc, rules) {
   if (changed && sc.cues) out.cues = sc.cues.map(c => (c.at ? { ...c, at: forCourse(c.at, rules) } : c));
   if (changed && sc.indoo?.at) out.indoo = { ...out.indoo, at: forCourse(sc.indoo.at, rules) };
   if (changed && sc.lily?.before) out.lily = { ...out.lily, before: forCourse(sc.lily.before, rules) };
+  // a course with no sample dates shows no date line on a contract page at all (a date made neutral would read "Start date" under the heading)
+  if (rules.noRealDates && out.card?.data) {
+    const d = out.card.data, had = d.date || d.paper?.date;
+    if (d.date !== undefined || d.paper?.date !== undefined) {
+      out.card = { ...out.card, data: { ...d, ...(d.paper ? { paper: { ...d.paper } } : {}) } };
+      delete out.card.data.date; if (out.card.data.paper) delete out.card.data.paper.date;
+      if (had) changed++;
+    }
+  }
   return { scene: out, notes: changed ? [`${changed} piece${changed > 1 ? 's' : ''} of text made to follow the course rules (no exclamation marks, no sample dates or prices)`] : [] };
 }
 
