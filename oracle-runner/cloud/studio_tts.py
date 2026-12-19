@@ -157,10 +157,13 @@ def _similarity(text: str, heard) -> float:
     return 1.0 if len(a) < 4 else difflib.SequenceMatcher(None, a, b).ratio()
 
 
-# Any of these will do: the model fits all of them, and a shortage of one type must not stall a video. They are tried in this order.
-# scaledown_window: a GPU stays warm for two minutes after its batch, so the next render of a batch (the creator approves many scripts at once) does not load the model
-# again on it. A lone render pays for those two idle minutes on each GPU it used (about 15 cents).
-@app.function(image=image, gpu=["L4", "T4", "A10G"], timeout=2400, volumes={"/cache": cache}, scaledown_window=120)
+# Any of these will do: the model fits all of them, and a shortage of one type must not stall a video. Modal tries them in the order given, so the cheapest comes first.
+# Measured over 14 renders (docs/render-cost.md): USD per spoken line T4 0.0014, A10G 0.0018 to 0.0022, L4 0.0022 (T4 is 1.4x slower than an A10, which only lengthens the
+# voice step by a minute; the voice that comes out is the same model, seed, reference clip and settings, and the T4 has voiced 22 batches in real renders already).
+# scaledown_window: how long a container waits for another call after its batch. The model is loaded INSIDE speak() on every call, so a warm container still pays the
+# 10 to 17 s load: waiting bought only a quicker container start, and the next render of a lesson starts minutes later, after any window. It used to be 120 s, which was 47%
+# of a render's voice bill (10 containers x 120 s idle). 10 s keeps a call that follows at once (the next batch of the same render) on the same container.
+@app.function(image=image, gpu=["T4", "L4", "A10G"], timeout=2400, volumes={"/cache": cache}, scaledown_window=10)
 def speak(items: list, refs: dict, qa: dict = None) -> list:
     import time
     import torch

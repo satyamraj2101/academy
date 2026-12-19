@@ -76,9 +76,11 @@ test('the settings the code runs with match the limits it assumes', () => {
   assert.match(modal, /"voice_gpus": voice_gpus, "frame_workers": len\(ranges\)/, 'the result says how the render was split');
 });
 
-test('the voice step says how each GPU did (which GPU, load time, total time) and stays warm for two minutes after a batch', () => {
+test('the voice step says how each GPU did (which GPU, load time, total time) and does not pay for a two-minute idle wait after a batch', () => {
   const tts = readFileSync(new URL('../cloud/studio_tts.py', import.meta.url), 'utf8');
-  assert.match(tts, /scaledown_window=120\)\r?\ndef speak/);
+  assert.match(tts, /scaledown_window=10\)\r?\ndef speak/, 'the idle wait was 120 s: 47% of a render\'s voice bill, and it did not save the model load, which happens inside speak()');
+  assert.match(tts, /gpu=\["T4", "L4", "A10G"\]/, 'cheapest GPU first (USD a line: T4 0.0014, A10G 0.0018 to 0.0022, L4 0.0022)');
+  assert.match(tts, /model = ChatterboxTTS\.from_pretrained\(device="cuda"\)/, 'the model is loaded inside speak(), so a warm container saves no load');
   assert.match(tts, /"gpu": torch\.cuda\.get_device_name\(0\), "lines": len\(items\), "load_s": round\(load_s, 1\), "seconds": round\(time\.time\(\) - t_start, 1\)/);
   assert.match(tts, /o\["_batch"\] = info/);
   const modal = readFileSync(new URL('../cloud/modal_app.py', import.meta.url), 'utf8');
