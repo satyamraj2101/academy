@@ -26,7 +26,7 @@ const GROUPS: { title: string; items: { id: LearnerSection | 'browse'; label: st
  * (a swipeable row of chips on smaller screens), and from 1480px of frame a right-hand rail (LearnerRail), so moving between My courses, Certificates, Leaderboard, Peer reviews, Wallet and
  * Settings never shifts the page.
  */
-export function LearnerShell({ current, counts = {}, children }: { current: LearnerSection; counts?: Partial<Record<LearnerSection, number>>; children: ReactNode }) {
+export function LearnerShell({ current, counts = {}, railSkipLead = false, children }: { current: LearnerSection; counts?: Partial<Record<LearnerSection, number>>; railSkipLead?: boolean; children: ReactNode }) {
   const all = GROUPS.flatMap(g => g.items);
   // On a phone the chip row scrolls sideways: bring the current section's chip into view.
   const chipsRef = useRef<HTMLElement>(null);
@@ -76,7 +76,7 @@ export function LearnerShell({ current, counts = {}, children }: { current: Lear
             <div className="page-in">{children}</div>
           </div>
 
-          <div className="learner-rail-col"><LearnerRail /></div>
+          <div className="learner-rail-col"><LearnerRail skipLead={railSkipLead} /></div>
         </div>
       </div>
     </div>

@@ -46,3 +46,10 @@ No horizontal overflow was found at any of the four widths on any page.
 - Empty states are a bare centred sentence in a card.
 - Sidebar group labels are uppercase and tracked (`LEARN`, `COMMUNITY`).
 - Dashboard right side has no use at 1600px and wider.
+
+## After (verification, 2026-12-19)
+
+- Screens: `docs/screens/after/` (light at 1280, 1512, 1920, 2560; dark at 1512 and 1920; phone 390 in both themes). No horizontal overflow on any page (the checkout grid at 390px overflowed by 12px and is fixed).
+- Contrast, measured on the real rendered desk with the page content hidden (`scripts/ui-contrast.mjs`, content column): muted text #4f5f77 is 5.1:1 in light mode; in dark mode muted #A3B1C6 is at least 7.4:1 and subtle #8D9CB4 at least 5.8:1. Body text is 6.4:1 or better.
+- Keyboard order on the dashboard at 1920 (`scripts/ui-a11y.mjs`): site bar, sidebar, content, rail. Every focused element in the first 45 tab stops shows a ring, in light and dark.
+- Not verified: the real dev site (behind login). All screens use made-up data from `scripts/ui-mock-api.mjs`.

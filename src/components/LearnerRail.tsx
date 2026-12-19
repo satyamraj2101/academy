@@ -13,7 +13,8 @@ import { statusFromPercent } from '../../functions/api/academy/_courseCompletion
  */
 const LEVEL: Record<string, string> = { not_yet: 'Not yet', practitioner: 'Practitioner', expert: 'Expert' };
 
-export function LearnerRail() {
+/** `skipLead`: the page already shows the course to continue (the dashboard hero), so the list starts at the next one. */
+export function LearnerRail({ skipLead = false }: { skipLead?: boolean }) {
   const { user } = useAcademy();
   const navigate = useNavigate();
   const on = !!user;
@@ -26,7 +27,7 @@ export function LearnerRail() {
   const enrollments = enr?.enrollments || [];
   const open = enrollments.filter((e: any) => statusFromPercent(e.progress_percent) !== 'complete')
     .sort((a: any, b: any) => (b.progress_percent || 0) - (a.progress_percent || 0));
-  const next = open.slice(0, 2);
+  const next = open.slice(skipLead ? 1 : 0, skipLead ? 3 : 2);
   const cert = [...(certs?.certificates || [])].sort((a: any, b: any) => +new Date(b.issued_at) - +new Date(a.issued_at))[0];
   const done = (sims?.attempts || []).filter(a => a.status === 'submitted' && a.score !== null);
   const best = done.length ? done.reduce((a, b) => ((b.score ?? 0) > (a.score ?? 0) ? b : a)) : null;

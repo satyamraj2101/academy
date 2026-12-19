@@ -109,7 +109,7 @@ export function DashboardComponent() {
   ];
 
   return (
-    <LearnerShell current={activeTab} counts={{ courses: enrollments.length, certificates: certificates.length }}>
+    <LearnerShell current={activeTab} railSkipLead={activeTab === 'courses'} counts={{ courses: enrollments.length, certificates: certificates.length }}>
       <Helmet>
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
