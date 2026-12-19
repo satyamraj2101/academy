@@ -78,6 +78,7 @@ image = (
     .pip_install("fastapi")  # only for the small web endpoint that wakes the worker; late in the image so the heavy layers stay cached
     .add_local_file(RUNNER / "cloud" / "cache_prune.py", "/root/cache_prune.py", copy=True)
     .add_local_file(RUNNER / "cloud" / "render_plan.py", "/root/render_plan.py", copy=True)
+    .add_local_file(RUNNER / "cloud" / "voice_cache.py", "/root/voice_cache.py", copy=True)
     .add_local_dir(RUNNER / "src", "/app/src", copy=True)
     .add_local_dir(RUNNER / "assets", "/app/assets", copy=True)
     .env({"ACADEMY_MODAL_ACCOUNT": _account_name(), "DEPLOY_SHA": _deploy_sha(), "DEPLOYED_AT": _deployed_at()})  # last, so the heavy layers above stay cached
@@ -86,6 +87,10 @@ image = (
 work = modal.Volume.from_name("academy-work", create_if_missing=True)  # scripts persist here, so a paused run resumes later
 # Every finished scene is kept here under a hash of its content, so changing one scene of a video only draws that scene again.
 scene_cache = modal.Volume.from_name("academy-scene-cache", create_if_missing=True)
+# Every finished voice line is kept here under a hash of what makes it sound the way it does (see voice_cache.py), so a retry, a small revision or a second
+# render of the same script speaks only the lines that are new. Only the coordinator (the function that runs a render) touches it, never the GPU function.
+VOICE_CACHE_DIR = "/voice-lines"
+voice_lines = modal.Volume.from_name("academy-voice-lines", create_if_missing=True)
 app = modal.App("academy-video", image=image, secrets=[modal.Secret.from_name("academy-cloud"), modal.Secret.from_name("academy-llm")])
 
 
@@ -206,14 +211,14 @@ def build_from_script(lesson_id: str, script_text: str, info: dict, publish: boo
     return _build_from_script(script_text, lesson_id, publish, replace_video_id, info)
 
 
-@app.function(cpu=1, memory=4096, timeout=3 * 3600, max_containers=2)
+@app.function(cpu=1, memory=4096, timeout=3 * 3600, max_containers=2, volumes={VOICE_CACHE_DIR: voice_lines})
 def build_stage_from_script(lesson_id: str, script_text: str, info: dict, replace_video_id: str = "") -> dict:
     """The stage engine's pictures, voice, frames, join and publish for a script that is already written and checked (no AI call here).
     Used to build a video from a script that was reviewed first (see cloud/build_stage_local.py)."""
     return _build_stage(script_text, lesson_id, replace_video_id, info)
 
 
-@app.function(schedule=modal.Period(days=7), volumes={"/cache": scene_cache}, timeout=900)
+@app.function(schedule=modal.Period(days=7), volumes={"/cache": scene_cache, VOICE_CACHE_DIR: voice_lines}, timeout=900)
 def prune_scene_cache(max_age_days: int = 45, max_gb: float = 4.0) -> dict:
     """Weekly housekeeping: removes scenes nobody has used for max_age_days, and the oldest ones beyond max_gb (see cache_prune.py)."""
     import cache_prune
@@ -223,6 +228,15 @@ def prune_scene_cache(max_age_days: int = 45, max_gb: float = 4.0) -> dict:
         pass
     result = cache_prune.prune("/cache", max_age_days=max_age_days, max_bytes=int(max_gb * 1024**3))
     scene_cache.commit()
+    try:
+        import voice_cache
+        voice_lines.reload()
+        vr = voice_cache.prune(VOICE_CACHE_DIR)
+        voice_lines.commit()
+        result["voice_lines"] = vr
+        print(f"voice line cache: kept {vr['kept']}, removed {vr['removed']}, freed {vr['freed_bytes'] // 1048576} MB, {vr['left_bytes'] // 1048576} MB left")
+    except Exception as e:
+        print(f"voice line cache clean-up skipped: {e}")
     print(f"scene cache: kept {result['kept']}, removed {result['removed']}, freed {result['freed_bytes'] // 1048576} MB, {result['left_bytes'] // 1048576} MB left")
     return result
 
@@ -250,12 +264,13 @@ def render_stage_frames(timeline_json: str, start: int, end: int) -> tuple:
         return f.read(), round(time.time() - t0, 1)
 
 
-def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None) -> dict:
+def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: dict, step=lambda text: None, use_voice_cache: bool = True) -> dict:
     """The new engine, after the AI step: speak every line on a GPU, draw the frames across many workers, join, and publish."""
     import math
     import time
 
     import render_plan
+    import voice_cache
 
     # how long each step took, saved with the job result: this is how we see where the minutes of a video go (the voice, the frames, the join ...)
     t_start, marks, outer_step = time.time(), [], step
@@ -281,20 +296,40 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     os.makedirs(raw, exist_ok=True)
     voice_gpus = 0
     voice_batches = []
+    voice_stats = {"cached": 0, "spoken": 0, "stored": 0}
     if req["items"]:
         speak = modal.Function.from_name("academy-studio-tts", "speak")
         qa = {"account": os.environ.get("CF_ACCOUNT_ID"), "token": os.environ.get("CF_API_TOKEN")}   # lets the voice step listen to its own lines
-        # the lines are dealt out to up to four GPUs, which speak at the same time (one GPU took 9 of the 17 minutes of a render); a short video stays on one
-        groups = render_plan.voice_groups(req["items"])
-        print(f"speaking {len(req['items'])} lines on {len(groups)} GPU{'s' if len(groups) != 1 else ''}")
-        voice_gpus = len(groups)
-        batches = [speak.remote(groups[0], req["refs"], qa)] if len(groups) == 1 else list(speak.starmap([(g, req["refs"], qa) for g in groups]))
-        for batch in batches:
+        cache_on = voice_cache.enabled(payload={"voiceCache": use_voice_cache}) and os.path.isdir(VOICE_CACHE_DIR)
+        if cache_on:
+            try:
+                voice_lines.reload()      # see the lines other renders kept after this container started
+            except Exception:
+                pass
+
+        def speak_batches(todo: list) -> list:
+            """The lines the cache does not have, dealt out to as many GPUs as their number needs (render_plan.voice_groups): a few full GPUs, not many nearly empty ones."""
+            nonlocal voice_gpus
+            groups = render_plan.voice_groups(todo)
+            print(f"speaking {len(todo)} of {len(req['items'])} lines on {len(groups)} GPU{'s' if len(groups) != 1 else ''}")
+            voice_gpus = len(groups)
+            return [speak.remote(groups[0], req["refs"], qa)] if len(groups) == 1 else list(speak.starmap([(g, req["refs"], qa) for g in groups]))
+
+        done = voice_cache.speak_with_cache(req["items"], req["refs"], speak_batches, VOICE_CACHE_DIR if cache_on else None)
+        voice_stats = {k: done[k] for k in voice_stats}
+        if cache_on and done["stored"]:
+            try:
+                voice_cache.prune(VOICE_CACHE_DIR)      # oldest lines first, only when over the size cap
+                voice_lines.commit()
+            except Exception:
+                pass                                    # a line that could not be kept is only spoken again next time
+        print(f"voice lines: {voice_stats['cached']} from the cache, {voice_stats['spoken']} spoken now, {voice_stats['stored']} kept for next time (cache {'on' if cache_on else 'off'})")
+        for batch in done["batches"]:
             if batch and batch[0].get("_batch"):
                 voice_batches.append(batch[0]["_batch"])
-            for r in batch:
-                with open(os.path.join(raw, f"{r['id']}.wav"), "wb") as f:
-                    f.write(r["wav"])
+        for lid, r in done["results"].items():
+            with open(os.path.join(raw, f"{lid}.wav"), "wb") as f:
+                f.write(r["wav"])
     asm = json.loads(_node(["src/stage/steps.mjs", "assemble", out]).strip().splitlines()[-1])
     step("Drawing the frames")
     frames = asm["frames"]
@@ -322,7 +357,7 @@ def _build_stage(script_text: str, lesson_id: str, replace_video_id: str, info: 
     for i, (text, t0) in enumerate(marks):
         timings[text] = round((marks[i + 1][1] if i + 1 < len(marks) else t_end) - t0, 1)
     timings["Total"] = round(t_end - t_start, 1)
-    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges), "voice_batches": voice_batches,
+    return {"lesson": lesson_id, "title": info.get("title"), "scenes": info.get("scenes"), "script_warnings": info.get("warnings"), "ai": info.get("ai"), "engine": "stage", "timings": timings, "voice_gpus": voice_gpus, "frame_workers": len(ranges), "voice_batches": voice_batches, "voice_lines": voice_stats,
             "frame_seconds": {"min": seg_seconds[0], "median": seg_seconds[len(seg_seconds) // 2], "max": seg_seconds[-1]} if seg_seconds else None,
             "video_seconds": round(asm["duration"], 1), "rendered_items": len(ranges), "drawn_again": len(ranges), "spoken_lines": plan["todo"],
             "published": {"videoId": pub.get("videoId"), "sectionId": pub.get("sectionId")}}
@@ -411,7 +446,7 @@ def _run_video_edit(job: dict) -> dict:
             info = json.loads(_node(["src/cloud/video-edit.mjs", "render-script", job_file, script_file]).strip().splitlines()[-1])
             step("Rendering the scenes")
             with open(script_file) as f:
-                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step)
+                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step, p.get("voiceCache") is not False)
             vid = (summary.get("published") or {}).get("videoId") or ""
             _node(["src/cloud/video-edit.mjs", "draft-done", p["draftId"], vid])
             with open(result_file, "w") as f:
@@ -425,7 +460,7 @@ def _run_video_edit(job: dict) -> dict:
         step("Rendering the scenes")
         with open(script_file) as f:
             if engine == "stage":
-                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step)
+                summary = _build_stage(f.read(), p["lessonId"], p.get("videoId") or "", info, step, p.get("voiceCache") is not False)
             else:
                 summary = _build_from_script(f.read(), p["lessonId"], True, p.get("videoId") or "", info)
         with open(result_file, "w") as f:
@@ -465,7 +500,7 @@ def _claimable_types() -> list:
     return types
 
 
-@app.function(cpu=1, memory=2048, timeout=3600, max_containers=2)
+@app.function(cpu=1, memory=2048, timeout=3600, max_containers=2, volumes={VOICE_CACHE_DIR: voice_lines})
 def drain_video_jobs() -> str:
     """Works through the queued lesson-video edit jobs one after another, then stops (so nothing sits idle and costs credit)."""
     out = []

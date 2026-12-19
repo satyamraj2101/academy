@@ -50,7 +50,7 @@ test('the settings the code runs with match the limits it assumes', () => {
   assert.ok(gpus <= 10, 'one render never asks for more GPUs than a workspace may run');
   assert.ok(pieces >= workers, 'there are at least as many pieces as workers, so no worker is idle');
   assert.match(modal, /add_local_file\(RUNNER \/ "cloud" \/ "render_plan.py", "\/root\/render_plan.py"/, 'the module is in the image');
-  assert.match(modal, /voice_groups\(req\["items"\]\)/); assert.match(modal, /frame_ranges\(frames\)/);
+  assert.match(modal, /voice_groups\(todo\)/); assert.match(modal, /frame_ranges\(frames\)/);
   assert.match(modal, /"voice_gpus": voice_gpus, "frame_workers": len\(ranges\)/, 'the result says how the render was split');
 });
 
