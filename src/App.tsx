@@ -54,6 +54,7 @@ const AdminAppComponent = lazy(() => import('./admin/AdminApp').then(m => ({ def
 import { CommandPalette } from './components/CommandPalette';
 import { RouteSkeleton, AvatarBone } from './components/skeletons';
 import { RouteProgress } from './components/RouteProgress';
+import { RouteSeo } from './components/Seo';
 import { routeModules, installPrefetchOnIntent } from './lib/routeLoaders';
 
 function AppLayout() {
@@ -172,6 +173,7 @@ function AppLayout() {
         </div>
       )}
 
+      <RouteSeo />
       <RouteProgress />
       <a href="#main" className="skip-link">Skip to content</a>
 

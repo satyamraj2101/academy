@@ -5,3 +5,10 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
+
+# The dev site and every preview deployment stay out of search results, even if Cloudflare Access is ever lifted.
+# (Function responses such as /robots.txt set the same header themselves; see functions/_site.ts.)
+https://spotclm-academy.pages.dev/*
+  X-Robots-Tag: noindex
+https://:deployment.spotclm-academy.pages.dev/*
+  X-Robots-Tag: noindex

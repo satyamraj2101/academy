@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../components/Seo';
 import { Link } from 'react-router-dom';
 import { Mail, Search, ChevronDown, Loader2, CheckCircle2, AlertCircle, BadgeCheck, Users } from 'lucide-react';
 import { PageBand } from '../../components/PageBand';
@@ -103,7 +103,7 @@ export function SupportComponent({ onOpenProposalModal }: { onOpenProposalModal:
 
   return (
     <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
-      <Helmet><title>Help and contact | SpotCLM Academy</title></Helmet>
+      <Seo title="Help and contact | SpotCLM Academy" description="Answers to common questions about SpotCLM Academy courses and certificates, and a way to contact the team." />
 
       <PageBand title="Help and contact" subtitle="Answers to the common questions, and a way to reach us when they are not enough.">
         <div className="relative mt-8 max-w-2xl">

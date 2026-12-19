@@ -345,6 +345,26 @@
       "match": "functions/api/**",
       "target": "both",
       "why": "Public API, webhooks, utilities"
+    },
+    {
+      "match": "functions/_site.ts",
+      "target": "both",
+      "why": "What crawlers are told: indexable host, public pages, published courses"
+    },
+    {
+      "match": "functions/robots.txt.ts",
+      "target": "both",
+      "why": "Crawler rules; closes every host but academy.spotclm.com"
+    },
+    {
+      "match": "functions/sitemap.xml.ts",
+      "target": "both",
+      "why": "Sitemap built from published courses"
+    },
+    {
+      "match": "functions/llms.txt.ts",
+      "target": "both",
+      "why": "Summary for AI answer engines, built from published courses"
     }
   ]
 }

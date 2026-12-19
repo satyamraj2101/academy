@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../../components/Seo';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Clock, FileText, Loader2 } from 'lucide-react';
 import { academyAPI } from '../../../academy/api';
@@ -35,10 +35,7 @@ export function PracticeLobbyComponent() {
 
   return (
     <div className="pt-24 pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
-      <Helmet>
-        <title>Practice simulator | SpotCLM Academy</title>
-        <meta name="description" content="Practise real contract work in a safe sandbox. Review a vendor's paper against a company playbook and get scored on every clause." />
-      </Helmet>
+      <Seo title="Practice simulator | SpotCLM Academy" description="Practise real contract work in a safe sandbox. Review a vendor's paper against a company playbook and get scored on every clause." />
       <div className="page-frame mx-auto max-w-4xl">
         <p className="text-sm text-slate-500">Practice simulator</p>
         <h1 className="mt-1 text-3xl font-medium text-slate-900 dark:text-white">Do the work, not just the reading</h1>

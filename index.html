@@ -4,31 +4,30 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <!-- Primary SEO -->
+  <!-- Primary SEO: what a crawler that does not run JavaScript sees. src/components/Seo.tsx updates these same tags in place
+       on every page, so each stays a single tag. -->
   <title>SpotCLM Academy | Understand contracts and the technology that runs them</title>
-  <meta name="description" content="Practical courses on contract lifecycle management (CLM), from contract basics to running platforms like Ironclad, Icertis, Sirion and Leah. Built by the team at SpotCLM." />
-  <meta name="keywords" content="CLM course, contract lifecycle management training, CLM certification, legal operations course, Ironclad training, Icertis training, Sirion training, Leah ContractPodAI training" />
-  <meta name="robots" content="index, follow" />
-  <meta name="author" content="SpotCLM" />
+  <meta name="description" content="Practical courses on contract lifecycle management (CLM) for legal, procurement and operations teams: video lessons, quizzes, graded assignments and certificates anyone can verify." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="https://academy.spotclm.com/" />
 
   <!-- Open Graph (LinkedIn, WhatsApp, Facebook previews) -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="SpotCLM Academy | Understand contracts and the technology that runs them" />
-  <meta property="og:description" content="Practical courses on contract lifecycle management (CLM), from contract basics to running platforms like Ironclad, Icertis, Sirion and Leah. Built by the team at SpotCLM." />
+  <meta property="og:description" content="Practical courses on contract lifecycle management (CLM) for legal, procurement and operations teams: video lessons, quizzes, graded assignments and certificates anyone can verify." />
   <meta property="og:url" content="https://academy.spotclm.com/" />
-  <meta property="og:image" content="https://www.spotclm.com/og-image.png" />
+  <meta property="og:image" content="https://academy.spotclm.com/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="SpotCLM Academy" />
+  <meta property="og:image:alt" content="SpotCLM Academy: understand contracts and the technology that runs them" />
   <meta property="og:site_name" content="SpotCLM Academy" />
   <meta property="og:locale" content="en_US" />
 
-  <!-- Twitter / X Card -->
+  <!-- Twitter / X card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="SpotCLM Academy | Understand contracts and the technology that runs them" />
-  <meta name="twitter:description" content="Practical courses on contract lifecycle management (CLM), from contract basics to running platforms like Ironclad, Icertis, Sirion and Leah. Built by the team at SpotCLM." />
-  <meta name="twitter:image" content="https://www.spotclm.com/og-image.png" />
+  <meta name="twitter:description" content="Practical courses on contract lifecycle management (CLM) for legal, procurement and operations teams: video lessons, quizzes, graded assignments and certificates anyone can verify." />
+  <meta name="twitter:image" content="https://academy.spotclm.com/og-image.png" />
   <meta name="twitter:image:alt" content="SpotCLM Academy" />
 
   <!-- Favicons + PWA -->
@@ -61,59 +60,37 @@
     })();
   </script>
 
-  <!-- Organization JSON-LD Structured Data -->
+  <!-- Who runs the Academy, and the site itself, for search engines and AI answer engines -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "SpotCLM",
-    "alternateName": "SpotCLM Consulting",
-    "url": "https://www.spotclm.com",
-    "logo": "https://www.spotclm.com/og-image.png",
-    "email": "info@spotclm.com",
-    "foundingDate": "2025",
-    "areaServed": "Worldwide",
-    "description": "SpotCLM is an India-based Contract Lifecycle Management (CLM) consulting agency specializing in implementing Leah (ContractPodAI), Ironclad, Sirion, and Icertis for enterprise clients globally.",
-    "knowsAbout": [
-      "CLM Implementation",
-      "Contract Lifecycle Management",
-      "Ironclad",
-      "Icertis",
-      "Sirion",
-      "Leah",
-      "ContractPodAI",
-      "CLM Integrations",
-      "Salesforce CLM Integration",
-      "SAP CLM Integration",
-      "CLM Training",
-      "Legal Operations"
-    ],
-    "hasOfferCatalog": {
-      "@type": "OfferCatalog",
-      "name": "CLM Consulting Services",
-      "itemListElement": [
-        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "CLM Implementation" } },
-        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "CLM Integrations" } },
-        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "CLM Support" } },
-        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Corporate CLM Training" } },
-        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Individual CLM Certification" } }
-      ]
-    },
-    "sameAs": [
-      "https://www.linkedin.com/company/spotclm"
+    "@graph": [
+      {
+        "@type": "EducationalOrganization",
+        "@id": "https://academy.spotclm.com/#org",
+        "name": "SpotCLM Academy",
+        "url": "https://academy.spotclm.com/",
+        "logo": "https://academy.spotclm.com/icon-512.png",
+        "image": "https://academy.spotclm.com/og-image.png",
+        "description": "Online courses on contract lifecycle management (CLM): contract basics, the contract lifecycle, and running CLM platforms such as Ironclad, Icertis, Sirion and Leah (ContractPodAI).",
+        "knowsAbout": ["Contract lifecycle management", "Contract management", "Legal operations", "Contract negotiation", "Ironclad", "Icertis", "Sirion", "Leah (ContractPodAI)"],
+        "parentOrganization": {
+          "@type": "Organization",
+          "@id": "https://www.spotclm.com/#org",
+          "name": "SpotCLM",
+          "url": "https://www.spotclm.com/",
+          "sameAs": ["https://www.linkedin.com/company/spotclm"]
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://academy.spotclm.com/#website",
+        "name": "SpotCLM Academy",
+        "url": "https://academy.spotclm.com/",
+        "inLanguage": "en",
+        "publisher": { "@id": "https://academy.spotclm.com/#org" }
+      }
     ]
-  }
-  </script>
-
-  <!-- WebSite schema -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "SpotCLM Academy",
-    "url": "https://academy.spotclm.com",
-    "description": "Practical courses on contract lifecycle management and the platforms that run it.",
-    "publisher": { "@type": "Organization", "name": "SpotCLM", "url": "https://www.spotclm.com" }
   }
   </script>
 </head>

@@ -2,6 +2,7 @@ import { useState, useEffect, Fragment } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import { Seo } from '../../components/Seo';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { HapticButton } from '../../components/HapticButton';
 import { academyAPI } from '../../academy/api';
@@ -325,10 +326,7 @@ export function CourseDetailComponent() {
   if (loading) return <CourseDetailSkeleton />;
   if (error || !course) return (
     <div className="min-h-[70vh] px-4 pb-16 pt-40 text-center">
-      <Helmet>
-        <title>Course not found | SpotCLM Academy</title>
-        <meta name="robots" content="noindex" />
-      </Helmet>
+      <Seo title="Course not found | SpotCLM Academy" noindex />
       <h1 className="text-2xl font-semibold text-ink">We couldn't find this course</h1>
       <p className="mx-auto mt-2 max-w-md text-muted">It may have moved or been taken down. Search the catalogue, or open the list of courses that are open now.</p>
       <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -382,9 +380,8 @@ export function CourseDetailComponent() {
   return (
     <>
     <div className="min-h-screen bg-bg pb-44 lg:pb-16">
+      <Seo title={courseSeo(course).title} description={courseSeo(course).description || undefined} image={(courseStructuredData(course).image as string | undefined) ?? null} />
       <Helmet>
-        <title>{courseSeo(course).title}</title>
-        {courseSeo(course).description && <meta name="description" content={courseSeo(course).description} />}
         <script type="application/ld+json">{jsonLdText(courseStructuredData(course))}</script>
       </Helmet>
 

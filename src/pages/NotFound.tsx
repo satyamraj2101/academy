@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Helmet } from 'react-helmet-async';
+import { Seo } from '../components/Seo';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, Mail, Search } from 'lucide-react';
 
@@ -20,10 +20,7 @@ export function NotFoundComponent() {
 
   return (
     <div className="flex min-h-[70vh] w-full flex-col items-center justify-center px-6 pb-16 pt-[120px] text-center">
-      <Helmet>
-        <title>Page not found | SpotCLM Academy</title>
-        <meta name="robots" content="noindex" />
-      </Helmet>
+      <Seo title="Page not found | SpotCLM Academy" noindex />
 
       <p className="text-sm font-medium text-muted">Error 404</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink md:text-4xl">We can't find that page</h1>
