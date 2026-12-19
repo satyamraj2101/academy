@@ -1,0 +1,1679 @@
+/*
+ * The chrome used to be deliberately plain, on the grounds that the page sheets
+ * were the thing being evaluated. That premise expired: this is now an editor
+ * with a hundred-odd controls, three modes, tracked changes and a review rail,
+ * and a document people are meant to work in for hours rather than glance at.
+ *
+ * So: a spacing and radius scale rather than ad-hoc pixels, one focus treatment
+ * applied everywhere rather than two hand-rolled outlines, and a visible
+ * hierarchy between the document and the instruments around it.
+ */
+/*
+ * Scoped to `.agmx-editor` rather than `:root`/`body`/`*` — a package a host
+ * imports into a page it already owns must not repaint that host's `<body>`,
+ * override its `:root` custom properties, or force every element on the page
+ * into `box-sizing: border-box`. Found by actually embedding this in
+ * `apps/web` (issue #28's own live-browser check) rather than assumed safe
+ * because it worked fine in `apps/studio`, which owns its whole page and
+ * never exposed the collision.
+ */
+.agmx-editor {
+  /*
+   * Neutrals with a slight cool bias rather than pure grey — on a screen full of
+   * white paper, a truly neutral chrome reads as unfinished next to the sheet.
+   * The accent stays teal: a deep green-blue is the one colour in this palette
+   * that is not competing with tracked-change red and green.
+   */
+  --bg: #eef0f3;
+  --panel: #ffffff;
+  --panel-2: #f7f8fa;
+  --ink: #0f1419;
+  --ink-2: #464f5b;
+  --dim: #737d8a;
+  --line: #e4e7ec;
+  --line-2: #d2d7de;
+  --accent: #0f766e;
+  --accent-ink: #0a5c55;
+  --accent-wash: #e7f3f1;
+  --ok: #059669;
+  --bad: #dc2626;
+
+  /* One scale, so spacing is chosen from a set rather than invented per rule. */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --r1: 5px;
+  --r2: 8px;
+  --r3: 12px;
+
+  /*
+   * Three elevations rather than one shadow reused everywhere. Depth is what
+   * says "this floats over the document" without needing a heavy border, and a
+   * panel, a popover and a modal are three different distances from the page.
+   */
+  --e1: 0 1px 2px rgba(15, 20, 25, .06);
+  --e2: 0 2px 8px rgba(15, 20, 25, .08), 0 1px 2px rgba(15, 20, 25, .05);
+  --e3: 0 16px 40px rgba(15, 20, 25, .16), 0 3px 10px rgba(15, 20, 25, .08);
+  --shadow: var(--e1);
+
+  /* Short enough to feel like response rather than animation. */
+  --t: 130ms cubic-bezier(.2, .6, .3, 1);
+
+  color-scheme: light;
+}
+
+.agmx-editor, .agmx-editor * { box-sizing: border-box; }
+
+/*
+ * One focus treatment, on `:focus-visible` so it appears for keyboard use and
+ * not on every mouse click.
+ *
+ * There were two hand-rolled outlines before this and nothing anywhere else,
+ * which meant a keyboard user could not see where they were in a toolbar of a
+ * hundred controls. `outline` rather than `box-shadow` so it follows the
+ * element's own shape and survives `overflow: hidden`.
+ */
+.agmx-editor :where(button, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r1);
+}
+
+/* Respect a stated preference for less movement. */
+@media (prefers-reduced-motion: reduce) {
+  .agmx-editor, .agmx-editor * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+.agmx-editor {
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.agmx-editor .app { display: flex; flex-direction: column; height: 100vh; }
+
+/* ---------------------------------------------------------------------------
+ * The top bar.
+ *
+ * One row, 46px, and nothing in it that is not either "which document" or "how
+ * am I looking at it". Everything file-level lives behind the ⋯ menu, because in
+ * the embedded product the host owns those actions and permanent pixels here
+ * would be furniture the real thing discards.
+ * ------------------------------------------------------------------------- */
+.agmx-editor .topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  height: 46px; flex: 0 0 auto; padding: 0 var(--s3) 0 var(--s4);
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.agmx-editor .topbar-left { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.agmx-editor .topbar-right { display: flex; align-items: center; gap: var(--s2); flex: 0 0 auto; }
+
+.agmx-editor .mark {
+  font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--accent);
+  border: 1px solid currentColor; border-radius: var(--r1); padding: 3px 5px;
+  flex: 0 0 auto; user-select: none;
+}
+.agmx-editor .doc-name {
+  font-size: 13px; font-weight: 600; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46ch;
+}
+.agmx-editor .doc-name.empty { font-weight: 400; color: var(--dim); }
+.agmx-editor .unsaved {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  flex: 0 0 auto;
+}
+
+/* Buttons in the top bar are quiet by default — the document is the loud thing. */
+.agmx-editor .topbar button {
+  background: transparent; color: var(--ink); border-color: transparent;
+  padding: 5px 9px; font-size: 13px; border-radius: var(--r1);
+}
+.agmx-editor .topbar button:hover { background: #eef0f3; filter: none; }
+
+.agmx-editor .seg {
+  display: inline-flex; background: #eef0f3; border-radius: var(--r2); padding: 2px;
+  gap: 2px; flex: 0 0 auto;
+}
+.agmx-editor .topbar .seg button { padding: 4px 12px; font-size: 13px; font-weight: 500; border-radius: var(--r1); }
+.agmx-editor .topbar .seg button:hover { background: rgba(255, 255, 255, .6); }
+.agmx-editor .topbar .seg button.on {
+  background: var(--panel); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .09);
+}
+
+.agmx-editor .panel-toggles { display: flex; align-items: center; gap: 2px; }
+.agmx-editor .topbar .ghost { color: var(--dim); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+.agmx-editor .topbar .ghost.on { color: var(--accent); background: rgba(15, 118, 110, .09); }
+.agmx-editor .count {
+  font-size: 11px; font-variant-numeric: tabular-nums; background: #e3e6ea;
+  color: var(--ink); border-radius: 999px; padding: 1px 5px; min-width: 16px; text-align: center;
+}
+.agmx-editor .topbar .ghost.on .count { background: rgba(15, 118, 110, .18); color: var(--accent); }
+
+.agmx-editor .zoom { display: flex; align-items: center; gap: var(--s2); font-size: 12px; color: var(--dim); }
+.agmx-editor .zoom input[type="range"] { width: 84px; }
+.agmx-editor .zoom-val { font-variant-numeric: tabular-nums; min-width: 4ch; }
+
+/* The ⋯ menu — a plain <details>, so keyboard and open-state come for free. */
+.agmx-editor .menu { position: relative; flex: 0 0 auto; }
+.agmx-editor .menu > summary {
+  list-style: none; cursor: pointer; padding: 4px 9px; border-radius: var(--r1);
+  color: var(--dim); font-size: 16px; line-height: 1; user-select: none;
+}
+.agmx-editor .menu > summary::-webkit-details-marker { display: none; }
+.agmx-editor .menu > summary:hover { background: #eef0f3; color: var(--ink); }
+.agmx-editor .menu[open] > summary { background: #eef0f3; color: var(--ink); }
+.agmx-editor .menu-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 244px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r3);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, .14); padding: var(--s1);
+  display: flex; flex-direction: column; gap: 1px;
+}
+.agmx-editor .menu-pop button {
+  width: 100%; text-align: left; background: transparent; color: var(--ink);
+  border: 0; padding: 7px 10px; font-size: 13px; border-radius: var(--r1);
+}
+.agmx-editor .menu-pop button:hover { background: #eef0f3; filter: none; }
+.agmx-editor .menu-field {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px 10px;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
+}
+.agmx-editor .menu-field select {
+  font: inherit; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink);
+  padding: 5px 7px; border-radius: var(--r1); border: 1px solid var(--line); background: #fff;
+}
+.agmx-editor .menu-sep { height: 1px; background: var(--line); margin: var(--s1) 0; }
+
+.agmx-editor button {
+  font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent); color: #fff;
+}
+.agmx-editor button:hover { filter: brightness(1.08); }
+
+.agmx-editor .dim { color: var(--dim); }
+.agmx-editor .small { font-size: 12px; }
+.agmx-editor .ok { color: var(--ok); font-weight: 700; }
+.agmx-editor .bad { color: var(--bad); font-weight: 700; }
+.agmx-editor .grow { flex: 1; }
+
+.agmx-editor .empty, .agmx-editor .error, .agmx-editor .busy { padding: 48px; max-width: 720px; margin: 0 auto; }
+.agmx-editor .empty h1 { font-size: 22px; margin: 0 0 8px; }
+.agmx-editor .empty ul { padding-left: 18px; line-height: 1.9; }
+.agmx-editor .error { color: var(--bad); }
+.agmx-editor .error .dim { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
+
+/*
+ * Drawers overlay the document; they do not squeeze it.
+ *
+ * As flex columns, the sidebar and the review rail together took ~500px of a
+ * 1280px window — the document lost 40% of its width permanently so two panels
+ * could sit at a fixed size whether or not anyone was reading them. Absolutely
+ * positioned, they cost the document nothing when closed and cover it when open,
+ * which is the correct trade for something consulted rather than watched.
+ *
+ * `position: relative` here is what they anchor to.
+ */
+.agmx-editor .workspace { display: flex; flex: 1; min-height: 0; position: relative; }
+
+.agmx-editor .sidebar {
+  position: absolute; inset: 0 auto 0 0; z-index: 20;
+  width: 320px; overflow-y: auto; padding: var(--s4);
+  background: var(--panel); border-right: 1px solid var(--line);
+  box-shadow: var(--e3);
+}
+
+/* The sidebar is diagnostics, not review. On a wide review pass it is the first
+   thing worth giving back to the document, so it folds away to a thin tab
+   rather than staying a fixed 300px of numbers nobody is reading. */
+.agmx-editor .sidebar-collapse, .agmx-editor .sidebar-reopen {
+  border: 1px solid var(--line); background: var(--panel); color: var(--dim);
+  cursor: pointer; padding: 0; line-height: 1; display: grid; place-items: center;
+}
+.agmx-editor .sidebar-collapse {
+  position: absolute; top: 10px; right: 10px;
+  width: 22px; height: 22px; border-radius: 6px; font-size: 15px;
+}
+.agmx-editor .sidebar-collapse:hover, .agmx-editor .sidebar-reopen:hover { color: var(--ink); border-color: #cbd2da; }
+/* Collapsed, it leaves a full-height tab so the way back is where it went. */
+.agmx-editor .sidebar-reopen {
+  flex: 0 0 18px; width: 18px; border-radius: 0;
+  border-top: 0; border-bottom: 0; border-left: 0; font-size: 14px;
+}
+.agmx-editor .sidebar h2 { font-size: 14px; margin: 0 0 2px; word-break: break-word; }
+.agmx-editor .sidebar h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--dim); margin: 20px 0 8px; }
+.agmx-editor .sidebar section { border-top: 1px solid var(--line); }
+.agmx-editor .sidebar section:first-of-type { border-top: 0; }
+.agmx-editor .row { display: flex; gap: 8px; justify-content: space-between; padding: 3px 0; font-size: 13px; }
+.agmx-editor .preserved { list-style: none; margin: 8px 0 0; padding: 0; }
+.agmx-editor .preserved li { display: flex; justify-content: space-between; padding: 2px 0; font-size: 12px; }
+.agmx-editor .preserved code { font-size: 11px; }
+
+.agmx-editor .field-catalog-input {
+  width: 100%; margin-top: 8px; font: 11px/1.5 ui-monospace, 'SF Mono', Consolas, monospace;
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r1);
+  background: var(--panel-2); color: var(--ink); resize: vertical;
+}
+.agmx-editor .field-catalog-row {
+  display: flex; align-items: center; gap: 10px; margin-top: 7px;
+}
+.agmx-editor .field-catalog-apply {
+  font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent); color: #fff;
+}
+
+/* The rule builder — Phase B item 5, a structured editor over an expression tree. */
+.agmx-editor .rule-builder {
+  margin-top: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r1);
+  background: var(--panel-2);
+}
+.agmx-editor .rule-builder + .rule-builder { margin-top: 8px; }
+.agmx-editor .rule-builder-header {
+  display: flex; align-items: center; gap: 6px; font-size: 12px;
+}
+.agmx-editor .rule-builder-header code { font-size: 11px; color: var(--dim); }
+.agmx-editor .rule-toggle {
+  margin-left: auto; font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 6px;
+  cursor: pointer; border: 1px solid var(--line-2); background: var(--panel);
+}
+.agmx-editor .rule-group { margin-top: 6px; }
+.agmx-editor .rule-group-child { display: flex; align-items: center; gap: 8px; }
+.agmx-editor .rule-op {
+  font-size: 10px; font-weight: 600; letter-spacing: .04em; color: var(--accent-ink);
+  width: 24px; text-align: center; flex: none;
+}
+.agmx-editor .rule-row {
+  display: flex; align-items: center; gap: 6px; padding: 4px 0; flex: 1; min-width: 0;
+}
+.agmx-editor .rule-row select, .agmx-editor .rule-row input { font: inherit; font-size: 12px; padding: 3px 6px; border-radius: var(--r1); border: 1px solid var(--line-2); }
+.agmx-editor .rule-nested-group {
+  flex: 1; padding: 6px; margin: 4px 0; border: 1px dashed var(--line-2); border-radius: var(--r1);
+}
+.agmx-editor .rule-group-actions { display: flex; gap: 6px; margin-top: 4px; }
+.agmx-editor .rule-group-actions button, .agmx-editor .rule-remove {
+  font: inherit; font-size: 11px; padding: 3px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--line-2); background: var(--panel);
+}
+.agmx-editor .rule-remove { color: var(--bad); border-color: var(--bad); }
+.agmx-editor .rule-text-fallback { margin-top: 4px; }
+
+/*
+ * No padding on the canvas itself — the sticky editor header has to sit flush
+ * against the top bar, and each view pads its own content instead.
+ */
+.agmx-editor .canvas { flex: 1; overflow: auto; min-width: 0; }
+/* Pads itself, since the canvas no longer does — see `.canvas`. */
+.agmx-editor .pages { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: var(--s5); }
+.agmx-editor .page-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+/* A real sheet at real dimensions — the point of the exercise. */
+.agmx-editor .page {
+  position: relative; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.16);
+  overflow: hidden; flex: 0 0 auto;
+}
+.agmx-editor .content { position: absolute; }
+/* Margin guide: makes it visible that the geometry came from w:pgMar. */
+.agmx-editor .content::before {
+  content: ''; position: absolute; inset: 0;
+  outline: 1px dashed rgba(15,118,110,.22); pointer-events: none;
+}
+.agmx-editor .page-label { font-size: 11px; color: var(--dim); }
+
+/*
+ * `App.tsx`'s `?print=1` route (Track 1, issue #57) — a headless-browser
+ * `page.pdf()` target, not a screen view. Reuses `.pages`/`.page-wrap`/
+ * `.page` exactly as Preview draws them, so this only strips the things that
+ * are legitimately screen-only: the scroll gap between sheets, the shadow
+ * that implies a stack on a desk, and the "Page N · NN% filled" caption.
+ * Real pagination — where each page actually breaks — is untouched; it was
+ * already decided by `@agmx/layout` before either view ever sees it.
+ */
+html:has(.print-root), body:has(.print-root) { margin: 0; padding: 0; }
+.print-root .pages { gap: 0; padding: 0; }
+.print-root .page-wrap { gap: 0; break-after: page; page-break-after: always; }
+.print-root .page-wrap:last-child { break-after: auto; page-break-after: auto; }
+.print-root .page { box-shadow: none; }
+.print-root .page-label { display: none; }
+
+/* Word treats every typed space as a real, non-collapsing character - type
+   three spaces and Word shows three space-widths, not one. Default CSS
+   white-space collapses runs of spaces to a single one, which is the HTML
+   model, not Word's. The offscreen measurer already renders with
+   white-space:pre-wrap for exactly this reason; this line makes the real
+   paint match it. Without it, a resume line padded with "  ·  " separators
+   (extremely common) measures as needing to wrap and renders as fitting on
+   one line - the paginator and the screen silently disagree about how tall
+   the document is. */
+.agmx-editor .para { margin: 0; font-family: Calibri, Carlito, "Segoe UI", sans-serif; font-size: 11pt; white-space: pre-wrap; }
+.agmx-editor .para[data-continued="true"] { border-left: 2px solid rgba(15,118,110,.28); padding-left: 6px; margin-left: -8px; }
+
+.agmx-editor .tbl { border-collapse: collapse; width: 100%; font-size: 10pt; }
+/* Cell padding comes from the document's own cell margins (w:tcMar/w:tblCellMar),
+   applied per cell in TableView — a hardcoded padding here would silently
+   disagree with what the measurer reserved, and the paginator would break pages
+   against a row height the screen never produces.
+
+   The grid line is an inset shadow rather than a border for the same reason:
+   a real border adds to the cell's box, and the measurer models no border at
+   all, so every row would render a pixel or two taller than it measured and the
+   error would accumulate down the page. */
+.agmx-editor .tbl td { box-shadow: inset 0 0 0 1px #c9ced6; vertical-align: top; }
+
+.agmx-editor .ins { text-decoration: underline; text-decoration-color: #2563eb; color: #1d4ed8; }
+.agmx-editor .del { text-decoration: line-through; color: #b91c1c; }
+.agmx-editor .link { color: #1d4ed8; text-decoration: underline; }
+.agmx-editor .drawing { display: inline-block; padding: 1px 6px; border: 1px dashed #9ca3af;
+  color: var(--dim); font-size: 10px; border-radius: 3px; }
+.agmx-editor .raw-block { display: inline-block; padding: 1px 6px; border: 1px dashed #d1d5db;
+  color: #9ca3af; font-size: 10px; border-radius: 3px; font-family: ui-monospace, monospace; }
+.agmx-editor .tab { white-space: pre; }
+
+/* --- editing surface ---------------------------------------------------- */
+
+.agmx-editor .mode-toggle { display: inline-flex; border: 1px solid var(--accent); border-radius: 6px; overflow: hidden; }
+.agmx-editor .mode-toggle button {
+  border: 0; border-radius: 0; background: transparent; color: var(--accent);
+  padding: 6px 14px; font: inherit; cursor: pointer;
+}
+.agmx-editor .mode-toggle button.on { background: var(--accent); color: #fff; }
+
+/*
+ * The pane fills its column rather than being capped at 900px.
+ *
+ * That cap was the single largest cause of wasted screen: on a wide display it
+ * left the document in a narrow ribbon with grey either side, while the chrome
+ * above it ran full width. The *sheet* still has a comfortable reading measure —
+ * that belongs on the sheet, where it is a typographic decision, not on the pane,
+ * where it just throws away space the drawers could have used.
+ */
+.agmx-editor .editor-pane { display: flex; flex-direction: column; min-height: 100%; }
+
+/*
+ * Mode, tracking and tools: one sticky block, flush to the top of the canvas.
+ *
+ * It is sticky rather than scrolling away because the mode is the thing that
+ * decides what every tool below it means, and losing that while scrolling a long
+ * contract is disorienting.
+ */
+.agmx-editor .editor-sticky-header {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+  display: flex; flex-direction: column;
+}
+
+/* The one row that replaced three. */
+.agmx-editor .chrome-row {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: 0 var(--s4); height: 36px; font-size: 12px;
+  border-bottom: 1px solid var(--line); color: var(--dim);
+}
+.agmx-editor .chrome-spacer { flex: 1 1 auto; }
+.agmx-editor .edit-count { font-variant-numeric: tabular-nums; }
+
+.agmx-editor .editor-note {
+  font-size: 11px; margin: 0; padding: var(--s4) var(--s5) var(--s5);
+  color: #9aa1ab; max-width: 74ch; margin-inline: auto; text-align: center;
+}
+
+/*
+ * The editable surface.
+ *
+ * Still not page geometry — nothing repaginates as you type, and pretending
+ * otherwise would be a lie about what this view is. But "not paginated" was
+ * being expressed as "a bordered div with 28px of padding", and the result read
+ * as a textarea rather than a contract. A page-like sheet with real margins is
+ * honest about the difference (there are no page *breaks* here) while giving
+ * the eye the measure and the whitespace that make long prose readable.
+ *
+ * The 1in side margins are what the corpus documents actually declare, so text
+ * lands at roughly the width it will occupy on paper.
+ */
+/*
+ * The sheet carries the reading measure, not the pane.
+ *
+ * `max-width` here rather than on `.editor-pane` is the whole difference: the
+ * sheet stays at a comfortable measure for prose, and everything left over goes
+ * to the canvas — which is what the drawers overlay and what a second pane will
+ * eventually occupy.
+ *
+ * 816px is US Letter at 96dpi, and the 76px side padding leaves ~6.9in of text —
+ * within a whisker of the 6.5in column these documents actually declare. A `ch`
+ * unit was tried here and is wrong: it derives from the font's own `0` width, so
+ * an 11pt body produced a 535px ribbon that looked nothing like the page this
+ * text lands on.
+ */
+.agmx-editor .editor-host { padding: var(--s5) var(--s4) 0; }
+.agmx-editor .editor-host .ProseMirror {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  box-shadow: var(--shadow);
+  padding: 64px 76px;
+  max-width: 816px;
+  margin: 0 auto;
+  min-height: 60vh;
+  outline: none;
+  font-family: Calibri, Carlito, "Segoe UI", sans-serif;
+  font-size: 11pt;
+  /* 1.45 rather than 1.3: this is read for hours, not glanced at. */
+  line-height: 1.45;
+  color: #1a1d23;
+}
+.agmx-editor .editor-host .ProseMirror:focus-within { border-color: #cfd5dd; }
+.agmx-editor .editor-host .ProseMirror p { margin: 0 0 8pt; min-height: 1em; }
+.agmx-editor .editor-host .ProseMirror table { border-collapse: collapse; margin: 6pt 0; }
+.agmx-editor .editor-host .ProseMirror td { border: 1px solid #c9ced6; padding: 3pt 5pt; vertical-align: top; }
+.agmx-editor .editor-host .ProseMirror ins { text-decoration: underline; color: #067d62; }
+.agmx-editor .editor-host .ProseMirror del { text-decoration: line-through; color: #b42318; }
+.agmx-editor .editor-host .ProseMirror a { color: #0b5cad; text-decoration: underline; }
+/* Atoms hold content the editor cannot descend into; show they are there. */
+.agmx-editor .editor-host .ProseMirror [data-agmx] { outline: 1px dotted #c9ced6; border-radius: 2px; }
+.agmx-editor .editor-host .ProseMirror [data-agmx="drawing"]::after { content: '▦'; color: var(--dim); }
+.agmx-editor .editor-host .ProseMirror [data-agmx="tab"]::after { content: '\\2192'; color: #d5d9e0; }
+
+/* --- field chips (DESIGN.md §4) ------------------------------------------ */
+/* 'resolved' has no rule at all — no template furniture left, on purpose. */
+
+.agmx-editor .field-chip {
+  border-radius: 4px; padding: 0 4px; margin: 0 1px;
+}
+.agmx-editor .field-chip-bound { background: #dbeafe; color: #1e40af; }
+.agmx-editor .field-chip-unbound {
+  background: transparent; color: var(--dim);
+  border: 1px dashed #94a3b8; border-radius: 4px;
+}
+.agmx-editor .field-chip-readonly { background: #fef3c7; color: #92400e; }
+.agmx-editor .field-chip-external { background: #ede9fe; color: #5b21b6; }
+.agmx-editor .field-chip-external[data-source]::before {
+  content: attr(data-source) ' │ ';
+  font-size: 10px; font-weight: 600; opacity: .75;
+}
+
+/* --- page-break gap (issue #57 live pagination) --------------------------
+   Real header/footer content (via `HeaderFooterBody`, the same renderer
+   `PageView.tsx` uses) stacked between the leaving page's footer and the
+   entering page's header, around a small "Page N" caption. Vertical
+   stacking, not the spike's single-line flex row — there can be real block
+   content here now, not just a label. */
+.agmx-editor .page-break-gap {
+  margin: var(--s5, 24px) 0; padding: var(--s3, 8px) 0;
+  border-top: 1px dashed rgba(15, 118, 110, .35);
+  user-select: none;
+}
+.agmx-editor .page-break-gap-label {
+  color: var(--dim); font-size: 11px; padding: var(--s2, 4px) 0;
+}
+.agmx-editor .page-break-gap-label::before { content: '⤷ page break — '; }
+
+/* Mid-paragraph split, positioned at the paragraph's own start rather than
+   the exact line (`findPageBreakPosition`'s named, documented gap) — a
+   dotted rather than dashed/solid top border so it reads as an honest
+   approximation in the live surface itself, not silently presented as an
+   exact break. */
+.agmx-editor .page-break-gap[data-approximate="true"] {
+  border-top-style: dotted;
+}
+.agmx-editor .page-break-gap[data-approximate="true"] .page-break-gap-label::after {
+  content: ' (approximate)';
+  font-style: italic;
+}
+
+.agmx-editor .page-break-hf {
+  font-size: 9pt; color: var(--ink, #1f2937);
+  padding: var(--s2, 4px) 0;
+}
+.agmx-editor .page-break-hf .para { font-size: 9pt; }
+.agmx-editor .page-break-hf-footer { border-bottom: 1px dashed rgba(15, 118, 110, .2); }
+
+/* --- conditional regions (DESIGN.md §5) ---------------------------------- */
+/*
+ * A gutter rail, not a highlight: colour on a border, never a background
+ * wash over the words, and shown only in Tag mode (`mode-tag`, set by
+ * `EditorSurface`) — this is not the paginated preview and cannot put the
+ * rail in the real page margin, so a left border approximates "outside the
+ * text column" for the flat editing surface. A block-level content control
+ * with no `cond.` tag (data-cond absent) gets no styling at all here.
+ *
+ * Nesting adds rails outward: a `cond.`-tagged control nested inside another
+ * is itself `[data-agmx="contentControlBlock"][data-cond]`, so its own border
+ * and label stack inside its parent's padding rather than replacing it.
+ */
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-cond] {
+  position: relative; margin: 8px 0; padding: 18px 10px 4px 12px;
+  border-left: 3px solid var(--accent); border-radius: 0 3px 3px 0;
+  background: rgba(15, 118, 110, .03);
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-cond][data-locked] {
+  border-left-color: #92400e;
+  background: rgba(146, 64, 14, .04);
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-cond]::before {
+  content: attr(data-cond);
+  position: absolute; top: 2px; left: 12px;
+  font-size: 10px; font-weight: 700; letter-spacing: .03em;
+  color: var(--accent);
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-cond][data-locked]::before {
+  content: attr(data-cond) ' 🔒';
+  color: #92400e;
+}
+
+/* --- variant tables (DESIGN.md §6) --------------------------------------- */
+/*
+ * A distinct blue, deliberately not teal: reusing the conditional region's
+ * colour for "pick the most-specific match" would be exactly the conflation
+ * of the two authoring primitives §6 warns against ("conflating them is what
+ * makes templates feel hectic"). Same gutter-rail mechanics as §5 otherwise —
+ * left border, Tag-mode-only, no background wash over the words.
+ *
+ * A case's own rail sits *inside* its table's padding, one level lighter, and
+ * the fallback (`data-fallback`) is labelled explicitly rather than merely
+ * ordered last: "always present and always visible" is a claim about what a
+ * configurator can see, not about list position.
+ */
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-variant] {
+  position: relative; margin: 8px 0; padding: 18px 10px 8px 12px;
+  border-left: 3px solid #3b82f6; border-radius: 0 3px 3px 0;
+  background: rgba(59, 130, 246, .04);
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-variant]::before {
+  content: 'Variant: ' attr(data-variant);
+  position: absolute; top: 2px; left: 12px;
+  font-size: 10px; font-weight: 700; letter-spacing: .03em;
+  color: #1e40af;
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-case] {
+  position: relative; margin: 6px 0; padding: 16px 8px 4px 10px;
+  border-left: 2px solid #93c5fd; border-radius: 0 3px 3px 0;
+  background: rgba(59, 130, 246, .03);
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-case]::before {
+  content: attr(data-case);
+  position: absolute; top: 2px; left: 10px;
+  font-size: 10px; font-weight: 600; color: #3b82f6;
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-case][data-fallback] {
+  border-left-color: #1e40af;
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-case][data-fallback]::before {
+  content: attr(data-case) ' — always included as fallback';
+  color: #1e40af;
+}
+
+/* --- signature blocks (issue #31/U3) ------------------------------------- */
+/*
+ * A third distinct colour, same reasoning as the variant table's teal-vs-blue
+ * split above: a signature block is a third authoring primitive, not a
+ * flavour of condition or variant, so it gets its own rail rather than
+ * reusing either colour. Same gutter-rail mechanics otherwise — left border,
+ * Tag-mode-only, no background wash over the words, label from `data-sig`
+ * (the block's alias, falling back to its role — see `classifySignatureBlock`).
+ */
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-sig] {
+  position: relative; margin: 8px 0; padding: 18px 10px 4px 12px;
+  border-left: 3px solid #7c3aed; border-radius: 0 3px 3px 0;
+  background: rgba(124, 58, 237, .03);
+}
+.agmx-editor .editor-host.mode-tag [data-agmx="contentControlBlock"][data-sig]::before {
+  content: 'Signature: ' attr(data-sig);
+  position: absolute; top: 2px; left: 12px;
+  font-size: 10px; font-weight: 700; letter-spacing: .03em;
+  color: #6d28d9;
+}
+
+/* --- revisions ---------------------------------------------------------- */
+
+.agmx-editor .rev-counts { display: flex; gap: 6px; }
+.agmx-editor .rev-chip { font-size: 10px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); }
+.agmx-editor .rev-chip.ins { background: rgba(6, 125, 98, .1); color: #067d62; }
+.agmx-editor .rev-chip.del { background: rgba(180, 35, 24, .1); color: #b42318; }
+.agmx-editor .rev-authors { flex-wrap: wrap; }
+.agmx-editor .rev-empty { padding: 14px 12px; font-size: 12px; line-height: 1.5; }
+
+.agmx-editor .comment.rev { border-left-width: 3px; }
+.agmx-editor .comment.rev[data-kind="ins"] { border-left-color: #067d62; }
+.agmx-editor .comment.rev[data-kind="del"] { border-left-color: #b42318; }
+
+.agmx-editor .rev-tag {
+  font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  padding: 1px 5px; border-radius: 3px;
+}
+.agmx-editor .rev-tag.ins { background: rgba(6, 125, 98, .12); color: #067d62; }
+.agmx-editor .rev-tag.del { background: rgba(180, 35, 24, .12); color: #b42318; }
+
+/* The change itself, shown the way it reads in the document. */
+.agmx-editor .rev-text { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; margin: 2px 0 7px; }
+.agmx-editor .rev-text.ins { color: #067d62; text-decoration: underline; text-underline-offset: 2px; }
+.agmx-editor .rev-text.del { color: #b42318; text-decoration: line-through; }
+
+.agmx-editor .rev-actions { display: flex; gap: 6px; }
+.agmx-editor .rev-actions button {
+  flex: 1; font: inherit; font-size: 11px; padding: 3px 0; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--fg);
+}
+.agmx-editor .rev-actions button:hover { background: var(--panel); border-color: var(--accent); color: var(--accent); }
+
+/* --- comments ----------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+   Review rail
+
+   A fixed-width column beside the document, not over it: reviewing a contract
+   means reading the clause and the note on it at the same time, and an overlay
+   that covers the text defeats that.
+
+   The layout is deliberately airy. An earlier pass packed avatar, name, date,
+   page and id onto one line above two more of text, and at 169 rows it read as
+   noise — nothing had priority, so the eye had nowhere to land. Now each card
+   leads with the quoted text (what the note is *about*), then the note itself,
+   with the metadata demoted to a quiet top line.
+   --------------------------------------------------------------------------- */
+/* Overlays from the right, for the same reason as `.sidebar`. */
+.agmx-editor .review-rail {
+  position: absolute; inset: 0 0 0 auto; z-index: 20;
+  width: 372px; display: flex; flex-direction: column;
+  border-left: 1px solid var(--line); background: var(--panel-2); min-height: 0;
+  box-shadow: var(--e3);
+}
+
+.agmx-editor .review-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px 10px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.agmx-editor .review-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.agmx-editor .review-progress { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+.agmx-editor .review-bar {
+  width: 64px; height: 5px; border-radius: 999px; background: #e8eaed; overflow: hidden;
+}
+.agmx-editor .review-bar span { display: block; height: 100%; background: var(--ok); border-radius: 999px;
+  transition: width .18s ease; }
+
+.agmx-editor .review-filters { display: flex; gap: 4px; padding: 10px 14px 0; flex-wrap: wrap; }
+.agmx-editor .seg {
+  font: inherit; font-size: 11px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--dim);
+}
+.agmx-editor .seg.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.agmx-editor .seg.warn { color: var(--bad); border-color: rgba(220,38,38,.3); }
+.agmx-editor .seg.warn.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+.agmx-editor .review-search {
+  margin: 10px 14px 0; padding: 7px 10px; font: inherit; font-size: 13px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
+}
+.agmx-editor .review-search:focus { outline: 2px solid rgba(15,118,110,.35); outline-offset: -1px; }
+
+.agmx-editor .review-authors { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 14px 0; }
+.agmx-editor .chip {
+  font: inherit; font-size: 11px; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.agmx-editor .chip.on { color: #fff; }
+
+.agmx-editor .review-list {
+  list-style: none; margin: 0; padding: 12px 14px 4px; overflow-y: auto; flex: 1; min-height: 0;
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+/* One card per thread. The left edge carries the author's colour, which is how
+   you tell at a glance whose notes you are scrolling past. */
+.agmx-editor .review-item {
+  background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line);
+  border-radius: 8px; padding: 10px 12px 11px; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(16,24,40,.04);
+  transition: box-shadow .15s ease, transform .1s ease;
+}
+.agmx-editor .review-item:hover { box-shadow: 0 2px 8px rgba(16,24,40,.09); }
+/* The selected note and the text it points at share this treatment, which is
+   what makes the link between the two columns readable at a glance. */
+.agmx-editor .review-item.selected {
+  box-shadow: 0 0 0 2px rgba(15,118,110,.35), 0 2px 10px rgba(16,24,40,.10);
+}
+/* Resolved recedes without disappearing — it still has to be findable. */
+.agmx-editor .review-item.resolved { opacity: .55; background: #f7f8f9; }
+.agmx-editor .review-item.resolved .review-excerpt { text-decoration: line-through; }
+
+.agmx-editor .review-top { display: flex; align-items: center; gap: 8px; font-size: 11px; margin-bottom: 7px; }
+.agmx-editor .seq { font-variant-numeric: tabular-nums; font-weight: 600; }
+.agmx-editor .pagemark {
+  font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: 4px;
+  background: #f1f3f5; font-size: 10px;
+}
+.agmx-editor .replies-count { font-size: 10px; }
+.agmx-editor .resolve {
+  width: 20px; height: 20px; padding: 0; border-radius: 50%; flex: none;
+  border: 1px solid var(--line); background: var(--panel); color: #c3c8cf;
+  font-size: 11px; line-height: 1; cursor: pointer; display: grid; place-items: center;
+}
+.agmx-editor .resolve:hover { border-color: var(--ok); color: var(--ok); }
+.agmx-editor .resolve.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+/* The quoted clause leads the card: it is what makes a note findable without
+   opening the page it sits on. */
+.agmx-editor .review-excerpt {
+  margin: 0 0 9px; padding: 6px 9px; border-radius: 6px;
+  background: #fdf8ec; border-left: 2px solid #eccb7a;
+  font-size: 12px; line-height: 1.45; color: #6c5f43;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.agmx-editor .msg + .msg { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--line); }
+/* A reply is indented under the note it answers, so a thread reads as one. */
+.agmx-editor .msg.reply { margin-left: 12px; padding-left: 9px; border-left: 2px solid var(--line); }
+.agmx-editor .msg-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+.agmx-editor .msg-author { font-size: 12px; font-weight: 600; }
+.agmx-editor .msg-date { font-size: 10px; margin-left: auto; }
+/* No `pre-wrap`: the paragraph breaks are structure now, carried by real
+   elements, so leaving whitespace significant only adds stray blank lines. */
+.agmx-editor .msg-body { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.agmx-editor .msg-body > * { margin: 0 0 5px; }
+.agmx-editor .msg-body > *:last-child { margin-bottom: 0; }
+
+/* A labelled term. The label is the thing you skim for, so it leads and the
+   value sits under it rather than running on from it. */
+.agmx-editor .cpart-labelled { display: flex; flex-direction: column; gap: 1px; }
+.agmx-editor .cpart-label {
+  font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--dim);
+}
+.agmx-editor .cpart-value { font-size: 13px; }
+
+/* Options belonging to the field above them: one list, not four paragraphs. */
+.agmx-editor .cpart-options { list-style: none; padding: 0 0 0 2px; display: flex; flex-wrap: wrap; gap: 4px; }
+.agmx-editor .cpart-options li {
+  font-size: 12px; padding: 1px 7px; border-radius: 10px;
+  background: rgba(15, 23, 42, .05); border: 1px solid var(--line);
+}
+
+/* A bare flag — Mandatory, Optional — reads as a badge, not a sentence. */
+.agmx-editor .cpart-flag span {
+  display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; padding: 1px 6px; border-radius: 3px;
+  background: rgba(180, 83, 9, .1); color: #92400e;
+}
+
+.agmx-editor .cpart-text { font-size: 13px; }
+
+.agmx-editor .cpart-more {
+  border: 0; background: none; padding: 2px 0; margin-top: 2px;
+  font: inherit; font-size: 11px; color: var(--accent); cursor: pointer;
+}
+.agmx-editor .cpart-more:hover { text-decoration: underline; }
+.agmx-editor .avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 21px; height: 21px; border-radius: 50%;
+  font-size: 9px; font-weight: 700; flex: none; letter-spacing: .02em;
+}
+
+.agmx-editor .review-problem {
+  margin-top: 8px; padding: 4px 8px; border-radius: 5px; font-size: 11px;
+  background: rgba(220,38,38,.07); color: var(--bad);
+}
+.agmx-editor .review-more {
+  margin: 4px 14px 12px; padding: 7px; font: inherit; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink);
+}
+.agmx-editor .review-empty { padding: 16px 14px; font-size: 13px; }
+.agmx-editor .review-foot {
+  padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11px; background: var(--panel);
+}
+.agmx-editor .review-foot kbd {
+  font: inherit; font-size: 10px; padding: 1px 5px; border-radius: 4px;
+  border: 1px solid var(--line); background: #f6f7f8;
+}
+
+/* Commented text, marked where it sits. Kept to a wash plus an underline so it
+   composes with Word's own highlighting rather than hiding it — a clause can be
+   yellow-highlighted *and* commented, and both have to stay legible. */
+.agmx-editor .commented {
+  background: rgba(236, 203, 122, .28);
+  border-bottom: 1.5px solid rgba(201, 162, 63, .8);
+  cursor: pointer;
+  border-radius: 2px;
+}
+.agmx-editor .commented:hover { background: rgba(236, 203, 122, .45); }
+.agmx-editor .commented.selected {
+  background: rgba(15, 118, 110, .17);
+  border-bottom-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(15,118,110,.14);
+}
+
+/* The leader joining the selected text to its note. Drawn over everything and
+   never interactive — it is an annotation, not a target. */
+.agmx-editor .comment-leader {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 40;
+}
+
+.agmx-editor .mode-toggle button:disabled { opacity: .45; cursor: not-allowed; }
+/* Says the preview is showing edits rather than the file as it was opened. */
+.agmx-editor .edited-dot {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; margin-left: 5px; vertical-align: middle; opacity: .8;
+}
+
+.agmx-editor .corpus-picker { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: #fff; max-width: 260px; }
+
+/* An overflowing page is a real defect, so it is marked rather than clipped
+   quietly — a preview that hides its own failures is worse than one that shows
+   them. */
+.agmx-editor .page[data-overflows="true"] { outline: 2px solid rgba(220, 38, 38, .55); outline-offset: -2px; }
+.agmx-editor .overflow-badge {
+  margin-left: 8px; padding: 1px 6px; border-radius: 3px; font-size: 10px;
+  background: rgba(220, 38, 38, .12); color: var(--bad); border: 1px solid rgba(220,38,38,.3);
+}
+
+/* List markers are part of the text flow, not a decoration: they occupy real
+   width and the measurer accounts for them. */
+.agmx-editor .marker { white-space: pre; }
+.agmx-editor .marker.bullet { font-family: "Segoe UI Symbol", "Apple Symbols", sans-serif; }
+
+/* A footnote/endnote's superscript reference marker, both in the body text
+   and beside its own note at the bottom of the page. */
+.agmx-editor .note-ref { font-size: .75em; line-height: 0; }
+
+/* The footnote/endnote area at the bottom of a page — below the normal
+   content flow, not part of the height it was measured against (see
+   `PageNotes`'s own comment for why). */
+.agmx-editor .page-notes { padding: 8px 0 0; font-size: 9pt; }
+.agmx-editor .note-separator { width: 33%; margin: 0 0 6px; border: none; border-top: 1px solid var(--border, #999); }
+.agmx-editor .note { display: flex; gap: 4px; margin-bottom: 2px; }
+.agmx-editor .note .note-ref { flex: 0 0 auto; }
+.agmx-editor .note-body { flex: 1 1 auto; }
+.agmx-editor .note-body .para { margin: 0; }
+
+/* Headers and footers sit inside the margin band, above and below the text
+   area — not at the edge of it. */
+.agmx-editor .hf { position: absolute; font-size: 9pt; }
+.agmx-editor .hf .para { font-size: 9pt; }
+.agmx-editor .drawing-img { display: inline-block; max-width: 100%; object-fit: contain; vertical-align: baseline; }
+
+.agmx-editor .chart, .agmx-editor .diagram { display: inline-block; max-width: 100%; vertical-align: baseline; }
+.agmx-editor .chart-title { font-size: 11px; fill: var(--ink, #222); }
+.agmx-editor .chart-axis { stroke: var(--border, #999); stroke-width: 1; }
+/* #6b7280 rather than a light neutral: the label text is always white to
+   match a resolved theme fill (almost always a saturated accent color), and
+   white text needs a fallback dark enough to still read against it. */
+.agmx-editor .diagram-shape { fill: var(--diagram-fallback-fill, #6b7280); stroke: #fff; stroke-width: 2; }
+.agmx-editor .diagram-shape-text {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 12px; color: #fff; padding: 4px; box-sizing: border-box;
+  overflow: hidden; line-height: 1.2;
+}
+.agmx-editor .ole-object {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  padding: 4px 10px; border: 1px solid #9ca3af; border-radius: 4px; background: #f3f4f6;
+  color: var(--dim); font-size: 11px; min-width: 80px; min-height: 24px; box-sizing: border-box;
+}
+
+/* A floating table (w:tblpPr) sits at fixed coordinates rather than the
+   stacked flow, and paints above it — matching how Word draws an anchored
+   table in front of the surrounding text by default. */
+.agmx-editor .placed.floating { z-index: 2; }
+
+/* Tracking changes the meaning of every keystroke, so it leads the bar. */
+.agmx-editor .track-toggle {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  font-weight: 500; white-space: nowrap; padding: 3px 8px 3px 6px; border-radius: var(--r1);
+}
+.agmx-editor .track-toggle:hover { background: #eef0f3; }
+.agmx-editor .track-toggle input { margin: 0; }
+.agmx-editor .track-toggle.on { color: #067d62; background: rgba(6, 125, 98, .09); font-weight: 600; }
+.agmx-editor .track-author {
+  font: inherit; font-size: 12px; padding: 2px 6px; width: 9ch;
+  border: 1px solid var(--line); border-radius: var(--r1); background: #fff; color: var(--ink);
+}
+
+/* A revision in the text is clickable and says so, and the selected one is lit
+   on both sides at once — that pairing is what makes a redline readable rather
+   than two lists to correlate by eye. */
+.agmx-editor .rev-anchor { cursor: pointer; border-radius: 2px; }
+.agmx-editor .rev-anchor:hover { background: rgba(15, 118, 110, .1); }
+.agmx-editor .ins.rev-anchor.selected {
+  background: rgba(6, 125, 98, .18);
+  box-shadow: 0 0 0 2px rgba(6, 125, 98, .35);
+}
+.agmx-editor .del.rev-anchor.selected {
+  background: rgba(180, 35, 24, .16);
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, .35);
+}
+.agmx-editor .comment.rev { cursor: pointer; }
+.agmx-editor .comment.rev.selected { box-shadow: 0 0 0 2px rgba(15, 118, 110, .35); }
+.agmx-editor .comment.rev.selected[data-kind="ins"] { box-shadow: 0 0 0 2px rgba(6, 125, 98, .4); }
+.agmx-editor .comment.rev.selected[data-kind="del"] { box-shadow: 0 0 0 2px rgba(180, 35, 24, .4); }
+
+/* Mode. Sits above everything because it decides what the rest means, and is
+   styled as a real switch rather than a filter chip - Tag mode locking the prose
+   is a promise about the document, not a view preference. */
+/*
+ * The mode is a segmented control, not three pills.
+ *
+ * Three modes are one exclusive choice, and a segment reads as exactly that.
+ * The blurb that used to sit beside it is gone from the bar and lives on the
+ * button's `title` — it explained the mode's *promise*, which is worth having,
+ * but not worth a permanent line above every contract.
+ */
+.agmx-editor .mode-bar { display: inline-flex; background: #eef0f3; border-radius: var(--r2); padding: 2px; gap: 2px; }
+.agmx-editor .mode {
+  font: inherit; font-size: 12px; font-weight: 500; padding: 3px 11px;
+  border: 0; border-radius: var(--r1);
+  background: transparent; color: var(--dim); cursor: pointer;
+}
+.agmx-editor .mode:hover:not(.on) { color: var(--ink); background: rgba(255, 255, 255, .6); }
+.agmx-editor .mode.on {
+  background: var(--panel); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .09);
+}
+
+/* A toggle the mode has taken away. Shown, not hidden: "you cannot turn this
+   off here" is information, and a control that vanishes just looks broken. */
+.agmx-editor .track-toggle.locked { opacity: .75; cursor: not-allowed; }
+.agmx-editor .track-toggle.locked input { cursor: not-allowed; }
+
+/* Locked prose. Tinted rather than greyed, so it reads as deliberate. */
+.agmx-editor .editor-host.locked { background: rgba(15, 118, 110, .03); cursor: default; }
+.agmx-editor .editor-host.locked .ProseMirror { caret-color: transparent; }
+.agmx-editor .editor-lock-note {
+  margin: 6px 0 0; font-size: 11px; color: var(--dim);
+  border-left: 2px solid var(--accent); padding-left: 8px;
+}
+
+/* Formatting controls. Deliberately compact — the document is the subject. */
+/*
+ * The toolbar is one scrolling row, flush into the sticky header.
+ *
+ * It used to wrap — which is why it was 154px tall with the Text group alone,
+ * and 706px with everything shown. Wrapping trades vertical space (which the
+ * document needs) for horizontal space (which is free on any real display), so
+ * it scrolls instead. Anything that scrolls out of reach is still one `Ctrl K`
+ * away, which is the whole reason a small toolbar is honest rather than
+ * crippling.
+ */
+.agmx-editor .toolbar {
+  display: flex; align-items: center; gap: 2px;
+  padding: 0 var(--s3); height: 42px; background: var(--panel);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+}
+.agmx-editor .toolbar::-webkit-scrollbar { height: 5px; }
+.agmx-editor .toolbar::-webkit-scrollbar-thumb { background: #d7dbe0; border-radius: 3px; }
+.agmx-editor .tool {
+  min-width: 28px; height: 26px; padding: 0 7px; font-size: 13px;
+  border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--ink); cursor: pointer;
+}
+.agmx-editor .tool:hover:not(:disabled) { background: rgba(15, 118, 110, .08); border-color: var(--line); }
+.agmx-editor .tool.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.agmx-editor .tool:disabled { opacity: .35; cursor: default; }
+.agmx-editor .tool[data-feature="bold"] { font-weight: 700; }
+.agmx-editor .tool[data-feature="italic"] { font-style: italic; }
+.agmx-editor .tool[data-feature="underline"] { text-decoration: underline; }
+.agmx-editor .tool[data-feature="strike"] { text-decoration: line-through; }
+.agmx-editor .tool-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.agmx-editor .tool-style {
+  font: inherit; font-size: 12px; height: 26px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 4px; background: #fff;
+}
+
+/* Groups, so the surface reads as a set of related jobs rather than a wall of
+   glyphs. The label is what makes 40 controls navigable; without it, grouping
+   is only whitespace and the eye has nothing to aim at. */
+/* A group wraps within itself rather than overflowing. With 22 controls in Text
+   the old single row simply ran off the edge of the pane and the last few were
+   unreachable - a declared feature you cannot see is no better than one that is
+   not declared. */
+/*
+ * Groups are a divider now, not a labelled column.
+ *
+ * The uppercase label above each group cost a whole line of height across the
+ * full width of the bar, permanently, to say "TEXT" above controls that already
+ * look like text controls. The label survives for screen readers via the group's
+ * `aria-label`; sighted users get a hairline, which separates just as well and
+ * costs nothing vertically.
+ */
+.agmx-editor .tool-group { display: flex; align-items: center; gap: 2px; padding: 0 var(--s2); flex: 0 0 auto; }
+.agmx-editor .tool-group + .tool-group { border-left: 1px solid var(--line); }
+.agmx-editor .tool-group-label { display: none; }
+.agmx-editor .tool-group-items { display: flex; align-items: center; gap: 2px; }
+
+/* A declared-but-unwired control. Dashed rather than merely faint: "nothing is
+   here yet" has to be distinguishable at a glance from "this needs a selection
+   first", because only one of the two is something the user can act on. */
+.agmx-editor .tool.planned:disabled { opacity: .5; border: 1px dashed var(--line); color: var(--dim); }
+
+.agmx-editor .tool-coverage {
+  margin-left: auto; position: sticky; right: 0; flex: 0 0 auto;
+  font: inherit; font-size: 10px; color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  padding: 3px 8px; white-space: nowrap; cursor: pointer;
+  background: var(--panel); border: 1px solid transparent; border-radius: var(--r1);
+  box-shadow: -8px 0 8px -6px rgba(16, 24, 40, .1);
+}
+.agmx-editor .tool-coverage:hover { color: var(--ink); border-color: var(--line); }
+
+/* ---------------------------------------------------------------------------
+ * Ribbon (#29/U1): the author-mode chrome. Six tabs, shown only when
+ * `capabilities.mode === 'author'` — `EditorView.tsx` renders this in place
+ * of the bare `.toolbar` row for that one mode, and Home reuses `.toolbar`
+ * verbatim rather than duplicating it. Deliberately taller than the 42px
+ * toolbar it wraps — a configuration workstation trades vertical space for
+ * discoverability on purpose (`EDITOR_UX_ANALYSIS.md` §4); the actual budget
+ * for that tradeoff is still unmeasured (§10), so this is sized to what the
+ * content needs today, not to a target.
+ * ------------------------------------------------------------------------- */
+.agmx-editor .ribbon-shell { display: flex; flex-direction: column; background: var(--panel); }
+
+.agmx-editor .ribbon-tabbar {
+  display: flex; align-items: center; gap: var(--s1);
+  padding: 0 var(--s3); height: 28px; border-bottom: 1px solid var(--line);
+}
+.agmx-editor .ribbon-tab {
+  font: inherit; font-size: 12px; font-weight: 500; height: 100%;
+  padding: 0 var(--s3); border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--dim); cursor: pointer;
+}
+.agmx-editor .ribbon-tab:hover:not(.on) { color: var(--ink); }
+.agmx-editor .ribbon-tab.on { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 600; }
+
+.agmx-editor .ribbon-panel {
+  display: flex; align-items: stretch; gap: 0;
+  padding: 0 var(--s2); min-height: 72px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+}
+.agmx-editor .ribbon-empty-note { margin: auto var(--s3); font-size: 12px; color: var(--dim); }
+
+.agmx-editor .ribbon-group {
+  display: flex; flex-direction: column; justify-content: center;
+  padding: var(--s1) var(--s2) 0; position: relative;
+  border-right: 1px solid var(--line);
+}
+.agmx-editor .ribbon-group:last-child { border-right: 0; }
+.agmx-editor .ribbon-group-items { display: flex; align-items: center; gap: 2px; flex: 1; padding-bottom: 14px; }
+.agmx-editor .ribbon-group-label {
+  position: absolute; bottom: 3px; left: 0; width: 100%; text-align: center;
+  font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--dim); pointer-events: none;
+}
+
+.agmx-editor .ribbon-action-group { display: flex; flex-wrap: wrap; gap: 1px; max-width: 84px; }
+
+.agmx-editor .ribbon-divider { width: 1px; align-self: stretch; margin: var(--s2) var(--s1); background: var(--line); }
+
+.agmx-editor .ribbon-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; min-width: 52px; height: 48px; padding: var(--s1) var(--s2);
+  border: 1px solid transparent; border-radius: var(--r1);
+  background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.agmx-editor .ribbon-btn:hover:not(:disabled) { background: rgba(15, 118, 110, .08); border-color: var(--line); }
+.agmx-editor .ribbon-btn.on { background: var(--accent-wash); color: var(--accent-ink); border-color: var(--accent); }
+.agmx-editor .ribbon-btn:disabled { opacity: .4; cursor: default; }
+.agmx-editor .ribbon-btn-icon { display: flex; }
+.agmx-editor .ribbon-btn-label {
+  font-size: 9px; font-weight: 500; line-height: 1; white-space: nowrap;
+  max-width: 68px; overflow: hidden; text-overflow: ellipsis;
+}
+.agmx-editor .ribbon-btn.text-only { min-width: 40px; }
+
+.agmx-editor .ribbon-icon-btn {
+  padding: 5px; border: 0; border-radius: var(--r1);
+  background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.agmx-editor .ribbon-icon-btn:hover:not(:disabled) { background: rgba(15, 118, 110, .08); }
+.agmx-editor .ribbon-icon-btn.on { background: var(--accent-wash); color: var(--accent-ink); }
+.agmx-editor .ribbon-icon-btn:disabled { opacity: .4; cursor: default; }
+
+.agmx-editor .ribbon-select {
+  font: inherit; font-size: 11px; height: 24px; padding: 0 var(--s1);
+  border: 1px solid var(--line); border-radius: var(--r1); background: var(--panel); color: var(--ink);
+}
+
+/* ---------------------------------------------------------------------------
+ * Collapsible panel section (ported alongside the ribbon in #29/U1; first
+ * real consumer is #30/U2's outline/metadata panels below, U4/U5 dock into
+ * the same shell).
+ * ------------------------------------------------------------------------- */
+.agmx-editor .collapsible-section { border-bottom: 1px solid var(--line); }
+.agmx-editor .collapsible-section:last-child { border-bottom: 0; }
+.agmx-editor .collapsible-section-header {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  padding: var(--s3) var(--s3); border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--dim);
+}
+.agmx-editor .collapsible-section-header:hover { color: var(--ink); background: rgba(15, 118, 110, .04); }
+.agmx-editor .collapsible-section-right { display: flex; align-items: center; gap: var(--s2); }
+.agmx-editor .collapsible-section-chevron { display: inline-block; transition: transform var(--t); color: var(--dim); }
+.agmx-editor .collapsible-section-chevron.open { transform: rotate(180deg); }
+.agmx-editor .collapsible-section-body { padding: 0 var(--s3) var(--s3); }
+
+/* ---------------------------------------------------------------------------
+ * Panel dock (#30/U2). Author gets a permanent left rail; review gets a
+ * collapsible drawer (closed by default — two people sharing a screen
+ * cannot spare permanent width, DESIGN.md §9); readOnly gets neither
+ * (PanelDock returns null). editor-body-row is the flex parent that holds
+ * the dock and the document content side by side.
+ * ------------------------------------------------------------------------- */
+.agmx-editor .editor-body-row { display: flex; flex: 1; min-height: 0; }
+/*
+ * No `overflow` here on purpose — found live, not assumed. This column
+ * never actually overflows itself (its content is exactly as tall as it
+ * is), so giving it `overflow: auto` would only add a non-functional
+ * "nearest scrollable ancestor" ahead of whichever container in a given
+ * host actually scrolls. See `OutlinePanel.tsx`'s `goTo` for the fuller
+ * story: even the host's own declared scroll container
+ * (`apps/studio`'s `main.canvas`) turned out to be an equally
+ * non-functional dead end once measured live, which is why outline
+ * navigation uses a native `Element.scrollIntoView()` rather than
+ * ProseMirror's own scroll-into-view, not why this rule was changed.
+ */
+.agmx-editor .editor-content-column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.agmx-editor .panel-dock.permanent {
+  width: 240px; flex: 0 0 auto; border-right: 1px solid var(--line);
+  background: var(--panel-2); overflow-y: auto;
+}
+.agmx-editor .panel-dock.drawer { position: relative; flex: 0 0 auto; display: flex; }
+.agmx-editor .panel-dock-toggle {
+  width: 20px; flex: 0 0 auto; border: 0; border-right: 1px solid var(--line);
+  background: var(--panel-2); color: var(--dim); cursor: pointer; font-size: 12px;
+}
+.agmx-editor .panel-dock-toggle:hover { color: var(--ink); }
+.agmx-editor .panel-dock.drawer .panel-dock-body {
+  width: 240px; border-right: 1px solid var(--line); background: var(--panel-2); overflow-y: auto;
+}
+
+.agmx-editor .panel-empty-note { padding: var(--s3); font-size: 12px; color: var(--dim); }
+
+.agmx-editor .outline-panel { display: flex; flex-direction: column; }
+.agmx-editor .outline-entry {
+  display: flex; align-items: baseline; gap: var(--s2); width: 100%;
+  padding: var(--s1) var(--s2); border: 0; background: transparent; color: var(--ink-2);
+  font-size: 12px; text-align: left; cursor: pointer; border-radius: var(--r1);
+}
+.agmx-editor .outline-entry:hover { background: rgba(15, 118, 110, .06); color: var(--ink); }
+.agmx-editor .outline-label { flex: 0 0 auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.agmx-editor .outline-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.agmx-editor .metadata-panel { margin: 0; font-size: 12px; }
+.agmx-editor .metadata-row { display: flex; justify-content: space-between; gap: var(--s2); padding: 3px 0; }
+.agmx-editor .metadata-row dt { color: var(--dim); }
+.agmx-editor .metadata-row dd { margin: 0; color: var(--ink); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.agmx-editor .metadata-warnings dd { color: var(--bad); font-weight: 600; }
+
+.agmx-editor .navigator-panel { display: flex; flex-direction: column; }
+.agmx-editor .navigator-entry {
+  display: flex; align-items: baseline; gap: var(--s2); width: 100%;
+  padding: var(--s1) var(--s2); border: 0; background: transparent; color: var(--ink-2);
+  font-size: 12px; text-align: left; cursor: pointer; border-radius: var(--r1);
+}
+.agmx-editor .navigator-entry:hover { background: rgba(15, 118, 110, .06); color: var(--ink); }
+.agmx-editor .navigator-label { flex: 0 0 auto; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 32px; }
+.agmx-editor .navigator-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.agmx-editor .styles-manager-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.agmx-editor .styles-manager-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%;
+  padding: var(--s1) var(--s2); border: 0; background: transparent; color: var(--ink-2);
+  font-size: 12px; text-align: left; cursor: pointer; border-radius: var(--r1);
+}
+.agmx-editor .styles-manager-entry:hover { background: rgba(15, 118, 110, .06); color: var(--ink); }
+.agmx-editor .styles-manager-entry.active { background: rgba(15, 118, 110, .1); color: var(--ink); font-weight: 600; }
+.agmx-editor .styles-manager-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agmx-editor .styles-manager-type {
+  flex: 0 0 auto; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .02em;
+}
+
+/* --- clause library panel (#32/U4) --------------------------------------- */
+.agmx-editor .clause-library-panel { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3); }
+.agmx-editor .clause-library-search {
+  box-sizing: border-box; width: 100%; font: inherit; font-size: 12px;
+  padding: 6px var(--s2); border: 1px solid var(--line); border-radius: var(--r1);
+  background: var(--panel-2); color: var(--ink); outline: none;
+}
+.agmx-editor .clause-library-search::placeholder { color: var(--dim); }
+.agmx-editor .clause-library-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15, 118, 110, .12); }
+
+.agmx-editor .clause-library-list { display: flex; flex-direction: column; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+.agmx-editor .clause-library-insert {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%;
+  padding: var(--s2); border: 0; background: transparent; color: var(--ink-2);
+  font-size: 12px; text-align: left; cursor: pointer; border-radius: var(--r1);
+}
+.agmx-editor .clause-library-insert:hover { background: rgba(15, 118, 110, .06); color: var(--ink); }
+.agmx-editor .clause-library-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agmx-editor .clause-library-category {
+  flex: 0 0 auto; padding: 2px 8px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  background: var(--panel-2); color: var(--dim); border: 1px solid var(--line);
+}
+
+/* --- review status panel (#33/U5) ---------------------------------------- */
+.agmx-editor .review-status-panel { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s2) var(--s3); }
+.agmx-editor .review-workflow-status { display: flex; flex-direction: column; gap: var(--s1); }
+.agmx-editor .review-workflow-badge {
+  align-self: flex-start; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em;
+  background: var(--panel-2); color: var(--dim); border: 1px solid var(--line);
+}
+.agmx-editor .review-workflow-completed { color: var(--accent); border-color: var(--accent); }
+.agmx-editor .review-workflow-waiting_approval, .agmx-editor .review-workflow-waiting_external { color: #92400e; border-color: #92400e; }
+.agmx-editor .review-workflow-failed, .agmx-editor .review-workflow-timed_out { color: var(--bad); border-color: var(--bad); }
+.agmx-editor .review-workflow-progress-track { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.agmx-editor .review-workflow-progress-fill { height: 100%; background: var(--accent); }
+
+.agmx-editor .review-approvers-list { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.agmx-editor .review-approver-entry {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r1);
+}
+.agmx-editor .review-approver-status { font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--dim); }
+.agmx-editor .review-approver-approved { color: var(--accent); }
+.agmx-editor .review-approver-rejected { color: var(--bad); }
+.agmx-editor .review-approver-escalated { color: #92400e; }
+.agmx-editor .review-approver-id { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agmx-editor .review-approver-comments { margin: 2px 0 0; font-size: 12px; color: var(--dim); }
+.agmx-editor .review-approver-actions { display: flex; gap: var(--s2); margin-top: var(--s1); }
+.agmx-editor .review-approver-actions button {
+  font-size: 11px; padding: 3px 10px; border-radius: var(--r1); border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--ink); cursor: pointer;
+}
+.agmx-editor .review-approver-actions button:hover { background: var(--line); }
+
+/* --- logic panel (#90) ------------------------------------------------ */
+.agmx-editor .logic-panel { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s2) var(--s3); }
+.agmx-editor .logic-section { display: flex; flex-direction: column; gap: var(--s2); }
+.agmx-editor .logic-section-title {
+  margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--dim);
+}
+
+.agmx-editor .logic-condition-wrap { border: 1px solid var(--line); border-radius: var(--r1); }
+.agmx-editor .logic-condition-wrap:hover { border-color: var(--accent); }
+.agmx-editor .logic-condition { display: flex; flex-direction: column; gap: var(--s2); }
+.agmx-editor .logic-condition-header {
+  width: 100%; display: flex; align-items: center; gap: var(--s1);
+  padding: var(--s2); border: 0; background: transparent; cursor: pointer; text-align: left;
+}
+.agmx-editor .logic-condition-header:hover { background: var(--panel-2); }
+.agmx-editor .logic-condition-label { font-size: 12px; font-weight: 700; color: var(--ink); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agmx-editor .logic-condition-tag { font-size: 10px; color: var(--dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.agmx-editor .logic-condition-lock { font-size: 11px; }
+.agmx-editor .logic-condition-actions { display: flex; justify-content: flex-end; padding: 0 var(--s2); }
+.agmx-editor .logic-condition-actions:empty { display: none; }
+.agmx-editor .logic-condition > .panel-empty-note,
+.agmx-editor .logic-condition > .rule-group,
+.agmx-editor .logic-condition > .rule-row,
+.agmx-editor .logic-condition > .rule-text-fallback,
+.agmx-editor .logic-condition > button { margin: 0 var(--s2) var(--s2); }
+.agmx-editor .logic-condition-error { font-size: 11px; color: var(--bad); margin: 0; }
+
+.agmx-editor .rule-toggle {
+  font-size: 10px; padding: 2px 8px; border-radius: var(--r1); border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--ink-2); cursor: pointer; flex: 0 0 auto;
+}
+.agmx-editor .rule-toggle:hover { background: var(--line); }
+
+.agmx-editor .rule-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.agmx-editor .rule-row select, .agmx-editor .rule-row input, .agmx-editor .logic-condition select, .agmx-editor .logic-condition input {
+  font: inherit; font-size: 12px; padding: 3px 6px; border-radius: var(--r1);
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+}
+.agmx-editor .rule-remove {
+  border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 12px;
+  padding: 2px 6px; border-radius: var(--r1);
+}
+.agmx-editor .rule-remove:hover { color: var(--bad); background: rgba(220, 38, 38, .08); }
+
+.agmx-editor .rule-group { display: flex; flex-direction: column; gap: var(--s2); }
+.agmx-editor .rule-group-child { display: flex; flex-direction: column; gap: 4px; }
+.agmx-editor .rule-op {
+  align-self: flex-start; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  color: var(--accent); background: rgba(15, 118, 110, .1); border-radius: 4px; padding: 1px 6px;
+}
+.agmx-editor .rule-nested-group { border-left: 2px solid var(--line); padding-left: var(--s2); display: flex; flex-direction: column; gap: 4px; }
+.agmx-editor .rule-group-actions { display: flex; gap: var(--s1); }
+.agmx-editor .rule-group-actions button, .agmx-editor .logic-condition > button {
+  font-size: 11px; padding: 3px 10px; border-radius: var(--r1); border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--ink); cursor: pointer;
+}
+.agmx-editor .rule-group-actions button:hover, .agmx-editor .logic-condition > button:hover { background: var(--line); }
+
+.agmx-editor .rule-text-fallback { display: flex; flex-direction: column; gap: 4px; }
+.agmx-editor .rule-text-fallback textarea {
+  font: inherit; font-size: 12px; font-family: ui-monospace, monospace; padding: 6px;
+  border-radius: var(--r1); border: 1px solid var(--line); background: var(--panel); color: var(--ink); resize: vertical;
+}
+.agmx-editor .rule-text-fallback button {
+  align-self: flex-start; font-size: 11px; padding: 3px 10px; border-radius: var(--r1);
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); cursor: pointer;
+}
+.agmx-editor .rule-text-fallback button:hover { background: var(--line); }
+
+.agmx-editor .logic-variant-table { border: 1px solid var(--line); border-radius: var(--r1); overflow: hidden; }
+.agmx-editor .logic-variant-header {
+  width: 100%; display: flex; align-items: center; gap: var(--s1); padding: var(--s2);
+  border: 0; background: var(--panel-2); cursor: pointer; text-align: left;
+}
+.agmx-editor .logic-variant-header:hover { background: var(--line); }
+.agmx-editor .logic-variant-cases { list-style: none; margin: 0; padding: 4px var(--s2) var(--s2); display: flex; flex-direction: column; gap: 2px; }
+.agmx-editor .logic-variant-case { font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.agmx-editor .logic-variant-case-fallback { font-weight: 700; color: var(--ink); }
+
+/* --- redlines panel (#92) ------------------------------------------------- */
+.agmx-editor .redlines-panel { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s2) var(--s3); }
+.agmx-editor .redlines-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.agmx-editor .redlines-count { display: flex; gap: var(--s1); }
+.agmx-editor .redlines-chip {
+  padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  background: var(--panel-2); border: 1px solid var(--line);
+}
+.agmx-editor .redlines-chip-ins { color: var(--accent); border-color: var(--accent); }
+.agmx-editor .redlines-chip-del { color: var(--bad); border-color: var(--bad); }
+.agmx-editor .redlines-bulk-actions { display: flex; gap: var(--s1); }
+.agmx-editor .redlines-bulk-actions button {
+  font-size: 11px; padding: 3px 10px; border-radius: var(--r1); border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--ink); cursor: pointer;
+}
+.agmx-editor .redlines-bulk-actions button:hover { background: var(--line); }
+
+.agmx-editor .redlines-list { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.agmx-editor .redlines-entry {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r1);
+}
+.agmx-editor .redlines-entry-head { display: flex; align-items: center; gap: 6px; }
+.agmx-editor .redlines-author-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+.agmx-editor .redlines-author { font-size: 11px; font-weight: 700; color: var(--ink); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agmx-editor .redlines-tag {
+  font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line);
+}
+.agmx-editor .redlines-tag-ins { color: var(--accent); border-color: var(--accent); }
+.agmx-editor .redlines-tag-del { color: var(--bad); border-color: var(--bad); }
+.agmx-editor .redlines-date { font-size: 10px; color: var(--dim); flex: 0 0 auto; }
+.agmx-editor .redlines-text { margin: 0; font-size: 12px; color: var(--ink-2); }
+.agmx-editor .redlines-text-ins { text-decoration: none; }
+.agmx-editor .redlines-text-del { text-decoration: line-through; color: var(--dim); }
+.agmx-editor .redlines-entry-actions { display: flex; gap: var(--s2); margin-top: 2px; }
+.agmx-editor .redlines-entry-actions button {
+  font-size: 11px; padding: 3px 10px; border-radius: var(--r1); border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--ink); cursor: pointer;
+}
+.agmx-editor .redlines-entry-actions button:hover { background: var(--line); }
+
+/* --- changes summary panel (#89) ------------------------------------------- */
+.agmx-editor .changes-summary-panel { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s2) var(--s3); }
+.agmx-editor .changes-summary-total { margin: 0; font-size: 12px; font-weight: 700; color: var(--ink); }
+.agmx-editor .changes-summary-group { display: flex; flex-direction: column; gap: 4px; }
+.agmx-editor .changes-summary-heading {
+  margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--dim);
+}
+.agmx-editor .changes-summary-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.agmx-editor .changes-summary-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  padding: 3px var(--s2); border-radius: var(--r1); font-size: 12px; color: var(--ink-2);
+}
+.agmx-editor .changes-summary-row:hover { background: var(--panel-2); }
+.agmx-editor .changes-summary-count { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
+
+/* --- history panel (#91) --------------------------------------------------- */
+.agmx-editor .history-panel-list { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: var(--s2) var(--s3); list-style: none; }
+.agmx-editor .history-entry {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r1);
+}
+.agmx-editor .history-entry-current { border-color: var(--accent); }
+.agmx-editor .history-entry-head { display: flex; align-items: center; gap: 6px; }
+.agmx-editor .history-entry-number { font-size: 11px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.agmx-editor .history-entry-badge {
+  font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 999px; color: var(--accent); border: 1px solid var(--accent);
+}
+.agmx-editor .history-entry-date { font-size: 10px; color: var(--dim); margin-left: auto; }
+.agmx-editor .history-entry-author { font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agmx-editor .history-entry-description { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+
+/* ---------------------------------------------------------------------------
+ * Command palette.
+ *
+ * The other half of a small toolbar: 109 declared controls, a dozen on screen,
+ * and every one of them one chord away by name.
+ * ------------------------------------------------------------------------- */
+.agmx-editor .palette-scrim {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(16, 24, 40, .34);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+}
+.agmx-editor .palette {
+  width: min(620px, 100%); max-height: 62vh; display: flex; flex-direction: column;
+  background: var(--panel); border-radius: var(--r3);
+  box-shadow: 0 18px 48px rgba(16, 24, 40, .26);
+  overflow: hidden;
+}
+.agmx-editor .palette-search {
+  display: flex; align-items: center; gap: var(--s2);
+  padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line);
+}
+.agmx-editor .palette-crumb {
+  flex: 0 0 auto; font: inherit; font-size: 12px; font-weight: 600;
+  background: rgba(15, 118, 110, .1); color: var(--accent);
+  border: 0; border-radius: var(--r1); padding: 3px 8px; cursor: pointer;
+}
+.agmx-editor .palette-input {
+  flex: 1; font: inherit; font-size: 15px; border: 0; outline: none;
+  background: transparent; color: var(--ink);
+}
+.agmx-editor .palette-input::placeholder { color: #9aa1ab; }
+
+.agmx-editor .palette-rows { overflow-y: auto; padding: var(--s1); display: flex; flex-direction: column; }
+.agmx-editor .palette-row {
+  display: flex; align-items: baseline; gap: var(--s3); text-align: left; width: 100%;
+  font: inherit; font-size: 13px; background: transparent; color: var(--ink);
+  border: 0; border-radius: var(--r2); padding: 7px 10px; cursor: pointer;
+}
+.agmx-editor .palette-row.cursor { background: rgba(15, 118, 110, .1); }
+.agmx-editor .palette-row:hover:not(:disabled) { filter: none; }
+.agmx-editor .palette-row.off { color: var(--dim); cursor: default; }
+.agmx-editor .palette-row.off.cursor { background: #f1f2f4; }
+.agmx-editor .palette-label { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agmx-editor .palette-row.cursor .palette-label { font-weight: 600; }
+/* The reason a control cannot be used, in the same words the toolbar uses. */
+.agmx-editor .palette-hint {
+  margin-left: auto; flex: 0 1 auto; font-size: 11px; color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58%;
+}
+.agmx-editor .palette-empty { padding: var(--s4); font-size: 13px; color: var(--dim); text-align: center; }
+
+.agmx-editor .palette-foot {
+  display: flex; gap: var(--s4); padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--line); font-size: 11px; color: var(--dim);
+}
+.agmx-editor .palette-foot kbd {
+  font: inherit; font-size: 10px; background: var(--bg); border: 1px solid var(--line);
+  border-bottom-width: 2px; border-radius: 3px; padding: 1px 4px; margin-right: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Selection toolbar.
+ *
+ * Dark, so it reads as an instrument floating over the page rather than a piece
+ * of the page — the same reason every editor that does this uses an inverted
+ * bar. `translateX(-50%)` because it is positioned by the selection's midpoint.
+ * ------------------------------------------------------------------------- */
+.agmx-editor .sel-bar {
+  position: fixed; z-index: 60; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 1px;
+  height: 36px; padding: 0 var(--s1);
+  background: #16202b; border-radius: var(--r2);
+  box-shadow: var(--e3);
+  animation: sel-in 110ms cubic-bezier(.2, .7, .3, 1);
+}
+@keyframes sel-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(3px) scale(.97); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .agmx-editor .sel-bar { animation: none; } }
+
+.agmx-editor .sel-btn {
+  display: grid; place-items: center;
+  width: 30px; height: 28px; padding: 0;
+  background: transparent; border: 0; border-radius: var(--r1);
+  color: #c3ccd6; cursor: pointer; transition: background var(--t), color var(--t);
+}
+.agmx-editor .sel-btn:hover { background: rgba(255, 255, 255, .13); color: #fff; filter: none; }
+.agmx-editor .sel-btn.on { background: var(--accent); color: #fff; }
+.agmx-editor .sel-bar :focus-visible { outline-color: #7fd4ca; }
+
+/* ---------------------------------------------------------------------------
+ * Interaction polish.
+ *
+ * State changes get a short transition so a hover reads as a response rather
+ * than a repaint, and the focus ring picks up the accent's own wash so keyboard
+ * focus is obvious without being loud.
+ * ------------------------------------------------------------------------- */
+.agmx-editor .tool, .agmx-editor .mode, .agmx-editor .sel-btn, .agmx-editor .palette-row, .agmx-editor .topbar button, .agmx-editor .menu > summary, .agmx-editor .track-toggle {
+  transition: background var(--t), color var(--t), border-color var(--t), box-shadow var(--t);
+}
+.agmx-editor .tool-text { font-size: 12px; line-height: 1; }
+.agmx-editor .tool svg { display: block; }
+
+.agmx-editor :where(button, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--accent-wash);
+}
+
+/* Thin, unobtrusive scrollbars everywhere the chrome scrolls. */
+.agmx-editor .canvas, .agmx-editor .sidebar, .agmx-editor .review-rail, .agmx-editor .palette-rows {
+  scrollbar-width: thin;
+  scrollbar-color: #c8cdd4 transparent;
+}
+.agmx-editor .canvas::-webkit-scrollbar,
+.agmx-editor .sidebar::-webkit-scrollbar,
+.agmx-editor .review-rail::-webkit-scrollbar,
+.agmx-editor .palette-rows::-webkit-scrollbar { width: 10px; height: 10px; }
+.agmx-editor .canvas::-webkit-scrollbar-thumb,
+.agmx-editor .sidebar::-webkit-scrollbar-thumb,
+.agmx-editor .review-rail::-webkit-scrollbar-thumb,
+.agmx-editor .palette-rows::-webkit-scrollbar-thumb {
+  background: #c8cdd4; border-radius: 6px;
+  border: 3px solid transparent; background-clip: content-box;
+}
+.agmx-editor .canvas::-webkit-scrollbar-thumb:hover,
+.agmx-editor .sidebar::-webkit-scrollbar-thumb:hover,
+.agmx-editor .review-rail::-webkit-scrollbar-thumb:hover,
+.agmx-editor .palette-rows::-webkit-scrollbar-thumb:hover { background-clip: content-box; background-color: #aab1ba; }
+
+/* --- writing a comment --------------------------------------------------- */
+
+.agmx-editor .review-add {
+  margin: 10px 14px 0; padding: 7px; font: inherit; font-size: 12px; cursor: pointer;
+  border: 1px dashed var(--line); border-radius: 7px;
+  background: var(--panel); color: var(--dim);
+}
+.agmx-editor .review-add:hover { border-color: var(--accent); color: var(--accent); }
+
+.agmx-editor .composer {
+  margin: 10px 14px 0; padding: 10px 11px; border-radius: 8px;
+  border: 1px solid var(--accent); background: var(--panel);
+  box-shadow: 0 0 0 3px rgba(15,118,110,.10);
+}
+.agmx-editor .composer-input {
+  width: 100%; margin-top: 2px; padding: 7px 9px; font: inherit; font-size: 13px;
+  border: 1px solid var(--line); border-radius: 6px; resize: vertical;
+}
+.agmx-editor .composer-input:focus { outline: 2px solid rgba(15,118,110,.35); outline-offset: -1px; }
+.agmx-editor .composer-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.agmx-editor .composer-actions .seg:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Replying happens inside the thread it answers, so the affordance sits at the
+   end of that thread rather than in a separate composer. */
+.agmx-editor .reply-open {
+  border: 0; background: none; padding: 3px 0 0; margin-left: 26px;
+  font: inherit; font-size: 11px; color: var(--accent); cursor: pointer;
+}
+.agmx-editor .reply-open:hover { text-decoration: underline; }
+.agmx-editor .reply-box { margin: 6px 0 0 26px; display: flex; flex-direction: column; gap: 5px; }
+
+/* --- engine diagnostics, folded away ------------------------------------- */
+
+/* Kept, because these numbers are how most of this project's bugs were found —
+   but closed, because they are facts about the engine rather than about the
+   document, and having them permanently open made an editor read as a probe. */
+.agmx-editor .diagnostics { margin-top: var(--s5); border-top: 1px solid var(--line); }
+.agmx-editor .diagnostics > summary {
+  cursor: pointer; list-style: none;
+  padding: var(--s3) 0 var(--s2);
+  font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--dim);
+}
+.agmx-editor .diagnostics > summary::-webkit-details-marker { display: none; }
+.agmx-editor .diagnostics > summary::before { content: '▸ '; display: inline-block; width: 1em; }
+.agmx-editor .diagnostics[open] > summary::before { content: '▾ '; }
+.agmx-editor .diagnostics > summary:hover { color: var(--ink); }
+/* --- Context Menu -------------------------------------------------------- */
+
+.agmx-editor .context-menu-backdrop {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 1000;
+}
+
+.agmx-editor .context-menu {
+  position: fixed; z-index: 1001;
+  background: white; border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  display: flex; flex-direction: column; min-width: 180px;
+}
+
+.agmx-editor .context-menu-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; background: transparent; border: none;
+  font: inherit; font-size: 13px; color: var(--ink);
+  cursor: pointer; border-radius: 4px; text-align: left;
+}
+
+.agmx-editor .context-menu-item:hover {
+  background: rgba(15, 118, 110, .08);
+}
+
+.agmx-editor .context-menu-item.on {
+  background: rgba(15, 118, 110, .15);
+  font-weight: 600;
+}
+
+.agmx-editor .context-menu-icon {
+  width: 20px; text-align: center; color: var(--dim);
+}
+.agmx-editor .context-menu-item.on .context-menu-icon {
+  color: var(--accent);
+}
+.agmx-editor .context-menu-text {
+  flex: 1;
+}
+
+
+.agmx-editor .ProseMirror.format-painter-armed {
+  cursor: crosshair;
+}
+
+
+/* --- engine telemetry in the editor status bar ---------------------------- */
+
+/* Same argument as the sidebar's diagnostics: kept, because these numbers found
+   most of this project's bugs, but not sitting in the line a person reads
+   before they start drafting. The summary keeps the one figure with a
+   plain-English meaning - how much of the original file this session rewrote. */
+.agmx-editor .editor-telemetry { font-size: 12px; }
+.agmx-editor .editor-telemetry > summary {
+  cursor: pointer; list-style: none; color: var(--dim);
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.agmx-editor .editor-telemetry > summary::-webkit-details-marker { display: none; }
+.agmx-editor .editor-telemetry > summary:hover { color: var(--ink); }
+.agmx-editor .editor-telemetry[open] { display: flex; gap: var(--s3); align-items: baseline; flex-wrap: wrap; }
+.agmx-editor .editor-telemetry > span { color: var(--dim); }

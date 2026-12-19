@@ -1,11 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { existsSync } from 'node:fs';
+import { docEngineAliases } from './packages/doc-engine/aliases';
 
 export default defineConfig({
   define: { __TARGET__: JSON.stringify(process.env.APP_TARGET === 'school' ? 'school' : 'studio'), __RUNNER_SHA__: JSON.stringify('c'.repeat(40)) },
   plugins: [react()],
-  resolve: { alias: { 'cloudflare:workers': new URL('./src/test/stubs/cloudflareWorkers.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') } },
+  resolve: { alias: [...docEngineAliases(new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), { find: 'cloudflare:workers', replacement: new URL('./src/test/stubs/cloudflareWorkers.ts', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') }] },
   test: {
     // the connector's OAuth library imports a module that only exists in Workers; inlining it lets the alias above stand in for it
     server: { deps: { inline: ['@cloudflare/workers-oauth-provider'] } },

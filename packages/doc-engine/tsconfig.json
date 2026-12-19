@@ -1,0 +1,31 @@
+{
+  // The engine's own strictness bar, kept from its source repo: the root
+  // tsconfig is looser, and the engine relies on these flags (exhaustive
+  // switches, total functions) to stay correct.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": [],
+    "paths": {
+      "@agmx/*": ["./*/src/index.ts"]
+    }
+  },
+  "include": ["*/src/**/*.ts", "*/src/**/*.tsx"],
+  // As in the source repo, tests are left to Vitest: several build loose
+  // fixtures on purpose that this strict config rejects.
+  "exclude": ["*/src/**/*.test.ts", "*/src/**/*.test.tsx"]
+}

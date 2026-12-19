@@ -38,6 +38,8 @@ const DiscoveryWorkspacePage = (__TARGET__ === 'studio' ? lazy(() => import('./p
 const IncomingCoursesPage = (__TARGET__ === 'school' ? lazy(() => import('./pages/academy/IncomingCoursesPage')) : null) as unknown as ComponentType;
 const AiEnginePage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/AiEnginePage')) : null) as unknown as ComponentType;
 const InstructorApplicationsPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/InstructorApplicationsPage')) : null) as unknown as ComponentType;
+// Hidden test page for the document engine (ISS-184): studio only, not in the menu.
+const DocEngineLabPage = (__TARGET__ === 'studio' ? lazy(() => import('./pages/academy/DocEngineLabPage')) : null) as unknown as ComponentType;
 
 export function AdminApp() {
   return (
@@ -110,6 +112,7 @@ function AdminAppInner() {
             <Route path="academy/courses/:id" element={<ProtectedRoute requireAdmin permission="academy"><CourseBuilderPage /></ProtectedRoute>} />
             <Route path="academy/ai-engine" element={<ProtectedRoute requireAdmin permission="academy"><AiEnginePage /></ProtectedRoute>} />
             <Route path="academy/instructor-applications" element={<ProtectedRoute requireAdmin permission="academy"><InstructorApplicationsPage /></ProtectedRoute>} />
+            <Route path="academy/doc-engine-lab" element={<ProtectedRoute requireAdmin permission="academy"><DocEngineLabPage /></ProtectedRoute>} />
           </>
         )}
         {__TARGET__ === 'school' && <Route path="academy/incoming" element={<ProtectedRoute requireAdmin permission="academy.publish"><IncomingCoursesPage /></ProtectedRoute>} />}
