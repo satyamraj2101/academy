@@ -10,6 +10,7 @@ import { VideoStudioHost } from './builder/VideoStudio';
 import { CourseRestructure, type Restructure } from './builder/CourseRestructure';
 import { ReviewBadge, LessonReviewControl, type Review } from './builder/LessonReview';
 import { LessonHistory } from './builder/LessonHistory';
+import { LessonPackPanel } from './builder/LessonPackPanel';
 import { LessonSources } from './builder/LessonSources';
 import { EditingPresence } from './builder/EditingPresence';
 import { validateExercise } from '../../../functions/api/academy/_exercises';
@@ -593,6 +594,7 @@ export function CurriculumBuilder({ courseId, courseTitle }: { courseId: string;
         </div>
       </div>
 
+      <LessonPackPanel courseId={courseId} modules={modules} onChanged={fetchModules} />
       <CourseVideosBar courseId={courseId} modules={modules} onDone={fetchModules} />
       <VideoStudioHost courseId={courseId} modules={modules} onChanged={fetchModules} />
       {restructure && <CourseRestructure courseId={courseId} modules={modules} action={restructure} onClose={() => setRestructure(null)} onDone={fetchModules} />}
