@@ -36,7 +36,7 @@ export function RedlineResults({ view, onRetry }: { view: AttemptView; onRetry: 
   return (
     <div className="pt-24 pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
       <Helmet><title>Your score: {mission.title} | SpotCLM Academy</title></Helmet>
-      <div className="page-frame mx-auto max-w-4xl">
+      <div className="page-frame mx-auto max-w-6xl">
         <Link to="/practice" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 dark:hover:text-white"><ArrowLeft className="h-4 w-4" aria-hidden="true" />Simulator</Link>
         <p className="mt-4 text-sm text-slate-500">{mission.title} · {mission.counterparty}</p>
 

@@ -580,14 +580,11 @@ body {
    a band of empty space the page next to it fills. Gutters: 16 on a phone, 24, 40, then 56 on very wide screens. */
 .hide-scrollbar { scrollbar-width: none; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
-.page-frame { width: 100%; margin-inline: auto; max-width: 1320px; padding-inline: 1rem; }
-/* Wide screens get a wider frame, so a 1920px monitor is filled instead of leaving two empty bands. */
-@media (min-width: 1680px) { .page-frame { max-width: 1560px; } }
+.page-frame { width: 100%; margin-inline: auto; max-width: 1780px; padding-inline: clamp(1rem, 2.4vw, 2.5rem); }
+/* One fluid frame for every screen: it fills the window (gutters 16px on a phone, growing to 40px) up to 1780px, then stays centred so lines never get too long.
+   There used to be fixed steps (1320px, then 1560px from 1680px), so a laptop of 1280 to 1679px kept a 1320px frame and wide empty bands. */
 /* The lesson player keeps the wide frame so the outline and the reading column both fit. */
 .page-frame.page-frame--wide { max-width: 1840px; }
-@media (min-width: 640px) { .page-frame { padding-inline: 1.5rem; } }
-@media (min-width: 1024px) { .page-frame { padding-inline: 2.5rem; } }
-@media (min-width: 1536px) { .page-frame { padding-inline: 3.5rem; } }
 
 /* Student view headings are Inter with tight tracking. Body copy stays in Inter, and the
    lesson reader keeps its own type. */

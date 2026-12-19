@@ -197,7 +197,7 @@ function Desk({ view, setView }: { view: AttemptView; setView: (v: AttemptView) 
       <Helmet><title>{mission.title} | SpotCLM Academy</title></Helmet>
 
       <div className="sticky top-[52px] sm:top-16 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-        <div className="page-frame mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 py-3 sm:gap-x-6">
+        <div className="page-frame mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 py-3 sm:gap-x-6">
           <Link to="/practice" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 dark:hover:text-white"><ArrowLeft className="h-4 w-4" aria-hidden="true" /><span className="sr-only sm:not-sr-only">Simulator</span></Link>
           <div className="hidden min-w-0 flex-1 sm:block">
             <p className="truncate font-medium text-slate-900 dark:text-white">{mission.title}</p>
@@ -211,7 +211,7 @@ function Desk({ view, setView }: { view: AttemptView; setView: (v: AttemptView) 
         </div>
         {confirmSubmit && (
           <div className="border-t border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900">
-            <div className="page-frame mx-auto flex max-w-7xl flex-wrap items-center gap-3 py-3 text-sm">
+            <div className="page-frame mx-auto flex flex-wrap items-center gap-3 py-3 text-sm">
               <span className="flex-1 text-slate-700 dark:text-slate-300">
                 {decided < mission.clauses.length ? `${mission.clauses.length - decided} clauses are not decided yet. They will count as accepted. ` : ''}Submit now? You can't change decisions after this.
               </span>
@@ -222,7 +222,7 @@ function Desk({ view, setView }: { view: AttemptView; setView: (v: AttemptView) 
         )}
       </div>
 
-      <div className="page-frame mx-auto mt-6 grid max-w-7xl gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="page-frame mx-auto mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0">
           <section className="rounded-card border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <button onClick={() => setBriefOpen(o => !o)} aria-expanded={briefOpen} className="flex w-full items-center gap-2 px-5 py-3 text-left text-sm font-medium text-slate-900 dark:text-white">

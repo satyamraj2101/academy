@@ -39,7 +39,7 @@ export function PracticeLobbyComponent() {
         <title>Practice simulator | SpotCLM Academy</title>
         <meta name="description" content="Practise real contract work in a safe sandbox. Review a vendor's paper against a company playbook and get scored on every clause." />
       </Helmet>
-      <div className="page-frame mx-auto max-w-4xl">
+      <div className="page-frame mx-auto max-w-6xl">
         <p className="text-sm text-slate-500">Practice simulator</p>
         <h1 className="mt-1 text-3xl font-medium text-slate-900 dark:text-white">Do the work, not just the reading</h1>
         <p className="mt-2 max-w-2xl text-slate-600 dark:text-slate-400">
