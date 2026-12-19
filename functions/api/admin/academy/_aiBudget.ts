@@ -1,4 +1,4 @@
-// The Modal budget guard. Videos are the one thing that costs real money (about $0.62 each of rented GPU and CPU), so a monthly budget can be set (the Pages
+// The Modal budget guard. Videos are the one thing that costs real money (about $0.94 each of rented GPU and CPU, measured on the 2026-12-19 billing report), so a monthly budget can be set (the Pages
 // variable MODAL_BUDGET_USD): approving a script is refused once the videos made this month, plus this one, would go over it. Pure functions, unit-tested.
 import { RENDER, renderUsdFor } from './_aiEngine';
 

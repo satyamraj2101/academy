@@ -77,12 +77,17 @@ export const LESSON = { calls: 25, tokens: 100_000 } as const;
 /** Modal's plan lets a workspace run 10 GPUs at once (its "You have reached your GPU limit" email of 2026-12-15). A render uses up to 10 of them for the voice, so one render
  *  runs at a time per workspace and a second waits in line; raising the plan raises gpuLimit and the number that can build at once follows. */
 export const MODAL_GPU_LIMIT = 10, GPUS_PER_VIDEO = 10;
-/** What one rendered video costs and takes on Modal: $0.55 to $0.70 (measured 2026-12-06); about 4.3 to 5 minutes from approval to published since the render speed-ups (ten voice
- *  GPUs, 128 frame pieces; measured 2026-12-15 on three lessons: 284 s, 258 s). A workspace still on the old render code takes about 16 minutes. */
-export const RENDER = { usd: 0.62, minutes: 4.5, parallelPerWorkspace: Math.max(1, Math.floor(MODAL_GPU_LIMIT / GPUS_PER_VIDEO)) } as const;
+/** What one rendered video costs and takes on Modal.
+ *  MEASURED 2026-12-19 from `modal billing report` (workspace satyamraj620): the bill was $2.60, $3.43 and $3.40 on 2026-12-17, -18 and -19 for 3, 4 and 3 render attempts (one of them
+ *  finished its work and failed at the publish step), which is $0.85 to $1.13 and $0.94 on average a render attempt: $0.94 (the $0.62 before was measured on 2026-12-06 and no longer true: the
+ *  voice runs slower at 1.20x, lessons are longer, the frames got heavier, and ten voice GPUs each waited 2 minutes idle). Where it went: docs/render-cost.md.
+ *  The render code of the cost-cutting change (voice line cache, 4 voice GPUs instead of 10, cheapest GPU, 10 s idle wait) is expected to bring a fresh render to about $0.35 to $0.55 and a
+ *  re-render to about $0.15 to $0.35: measure two renders (steps in the pull request) and change this number to what the billing report says. Time: about 4.3 to 5 minutes from approval to
+ *  published before that change (measured 2026-12-15: 284 s, 258 s; 2026-12-19: 399 s and 470 s), and about a minute more with four voice GPUs. A workspace still on the old render code takes about 16 minutes. */
+export const RENDER = { usd: 0.94, minutes: 4.5, parallelPerWorkspace: Math.max(1, Math.floor(MODAL_GPU_LIMIT / GPUS_PER_VIDEO)) } as const;
 
 /**
- * F4: what one render costs, by the video's length. The $0.62 was measured on videos of about 4.5 minutes; a normal lesson (Q11: 4 to 6 minutes) is
+ * F4: what one render costs, by the video's length. The $0.94 was measured on videos of about 5 to 6 minutes; a normal lesson (Q11: 4 to 6 minutes) is
  * counted at that, and a longer one in proportion to its minutes, so the credit left and the number of renders it covers stay true.
  */
 export function renderUsdFor(minutes?: number | null): number {

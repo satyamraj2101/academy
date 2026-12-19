@@ -30,14 +30,14 @@ describe('the monthly Modal budget', () => {
   });
 
   it('refuses the video that would cross the budget, not the one that just fits', () => {
-    const b = budgetFrom({ MODAL_BUDGET_USD: '1.25' });          // two videos at $0.62 are $1.24
-    expect(estimateUsd(2)).toBe(1.24);
+    const b = budgetFrom({ MODAL_BUDGET_USD: '1.9' });          // two videos at $0.94 are $1.88
+    expect(estimateUsd(2)).toBe(1.88);
     expect(wouldExceed(0, 2, b)).toBe(false);
     expect(wouldExceed(1, 1, b)).toBe(false);
     expect(wouldExceed(2, 1, b)).toBe(true);
     expect(wouldExceed(0, 3, b)).toBe(true);
     expect(wouldExceed(100, 100, budgetFrom({}))).toBe(false);
-    expect(overBudgetMessage(2, b)).toMatch(/\$1.25 would be exceeded \(about \$1.24 spent on 2 videos/);
+    expect(overBudgetMessage(2, b)).toMatch(/\$1.9 would be exceeded \(about \$1.88 spent on 2 videos/);
   });
 });
 
@@ -64,24 +64,24 @@ const approve = async (env: Record<string, unknown>, body: object = {}) => {
 describe('approving a script against the budget', () => {
   it('is refused with the reason once the month\'s videos have used the budget', async () => {
     state.db = db(2); state.role = 'superadmin';
-    const r = await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' });
+    const r = await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.9' });
     expect(r.status).toBe(409);
     expect(r.body.approved).toBe(0);
-    expect(r.body.error).toMatch(/monthly Modal budget of \$1.25 would be exceeded/);
+    expect(r.body.error).toMatch(/monthly Modal budget of \$1.9 would be exceeded/);
     expect(r.body.refused[0].draftId).toBe('d1');
   });
 
   it('counts a longer video this month at its length (F4)', async () => {
     state.db = db(1); state.role = 'superadmin';
-    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' })).status).toBe(202);      // one normal video, $0.62, leaves room
+    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.9' })).status).toBe(202);      // one normal video, $0.94, leaves room
     const nine = JSON.stringify({ scenes: [{ narration: Array.from({ length: 1150 }, () => 'w').join(' ') }] });   // about 7.4 minutes
     state.db = db(1, { monthScripts: [nine] });
-    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' })).status).toBe(409);
+    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.9' })).status).toBe(409);
   });
 
   it('goes through while there is room, and when no budget is set', async () => {
     state.db = db(1);
-    const room = await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' });
+    const room = await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.9' });
     expect(room.body.error ?? '').not.toMatch(/budget/);
     state.db = db(500);
     const none = await approve({});
@@ -90,9 +90,9 @@ describe('approving a script against the budget', () => {
 
   it('can be overridden by a superadmin who says so, never by anyone else', async () => {
     state.db = db(2); state.role = 'superadmin';
-    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' }, { overBudgetOk: true, reason: 'Approved for the launch batch' })).body.error ?? '').not.toMatch(/budget/);
+    expect((await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.9' }, { overBudgetOk: true, reason: 'Approved for the launch batch' })).body.error ?? '').not.toMatch(/budget/);
     state.role = 'editor';
-    const r = await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.25' }, { overBudgetOk: true, reason: 'Approved for the launch batch' });
+    const r = await approve({ MODAL_ALLOW_PAID: '1', MODAL_BUDGET_USD: '1.9' }, { overBudgetOk: true, reason: 'Approved for the launch batch' });
     expect(r.status).toBe(409); expect(r.body.error).toMatch(/budget/);
   });
 });
@@ -111,11 +111,11 @@ describe('true zero spend (C1, C2, C6)', () => {
   });
   it('approving is refused once the free credit is used, with a message that says spending is zero', async () => {
     state.db = db(3); state.role = 'admin';
-    const r = await approve({ MODAL_FREE_CREDIT_USD: '1.25' });
+    const r = await approve({ MODAL_FREE_CREDIT_USD: '1.9' });
     expect(r.status).toBe(409); expect(r.body.error).toMatch(/Spending is set to zero/); expect(r.body.error).toMatch(/free Modal credit/);
   });
   it('and goes through while credit is left', async () => {
     state.db = db(1); state.role = 'admin';
-    expect((await approve({ MODAL_FREE_CREDIT_USD: '1.25' })).body.error ?? '').not.toMatch(/zero/);
+    expect((await approve({ MODAL_FREE_CREDIT_USD: '1.9' })).body.error ?? '').not.toMatch(/zero/);
   });
 });

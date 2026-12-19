@@ -6,6 +6,7 @@ A render has two long steps, and on the first measured render (a 3.8-minute vide
 Both are the same work done many times over, so both can be split: the lines over a few GPUs, the frames over more CPU workers. The cost is about the same (the
 same work is paid for) plus a model load for each extra GPU.
 
+(Update 2026-12-19: the ten-GPU layout measured below cost more than it saved: ten model loads and ten idle waits for 9 to 10 lines each, see VOICE_LINES_PER_GPU.)
 The second measured render (252 s video, 60 lines) showed what is left: the voice model loads in only 16 s, so a GPU's time is its lines, and the five GPUs, given the
 same 12 lines each, took from 92 to 168 s (a line that is made again takes longer); the frame pieces took from 38 to 114 s for the same number of frames (some scenes
 are heavier). The step lasts as long as its slowest piece, so the pieces are made smaller: more GPUs with fewer lines each, and more frame pieces than workers, so a
@@ -13,8 +14,11 @@ worker that finishes early takes another piece.
 """
 import math
 
-VOICE_LINES_PER_GPU = 6       # fewer lines than this are not worth another GPU (each one loads the voice model first, 16 s)
-VOICE_MAX_GPUS = 10           # all the GPUs a Modal workspace may run: a second render at the same time waits for GPUs to be free, which costs the same in all and finishes the first sooner
+# GPUs for the voice are paid by the second, and every extra one pays a model load (10 to 17 s) plus its idle wait before it stops, while the lines themselves cost the
+# same wherever they are spoken. So the cheapest layout is the fewest GPUs that still finish in a few minutes: about 24 lines each (about 4 minutes at the measured
+# 6.5 to 10.5 s a line), at most 4 (a long lesson of 150 lines then takes about 6 minutes: still fine). See docs/render-cost.md section 2 and 5.
+VOICE_LINES_PER_GPU = 24
+VOICE_MAX_GPUS = 4
 FRAMES_PER_SEGMENT = 48       # a piece is at least this many frames (a little over a second and a half of video)
 FRAME_MAX_PIECES = 128        # pieces of one video: twice the workers, so a worker that finishes early takes another piece
 FRAME_MAX_WORKERS = 64        # CPU workers (containers) for the frames of one video: render_stage_frames allows this many at once

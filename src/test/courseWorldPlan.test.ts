@@ -108,22 +108,22 @@ describe('cost by video length (F4)', () => {
   it('a normal video costs the usual amount and a longer one costs in proportion', () => {
     expect(renderUsdFor(null)).toBe(RENDER.usd);
     expect(renderUsdFor(5.5)).toBe(RENDER.usd);
-    expect(renderUsdFor(9)).toBe(1.24);
-    expect(estimateUsdByLength([5, 9, null])).toBe(2.48);
+    expect(renderUsdFor(9)).toBe(1.88);
+    expect(estimateUsdByLength([5, 9, null])).toBe(3.76);
   });
 
   it('a batch with longer lessons takes longer and costs more; without them nothing changes', () => {
-    expect(planBatch(16, 38, renderCapacity(1, null)).renderUsd).toBe(9.92);
+    expect(planBatch(16, 38, renderCapacity(1, null)).renderUsd).toBe(15.04);
     const p = planBatch(16, 38, renderCapacity(1, null), [9]);
-    expect(p.renderUsd).toBe(10.54);
+    expect(p.renderUsd).toBe(15.98);
     expect(p.renderHours!).toBeGreaterThanOrEqual(planBatch(16, 38, renderCapacity(1, null)).renderHours!);
   });
 
   it('the budget check counts what was spent by length and the next video by its length', () => {
-    const b = { monthlyUsd: 10, warnPct: 80 };
-    expect(wouldExceed(15, 1, b)).toBe(false);                                  // 16 normal videos fit $10
-    expect(wouldExceed(15, 1, b, { spentUsd: 9.3, nextUsd: 1.24 })).toBe(true); // but not when the next one is a 9-minute video
-    expect(wouldExceed(15, 1, b, { spentUsd: 9.3, nextUsd: 0.62 })).toBe(false);
+    const b = { monthlyUsd: 15.5, warnPct: 80 };
+    expect(wouldExceed(15, 1, b)).toBe(false);                                  // 16 normal videos fit $15.5
+    expect(wouldExceed(15, 1, b, { spentUsd: 14.2, nextUsd: 1.88 })).toBe(true); // but not when the next one is a 9-minute video
+    expect(wouldExceed(15, 1, b, { spentUsd: 14.2, nextUsd: 0.94 })).toBe(false);
   });
 
   it('measures a script the way the engine does', () => {
