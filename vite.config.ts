@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {execSync} from 'node:child_process';
+import {docEngineAliases} from './packages/doc-engine/aliases';
 
 // The commit that last changed what goes into the video worker image (oracle-runner src, assets, cloud, package.json). The Modal workspaces tab compares each worker's build with it.
 const runnerSha = (() => { try { return execSync('git log -1 --format=%H -- oracle-runner/src oracle-runner/assets oracle-runner/cloud oracle-runner/package.json', {cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore']}).toString().trim(); } catch { return ''; } })();
@@ -14,9 +15,10 @@ export default defineConfig(() => {
     define: { __TARGET__: JSON.stringify(target), __RUNNER_SHA__: JSON.stringify(runnerSha) },
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+      alias: [
+        ...docEngineAliases(__dirname),
+        { find: '@', replacement: path.resolve(__dirname, '.') },
+      ],
     },
     server: {
       // Local dev (`npm run dev`): Vite serves the UI with hot reload on :3000 and forwards

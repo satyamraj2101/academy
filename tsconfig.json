@@ -18,10 +18,20 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@agmx/editor/server": [
+        "./packages/doc-engine/editor/src/server.ts"
+      ],
+      "@agmx/*": [
+        "./packages/doc-engine/*/src/index.ts"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "types": ["@cloudflare/workers-types"]
-  }
+  },
+  // The document engine is type-checked on its own, stricter, config
+  // (npm run typecheck:doc-engine). Files the app imports from it are still
+  // checked here through those imports.
+  "exclude": ["node_modules", "dist", "packages/doc-engine"]
 }
