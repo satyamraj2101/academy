@@ -403,3 +403,16 @@ test('a longer mark that no admin approved keeps the lesson at 4 to 6 minutes an
   assert.equal(long.status, 'long');
   assert.match(long.message, /lessons run 4 to 6 minutes.*a 10-minute video was asked for and is not approved yet/);
 });
+
+test('a course with no sample dates never shows "Start date" on a contract page: the example date is taken out of prompts and dropped from cards', () => {
+  const r = R();
+  const spec = forCourse('{"heading":"Service Agreement","date":"1 March 2026","blocks":[]} and {"rows":[],"date":"1 March 2026"}', r);
+  assert.equal(/Start date|1 March 2026/.test(spec), false, spec);
+  assert.equal(forCourse('Service Agreement, 1 March 2026', r), 'Service Agreement, Start date', 'prose outside an example still reads neutrally');
+  const anat = applyScene(scene({ narration: 'Here is the page.', card: { type: 'anatomy', data: { heading: 'Master Services Agreement', date: '1 March 2026', blocks: [{ id: 'b1', title: 'Parties', sub: 's' }] } } }), r);
+  assert.equal(anat.scene.card.data.date, undefined); assert.equal(anat.scene.card.data.heading, 'Master Services Agreement');
+  const story = applyScene(scene({ narration: 'Good question.', card: { type: 'story', data: { line: 'Why?', paper: { heading: 'Library Rules', date: 'Start date', rows: [] } } } }), r);
+  assert.equal(story.scene.card.data.paper.date, undefined); assert.equal(story.scene.card.data.paper.heading, 'Library Rules');
+  const free = rulesFromPlan({ ...PLAN, requirements: { ...PLAN.requirements, avoid: [] } }, { lessonId: 'les2' });
+  if (!free.noRealDates) assert.equal(applyScene(scene({ narration: 'x', card: { type: 'anatomy', data: { heading: 'H', date: '1 March 2026', blocks: [] } } }), free).scene.card.data.date, '1 March 2026', 'a course that allows dates keeps them');
+});
