@@ -448,3 +448,19 @@ test('plan problems say what was planned, so the next try can fix it', async () 
   assert.match(few, /you gave 1/);
   assert.match(planProblems({ scenes: base.map(s => (s.kind === 'quiz' ? scene('define') : s)), objectives: ['Explain what CLM means', 'Name the stages', 'Describe a renewal'] }).join('\n'), /you planned 0/);
 });
+
+test('audit: a scene that carries on a list ("Fourth ... Sixth" over three panels) is counted from where it starts', () => {
+  const sc = (narration, n) => ({ id: 's4', mood: 'warm', soomy: { pose: 'point' }, cues: [], lily: null, narration,
+    card: { type: 'steps', data: { title: 'The last stages', panels: ['Signed', 'Followed', 'Renewed', 'Ended'].slice(0, n).map((name, i) => ({ id: 'p' + (i + 1), name, l1: 'x', l2: 'y', icon: 'check' })), details: {} } } });
+  const count = (narr, n) => auditScript({ title: 'T', scenes: [sc(narr, n)] }, { scenesOnly: true }).problems.filter(p => /counts up to/.test(p));
+  assert.equal(count('These are the next stages. Fourth, Signed: people sign. Fifth, Followed: both sides do the work. Sixth, Renewed: it goes on.', 3).length, 0);
+  assert.equal(count('These are the next stages. Fourth, Signed: people sign. Fifth, Followed: both sides do the work. Sixth, Renewed: it goes on.', 2).length, 1, 'three counted on two panels is still wrong');
+  assert.equal(count('First, Signed. Second, Followed. Third, Renewed. Fourth, Ended.', 3).length, 1, 'a list from the start still needs every item');
+});
+
+test('audit: pointing at the margin without saying why it matters is flagged', () => {
+  const sc = (narration) => ({ id: 's2', mood: 'warm', soomy: { pose: 'point' }, cues: [], narration, card: { type: 'define', data: { term: 'Lifecycle', meaning: 'Every stage a contract passes through.', example: { label: 'EXAMPLE', l1: 'A flour deal', l2: 'From request to renewal' }, why: 'Nothing gets lost.' } } });
+  const flagged = (n) => auditScript({ title: 'x', unit: '', scenes: [sc(n)] }, { scenesOnly: true }).problems.some(p => /without saying what it says/.test(p));
+  assert.ok(flagged('The lifecycle is every stage a contract passes through. The note in the margin explains why it matters.'));
+  assert.ok(!flagged('The lifecycle is every stage a contract passes through. The note in the margin says why it matters: when you know the stages, nothing gets lost.'));
+});
