@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Clock, Copy, Loader2 } from 'lucide-react';
+import { Clock, Copy, Loader2 } from 'lucide-react';
 import { academyAPI } from '../../academy/api';
 import { useAcademy } from '../../academy/context';
 import { toast } from '../../lib/toast';
 import { formatDate, formatNumber, formatRupees } from '../../lib/format';
 import { HapticButton } from '../../components/HapticButton';
+import { LearnerShell } from '../../components/LearnerShell';
 
 const card = 'rounded-card border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-control bg-indigo-600 text-sm font-medium text-white transition-colors hover:bg-indigo-700';
@@ -63,11 +63,10 @@ export function WalletComponent() {
   const redemptions = history?.redemptions || [];
 
   return (
-    <div className="min-h-screen pb-16 pt-24">
+    <LearnerShell current="wallet">
       <Helmet><title>Wallet and referrals | SpotCLM Academy</title></Helmet>
-      <div className="page-frame max-w-3xl">
-        <Link to="/dashboard" className="mb-4 inline-flex min-h-[44px] items-center gap-2 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"><ArrowLeft className="h-4 w-4" aria-hidden="true" />Back to my learning</Link>
-        <h1 className="text-2xl font-medium text-slate-900 dark:text-white">Wallet and referrals</h1>
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Wallet and referrals</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">This is separate from your courses. Nothing here changes your progress or your points.</p>
 
         {isLoading ? <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-slate-400" aria-label="Loading" /></div> : (
@@ -152,6 +151,6 @@ export function WalletComponent() {
           </div>
         )}
       </div>
-    </div>
+    </LearnerShell>
   );
 }

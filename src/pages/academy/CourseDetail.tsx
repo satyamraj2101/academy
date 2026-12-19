@@ -97,10 +97,10 @@ function ReviewsSection({ courseId, isEnrolled }: { courseId: string; isEnrolled
       {isEnrolled && (
         <div className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-card p-5 mb-6">
           <h3 className="font-medium text-sm text-slate-900 dark:text-white mb-3">{data?.myReview ? 'Update your review' : 'Rate this course'}</h3>
-          <div className="flex items-center gap-1 mb-3" onMouseLeave={() => setHoverRating(0)}>
+          <div role="radiogroup" aria-label="Your rating" className="flex items-center gap-1 mb-3" onMouseLeave={() => setHoverRating(0)}>
             {[1, 2, 3, 4, 5].map(i => (
-              <button key={i} onMouseEnter={() => setHoverRating(i)} onClick={() => setRating(i)} className="p-0.5">
-                <Star className={`w-7 h-7 transition-colors ${i <= (hoverRating || rating) ? 'text-amber-400 fill-amber-400' : 'text-slate-300 dark:text-slate-700'}`} />
+              <button key={i} type="button" role="radio" aria-checked={rating === i} aria-label={`${i} star${i === 1 ? '' : 's'}`} onMouseEnter={() => setHoverRating(i)} onFocus={() => setHoverRating(i)} onBlur={() => setHoverRating(0)} onClick={() => setRating(i)} className="grid h-11 w-11 place-items-center rounded-control">
+                <Star aria-hidden="true" className={`w-7 h-7 transition-colors ${i <= (hoverRating || rating) ? 'text-amber-400 fill-amber-400' : 'text-slate-300 dark:text-slate-700'}`} />
               </button>
             ))}
           </div>
@@ -388,16 +388,16 @@ export function CourseDetailComponent() {
         <script type="application/ld+json">{jsonLdText(courseStructuredData(course))}</script>
       </Helmet>
 
-      <div className="page-frame flex items-start gap-12 pt-[104px] md:pt-[128px]">
-        <div className="min-w-0 flex-1 space-y-12">
+      <div className="page-frame flex items-start gap-10 pt-[88px] md:pt-[104px]">
+        <div className="min-w-0 flex-1 space-y-10">
 
-          {/* Hero: track, title, the one-sentence promise, then the proof */}
-          <header>
+          {/* Hero: track, title, the one-sentence promise, then the proof, on deep navy glass */}
+          <header className="glass-navy on-navy overflow-hidden rounded-feature px-5 pb-7 pt-3 sm:px-8 md:px-10 md:pb-10 md:pt-5">
             <button type="button" onClick={() => navigate('/courses')} className="mb-5 inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-link hover:underline">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All courses
             </button>
             <p className="text-xs font-semibold uppercase tracking-wider text-link">{course.category}{course.level ? <span className="text-muted"> · {course.level}</span> : null}</p>
-            <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-tight text-ink md:text-5xl">{course.title}</h1>
+            <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-tight text-ink text-balance md:text-[2.75rem]">{course.title}</h1>
             {promise && <p className="mt-4 max-w-2xl text-lg leading-relaxed text-body">{promise}</p>}
             <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-body">
               {ratingShown(course) && (
@@ -431,7 +431,16 @@ export function CourseDetailComponent() {
           )}
 
           <section aria-labelledby="curriculum-heading">
-            <h2 id="curriculum-heading" className="mb-4 text-2xl font-semibold text-ink">Curriculum</h2>
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <h2 id="curriculum-heading" className="text-2xl font-semibold text-ink">Curriculum</h2>
+              {modules.length > 0 && (
+                <ul className="flex flex-wrap gap-2 text-xs text-body" aria-label="Course size">
+                  {modules.some((m: any) => m.lessons?.some((l: any) => l.is_preview)) && (
+                    <li className="glass-chip"><CheckCircle className="h-3.5 w-3.5 text-success" strokeWidth={1.75} aria-hidden="true" /><span className="tabular font-semibold text-ink">{modules.reduce((acc: number, m: any) => acc + (m.lessons?.filter((l: any) => l.is_preview).length || 0), 0)}</span> free preview{modules.reduce((acc: number, m: any) => acc + (m.lessons?.filter((l: any) => l.is_preview).length || 0), 0) === 1 ? '' : 's'}</li>
+                  )}
+                </ul>
+              )}
+            </div>
             {modules.length > 0 ? (
               <CurriculumAccordion
                 modules={modules}
@@ -472,90 +481,6 @@ export function CourseDetailComponent() {
             ) : (
               <p className="text-sm text-body">No other course is needed first. {course.level === 'Beginner' ? 'This course starts from the basics.' : `This course is pitched at the ${String(course.level || '').toLowerCase()} level.`}</p>
             )}
-          </section>
-
-          {/* Curriculum */}
-          <section>
-            <h2 className="text-2xl font-semibold mb-4 text-slate-900 dark:text-white">Curriculum</h2>
-            {modules.length > 0 && (
-              <div className="flex flex-wrap gap-3 mb-6">
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded-control bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-                  <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span className="text-sm font-medium text-slate-900 dark:text-white">{modules.length}</span>
-                  <span className="text-xs font-semibold text-slate-500">Module{modules.length === 1 ? '' : 's'}</span>
-                </div>
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded-control bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-                  <PlayCircle className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                  <span className="text-sm font-medium text-slate-900 dark:text-white">{modules.reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0)}</span>
-                  <span className="text-xs font-semibold text-slate-500">Lessons</span>
-                </div>
-                {modules.some((m: any) => m.lessons?.some((l: any) => l.is_preview)) && (
-                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-control bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-900/40">
-                    <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span className="text-sm font-medium text-slate-900 dark:text-white">{modules.reduce((acc: number, m: any) => acc + (m.lessons?.filter((l: any) => l.is_preview).length || 0), 0)}</span>
-                    <span className="text-xs font-semibold text-slate-500">Free previews</span>
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="space-y-4">
-              {modules.map((mod: any, i: number) => (
-                <div key={mod.id} className="bg-white dark:bg-slate-900 shadow-rest border border-slate-200/50 dark:border-slate-800/50 rounded-card overflow-hidden">
-                  <div className="px-6 py-4 bg-slate-50/50 dark:bg-slate-900/30 border-b border-slate-200/50 dark:border-slate-800/50">
-                    <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">Module {i + 1}</div>
-                    <h3 className="font-medium text-slate-900 dark:text-white">{stripModulePrefix(mod.title)}</h3>
-                  </div>
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {mod.lessons?.map((lesson: any) => {
-                      // Enrolled students can open every lesson, so the whole row is a button.
-                      // Everyone else sees a locked row, except free-preview lessons.
-                      const Row: any = enrollment ? 'button' : 'div';
-                      const rowProps = enrollment
-                        ? { type: 'button', onClick: () => navigate(`/course-player/${course.id}/lesson/${lesson.id}`) }
-                        : {};
-                      return (
-                        <Row
-                          key={lesson.id}
-                          {...rowProps}
-                          className={`px-6 py-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${enrollment ? 'w-full text-left cursor-pointer' : ''}`}
-                        >
-                          <div className="flex items-center gap-3">
-                            {lesson.content_type === 'video' ? (
-                              <PlayCircle className="w-5 h-5 text-slate-400" />
-                            ) : (
-                              <FileText className="w-5 h-5 text-slate-400" />
-                            )}
-                            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{lesson.title}<span className="ml-2 text-xs font-normal text-slate-500">{lesson.content_type === 'video' ? 'Video' : 'Reading'}</span></span>
-                          </div>
-                          <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
-                            {enrollment ? (
-                              lesson.completed && <CheckCircle className="w-4 h-4 text-emerald-500" role="img" aria-label="Completed" />
-                            ) : lesson.is_preview ? (
-                              <button
-                                type="button"
-                                onClick={() => handlePreviewLesson(lesson.id)}
-                                className="text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-slate-800 px-2 py-0.5 rounded-full cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-900/30"
-                              >
-                                Preview
-                              </button>
-                            ) : (
-                              <Lock className="w-4 h-4" role="img" aria-label="Locked until you enroll" />
-                            )}
-                            {lesson.video_duration_minutes && <span>{lesson.video_duration_minutes}m</span>}
-                          </div>
-                        </Row>
-                      );
-                    })}
-                    {!mod.lessons?.length && (
-                      <div className="px-6 py-4 text-sm text-slate-500">Lessons coming soon.</div>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {!modules.length && (
-                <p className="text-slate-500">The lessons for this course are still being written. We will open enrolment once every module is ready.</p>
-              )}
-            </div>
           </section>
 
           <CertificationSection course={course} modules={modules} enrollment={enrollment} isLoggedIn={!!user} completion={completion} />

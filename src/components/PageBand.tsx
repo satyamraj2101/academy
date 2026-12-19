@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
  */
 export function PageBand({ title, subtitle, aside, children, compact = false }: { title: string; subtitle?: ReactNode; aside?: ReactNode; children?: ReactNode; compact?: boolean }) {
   return (
-    <section className={`bg-[#0a255c] text-white dark:border-b dark:border-line dark:bg-surface ${compact ? 'pb-4 pt-[84px] md:pt-[92px]' : 'pb-6 pt-[92px] md:pb-8 md:pt-[104px]'}`}>
+    <section className={`glass-navy ${compact ? 'pb-4 pt-[84px] md:pt-[92px]' : 'pb-6 pt-[92px] md:pb-8 md:pt-[104px]'}`}>
       <div className="page-frame">
         <div className={`flex flex-col lg:flex-row lg:items-end lg:justify-between lg:gap-12 ${compact ? 'gap-3' : 'gap-6'}`}>
           <div className="min-w-0">

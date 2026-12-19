@@ -6,26 +6,23 @@ import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
-import { Award, ArrowRight, BookOpen, Flame, GraduationCap, Linkedin, Loader2, PenLine, PlayCircle, ShieldCheck, Target, Trophy, Users } from 'lucide-react';
+import { Award, ArrowRight, BookOpen, Flame, GraduationCap, Linkedin, Loader2, PenLine, PlayCircle, ShieldCheck, Target, Trophy } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { formatDate, formatNumber } from '../../lib/format';
 import { POINT_RULES, statusFromPercent } from '../../../functions/api/academy/_courseCompletion';
 import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
 import { CertificateSheet } from '../../components/CertificateSheet';
+import { ProgressRing } from '../../components/ProgressRing';
+import { LearnerShell } from '../../components/LearnerShell';
 import { motion, AnimatePresence } from 'motion/react';
 
 // Referrals and the wallet live on their own page (/wallet): this page is only about learning.
 type Tab = 'courses' | 'certificates';
-const TAB_LABEL: Record<Tab, string> = { courses: 'My courses', certificates: 'Certificates' };
-const TAB_ICON: Record<Tab, typeof BookOpen> = { courses: BookOpen, certificates: Award };
 
-const card = 'rounded-card border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
+const card = 'glass rounded-card';
 const primaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-control bg-indigo-600 text-sm font-medium text-white transition-colors hover:bg-indigo-700';
-const secondaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-control border border-slate-200 bg-slate-50 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700';
-const navItem = 'flex h-10 w-full items-center gap-3 rounded-control px-3 text-sm transition-colors';
-const navIdle = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white';
-const navOn = 'bg-slate-100 font-medium text-slate-900 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-slate-700';
+const secondaryBtn = 'inline-flex items-center justify-center gap-2 min-h-[40px] px-4 rounded-control border border-slate-200/80 bg-white/70 text-sm font-medium text-slate-900 transition-colors hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10';
 
 const BADGE_ICONS: Record<string, React.ReactNode> = {
   first_lesson_complete: <PlayCircle className="w-4 h-4" strokeWidth={1.5} />,
@@ -52,13 +49,8 @@ export function DashboardComponent() {
   const navigate = useNavigate();
   const { user, loading } = useAcademy();
   // The section lives in the address (?tab=certificates), so Back, refresh and a shared link all keep it.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const activeTab: Tab = searchParams.get('tab') === 'certificates' ? 'certificates' : 'courses';
-  const setActiveTab = (tab: Tab) => setSearchParams(prev => {
-    const next = new URLSearchParams(prev);
-    if (tab === 'courses') next.delete('tab'); else next.set('tab', tab);
-    return next;
-  });
 
   // Auth is enforced by <ProtectedRoute> at the route level (App.tsx).
 
@@ -106,69 +98,21 @@ export function DashboardComponent() {
   const upNext = inProgress[0] || notStarted[0];
   const upNextLesson = upNext ? Math.min((upNext.lessons_done || 0) + 1, upNext.lessons_total || 1) : 0;
 
-  const tabs: Tab[] = ['courses', 'certificates'];
-  const count = (t: Tab) => (t === 'courses' ? enrollments.length : certificates.length);
   const badges = game?.badges || [];
 
   const stats = [
-    { label: 'In progress', value: formatNumber(inProgress.length) },
-    { label: 'Not started', value: formatNumber(notStarted.length) },
-    { label: 'Completed', value: formatNumber(completed.length) },
-    { label: 'Points', value: formatNumber(game?.points) },
-    { label: 'Day streak', value: formatNumber(game?.currentStreak) },
+    { label: 'In progress', value: formatNumber(inProgress.length), icon: PlayCircle, tint: 'bg-sky-500/10 text-sky-600 dark:text-sky-300' },
+    { label: 'Not started', value: formatNumber(notStarted.length), icon: BookOpen, tint: 'bg-slate-500/10 text-slate-600 dark:text-slate-300' },
+    { label: 'Completed', value: formatNumber(completed.length), icon: GraduationCap, tint: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300' },
+    { label: 'Points', value: formatNumber(game?.points), icon: Trophy, tint: 'bg-violet-500/10 text-violet-600 dark:text-violet-300' },
+    { label: 'Day streak', value: formatNumber(game?.currentStreak), icon: Flame, tint: 'bg-amber-500/10 text-amber-600 dark:text-amber-300' },
   ];
 
   return (
-    <div className="pt-24 pb-16 min-h-screen">
+    <LearnerShell current={activeTab} counts={{ courses: enrollments.length, certificates: certificates.length }}>
       <Helmet>
         <title>Dashboard | SpotCLM Academy</title>
       </Helmet>
-
-      <div className="page-frame lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-10">
-
-        {/* Navigation: where everything a learner needs lives */}
-        <aside className="hidden lg:block">
-          <nav aria-label="Dashboard" className="sticky top-24 flex max-h-[calc(100dvh-7rem)] flex-col gap-6 overflow-y-auto">
-            <div>
-              <p className="px-3 pb-1.5 text-xs text-slate-500">Learn</p>
-              <ul className="space-y-0.5">
-                {(['courses', 'certificates'] as Tab[]).map(t => {
-                  const Icon = TAB_ICON[t], n = count(t);
-                  return (
-                    <li key={t}>
-                      <button onClick={() => setActiveTab(t)} aria-current={activeTab === t ? 'page' : undefined} className={`${navItem} ${activeTab === t ? navOn : navIdle}`}>
-                        <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                        <span className="flex-1 text-left">{TAB_LABEL[t]}</span>
-                        {n !== null && n > 0 && <span className="tabular font-mono text-xs text-slate-500">{n}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-                <li><Link to="/courses" className={`${navItem} ${navIdle}`}><GraduationCap className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Browse courses</span></Link></li>
-                <li><Link to="/practice" className={`${navItem} ${navIdle}`}><PenLine className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Practice simulator</span></Link></li>
-              </ul>
-            </div>
-            <div>
-              <p className="px-3 pb-1.5 text-xs text-slate-500">Community</p>
-              <ul className="space-y-0.5">
-                <li><Link to="/leaderboard" className={`${navItem} ${navIdle}`}><Trophy className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Leaderboard</span></Link></li>
-                <li><Link to="/peer-reviews" className={`${navItem} ${navIdle}`}><Users className="h-[18px] w-[18px] shrink-0" strokeWidth={1.5} aria-hidden="true" /><span>Peer reviews</span></Link></li>
-              </ul>
-            </div>
-          </nav>
-        </aside>
-
-        <div className="min-w-0">
-          {/* On small screens the navigation becomes a row of tabs */}
-          <div role="tablist" aria-label="Dashboard sections" className="mb-6 flex overflow-x-auto overflow-y-hidden border-b border-slate-200 hide-scrollbar dark:border-slate-800 lg:hidden">
-            {tabs.map(tab => (
-              <button key={tab} role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)}
-                className={`-mb-px min-h-[44px] whitespace-nowrap border-b-2 px-4 text-sm transition-colors ${activeTab === tab ? 'border-indigo-600 font-medium text-slate-900 dark:border-indigo-400 dark:text-white' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>
-                {TAB_LABEL[tab]}
-              </button>
-            ))}
-          </div>
-
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -179,68 +123,80 @@ export function DashboardComponent() {
             >
               {activeTab === 'courses' && (
                 <div>
-                  <div className="mb-6 flex items-end justify-between gap-4">
+                  <div className="mb-5 flex items-end justify-between gap-4">
                     <div>
-                      <h1 className="text-2xl font-medium text-slate-900 dark:text-white">{user?.fullName ? `Welcome back, ${user.fullName.trim().split(/\s+/)[0]}` : 'Welcome back'}</h1>
+                      <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{user?.fullName ? `Welcome back, ${user.fullName.trim().split(/\s+/)[0]}` : 'Welcome back'}</h1>
                       <p className="mt-1 text-sm text-slate-500">{upNext ? `${upNext.lessons_total - upNext.lessons_done} ${upNext.lessons_total - upNext.lessons_done === 1 ? 'lesson' : 'lessons'} left in ${upNext.title}` : enrollments.length > 0 ? 'Every course you started is complete.' : 'Pick a course to get started.'}</p>
                     </div>
-                    <Link to="/courses" className={`${secondaryBtn} lg:hidden`}>Browse courses</Link>
+                    <div className="flex items-center gap-2 max-sm:hidden"><Link to="/practice" className={secondaryBtn}><PenLine className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />Practice simulator</Link><Link to="/courses" className={`${secondaryBtn} lg:hidden`}>Browse courses</Link></div>
                   </div>
 
-                  {/* The moment: where to carry on, on the brand navy */}
-                  <section aria-label="Continue learning" className="relative grid overflow-hidden rounded-feature bg-slate-900 text-white dark:ring-1 dark:ring-white/10 md:grid-cols-[minmax(0,1fr)_minmax(0,32rem)]">
-                    <div className="flex flex-col justify-between gap-8 p-6 md:p-10">
+                  {/* The moment: where to carry on, on deep navy glass, with the course's progress ring beside it */}
+                  <section aria-label="Continue learning" className="glass-navy grid overflow-hidden rounded-feature xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+                    <div className="flex flex-col justify-between gap-6 p-6 md:p-8">
                       {upNext ? (
                         <>
-                          <div>
-                            <p className="text-sm text-white/60">Continue learning</p>
-                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance md:text-3xl">{upNext.title}</h2>
-                            <p className="mt-2 text-sm text-white/70">
-                              {upNext.progress_percent > 0 ? <><span className="tabular text-white">{upNext.progress_label}</span>. {upNext.lessons_total - upNext.lessons_done} to go.</> : 'You haven\'t started yet. Lesson 1 is ready when you are.'}
-                            </p>
+                          <div className="flex items-start gap-5">
+                            <ProgressRing percent={upNext.progress_percent || 0} size={76} stroke={6} showValue tone="onDark" label={`Progress in ${upNext.title}`} className="max-sm:hidden" />
+                            <div className="min-w-0">
+                              <p className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.08em] text-sky-300"><span className="h-1.5 w-1.5 rounded-full bg-sky-300" aria-hidden="true" />{upNext.progress_percent > 0 ? 'Continue learning' : 'Up next'}</p>
+                              <h2 className="mt-2 text-2xl font-semibold leading-snug text-balance md:text-[1.75rem]">{upNext.title}</h2>
+                              <p className="mt-2 text-sm text-white/70">
+                                {upNext.progress_percent > 0 ? <><span className="tabular text-white">{upNext.progress_label}</span>. {upNext.lessons_total - upNext.lessons_done} to go.</> : 'You haven\'t started yet. Lesson 1 is ready when you are.'}
+                              </p>
+                            </div>
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={upNext.progress_percent || 0} labels label={`Progress in ${upNext.title}`} />
-                            <HapticButton onClick={() => resumeCourse(upNext)} className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90">
-                              {upNext.progress_percent > 0 ? `Continue, lesson ${upNextLesson}` : 'Start lesson 1'} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                            </HapticButton>
+                            <div className="mt-6 flex flex-wrap items-center gap-3">
+                              <HapticButton onClick={() => resumeCourse(upNext)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-semibold text-slate-950 shadow-[0_8px_24px_-8px_rgb(56_189_248/0.6)] transition-colors hover:bg-sky-50">
+                                <PlayCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />{upNext.progress_percent > 0 ? `Continue, lesson ${upNextLesson}` : 'Start lesson 1'}
+                              </HapticButton>
+                              <Link to={`/courses/${upNext.course_id}`} className="glass-on-navy inline-flex min-h-[44px] items-center gap-2 rounded-control px-4 text-sm font-medium text-white/90 transition-colors hover:bg-white/15">Course outline <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
+                            </div>
                           </div>
                         </>
                       ) : (
                         <>
                           <div>
-                            <p className="text-sm text-white/60">{enrollments.length > 0 ? 'All caught up' : 'Start here'}</p>
-                            <h2 className="mt-2 text-2xl font-medium leading-snug text-balance">{enrollments.length > 0 ? 'Every course you started is complete' : 'Pick your first course'}</h2>
+                            <p className="text-xs font-medium uppercase tracking-[0.08em] text-sky-300">{enrollments.length > 0 ? 'All caught up' : 'Start here'}</p>
+                            <h2 className="mt-2 text-2xl font-semibold leading-snug text-balance">{enrollments.length > 0 ? 'Every course you started is complete' : 'Pick your first course'}</h2>
                             <p className="mt-2 max-w-prose text-sm text-white/70">{enrollments.length > 0 ? 'Pick the next one whenever you\'re ready.' : 'Once you enroll, this is where you pick up from the lesson you were on.'}</p>
                           </div>
                           <div>
                             <LifecycleLine tone="onDark" percent={0} labels label="No course in progress" />
-                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white dark:bg-primary dark:text-on-primary px-5 text-sm font-medium text-slate-950 transition-colors hover:bg-white/90 dark:hover:bg-primary-hover">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
+                            <Link to="/courses" className="mt-6 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-50">Browse courses <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /></Link>
                           </div>
                         </>
                       )}
                     </div>
-                    {/* The picture keeps its 16:9 shape inside a navy panel, so a tall or narrow panel never crops it */}
-                    <div className="hidden items-center justify-center bg-[#0a255c] md:flex">
-                      {upNext && <div className="relative aspect-video w-full overflow-hidden"><CourseThumbnail imageUrl={upNext.image_url} title={upNext.title} category={upNext.category} /></div>}
+                    {/* The course picture, framed as a frosted card floating on the navy */}
+                    <div className="hidden items-center justify-center p-6 pl-0 xl:flex">
+                      {upNext && <div className="glass-on-navy relative aspect-video w-full overflow-hidden rounded-card p-1.5 shadow-[0_20px_40px_-16px_rgb(0_0_0/0.6)]"><div className="relative h-full w-full overflow-hidden rounded-[0.75rem]"><CourseThumbnail imageUrl={upNext.image_url} title={upNext.title} category={upNext.category} /></div></div>}
                     </div>
                   </section>
 
-                  {/* Five numbers in one strip */}
-                  <dl className={`${card} mt-6 grid grid-cols-2 sm:grid-cols-5`}>
-                    {stats.map((st, i) => (
-                      <div key={st.label} className={`px-5 py-4 ${i % 2 === 1 ? 'border-l border-slate-200 dark:border-slate-800' : ''} ${i > 0 ? 'sm:border-l sm:border-slate-200 sm:dark:border-slate-800' : ''} ${i >= 2 ? 'border-t border-slate-200 sm:border-t-0 dark:border-slate-800' : ''}`}>
-                        <dt className="text-xs text-slate-500">{st.label}</dt>
-                        <dd className="tabular mt-1 text-2xl font-medium text-slate-900 dark:text-white">{st.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
+                  {/* Five numbers, each a small frosted tile */}
+                  <ul aria-label="Your numbers" tabIndex={0} className="focus-visible:outline-offset-4 -mx-4 mt-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 hide-scrollbar sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
+                    {stats.map(st => {
+                      const Icon = st.icon;
+                      return (
+                        <li key={st.label} className="glass flex min-w-[8.75rem] shrink-0 snap-start items-center gap-3 rounded-card px-3.5 py-3 sm:min-w-0 sm:px-3 xl:px-4">
+                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-control max-xl:sm:hidden ${st.tint}`}><Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" /></span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs text-slate-500">{st.label}</p>
+                            <p className="tabular text-xl font-semibold leading-tight text-slate-900 dark:text-white">{st.value}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
 
                   <p className="mt-3 text-xs text-slate-500">
                     How points work: {POINT_RULES.map(r => `${r.label.toLowerCase()} +${r.points}`).join(', ')}. Points are for fun and the <Link to="/leaderboard" className="underline underline-offset-2">leaderboard</Link>. They are not money.
                   </p>
 
-                  <div className="mb-4 mt-10 flex items-baseline justify-between">
+                  <div className="mb-4 mt-8 flex items-baseline justify-between">
                     <h2 className="text-lg font-medium text-slate-900 dark:text-white">My courses</h2>
                     {enrollments.length > 0 && <span className="text-sm text-slate-500">{formatNumber(enrollments.length)} enrolled</span>}
                   </div>
@@ -253,9 +209,11 @@ export function DashboardComponent() {
                           <h3 className="mb-3 text-sm font-medium text-slate-900 dark:text-white">{title} <span className="tabular font-normal text-slate-500">({list.length})</span></h3>
                           <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                             {list.map((enr: any) => (
-                              <li key={enr.enrollment_id} className={`${card} flex overflow-hidden max-sm:flex-row sm:flex-col`}>
-                                <div className="relative bg-surface-2 max-sm:w-24 max-sm:shrink-0 sm:aspect-[16/9]"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} /></div>
-                                <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 max-sm:gap-2 max-sm:p-3">
+                              <li key={enr.enrollment_id} className="glass glass-hover group flex overflow-hidden rounded-card max-sm:flex-row sm:flex-col">
+                                <div className="relative overflow-hidden bg-surface-2 max-sm:w-24 max-sm:shrink-0 sm:m-1.5 sm:aspect-[16/9] sm:rounded-[0.75rem]"><CourseThumbnail imageUrl={enr.image_url} title={enr.title} category={enr.category} />
+                                  {title !== 'Not started' && <span className="glass-strong absolute right-2 top-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium text-slate-900 max-sm:hidden dark:text-white"><ProgressRing percent={enr.progress_percent || 0} size={16} stroke={2.5} decorative />{title === 'Completed' ? 'Done' : `${Math.round(enr.progress_percent || 0)}%`}</span>}
+                                </div>
+                                <div className="flex min-w-0 flex-1 flex-col gap-3 px-4 pb-4 pt-2.5 max-sm:gap-2 max-sm:p-3">
                                   <div>
                                     <h4 className="line-clamp-2 font-medium leading-snug text-slate-900 dark:text-white">{enr.title}</h4>
                                     <p className="mt-1 font-mono text-xs text-slate-500 max-sm:hidden">{[enr.level, enr.duration].filter(Boolean).join(' · ') || 'Self-paced'}</p>
@@ -301,7 +259,7 @@ export function DashboardComponent() {
 
               {activeTab === 'certificates' && (
                 <div>
-                  <h1 className="mb-2 text-2xl font-medium text-slate-900 dark:text-white">Certificates</h1>
+                  <h1 className="mb-2 text-2xl font-semibold text-slate-900 dark:text-white">Certificates</h1>
                   <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">A certificate is issued when you finish every lesson of a course that offers one. Each has a code anyone can verify.</p>
                   {loadingCertificates ? (
                     <div role="status" aria-label="Loading"><Bone className="h-32 w-full rounded-card" /></div>
@@ -335,8 +293,6 @@ export function DashboardComponent() {
               )}
             </motion.div>
           </AnimatePresence>
-        </div>
-      </div>
-    </div>
+    </LearnerShell>
   );
 }

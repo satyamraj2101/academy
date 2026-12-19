@@ -65,8 +65,8 @@ function CertificationCard({ cert, courses, enrollments, signedIn }: { cert: any
   });
   const doneCount = required.filter(r => r.done).length;
   return (
-    <article className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
-      <div className="flex items-center gap-4 bg-[#0a255c] p-5 text-white dark:bg-surface-800">
+    <article className="glass glass-hover flex flex-col overflow-hidden rounded-card">
+      <div className="glass-navy flex items-center gap-4 p-5 text-white">
         <Seal />
         <div className="min-w-0">
           <p className="text-xs text-sky-300">Certification</p>
@@ -222,6 +222,7 @@ export function CertificationsComponent() {
       </div>
 
       <div className="page-frame py-10 md:py-12">
+        <h2 className="sr-only">Certifications you can earn</h2>
         <div className="grid gap-5 md:grid-cols-2">
           {ACADEMY_CERTIFICATIONS.map(cert => <CertificationCard key={cert.id} cert={cert} courses={allCourses} enrollments={myEnrollments} signedIn={!!user} />)}
         </div>

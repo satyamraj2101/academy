@@ -4,7 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { academyAPI } from '../../academy/api';
 import { toast } from '../../lib/toast';
 import { HapticButton } from '../../components/HapticButton';
-import { Loader2, Users, CheckCircle2, Clock } from 'lucide-react';
+import { Loader2, CheckCircle2, Clock } from 'lucide-react';
+import { LearnerShell } from '../../components/LearnerShell';
 
 interface PeerReview {
   id: string;
@@ -42,16 +43,13 @@ export function PeerReviewsComponent() {
   const submitted = reviews.filter(r => r.status === 'submitted');
 
   return (
-    <div className="pt-24 pb-16 min-h-screen bg-surface-50 dark:bg-surface-950">
+    <LearnerShell current="peer-reviews">
       <Helmet>
         <title>Peer Reviews | SpotCLM Academy</title>
       </Helmet>
-      <div className="page-frame [&>*]:max-w-4xl">
-        <div className="flex items-center gap-3 mb-2">
-          <Users className="w-7 h-7 text-slate-500" />
-          <h1 className="text-3xl font-semibold text-slate-900 dark:text-white">Peer reviews</h1>
-        </div>
-        <p className="text-slate-600 dark:text-slate-400 mb-8">Review assignments submitted by fellow students.</p>
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Peer reviews</h1>
+        <p className="mt-1 mb-5 text-sm text-slate-500">Review assignments submitted by fellow students.</p>
 
         {isLoading ? (
           <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>
@@ -131,6 +129,6 @@ export function PeerReviewsComponent() {
           </div>
         )}
       </div>
-    </div>
+    </LearnerShell>
   );
 }
