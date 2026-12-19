@@ -71,15 +71,15 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
   // On a phone (under 640 px) the grid card becomes a row: a small cover on the left, the facts on the right, so a screen shows
   // three or four courses instead of one. From 640 px it is the full card.
   return (
-    <article className={`group relative flex overflow-hidden rounded-card border border-line bg-surface transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-strong hover:shadow-raised focus-within:ring-2 focus-within:ring-focus focus-within:ring-offset-2 focus-within:ring-offset-bg ${list ? 'flex-col sm:flex-row' : 'max-sm:flex-row sm:flex-col'}`}>
-      <div className={`relative shrink-0 overflow-hidden bg-surface-2 ${list ? 'aspect-[16/9] max-sm:w-28 max-sm:aspect-auto sm:aspect-auto sm:w-[340px]' : 'max-sm:w-28 sm:aspect-[16/9]'}`}>
+    <article className={`group relative flex overflow-hidden glass glass-hover rounded-card focus-within:ring-2 focus-within:ring-focus focus-within:ring-offset-2 focus-within:ring-offset-bg ${list ? 'flex-col sm:flex-row' : 'max-sm:flex-row sm:flex-col'}`}>
+      <div className={`relative shrink-0 overflow-hidden bg-surface-2 sm:m-1.5 sm:rounded-[0.75rem] ${list ? 'aspect-[16/9] max-sm:w-28 max-sm:aspect-auto sm:aspect-auto sm:w-[340px]' : 'max-sm:w-28 sm:aspect-[16/9]'}`}>
         <CourseThumbnail imageUrl={course.image_url} title={course.title} category={course.category} />
         {badge && (
-          <span className="absolute right-3 top-3 z-10 rounded-control bg-white px-2.5 py-1 text-xs font-medium text-primary shadow-rest max-sm:left-2 max-sm:right-auto max-sm:top-2 max-sm:px-1.5 max-sm:py-0.5">{badge}</span>
+          <span className="absolute right-3 top-3 z-10 glass-strong rounded-full px-2.5 py-1 text-xs font-medium text-primary max-sm:left-2 max-sm:right-auto max-sm:top-2 max-sm:px-1.5 max-sm:py-0.5">{badge}</span>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col p-5 max-sm:p-3">
+      <div className="flex min-w-0 flex-1 flex-col px-5 pb-5 pt-3 max-sm:p-3">
         <p className="truncate text-xs text-muted">
           {course.category}{course.instructor_name ? <> <span aria-hidden="true">·</span> {course.instructor_name}</> : null}
         </p>
@@ -123,21 +123,24 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
             <button
               type="button"
               onClick={openOwned}
-              className="relative z-10 min-h-[44px] w-full rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98] sm:min-h-[40px]"
+              className="relative z-10 min-h-[44px] w-full rounded-control bg-primary px-4 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
             >
               {continueLabel(owned, lessonNo)}
             </button>
           </div>
         ) : (
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-5 max-sm:gap-x-2 max-sm:pt-3">
-          <span className="tabular text-xl font-semibold text-ink max-sm:text-base">{formatPrice(course.price_usd)}</span>
-          <div className="relative z-10 flex items-center gap-2 max-sm:gap-1.5">
+        <div className="mt-auto pt-4 max-sm:pt-2.5">
+          <div className="flex items-baseline justify-between gap-3 border-t border-[color:var(--glass-line)] pt-3.5 max-sm:border-0 max-sm:pt-0">
+            <span className="tabular text-xl font-semibold text-ink max-sm:text-base">{formatPrice(course.price_usd)}</span>
+            <span className="text-xs text-muted max-sm:hidden">Lifetime access</span>
+          </div>
+          <div className={`relative z-10 mt-3 grid gap-2 max-sm:mt-2 ${onPreview ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-1'}`}>
             {onPreview && (
               <button
                 type="button"
                 onClick={() => onPreview(course)}
                 aria-label={`Preview ${course.title}`}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-strong bg-surface px-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface-2 sm:min-h-[40px] max-sm:w-11 max-sm:px-0"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-strong bg-[color:var(--glass-bg-strong)] px-3 text-sm font-medium text-ink transition-colors hover:bg-surface-2 max-sm:w-11 max-sm:px-0 xl:px-3.5"
               >
                 <Eye className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
                 <span className="max-sm:sr-only">Preview</span>
@@ -146,7 +149,7 @@ export function CourseCard({ course, onPreview, layout = 'grid', enrollment }: {
             <button
               type="button"
               onClick={enrol}
-              className="min-h-[44px] whitespace-nowrap rounded-control bg-primary px-3.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98] sm:min-h-[40px]"
+              className="min-h-[44px] truncate rounded-control bg-primary px-3.5 text-sm font-medium text-on-primary transition-colors hover:bg-primary-hover active:scale-[0.98]"
             >
               {course.price_usd > 0 ? 'Enroll now' : 'Start free'}
             </button>

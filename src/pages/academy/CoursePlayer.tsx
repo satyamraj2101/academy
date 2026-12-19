@@ -560,14 +560,14 @@ export function CoursePlayerComponent() {
   const ringFor = (l: any) => (l.id === lessonId ? lessonPct : l.completed ? 100 : courseProgress?.lessons?.[l.id]?.percent ?? 0);
 
   const renderSidebar = () => (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900/50">
-      <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-4">
+    <div className="flex flex-col h-full">
+      <div className="p-4 border-b border-[color:var(--glass-line)] flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <button onClick={() => navigate(`/courses/${course?.id}`)} aria-label="Back to the course page" className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-control border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
             <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
           </button>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold tracking-tight"><span className="text-indigo-600 dark:text-white">Spot</span><span className="text-indigo-500 dark:text-indigo-400">CLM</span> <span className="font-normal text-slate-500">Academy</span></p>
+            <p className="text-xs font-semibold tracking-tight"><span className="text-indigo-600 dark:text-white">Spot</span><span className="text-sky-700 dark:text-indigo-400">CLM</span> <span className="font-normal text-slate-500">Academy</span></p>
             <h3 className="mt-0.5 font-medium text-sm text-slate-900 dark:text-white truncate">{course?.title}</h3>
           </div>
         </div>
@@ -577,7 +577,7 @@ export function CoursePlayerComponent() {
             <span className="tabular text-slate-500">{progressPercent}%</span>
           </div>
           <div role="progressbar" aria-label="Your progress in this course" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent} className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-            <div className="h-full rounded-full bg-indigo-500 transition-[width] duration-700 dark:bg-indigo-400" style={{ width: `${progressPercent}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 transition-[width] duration-700 dark:from-sky-400 dark:to-sky-300" style={{ width: `${progressPercent}%` }} />
           </div>
         </div>
       </div>
@@ -587,10 +587,10 @@ export function CoursePlayerComponent() {
           const modCompleted = modLessons.filter((l: any) => l.completed).length;
           const isCollapsed = collapsedModules.has(mod.id);
           return (
-            <div key={mod.id} className="border-b border-slate-200 dark:border-slate-800 last:border-0">
+            <div key={mod.id} className="border-b border-[color:var(--glass-line)] last:border-0">
               <button
                 onClick={() => toggleModule(mod.id)}
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 transition-colors"
+                className="w-full px-4 py-2.5 hover:bg-white/50 dark:hover:bg-white/5 border-b border-[color:var(--glass-line)] flex items-center justify-between gap-2 transition-colors"
               >
                 <div className="text-left">
                   <h4 className="font-mono text-xs text-slate-500 mb-0.5">Module {i + 1}</h4>
@@ -646,24 +646,24 @@ export function CoursePlayerComponent() {
 
   return (
     <div 
-      className="flex h-[100dvh] bg-white dark:bg-slate-950 overflow-hidden"
+      className="player-shell flex h-[100dvh] overflow-hidden"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      <Helmet><title>{lesson?.title || allLessons.find((l: any) => l.id === lessonId)?.title || 'Lesson'} | SpotCLM Academy</title></Helmet>
+      <Helmet><title>{`${lesson?.title || allLessons.find((l: any) => l.id === lessonId)?.title || 'Lesson'} | SpotCLM Academy`}</title></Helmet>
 
       {/* Desktop Sidebar */}
       {!theaterMode && (
-        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 border-r border-slate-200 dark:border-slate-800 flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline" data-tour="outline">
+        <div className={`${outlineOpen ? 'hidden xl:flex' : 'hidden'} w-72 2xl:w-80 glass-pane border-r border-[color:var(--glass-line)] overflow-hidden flex-col shrink-0 transition-colors duration-300 ease-in-out`} id="lesson-outline" data-tour="outline">
           {renderSidebar()}
         </div>
       )}
 
       {/* Mobile Sidebar Drawer */}
-      <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} className="relative z-50 xl:hidden">
+      <Dialog open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} aria-label="Lesson list" className="relative z-50 xl:hidden">
         <DialogBackdrop className="fixed inset-0 bg-black/50" />
         <div className="fixed inset-0 flex">
-          <DialogPanel className="relative mr-auto flex w-full max-w-xs flex-col bg-white dark:bg-slate-900">
+          <DialogPanel className="relative mr-auto flex w-full max-w-xs flex-col bg-[color:var(--glass-bg-strong)] backdrop-blur-xl">
             <div className="absolute right-0 top-0 -mr-12 pt-4">
               <button type="button" onClick={() => setMobileMenuOpen(false)} className="ml-1 flex h-10 w-10 items-center justify-center rounded-full focus:outline-none">
                 <X className="h-6 w-6 text-white" aria-hidden="true" />
@@ -677,7 +677,7 @@ export function CoursePlayerComponent() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col h-full overflow-clip relative min-w-0">
         {/* Header: where you are, how far along, and the lesson tools */}
-        <header className="@container relative shrink-0 h-14 flex items-center gap-2 pl-2 pr-2 sm:gap-3 sm:pl-4 sm:pr-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+        <header className="@container relative shrink-0 h-14 flex items-center gap-2 pl-2 pr-2 sm:gap-3 sm:pl-4 sm:pr-4 glass-bar">
           <button onClick={() => navigate(`/courses/${course?.id || courseId}`)} aria-label="Back to the course page" className="sm:hidden inline-flex items-center justify-center h-11 w-11 shrink-0 rounded-control text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
             <ArrowLeft className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
@@ -779,6 +779,7 @@ export function CoursePlayerComponent() {
                 <iframe
                   ref={iframeRef}
                   src={videoSrc}
+                  title={`Video: ${lesson.title}`}
                   className="w-full h-full absolute inset-0"
                   allowFullScreen
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -968,7 +969,7 @@ export function CoursePlayerComponent() {
         </AnimatePresence>
 
         {/* Actions: one slim row. A locked "Mark complete" explains itself in the same row. */}
-        <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+        <div className="shrink-0 glass-bar border-t border-[color:var(--glass-line)]">
           {!lesson.completed && !canMarkComplete && markCompleteBlockedReason && (
             <p aria-hidden="true" className="sm:hidden flex items-center gap-1.5 px-4 py-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"><Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />{markCompleteBlockedReason}</p>
           )}
@@ -1052,10 +1053,10 @@ export function CoursePlayerComponent() {
       <LessonTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       {/* Phone tools sheet: every tool with its name */}
-      <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} className="relative z-50 sm:hidden">
+      <Dialog open={toolsOpen} onClose={() => setToolsOpen(false)} aria-label="Lesson tools" className="relative z-50 sm:hidden">
         <DialogBackdrop className="fixed inset-0 bg-black/50" />
         <div className="fixed inset-x-0 bottom-0">
-          <DialogPanel className="rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-slate-900">
+          <DialogPanel className="rounded-t-2xl bg-[color:var(--glass-bg-strong)] backdrop-blur-xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:bg-slate-900">
             <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-medium text-slate-900 dark:text-white">Lesson tools</h2><button onClick={() => setToolsOpen(false)} aria-label="Close tools" className="inline-flex h-10 w-10 items-center justify-center rounded-control text-slate-500"><X className="h-5 w-5" /></button></div>
             <ul className="divide-y divide-slate-200 dark:divide-slate-800">
               {([

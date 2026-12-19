@@ -1,5 +1,6 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
 import { getUnmetPrerequisites } from '../_prerequisites';
+import { needsCertificateName, CONFIRM_NAME_ERROR } from '../../utils/certificates';
 import { courseProgress } from '../_courseCompletion';
 import { liveCourseSql } from '../_courseVisibility';
 
@@ -54,13 +55,24 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const courseId = body.courseId as string;
   if (!courseId) return errorResponse('courseId is required', 400);
 
-  // Check if course exists and get price
-  const course = await db.prepare('SELECT id, price_inr FROM academy_courses WHERE id = ? AND status = \'published\'').bind(courseId).first();
+  // This endpoint enrols without payment, so it only accepts published courses that are free in both currencies.
+  // Paid courses are enrolled by the payment verify step and the Stripe/Razorpay webhooks after a successful payment.
+  const course = await db.prepare(
+    `SELECT id, price_usd, price_inr, has_certification FROM academy_courses c WHERE c.id = ? AND ${liveCourseSql('c')}`
+  ).bind(courseId).first() as any;
   if (!course) return errorResponse('Course not found', 404);
+  if (Number(course.price_usd || 0) > 0 || Number(course.price_inr || 0) > 0) {
+    return errorResponse('This course is paid. Enrol through checkout.', 402);
+  }
 
   const existing = await db.prepare('SELECT id FROM academy_enrollments WHERE user_id = ? AND course_id = ?').bind(user.id, courseId).first();
   if (existing) {
     return errorResponse('Already enrolled in this course', 409);
+  }
+
+  // The student confirms the name to print on their certificate before they start a course that offers one.
+  if (await needsCertificateName(db, user.id, course.has_certification)) {
+    return new Response(JSON.stringify({ error: CONFIRM_NAME_ERROR, code: 'confirm_name' }), { status: 409, headers: CORS_HEADERS });
   }
 
   const unmetHard = (await getUnmetPrerequisites(db, user.id, courseId)).filter(p => p.enforcement === 'hard');

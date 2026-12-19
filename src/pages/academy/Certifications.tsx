@@ -9,13 +9,20 @@ import { ACADEMY_CERTIFICATIONS } from '../../academy-data';
 import { Search, Loader2, Check, XCircle, BookOpen, FileCheck2, Award, ArrowRight, ShieldCheck, X, Linkedin, Download, CircleDashed } from 'lucide-react';
 import { CertificateSheet } from '../../components/CertificateSheet';
 import { PageBand } from '../../components/PageBand';
+import { CERTIFICATE_PRIVACY_LINE } from '../../components/CertificateNameConfirm';
 
 interface VerifyResult {
   valid: boolean;
+  status?: 'valid' | 'revoked' | 'unverifiable';
   credentialId?: string;
+  holderName?: string;
   studentName?: string;
   courseTitle?: string;
   issuedAt?: string;
+  issuer?: string;
+  issuerCin?: string | null;
+  revokedAt?: string | null;
+  replacedBy?: string | null;
   courseCompleted?: boolean;
 }
 
@@ -58,8 +65,8 @@ function CertificationCard({ cert, courses, enrollments, signedIn }: { cert: any
   });
   const doneCount = required.filter(r => r.done).length;
   return (
-    <article className="flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-raised dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
-      <div className="flex items-center gap-4 bg-[#0a255c] p-5 text-white dark:bg-surface-800">
+    <article className="glass glass-hover flex flex-col overflow-hidden rounded-card">
+      <div className="glass-navy flex items-center gap-4 p-5 text-white">
         <Seal />
         <div className="min-w-0">
           <p className="text-xs text-sky-300">Certification</p>
@@ -155,6 +162,7 @@ export function CertificationsComponent() {
           {verifying ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Verifying" /> : 'Verify'}
         </button>
       </div>
+      <p className="mt-2 text-xs text-slate-400">{CERTIFICATE_PRIVACY_LINE}</p>
     </form>
   );
 
@@ -180,18 +188,27 @@ export function CertificationsComponent() {
             </div>
           </div>
         )}
-        {result && result !== 'not_found' && !result.valid && (
+        {result && result !== 'not_found' && !result.valid && result.status === 'revoked' && (
           <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <p className="page-frame py-4 text-sm text-slate-700 dark:text-slate-300">{result.courseCompleted === false ? 'This certificate is not valid: the course it was issued for is not complete.' : 'This certificate could not be verified.'}</p>
+            <p className="page-frame flex flex-wrap items-center gap-x-2 py-4 text-sm text-rose-700 dark:text-rose-400">
+              <XCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              This certificate was revoked{result.revokedAt ? ` on ${new Date(result.revokedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''} and is no longer valid.
+              {result.replacedBy && <span className="text-slate-700 dark:text-slate-300">It was replaced by <button type="button" className="font-mono underline" onClick={() => { setCredentialId(result.replacedBy!); runVerify(result.replacedBy!); }}>{result.replacedBy}</button>.</span>}
+            </p>
+          </div>
+        )}
+        {result && result !== 'not_found' && !result.valid && result.status !== 'revoked' && (
+          <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <p className="page-frame py-4 text-sm text-slate-700 dark:text-slate-300">This certificate could not be verified. Please contact SpotCLM Academy before relying on it.</p>
           </div>
         )}
         {valid && (
           <div className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="page-frame grid items-center gap-6 py-6 md:grid-cols-[minmax(0,340px)_1fr]">
-              <CertificateSheet title={valid.courseTitle || ''} holder={valid.studentName} issuedAt={valid.issuedAt || new Date().toISOString()} credentialId={valid.credentialId || credentialId} />
+              <CertificateSheet title={valid.courseTitle || ''} holder={valid.holderName || valid.studentName} issuedAt={valid.issuedAt || new Date().toISOString()} credentialId={valid.credentialId || credentialId} />
               <div>
-                <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Verified by SpotCLM Academy</p>
-                <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{valid.studentName}</p>
+                <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400"><Check className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" /> Valid certificate, issued by {valid.issuer || 'SpotCLM Academy'}{valid.issuerCin ? ` (CIN ${valid.issuerCin})` : ''}</p>
+                <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">{valid.holderName || valid.studentName}</p>
                 <p className="mt-1 text-slate-600 dark:text-slate-400">{valid.courseTitle}</p>
                 <p className="mt-1 text-sm text-slate-500">Issued {formatDate(valid.issuedAt)} · Code <span className="font-mono">{valid.credentialId || credentialId}</span></p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -205,6 +222,7 @@ export function CertificationsComponent() {
       </div>
 
       <div className="page-frame py-10 md:py-12">
+        <h2 className="sr-only">Certifications you can earn</h2>
         <div className="grid gap-5 md:grid-cols-2">
           {ACADEMY_CERTIFICATIONS.map(cert => <CertificationCard key={cert.id} cert={cert} courses={allCourses} enrollments={myEnrollments} signedIn={!!user} />)}
         </div>

@@ -139,6 +139,16 @@ export const academyAPI = {
   },
   certificates: {
     list: () => fetchAPI('/certificates'),
+    getName: () => fetchAPI('/certificates/name'),
+    confirmName: (name: string) => fetchAPI('/certificates/name', { method: 'PUT', body: JSON.stringify({ name }) }),
+  },
+  sims: {
+    list: () => fetchAPI('/sims'),
+    attempts: () => fetchAPI('/sims/attempts'),
+    start: (missionId: string, mode: 'practice' | 'assessment' = 'practice') => fetchAPI('/sims/attempts', { method: 'POST', body: JSON.stringify({ missionId, mode }) }),
+    get: (attemptId: string) => fetchAPI(`/sims/attempts/${encodeURIComponent(attemptId)}`),
+    record: (attemptId: string, events: unknown[]) => fetchAPI(`/sims/attempts/${encodeURIComponent(attemptId)}`, { method: 'POST', body: JSON.stringify({ events }) }),
+    submit: (attemptId: string) => fetchAPI(`/sims/attempts/${encodeURIComponent(attemptId)}/submit`, { method: 'POST' }),
   },
   gamification: {
     me: () => fetchAPI('/gamification/me'),

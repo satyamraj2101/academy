@@ -109,7 +109,7 @@ async function run() {
       for (let attempt = 1; attempt <= tries && !rec.passedAt; attempt++) {
         const before = sumSnap(env), t = Date.now(), a = { ok: false, json: false, seconds: 0, usd: 0, problems: [] };
         try {
-          const prompt = spec.kind === 'quiz' ? quizPrompt({ spec, n: num, total: BENCH_SPECS.length, plan, source, feedback }) : scenePrompt({ spec, n: num, total: BENCH_SPECS.length, plan, prevText: i ? `the previous scene was about: ${BENCH_SPECS[i - 1].topic}` : '', source, feedback, position: ctx.position });
+          const prompt = spec.kind === 'quiz' ? quizPrompt({ spec, n: num, total: BENCH_SPECS.length, plan, source, feedback }) : scenePrompt({ spec, n: num, total: BENCH_SPECS.length, plan, prevText: i ? BENCH_SPECS[i - 1].topic : '', source, feedback, position: ctx.position });
           const r = await complete(strongRoute && attempt >= 3 ? 'script_strong' : 'script', prompt, { json: true, env, maxOut: spec.kind === 'quiz' ? 1500 : 4000 });
           a.ok = true; a.model = `${r.provider}:${r.model}`;
           const raw = JSON.parse(r.text); a.json = true;

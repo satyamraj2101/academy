@@ -37,6 +37,7 @@ export function CommandPalette() {
     { title: 'Course Catalog', path: '/courses', icon: BookOpen, category: 'Navigation' },
     { title: 'Student Dashboard', path: '/dashboard', icon: Command, category: 'Navigation' },
     { title: 'Certifications', path: '/certifications', icon: Award, category: 'Navigation' },
+    { title: 'Practice Simulator', path: '/practice', icon: BookOpen, category: 'Navigation' },
     { title: 'Settings & Profile', path: '/settings', icon: Settings, category: 'Account' },
     { title: 'Help & Support', path: '/support', icon: LifeBuoy, category: 'Account' },
   ];

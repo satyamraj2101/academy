@@ -1,5 +1,5 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
-import { issueCertificateIfEligible, certificateOutcome } from '../../utils/certificates';
+import { issueCertificate, certificateOutcome } from '../../utils/certificates';
 import { onQuizPassed, onCertificateIssued } from '../_gamification';
 import { POINT_VALUES } from '../_courseCompletion';
 import { gradeQuestion, allowsInstantFeedback } from '../_quizGrading';
@@ -168,12 +168,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   await db.prepare('UPDATE academy_quiz_sessions SET status = "completed", completed_at = ? WHERE id = ?')
     .bind(nowIso, body.sessionId).run();
 
-  // A passed certification exam does not grant a certificate on its own: the course's lessons must be complete too.
-  // issueCertificateIfEligible re-derives that from the database, and certificateOutcome says why when it is not yet earned.
+  // Passing a certification exam never issues a certificate on its own: the same rule as finishing the last lesson
+  // applies (published course, every published lesson complete, every certification exam passed). See utils/certificates.
+  // certificateOutcome says why when it is not yet earned.
   let credentialId: string | null = null;
   let certificate: Awaited<ReturnType<typeof certificateOutcome>> | null = null;
   if (passed && quiz.is_certification_exam) {
-    credentialId = await issueCertificateIfEligible(db, user.id, quiz.course_id, env.CERTIFICATE_SECRET, { quizAttemptId: attemptId });
+    credentialId = (await issueCertificate(db, user.id, quiz.course_id, env, { basis: 'certification_exam', quizAttemptId: attemptId })).credentialId;
     if (credentialId) await onCertificateIssued(db, user.id);
     certificate = await certificateOutcome(db, user.id, quiz.course_id, credentialId);
     credentialId = certificate.credentialId;

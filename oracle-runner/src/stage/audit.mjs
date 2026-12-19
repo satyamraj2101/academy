@@ -99,6 +99,13 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
   // lessons teach, they never sell: sales and promotion are separate free videos
   const SALES = /\b(buy now|enrol(?:l)? now|sign up for|subscribe to|special offer|limited offer|best price|money-back|upgrade to|our other courses|our paid courses|join our|refer a friend)\b/i;
   sc.forEach((s, i) => { if (!s.quiz && SALES.test(`${s.narration || ''} ${JSON.stringify(s.card?.data || {})}`)) problems.push(`scene ${i + 1} (${s.id}): this reads like sales or promotion ("${(`${s.narration || ''}`.match(SALES) || JSON.stringify(s.card?.data || {}).match(SALES) || [''])[0]}"); lessons only teach, so remove it`); });
+  // the same sentence said twice in a row (a pause previews the next scene, then that scene opens with the very same words) sounds like a glitch
+  const longSentences = (t) => String(t || '').split(/(?<=[.!?])\s+/).map(x => x.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim()).filter(x => x.split(' ').length >= 5);
+  sc.forEach((s, i) => {
+    if (i === 0 || s.quiz || sc[i - 1].quiz) return;
+    const before = new Set(longSentences(sc[i - 1].narration)), again = longSentences(s.narration).find(x => before.has(x));
+    if (again) problems.push(`scene ${i + 1} (${s.id}): it repeats a sentence scene ${i} already said ("${again.slice(0, 60)}"); open this scene in new words`);
+  });
   sc.forEach((s, i) => {
     if (s.quiz || !s.card) return;
     const n = i + 1, where = `scene ${n} (${s.id})`, screen = screenText(s), narr = s.narration;

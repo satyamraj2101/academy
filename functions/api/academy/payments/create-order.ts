@@ -1,4 +1,5 @@
 import { Env, CORS_HEADERS, corsResponse, corsOptionsResponse, errorResponse, verifyAcademyUser } from '../auth/middleware';
+import { needsCertificateName, CONFIRM_NAME_ERROR } from '../../utils/certificates';
 
 export const onRequestOptions: PagesFunction = async () => corsOptionsResponse();
 
@@ -28,8 +29,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     }
 
     // 1. Fetch course details
-    const course = await session.prepare('SELECT price_usd, price_inr, title FROM academy_courses WHERE id = ? AND status = \'published\'').bind(courseId).first() as any;
+    const course = await session.prepare('SELECT price_usd, price_inr, title, has_certification FROM academy_courses WHERE id = ? AND status = \'published\'').bind(courseId).first() as any;
     if (!course) return errorResponse('Course not found or not available', 404);
+
+    // The student confirms the name to print on their certificate before paying for a course that offers one.
+    if (await needsCertificateName(session as unknown as D1Database, user.id, course.has_certification)) {
+      return new Response(JSON.stringify({ error: CONFIRM_NAME_ERROR, code: 'confirm_name' }), { status: 409, headers: CORS_HEADERS });
+    }
 
     // Each currency has its own authoritative price on the course row — INR checkout
     // must charge price_inr, not a converted price_usd (previously always used price_usd

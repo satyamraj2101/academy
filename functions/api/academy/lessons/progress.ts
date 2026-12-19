@@ -84,7 +84,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       pointsAwarded += POINT_VALUES.COURSE_COMPLETE;
       await onCourseCompleted(db, user.id);
     }
-    credentialId = await issueCertificateIfEligible(db, user.id, courseId, env.CERTIFICATE_SECRET);
+    credentialId = await issueCertificateIfEligible(db, user.id, courseId, env);
     if (credentialId) {
       await onCertificateIssued(db, user.id);
     }

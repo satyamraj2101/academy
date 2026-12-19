@@ -5,11 +5,11 @@ import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
 import { HapticButton } from '../../components/HapticButton';
 import { toast } from '../../lib/toast';
-import { BottomCTA } from '../shared';
 import { useTheme } from '../../hooks/useTheme';
 import { clerkAppearance } from '../../academy/clerkAppearance';
+import { LearnerShell } from '../../components/LearnerShell';
 
-export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal: (service?: string) => void }) {
+export function SettingsComponent(_props: { onOpenProposalModal?: (service?: string) => void }) {
   const { user, refreshUser, authProvider, clerk } = useAcademy();
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences'>('profile');
@@ -109,35 +109,26 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
   };
 
   return (
-    <div className="pt-24 pb-16 min-h-screen bg-slate-50 dark:bg-slate-950">
+    <LearnerShell current="settings">
       <Helmet><title>Settings | SpotCLM Academy</title></Helmet>
 
-      <div className="page-frame flex flex-col md:flex-row gap-8 lg:gap-12">
-        <div className="w-full md:w-64 shrink-0">
-          <h1 className="text-3xl font-semibold mb-8">Settings</h1>
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={() => setActiveTab('profile')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-control font-medium transition-colors ${activeTab === 'profile' ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'}`}
-            >
-              <User className="w-5 h-5" /> Profile
-            </button>
-            <button
-              onClick={() => setActiveTab('security')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-control font-medium transition-colors ${activeTab === 'security' ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'}`}
-            >
-              <Shield className="w-5 h-5" /> Security
-            </button>
-            <button
-              onClick={() => setActiveTab('preferences')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-control font-medium transition-colors ${activeTab === 'preferences' ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'}`}
-            >
-              <Palette className="w-5 h-5" /> Preferences
-            </button>
+      <div>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">Settings</h1>
+            <p className="mt-1 text-sm text-slate-500">Your profile, sign-in security and how the Academy looks.</p>
+          </div>
+          <div role="tablist" aria-label="Settings sections" className="glass inline-flex gap-1 rounded-full p-1">
+            {([['profile', 'Profile', User], ['security', 'Security', Shield], ['preferences', 'Preferences', Palette]] as const).map(([id, label, Icon]) => (
+              <button key={id} role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-sm transition-colors ${activeTab === id ? 'bg-primary font-medium text-on-primary shadow-[0_6px_16px_-8px_rgb(10_37_92/0.6)]' : 'text-body hover:text-ink'}`}>
+                <Icon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />{label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="flex-1 bg-white dark:bg-slate-900 rounded-card border border-slate-200 dark:border-slate-800 shadow-sm p-8 md:p-12">
+        <div className="glass rounded-card p-6 md:p-10">
           {activeTab === 'profile' && (
             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <h2 className="text-2xl font-semibold mb-6">Profile</h2>
@@ -267,7 +258,6 @@ export function SettingsComponent({ onOpenProposalModal }: { onOpenProposalModal
           )}
         </div>
       </div>
-      <BottomCTA onOpenProposalModal={onOpenProposalModal} />
-    </div>
+    </LearnerShell>
   );
 }

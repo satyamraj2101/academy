@@ -5,6 +5,7 @@ import { useAcademy } from '../../academy/context';
 import { academyAPI } from '../../academy/api';
 import { HapticButton } from '../../components/HapticButton';
 import { CourseThumbnail } from '../../components/CourseThumbnail';
+import { CertificateNameField, useCertificateName } from '../../components/CertificateNameConfirm';
 import { Loader2, ArrowLeft, ShieldCheck, CheckCircle2, CreditCard } from 'lucide-react';
 import { toast } from '../../lib/toast';
 
@@ -81,6 +82,7 @@ export default function CheckoutPage() {
   const { user, loading: userLoading } = useAcademy();
 
   const [course, setCourse] = useState<any>(null);
+  const certName = useCertificateName(!!(user && course?.has_certification));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
@@ -141,6 +143,8 @@ export default function CheckoutPage() {
   };
 
   const handleCheckout = async () => {
+    // the name printed on the certificate is confirmed before payment, for a course that offers one
+    if (!(await certName.confirm())) return;
     try {
       setProcessing(true);
 
@@ -354,9 +358,10 @@ export default function CheckoutPage() {
                     <p className="text-xs text-slate-500 mt-1.5">Your code is checked and the discount applied when you complete checkout below.</p>
                   </div>
 
+                  {course?.has_certification ? <CertificateNameField state={certName} /> : null}
                   <HapticButton 
                     onClick={handleCheckout}
-                    disabled={processing}
+                    disabled={processing || !certName.ready}
                     className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-control font-medium text-lg shadow-raised flex items-center justify-center gap-2 transition-colors"
                   >
                     {processing ? <Loader2 className="w-6 h-6 animate-spin" /> : (

@@ -37,6 +37,8 @@ const QuizPlayerComponent = lazy(() => routeModules.quizPlayer().then(m => ({ de
 const CertificationsComponent = lazy(() => routeModules.certifications().then(m => ({ default: m.CertificationsComponent })));
 const DashboardComponent = lazy(() => routeModules.dashboard().then(m => ({ default: m.DashboardComponent })));
 const LeaderboardComponent = lazy(() => routeModules.leaderboard().then(m => ({ default: m.LeaderboardComponent })));
+const PracticeLobbyComponent = lazy(() => routeModules.practice().then(m => ({ default: m.PracticeLobbyComponent })));
+const RedlineDeskComponent = lazy(() => routeModules.redlineDesk().then(m => ({ default: m.RedlineDeskComponent })));
 const PeerReviewsComponent = lazy(() => routeModules.peerReviews().then(m => ({ default: m.PeerReviewsComponent })));
 const WalletComponent = lazy(() => import('./pages/academy/Wallet').then(m => ({ default: m.WalletComponent })));
 const CourseReviewComponent = lazy(() => import('./pages/academy/CourseReview').then(m => ({ default: m.CourseReviewComponent })));
@@ -76,7 +78,7 @@ function AppLayout() {
     if (map[normalizedPath]) return map[normalizedPath];
     if (normalizedPath.startsWith('/courses/')) return 'courses';
     // Everything a signed-in learner reaches from the dashboard keeps the Dashboard tab lit.
-    if (['/leaderboard', '/peer-reviews', '/settings'].includes(normalizedPath)) return 'dashboard';
+    if (['/leaderboard', '/peer-reviews', '/settings', '/practice'].includes(normalizedPath) || normalizedPath.startsWith('/practice/')) return 'dashboard';
     return null;
   };
 
@@ -171,10 +173,11 @@ function AppLayout() {
       )}
 
       <RouteProgress />
+      <a href="#main" className="skip-link">Skip to content</a>
 
       {!isBareLayout && (
         <div className="fixed top-0 z-50 w-full flex flex-col">
-          <header className={`w-full border-b border-line bg-surface/80 backdrop-blur-md supports-[not(backdrop-filter)]:bg-surface transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
+          <header className={`glass-bar w-full transition-[padding] duration-200 ${scrolled && !isAuthSplit ? 'py-1.5 md:py-2' : 'py-1.5 md:py-3'}`}>
             <div className="page-frame flex items-center justify-between z-10 relative">
               <HapticButton onClick={() => handlePageNavigation('/')} className="flex items-center gap-2">
                 <SpotLogoLight className="h-8 md:h-10 w-auto block dark:hidden" />
@@ -183,13 +186,13 @@ function AppLayout() {
               </HapticButton>
 
               <div className="hidden md:flex items-center gap-3 lg:gap-6">
-                <nav className="flex items-center gap-1 whitespace-nowrap lg:gap-2">
+                <nav className="flex items-center gap-1 whitespace-nowrap">
                   {user && (
-                    <Link to="/dashboard" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'dashboard' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>My learning</Link>
+                    <Link to="/dashboard" aria-current={activePage === 'dashboard' ? 'page' : undefined} className={`nav-pill ${activePage === 'dashboard' ? 'nav-pill--on' : ''}`}>My learning</Link>
                   )}
-                  <Link to="/courses" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'courses' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Catalogue</Link>
-                  <Link to="/certifications" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'certifications' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Certifications</Link>
-                  <Link to="/help" className={`px-3 py-1.5 text-sm transition-colors ${activePage === 'help' ? 'font-medium text-ink' : 'text-muted hover:text-ink'}`}>Help</Link>
+                  <Link to="/courses" aria-current={activePage === 'courses' ? 'page' : undefined} className={`nav-pill ${activePage === 'courses' ? 'nav-pill--on' : ''}`}>Catalogue</Link>
+                  <Link to="/certifications" aria-current={activePage === 'certifications' ? 'page' : undefined} className={`nav-pill ${activePage === 'certifications' ? 'nav-pill--on' : ''}`}>Certifications</Link>
+                  <Link to="/help" aria-current={activePage === 'help' ? 'page' : undefined} className={`nav-pill ${activePage === 'help' ? 'nav-pill--on' : ''}`}>Help</Link>
                   
                   <div className="w-px h-4 bg-line mx-1 lg:mx-2" />
                   
@@ -273,7 +276,7 @@ function AppLayout() {
         </div>
       )}
 
-      <main className="flex-grow w-full z-10 relative">
+      <main id="main" tabIndex={-1} className="flex-grow w-full z-10 relative outline-none">
         <AnimatePresence mode="wait">
           <motion.div key={location.pathname.startsWith('/admin') ? 'admin' : (activePage ?? location.pathname)} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}>
             <Suspense fallback={<RouteSkeleton />}>
@@ -295,6 +298,8 @@ function AppLayout() {
                 <Route path="/reset-password" element={<AuthRoute mode="reset"><AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} /></AuthRoute>} />
                 <Route path="/dashboard" element={<ProtectedRoute><DashboardComponent /></ProtectedRoute>} />
                 <Route path="/leaderboard" element={<ProtectedRoute><LeaderboardComponent /></ProtectedRoute>} />
+                <Route path="/practice" element={<PracticeLobbyComponent />} />
+                <Route path="/practice/:missionId" element={<ProtectedRoute><RedlineDeskComponent /></ProtectedRoute>} />
                 <Route path="/peer-reviews" element={<ProtectedRoute><PeerReviewsComponent /></ProtectedRoute>} />
                 {__TARGET__ === 'studio' && (
                   <>
