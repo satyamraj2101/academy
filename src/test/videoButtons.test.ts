@@ -164,6 +164,38 @@ describe('the endpoint on a real database', () => {
     expect(again.body.note).toMatch(/Nothing new/);
   });
 
+  it('a replacing video whose id is not in the lesson is published as the lesson\'s current video, with a warning, never refused (a finished render must not be thrown away)', async () => {
+    ctx.admin = SERVICE; ctx.db = h.db;
+    const post = (replaceVideoId: string | undefined, v: any = {}) => replaceVideo({ request: new Request('https://x.test/api', { method: 'POST', body: JSON.stringify({ lessonId: 'L1', ...(replaceVideoId ? { replaceVideoId } : {}), video: video({ title: 'Rendered on 12-19', ...v }) }) }), env: {}, params: {} } as any);
+    const rows = () => (h.sqlite.prepare("SELECT id, content FROM academy_lesson_sections WHERE lesson_id = 'L1' AND section_type = 'interactive_video' ORDER BY sort_order").all() as any[]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // a stale id: the lesson has one video, the new one takes its place (same section), and the answer says so
+      let r = await post('video-that-was-swapped-since');
+      let body = await r.json() as any;
+      expect(r.status).toBe(201);
+      expect(body.warning).toMatch(/was not found in this lesson.*current video/);
+      expect(body.sectionId).toBe('s1'); expect(rows()).toHaveLength(1); expect(saved().title).toBe('Rendered on 12-19'); expect(saved().videoId).toBe(body.videoId);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('lesson=L1'));
+      // the buttons of the video it took the place of are kept
+      h.sqlite.prepare("UPDATE academy_lesson_sections SET content = ? WHERE id = 's1'").run(content({ buttons: [link({ at: 20, label: 'Kept' })] }));
+      r = await post('another-stale-id');
+      expect(r.status).toBe(201); expect(saved().buttons.map((b: any) => b.label)).toEqual(['Kept']);
+      // a lesson with two video blocks: the last one is the current one
+      h.sqlite.prepare("INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES ('s3', 'L1', 'interactive_video', 3, ?, 1, 'n')").run(content({ title: 'Newest' }));
+      r = await post('stale-again'); body = await r.json() as any;
+      expect(body.sectionId).toBe('s3'); expect(rows().map(x => x.id)).toEqual(['s1', 's3']);
+      // the exact id still works as before, with no warning
+      const exact = rows()[0]; const exactId = JSON.parse(exact.content).videoId;
+      r = await post(exactId); body = await r.json() as any;
+      expect(body.sectionId).toBe('s1'); expect(body.warning).toBeUndefined();
+      // a lesson with no video at all: the new one is added
+      h.sqlite.prepare("DELETE FROM academy_lesson_sections WHERE section_type = 'interactive_video'").run();
+      r = await post('gone'); body = await r.json() as any;
+      expect(r.status).toBe(201); expect(body.warning).toMatch(/lesson has no video/); expect(rows()).toHaveLength(1);
+    } finally { warn.mockRestore(); }
+  });
+
   it('replacing a video keeps its buttons, and any that now sit after a shorter video are marked late so Publish stops (B8)', async () => {
     await call(onRequestPost, PERSON, { body: { action: 'set', lessonId: 'L1', videoId: 'V1', buttons: [link({ at: 30 }), link({ at: 90, label: 'Near the end' })] } });
     ctx.admin = PERSON; ctx.db = h.db;

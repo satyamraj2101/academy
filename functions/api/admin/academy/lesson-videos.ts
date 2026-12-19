@@ -45,13 +45,26 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!lesson) return errorResponse('Lesson not found', 404);
 
   const videoId = crypto.randomUUID();
-  // B8: a replacing video keeps the old video's buttons unless new ones are sent; any that now sit after the end of a shorter video are marked late and stop the publish check.
+  // Which block a replacing video goes into: the one named, or, when the id is not in this lesson (it was swapped or deleted since the render started), the lesson's current video
+  // block (the last one). A finished render must never be thrown away over a stale id (it cost a whole render, 2026-12-19): publish it and say so.
   const replaceWanted = body.replaceVideoId ? String(body.replaceVideoId) : null;
-  let carried: unknown;
-  if (replaceWanted && body.video && body.video.buttons === undefined) {
-    const { results: olds } = await db.prepare("SELECT content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video'").bind(lessonId).all();
-    for (const o of (olds || []) as any[]) { try { const c = JSON.parse(o.content); if (c.videoId === replaceWanted) carried = c.buttons; } catch { /* skip */ } }
+  let target: any = null;
+  let warning: string | undefined;
+  if (replaceWanted) {
+    const { results: olds } = await db.prepare("SELECT id, content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video' ORDER BY sort_order, created_at").bind(lessonId).all();
+    const rows = (olds || []) as any[];
+    target = rows.find(r => { try { return JSON.parse(r.content).videoId === replaceWanted; } catch { return false; } }) || null;
+    if (!target) {
+      target = rows.length ? rows[rows.length - 1] : null;
+      warning = target
+        ? `The video to replace (${replaceWanted}) was not found in this lesson, so the new video took the place of the lesson's current video instead.`
+        : `The video to replace (${replaceWanted}) was not found and the lesson has no video, so the new video was added.`;
+      console.warn(`[lesson-videos] ${warning} lesson=${lessonId}`);
+    }
   }
+  // B8: a replacing video keeps the old video's buttons unless new ones are sent; any that now sit after the end of a shorter video are marked late and stop the publish check.
+  let carried: unknown;
+  if (target && body.video && body.video.buttons === undefined) { try { carried = JSON.parse(target.content).buttons; } catch { /* no buttons */ } }
   const built = buildVideoContent(carried ? { ...body.video, buttons: carried } : body.video, videoId);
   if (!built.content) return errorResponse(built.error || 'Invalid video', 400);
   const json = JSON.stringify(built.content);
@@ -59,18 +72,14 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const now = new Date().toISOString();
   let sectionId = crypto.randomUUID();
-  const replaceId = body.replaceVideoId ? String(body.replaceVideoId) : null;
-  if (replaceId) {
-    const { results } = await db.prepare("SELECT id, content FROM academy_lesson_sections WHERE lesson_id = ? AND section_type = 'interactive_video'").bind(lessonId).all();
-    const old = ((results || []) as any[]).find(r => { try { return JSON.parse(r.content).videoId === replaceId; } catch { return false; } });
-    if (!old) return errorResponse('The video to replace was not found in this lesson', 404);
-    sectionId = old.id;
+  if (target) {
+    sectionId = target.id;
     await db.prepare('UPDATE academy_lesson_sections SET content = ? WHERE id = ?').bind(json, sectionId).run();
   } else {
     const last = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS n FROM academy_lesson_sections WHERE lesson_id = ?').bind(lessonId).first() as any;
     await db.prepare(`INSERT INTO academy_lesson_sections (id, lesson_id, section_type, sort_order, content, is_mandatory, created_at) VALUES (?, ?, 'interactive_video', ?, ?, 1, ?)`)
       .bind(sectionId, lessonId, (last?.n || 0) + 1, json, now).run();
   }
-  await logAdminAction(db, admin.email, replaceId ? 'academy.lesson_video.replace' : 'academy.lesson_video.publish', 'lesson', lessonId, { videoId, title: built.content.title, duration: built.content.duration, checkpoints: built.content.checkpoints.length }, request);
-  return corsResponse({ success: true, sectionId, videoId }, 201);
+  await logAdminAction(db, admin.email, target ? 'academy.lesson_video.replace' : 'academy.lesson_video.publish', 'lesson', lessonId, { videoId, title: built.content.title, duration: built.content.duration, checkpoints: built.content.checkpoints.length, ...(warning ? { warning } : {}) }, request);
+  return corsResponse({ success: true, sectionId, videoId, ...(warning ? { warning } : {}) }, 201);
 };
