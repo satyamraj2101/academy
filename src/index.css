@@ -616,8 +616,8 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
    navy (dark) with an 18px blur, a 1px bright edge and a hairline inner highlight, so cards lift off the page without heavy shadows.
    Everything is scoped to .academy-ui, so the admin app is unchanged. Without backdrop-filter support panels fall back to solid. */
 .academy-ui {
-  --glass-bg: rgb(255 255 255 / 0.66);
-  --glass-bg-strong: rgb(255 255 255 / 0.82);
+  --glass-bg: rgb(255 255 255 / 0.8);
+  --glass-bg-strong: rgb(255 255 255 / 0.9);
   --glass-edge: rgb(255 255 255 / 0.85);
   --glass-line: rgb(10 37 92 / 0.09);
   --glass-blur: saturate(170%) blur(18px);
@@ -625,40 +625,46 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
   --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 2px 4px rgb(10 37 92 / 0.05), 0 18px 40px -14px rgb(10 37 92 / 0.24);
 }
 .dark .academy-ui, .dark.academy-ui {
-  --glass-bg: rgb(17 31 62 / 0.55);
-  --glass-bg-strong: rgb(17 31 62 / 0.78);
+  --glass-bg: rgb(17 31 62 / 0.72);
+  --glass-bg-strong: rgb(17 31 62 / 0.86);
   --glass-edge: rgb(255 255 255 / 0.09);
   --glass-line: rgb(255 255 255 / 0.08);
   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.55);
   --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 44px -14px rgb(0 0 0 / 0.7);
 }
 
-/* The desk: one backdrop for every student page. It is only static gradients, painted once with the document (no fixed attachment,
-   no animation, no script), so it costs nothing on scroll and nothing needs to change for prefers-reduced-motion.
-     ::before  a navy wash from the top edge, so the site bar, the navy band or hero card and the page read as one sheet, and soft
-               navy edges on the left and right, so the side bands are part of the desk and not blank;
-     ::after   faint ruled lines like a ledger page, strongest at the sides and gone before the content column.
-   Wash and edges stay at or under 8.5% so muted text (#4f5f77, 5.1:1 on the darkest spot of the wash) keeps 4.5:1.
-   Dark mode is the same desk lit differently: a blue lift at the top, darker edges, white rules. */
-body.academy-ui { position: relative; isolation: isolate; background-color: var(--bg); }
+/* The desk: ONE backdrop for every student page (this replaces both the old fixed lights and the first desk wash).
+   Both layers are absolutely positioned inside <body>, so they scroll with the page: no fixed attachment, no animation, no script,
+   nothing to repaint on scroll and nothing to change for prefers-reduced-motion.
+   Light is a clean white page. ::before is a pale SpotCLM band under the site bar (contract motifs: a page with a signature, the
+   lifecycle line, a seal) that runs into the hero, so bar, band and hero read as one sheet; ::after is a soft navy edge on each side
+   so the side bands belong to the page. Dark is the same desk in lamp light: blue lights, the motifs as a quiet repeat, darker edges.
+   Texture and edges are kept faint enough that muted text keeps 4.5:1 on them (measured by scripts/ui-contrast.mjs). */
+body.academy-ui { position: relative; isolation: isolate; background-color: #fff; }
+html.dark body.academy-ui { background-color: #071430; }
 body.academy-ui::before, body.academy-ui::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-body.academy-ui::before {
-  background:
-    linear-gradient(180deg, rgb(10 37 92 / 0.085) 0, rgb(10 37 92 / 0.04) 14rem, transparent 34rem),
-    linear-gradient(90deg, rgb(10 37 92 / 0.075), transparent min(18%, 22rem), transparent max(82%, calc(100% - 22rem)), rgb(10 37 92 / 0.075));
+html:not(.dark) body.academy-ui::before {
+  inset: 0 0 auto 0; height: 15.5rem; background-color: #edf3fb; border-bottom: 1px solid #dfe8f4;
+  background-image: url("/textures/spotclm-ring-light.svg"), url("/textures/spotclm-pattern-light.svg");
+  background-repeat: no-repeat, repeat; background-size: 520px 520px, 360px 360px; background-position: calc(100% + 160px) -240px, 0 0;
 }
-body.academy-ui::after {
-  background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgb(10 37 92 / 0.065) 31px, rgb(10 37 92 / 0.065) 32px);
-  -webkit-mask-image: linear-gradient(90deg, #000, transparent min(20%, 24rem), transparent max(80%, calc(100% - 24rem)), #000);
-  mask-image: linear-gradient(90deg, #000, transparent min(20%, 24rem), transparent max(80%, calc(100% - 24rem)), #000);
+html:not(.dark) body.academy-ui::after {
+  background: linear-gradient(90deg, rgb(10 37 92 / 0.05), transparent min(16%, 20rem), transparent max(84%, calc(100% - 20rem)), rgb(10 37 92 / 0.05));
 }
 html.dark body.academy-ui::before {
-  background:
-    linear-gradient(180deg, rgb(30 80 170 / 0.22) 0, rgb(30 80 170 / 0.10) 14rem, transparent 36rem),
-    linear-gradient(90deg, rgb(0 0 0 / 0.32), transparent min(18%, 22rem), transparent max(82%, calc(100% - 22rem)), rgb(0 0 0 / 0.32));
+  background-image:
+    radial-gradient(46rem 30rem at 0% 0%, rgb(56 189 248 / 0.15), transparent 62%),
+    radial-gradient(44rem 34rem at 100% 10%, rgb(37 99 235 / 0.17), transparent 60%),
+    radial-gradient(50rem 36rem at 80% 100%, rgb(0 180 250 / 0.06), transparent 62%),
+    radial-gradient(40rem 30rem at 10% 95%, rgb(10 37 92 / 0.5), transparent 60%);
 }
-html.dark body.academy-ui::after { background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgb(255 255 255 / 0.04) 31px, rgb(255 255 255 / 0.04) 32px); }
-@media (max-width: 767px) { body.academy-ui::after { display: none; } }
+html.dark body.academy-ui::after {
+  background-image:
+    linear-gradient(90deg, rgb(0 0 0 / 0.3), transparent min(16%, 20rem), transparent max(84%, calc(100% - 20rem)), rgb(0 0 0 / 0.3)),
+    url("/textures/spotclm-ring-dark.svg"), url("/textures/spotclm-pattern-dark.svg");
+  background-repeat: no-repeat, no-repeat, repeat; background-size: auto, 640px 640px, 360px 360px; background-position: 0 0, calc(100% + 220px) 100%, 0 0;
+}
+@media print { body.academy-ui::before, body.academy-ui::after { display: none; } }
 /* Pages that painted their own flat background let the backdrop through. */
 .academy-ui main :is(.bg-bg, .min-h-screen.bg-slate-50) { background-color: transparent; }
 
@@ -792,3 +798,19 @@ html:has(body.academy-ui) { scroll-behavior: smooth; }
 .academy-ui .page-band { border-bottom: 1px solid rgb(125 211 252 / 0.3); }
 /* Nothing here yet: a blank form's dashed edge, not a card with nothing in it. */
 .academy-ui .empty-state { border: 1px dashed var(--line-strong); border-radius: var(--radius-card); background-color: color-mix(in srgb, var(--surface) 55%, transparent); }
+
+/* ── Clean white theme and navy footer (from the SpotCLM thread, PR #74) ─────────────────────────────────────────────────────────── */
+html:not(.dark) .academy-ui {
+  --glass-bg: #fff; --glass-bg-strong: #fff; --glass-edge: #e3e8f0; --glass-line: #e9edf3; --glass-blur: none;
+  --glass-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.04);
+  --glass-shadow-hover: 0 2px 4px rgb(16 24 40 / 0.05), 0 12px 28px -10px rgb(10 37 92 / 0.18);
+}
+html:not(.dark) .academy-ui .glass-bar { background-color: #fff; box-shadow: 0 1px 0 #e6eaf0; border-color: transparent; }
+html:not(.dark) .academy-ui .glass-chip { background-color: #fff; border-color: #e3e8f0; }
+/* A deep navy footer grounds every page, the way a printed agreement ends on its signature block. */
+.academy-ui footer.site-footer { background-color: #0a255c !important; border-top-color: #0a255c !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.academy-ui footer.site-footer :is(p, a) { color: rgb(255 255 255 / 0.72); }
+.academy-ui footer.site-footer a:hover { color: #fff; }
+/* Bolder page and section headings on the white page. */
+html:not(.dark) .academy-ui main h1:not(.reader-prose *) { font-weight: 700; }
+html:not(.dark) .academy-ui main h2:not(.reader-prose *) { font-weight: 650; }
