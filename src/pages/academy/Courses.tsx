@@ -329,7 +329,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
                 </div>
 
                 {results.length > 0 ? (
-                  <div className={view === 'list' ? 'grid gap-4' : panelOpen ? 'grid gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4' : 'grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4'}>
+                  <div className={view === 'list' ? 'grid gap-4' : `grid gap-4 sm:gap-5 sm:grid-cols-[repeat(auto-fill,minmax(max(16.5rem,calc((100%_-_5rem)/5)),1fr))]`}>
                     {results.map(course => <CourseCard key={course.id} course={course} layout={view} onPreview={setSelectedCourseForModal} enrollment={enrollments.find(e => e.course_id === course.id) || null} />)}
                   </div>
                 ) : (
@@ -363,7 +363,7 @@ export function CoursesComponent({ onOpenProposalModal }: { onOpenProposalModal:
           </div>
         </div>
       ) : (
-        <div className="page-frame grid gap-5 py-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="page-frame grid gap-5 py-10 sm:grid-cols-[repeat(auto-fill,minmax(max(16.5rem,calc((100%_-_5rem)/5)),1fr))]">
           {enrollments.map((enr: any) => (
             <article key={enr.enrollment_id} className="glass glass-hover flex flex-col overflow-hidden rounded-card">
               <div className="relative aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
