@@ -211,6 +211,7 @@ const TITLES: [string, string][] = [
   ['/help', 'Help | SpotCLM Academy'],
   ['/settings', 'Settings | SpotCLM Academy'],
   ['/leaderboard', 'Leaderboard | SpotCLM Academy'],
+  ['/practice', 'Practice simulator | SpotCLM Academy'],
   ['/peer-reviews', 'Peer reviews | SpotCLM Academy'],
   ['/checkout/:id', 'Checkout | SpotCLM Academy'],
   ['/course-player/:courseId/lesson/:lessonId', 'Lesson | SpotCLM Academy'],

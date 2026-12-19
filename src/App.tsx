@@ -37,6 +37,8 @@ const QuizPlayerComponent = lazy(() => routeModules.quizPlayer().then(m => ({ de
 const CertificationsComponent = lazy(() => routeModules.certifications().then(m => ({ default: m.CertificationsComponent })));
 const DashboardComponent = lazy(() => routeModules.dashboard().then(m => ({ default: m.DashboardComponent })));
 const LeaderboardComponent = lazy(() => routeModules.leaderboard().then(m => ({ default: m.LeaderboardComponent })));
+const PracticeLobbyComponent = lazy(() => routeModules.practice().then(m => ({ default: m.PracticeLobbyComponent })));
+const RedlineDeskComponent = lazy(() => routeModules.redlineDesk().then(m => ({ default: m.RedlineDeskComponent })));
 const PeerReviewsComponent = lazy(() => routeModules.peerReviews().then(m => ({ default: m.PeerReviewsComponent })));
 const WalletComponent = lazy(() => import('./pages/academy/Wallet').then(m => ({ default: m.WalletComponent })));
 const CourseReviewComponent = lazy(() => import('./pages/academy/CourseReview').then(m => ({ default: m.CourseReviewComponent })));
@@ -76,7 +78,7 @@ function AppLayout() {
     if (map[normalizedPath]) return map[normalizedPath];
     if (normalizedPath.startsWith('/courses/')) return 'courses';
     // Everything a signed-in learner reaches from the dashboard keeps the Dashboard tab lit.
-    if (['/leaderboard', '/peer-reviews', '/settings'].includes(normalizedPath)) return 'dashboard';
+    if (['/leaderboard', '/peer-reviews', '/settings', '/practice'].includes(normalizedPath) || normalizedPath.startsWith('/practice/')) return 'dashboard';
     return null;
   };
 
@@ -295,6 +297,8 @@ function AppLayout() {
                 <Route path="/reset-password" element={<AuthRoute mode="reset"><AcademyHomeComponent onNavigate={handlePageNavigation} onOpenProposalModal={openProposalModal} /></AuthRoute>} />
                 <Route path="/dashboard" element={<ProtectedRoute><DashboardComponent /></ProtectedRoute>} />
                 <Route path="/leaderboard" element={<ProtectedRoute><LeaderboardComponent /></ProtectedRoute>} />
+                <Route path="/practice" element={<PracticeLobbyComponent />} />
+                <Route path="/practice/:missionId" element={<ProtectedRoute><RedlineDeskComponent /></ProtectedRoute>} />
                 <Route path="/peer-reviews" element={<ProtectedRoute><PeerReviewsComponent /></ProtectedRoute>} />
                 {__TARGET__ === 'studio' && (
                   <>

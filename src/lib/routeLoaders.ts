@@ -18,6 +18,8 @@ export const routeModules = {
   settings: () => import('../pages/academy/Settings'),
   support: () => import('../pages/academy/Support'),
   checkout: () => import('../pages/academy/Checkout'),
+  practice: () => import('../pages/academy/sims/PracticeLobby'),
+  redlineDesk: () => import('../pages/academy/sims/RedlineDesk'),
 };
 
 /** The shared course-list query: the home page, the catalog and the hover prefetch all read the same cache entry. */
