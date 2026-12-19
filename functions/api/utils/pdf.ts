@@ -13,6 +13,13 @@ export function generateCertificateHtml(certData: {
   issuedAt: string;
   credentialId: string;
   verifyUrl?: string;
+  /** Who issues it and who signs for them, from the signed record. */
+  issuerName?: string;
+  issuerCin?: string | null;
+  signatoryName?: string | null;
+  signatoryTitle?: string | null;
+  /** Optional small print at the bottom (CERTIFICATE_FOOTNOTE). None by default. */
+  footnote?: string;
 }): string {
   const date = new Date(certData.issuedAt).toLocaleDateString('en-US', {
     year: 'numeric',
@@ -24,6 +31,11 @@ export function generateCertificateHtml(certData: {
   const courseTitle = escapeHtml(certData.courseTitle);
   const credentialId = escapeHtml(certData.credentialId);
   const verifyUrl = certData.verifyUrl ? escapeHtml(certData.verifyUrl) : '';
+  const issuerName = escapeHtml(certData.issuerName || 'SpotCLM Academy');
+  const issuerCin = certData.issuerCin ? escapeHtml(certData.issuerCin) : '';
+  const signatoryName = certData.signatoryName ? escapeHtml(certData.signatoryName) : '';
+  const signatoryTitle = certData.signatoryTitle ? escapeHtml(certData.signatoryTitle) : '';
+  const footnote = certData.footnote ? escapeHtml(certData.footnote) : '';
 
   return `
 <!DOCTYPE html>
@@ -31,7 +43,7 @@ export function generateCertificateHtml(certData: {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Certificate - ${certData.credentialId}</title>
+  <title>Certificate - ${credentialId}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
     
@@ -102,7 +114,7 @@ export function generateCertificateHtml(certData: {
       font-size: 32px;
       font-weight: 700;
       color: #0f172a;
-      margin-bottom: 60px;
+      margin-bottom: 36px;
     }
 
     .footer {
@@ -131,6 +143,40 @@ export function generateCertificateHtml(certData: {
       color: #0f172a;
       font-weight: 700;
       font-family: monospace;
+    }
+
+    .issuer {
+      margin-top: 28px;
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .signatory {
+      margin: 36px auto 0;
+      width: 260px;
+      text-align: center;
+    }
+
+    .signatory-line {
+      border-top: 1px solid #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .signatory-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .signatory-title {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    .footnote {
+      margin-top: 10px;
+      font-size: 11px;
+      color: #94a3b8;
     }
 
     .logo {
@@ -177,7 +223,7 @@ export function generateCertificateHtml(certData: {
 
       <div class="meta-block" style="text-align: center;">
         <div class="meta-label">Verify at</div>
-        <div class="meta-value" style="font-size: 13px;">${verifyUrl || 'spotclm.com/certifications'}</div>
+        <div class="meta-value" style="font-size: 13px;">${verifyUrl || 'academy.spotclm.com/certifications'}</div>
       </div>
 
       <div class="meta-block" style="text-align: right;">
@@ -185,6 +231,13 @@ export function generateCertificateHtml(certData: {
         <div class="meta-value">${credentialId}</div>
       </div>
     </div>
+    ${signatoryName ? `<div class="signatory">
+      <div class="signatory-line"></div>
+      <div class="signatory-name">${signatoryName}</div>
+      <div class="signatory-title">${signatoryTitle ? `${signatoryTitle}, ` : ''}${issuerName}</div>
+    </div>` : ''}
+    <div class="issuer">Issued by ${issuerName}${issuerCin ? ` · CIN ${issuerCin}` : ''}</div>
+    ${footnote ? `<div class="footnote">${footnote}</div>` : ''}
   </div>
   <script>
     // Automatically trigger print dialog so user can save as PDF

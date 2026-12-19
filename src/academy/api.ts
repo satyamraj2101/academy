@@ -139,6 +139,8 @@ export const academyAPI = {
   },
   certificates: {
     list: () => fetchAPI('/certificates'),
+    getName: () => fetchAPI('/certificates/name'),
+    confirmName: (name: string) => fetchAPI('/certificates/name', { method: 'PUT', body: JSON.stringify({ name }) }),
   },
   sims: {
     list: () => fetchAPI('/sims'),

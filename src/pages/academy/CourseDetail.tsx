@@ -14,6 +14,7 @@ import { courseQuery } from '../../lib/routeLoaders';
 import { queryClient as appQueryClient } from '../../lib/queryClient';
 import { LifecycleLine } from '../../components/LifecycleLine';
 import { CertificateSheet } from '../../components/CertificateSheet';
+import { CertificateNameField, useCertificateName } from '../../components/CertificateNameConfirm';
 import { courseSeo, courseStructuredData, jsonLdText, coursePage } from '../../lib/courseStructuredData';
 import { canonicalCourseHref, clmPlatforms, courseFaq, courseIncludes, curriculumReady, enrollCtaLabel, formatDuration, lastUpdatedLabel, learnPoints, lessonCount, nextLessonNumber, ownership, pluralise, previewLesson, promiseLine, ratingShown, stripModulePrefix } from '../../lib/courseMeta';
 import { CourseCast } from '../../components/course/CourseCast';
@@ -233,6 +234,8 @@ export function CourseDetailComponent() {
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [enrollment, setEnrollment] = useState<any>(null);
   const [unmetPrerequisites, setUnmetPrerequisites] = useState<any[]>([]);
+  // students confirm the name printed on their certificate when they enrol in a course that offers one
+  const certName = useCertificateName(!!(user && course?.has_certification && !enrollment));
   const [prerequisites, setPrerequisites] = useState<any[]>([]);
 
   const hardBlocked = unmetPrerequisites.find(p => p.enforcement === 'hard');
@@ -256,6 +259,10 @@ export function CourseDetailComponent() {
 
   const handleEnrollConfirm = async () => {
     setIsEnrolling(true);
+    if (!(await certName.confirm())) {
+      setIsEnrolling(false);
+      return;
+    }
     try {
       await academyAPI.enrollments.create(course.id);
       const startRes = await academyAPI.courses.start(course.id);
@@ -631,6 +638,7 @@ export function CourseDetailComponent() {
                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Free</span>
                       </div>
                     </div>
+                    {course.has_certification ? <CertificateNameField state={certName} /> : null}
                     <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">
                       By enrolling, you agree to the SpotCLM Academy terms of service and community guidelines. You can start the first lesson straight away.
                     </p>
@@ -649,7 +657,7 @@ export function CourseDetailComponent() {
                       type="button"
                       className="inline-flex justify-center rounded-lg border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-colors disabled:opacity-50 flex items-center gap-2"
                       onClick={handleEnrollConfirm}
-                      disabled={isEnrolling}
+                      disabled={isEnrolling || !certName.ready}
                     >
                       {isEnrolling && <Loader2 className="w-4 h-4 animate-spin" />}
                       {isEnrolling ? 'Enrolling…' : 'Enroll for free'}

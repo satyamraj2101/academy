@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { freshDb } from './helpers/sqliteDb';
 import { courseProgress, certificateStatus, completionRuleText, statusFromPercent, loadCourseCounts, loadCertificateStatus } from '../../functions/api/academy/_courseCompletion';
-import { issueCertificateIfEligible, certificateOutcome } from '../../functions/api/utils/certificates';
+import { issueCertificate, issueCertificateIfEligible, certificateOutcome } from '../../functions/api/utils/certificates';
 import { publicName } from '../../functions/api/academy/_displayName';
 
 describe('courseProgress: one source for status, ring and label', () => {
@@ -80,7 +80,8 @@ describe('publicName', () => {
 function seed(opts: { lessons: number; hasCert?: number; exam?: boolean; done: number; examPassed?: boolean }) {
   const { sqlite, db } = freshDb();
   sqlite.exec(`INSERT INTO academy_users (id, email, password_hash, full_name, referral_code, created_at, updated_at) VALUES ('u1','a@b.c','x','Asha Kumar','REF1','2026-12-01','2026-12-01')`);
-  sqlite.exec(`INSERT INTO academy_courses (id, title, description, level, duration, category, created_at, updated_at, has_certification) VALUES ('c1','Course','d','Beginner','1h','CLM','2026-12-01','2026-12-01',${opts.hasCert ?? 1})`);
+  sqlite.exec(`INSERT INTO academy_courses (id, title, description, level, duration, category, created_at, updated_at, has_certification, status) VALUES ('c1','Course','d','Beginner','1h','CLM','2026-12-01','2026-12-01',${opts.hasCert ?? 1},'published')`);
+  sqlite.exec(`INSERT INTO academy_enrollments (id, user_id, course_id, enrolled_at, progress_percent, status) VALUES ('e1','u1','c1','2026-12-01',0,'active')`);
   sqlite.exec(`INSERT INTO academy_modules (id, course_id, title, sort_order, is_published) VALUES ('m1','c1','M',1,1)`);
   sqlite.exec(`INSERT INTO academy_modules (id, course_id, title, sort_order, is_published) VALUES ('m2','c1','Hidden',2,0)`);
   for (let i = 1; i <= opts.lessons; i++) sqlite.exec(`INSERT INTO academy_lessons (id, module_id, title, content_type, sort_order, is_published) VALUES ('l${i}','m1','L${i}','text',${i},1)`);
@@ -95,6 +96,8 @@ function seed(opts: { lessons: number; hasCert?: number; exam?: boolean; done: n
   return db;
 }
 
+const ENV = { CERTIFICATE_SECRET: 'secret' };
+
 describe('course counts and certificates from the database', () => {
   it('counts only published lessons in published modules', async () => {
     const db = seed({ lessons: 4, done: 2 });
@@ -102,29 +105,29 @@ describe('course counts and certificates from the database', () => {
   });
   it('issues nothing for a course at 0%, even when the exam was passed', async () => {
     const db = seed({ lessons: 4, done: 0, exam: true, examPassed: true });
-    expect(await issueCertificateIfEligible(db, 'u1', 'c1', 'secret', { quizAttemptId: 'a1' })).toBeNull();
+    expect(await (await issueCertificate(db, 'u1', 'c1', ENV, { basis: 'certification_exam', quizAttemptId: 'a1' })).credentialId).toBeNull();
     const out = await certificateOutcome(db, 'u1', 'c1', null);
     expect(out.state).toBe('lessons_open');
   });
   it('issues once when every lesson is done, and is idempotent', async () => {
     const db = seed({ lessons: 3, done: 3 });
-    const id = await issueCertificateIfEligible(db, 'u1', 'c1', 'secret');
+    const id = await issueCertificateIfEligible(db, 'u1', 'c1', ENV);
     expect(id).toMatch(/^CERT-/);
-    expect(await issueCertificateIfEligible(db, 'u1', 'c1', 'secret')).toBeNull();
+    expect(await issueCertificateIfEligible(db, 'u1', 'c1', ENV)).toBeNull();
     expect((await certificateOutcome(db, 'u1', 'c1', null)).state).toBe('have');
   });
   it('waits for the final assessment', async () => {
     const db = seed({ lessons: 2, done: 2, exam: true });
-    expect(await issueCertificateIfEligible(db, 'u1', 'c1', 'secret')).toBeNull();
+    expect(await issueCertificateIfEligible(db, 'u1', 'c1', ENV)).toBeNull();
     expect((await loadCertificateStatus(db, 'u1', 'c1')).status.reason).toBe('assessment_open');
   });
   it('issues after lessons and assessment are both done', async () => {
     const db = seed({ lessons: 2, done: 2, exam: true, examPassed: true });
-    expect(await issueCertificateIfEligible(db, 'u1', 'c1', 'secret', { quizAttemptId: 'a1' })).toMatch(/^CERT-/);
+    expect(await (await issueCertificate(db, 'u1', 'c1', ENV, { basis: 'certification_exam', quizAttemptId: 'a1' })).credentialId).toMatch(/^CERT-/);
   });
   it('issues nothing for a course without a certificate', async () => {
     const db = seed({ lessons: 2, done: 2, hasCert: 0 });
-    expect(await issueCertificateIfEligible(db, 'u1', 'c1', 'secret')).toBeNull();
+    expect(await issueCertificateIfEligible(db, 'u1', 'c1', ENV)).toBeNull();
     expect((await certificateOutcome(db, 'u1', 'c1', null)).state).toBe('not_offered');
   });
 });
