@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { lockup } from '../video/brand.mjs';
 import { textWidth, wrapPx } from './measure.mjs';
+import { partTitles } from './timeline.mjs';
 import { esc } from './theme.mjs';
 
 const W = 2560, H = 1440;
@@ -164,11 +165,9 @@ export function roomTextureSvg(name) {
 // The board beside the TV in the 3D studio, drawn fresh for each frame (470 x 600): the lesson's title and its parts, with the part Soomy is on now
 // highlighted, the ones already covered ticked and the rest waiting. Long lessons show a window of parts around the current one.
 export function boardSvg(tl, t) {
-  // a part's name on the board: its chapter title, or (when the script gave the scene none and the title is just its id) a name from its card
-  const KIND = { story: 'A real example', quiz: 'Quick check', recap: 'Recap', anatomy: 'Inside the document', define: 'Key term', timeline: 'Timeline', steps: 'Step by step' };
-  const name = (c, i) => { if (c.title && c.title !== c.id) return c.title; const card = tl.scenes?.[i]?.card, d = card?.data || {};
-    return card?.type === 'define' && d.term ? `Key term: ${d.term}` : d.heading || d.title || KIND[card?.type] || c.title; };
-  const ch = (tl.chapters || []).map((c, i) => ({ ...c, title: name(c, i) }));
+  // a part's name on the board: the chapter's title (timeline.mjs makes it a real title for every part, never a scene id)
+  const titles = partTitles(tl.scenes || []);
+  const ch = (tl.chapters || []).map((c, i) => ({ ...c, title: c.title && !/^s\d+[-_]/i.test(c.title) && c.title !== c.id ? c.title : titles[i] || 'Lesson part' }));
   let cur = 0;
   ch.forEach((c, i) => { if (t >= c.start) cur = i; });
   const fit = (txt, size, weight, maxW) => { let s = String(txt || ''); if (textWidth(s, size, weight) <= maxW) return s; while (s && textWidth(s + '…', size, weight) > maxW) s = s.slice(0, -1); return s.trimEnd() + '…'; };

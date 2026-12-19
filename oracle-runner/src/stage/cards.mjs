@@ -7,7 +7,9 @@
 import { C, COLOR, T, R, glass, fx, ICONS, frame, esc, heading, bulb, tick, flagIcon } from './theme.mjs';
 import { lilyInner } from './lily.mjs';
 import { lockup } from '../video/brand.mjs';
-import { fitLine, fitParagraph, collectOverflows, textWidth } from './measure.mjs';
+import { fitLine, fitParagraph, collectOverflows, textWidth, noteBox, noteArrow } from './measure.mjs';
+import { framedPhoto } from './photo.mjs';
+import { Resvg } from '@resvg/resvg-js';
 import { S, sheet, greek, signature, contractPage, P, pageH, SERIF } from './paper.mjs';
 import { prop, propFor, ICON_PROP, PROP_DEFS } from './props.mjs';
 
@@ -27,12 +29,12 @@ const hook = (d, st) => {
     ${R(1080, 388, 500, 56, 5, C.amber, 'fill-opacity="0.38"')}${R(1080, 520, 500, 30, 5, C.sky, 'fill-opacity="0.35"')}${g.svg}
     ${signature(1096, 842, 150)}<line x1="1090" y1="858" x2="1300" y2="858" stroke="${P.ink}" stroke-width="1.5"/>
     <circle cx="1528" cy="838" r="40" fill="${C.sky}" stroke="#FFFFFF" stroke-width="5"/><path d="M1509 838 l13 14 l24 -29" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
-    ${prop('pen', 1690, 760 + 8 * Math.sin((d.t || 0) * 1.5), 200, { tilt: 10 })}${prop('calendar', 1700, 270 + 8 * Math.sin((d.t || 0) * 1.3 + 1), 170, { tilt: 8 })}${prop('cap', 1020, 210 + 8 * Math.sin((d.t || 0) * 1.4 + 2), 150, { tilt: -10 })}`;
-  const chip = d.chip ? `<g transform="translate(-70 0) rotate(3 1010 840)" filter="url(#shadow)">${R(830, 760, 440, 160, 30, '#FFFFFF', 'stroke="#1460C8" stroke-opacity="0.5" stroke-width="2"')}
-    ${TF(866, 806, d.chip.label, 22, { w: 600, fill: C.sky, maxW: 380 })}${TF(866, 856, d.chip.title, 46, { w: 700, maxW: 380 })}${TF(866, 896, d.chip.line, 28, { fill: C.soft, maxW: 380 })}</g>` : '';
+`;
+  const chip = () => `<g transform="rotate(3 940 840)">${noteBox('card', 760, 760, 440, 160)}<g filter="url(#shadow)">${R(760, 760, 440, 160, 30, '#FFFFFF', 'stroke="#1460C8" stroke-opacity="0.5" stroke-width="2"')}</g>
+    ${TF(796, 806, d.chip.label, 22, { w: 600, fill: C.sky, maxW: 380 })}${TF(796, 856, d.chip.title, 46, { w: 700, maxW: 380 })}${TF(796, 896, d.chip.line, 28, { fill: C.soft, maxW: 380 })}</g>`;
   // a picture of the idea, in a white photo frame, in place of the paper
   // the picture is square (as the image model makes it), so it is shown whole in a square frame: nothing important is cropped away
-  const photo = d.imageUri ? `${prop('cap', 1020, 210 + 8 * Math.sin((d.t || 0) * 1.4 + 2), 150, { tilt: -10 })}${prop('pen', 1700, 860 + 8 * Math.sin((d.t || 0) * 1.5), 170, { tilt: 10 })}<g transform="rotate(-3 1340 540)" filter="url(#shadow)">${R(1030, 230, 620, 620, 28, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}<clipPath id="phclip"><rect x="1050" y="250" width="580" height="580" rx="18"/></clipPath><image href="${d.imageUri}" x="1050" y="250" width="580" height="580" preserveAspectRatio="xMidYMid slice" clip-path="url(#phclip)"/></g>` : '';
+  const photo = () => `<g transform="rotate(-2 1340 540)">${noteBox('photo', 1030, 230, 620, 620)}<g filter="url(#shadow)">${R(1030, 230, 620, 620, 28, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}</g>${framedPhoto(d.imageUri, 'phclip', 1050, 250, 580, { rx: 18 })}</g>`;
   // the welcome: the SpotCLM logo, large, and who is speaking
   // (the welcome itself is the video's own opening screen; here Soomy only says who he is)
   const welcome = `${R(96, 270, 8, 44, 4, C.sky)}${T(124, 304, "Hello, I'm Soomy, your instructor", 34, { w: 600, fill: C.soft })}`;
@@ -47,7 +49,7 @@ const hook = (d, st) => {
   ${fx(st.r('welcome'), welcome, { dy: -16 })}
   ${fx(st.r('title'), TF(96, 470, d.title1, 118, { w: 800, maxW: 940 }) + TF(96, 590, d.title2, 140, { w: 800, fill: C.sky, maxW: 940 }) + (d.subtitle ? TF(100, 668, d.subtitle, learn.length ? 38 : 46, { fill: C.soft, maxW: 900 }) : ''), { dy: 30 })}
   ${learnSvg}
-  ${fx(st.r('paper'), d.imageUri ? photo : paper, { dx: 60, dy: 20 })}${fx(st.r('chip'), chip, { dy: 30 })}`, d);
+  ${fx(Math.max(st.r('paper'), st.r('title')), d.imageUri ? photo() : paper, { dx: 60, dy: 20 })}${d.chip ? fx(st.r('chip'), chip(), { dy: 30 }) : ''}`, d);
 };
 
 // A process as a connected flow: numbered panels joined by arrows, a rail under them that fills as Soomy moves along, and a detail strip for the
@@ -55,13 +57,22 @@ const hook = (d, st) => {
 // The desk every lesson screen sits on: a soft grey-blue mat with a fine grain, seen from above, so content lies on it like real paper.
 const DESK = (y = 130, h = 880) => `<rect x="40" y="${y}" width="1840" height="${h}" rx="28" fill="url(#dkMat)"/><rect x="40" y="${y}" width="1840" height="${h}" rx="28" fill="url(#dkGrain)" opacity="0.5"/>`;
 // a small paper card: white, a hairline edge and a soft shadow
-const card = (x, y, w, h, extra = '') => `<g filter="url(#shadow)">${R(x, y, w, h, 6, '#FFFFFF', `stroke="${P.edge}" stroke-width="1.5" ${extra}`)}</g>`;
+const card = (x, y, w, h, extra = '') => (noteBox('card', x, y, w, h) + `<g filter="url(#shadow)">${R(x, y, w, h, 6, '#FFFFFF', `stroke="${P.edge}" stroke-width="1.5" ${extra}`)}</g>`);
 // a tab on top of a card, like an index card in a legal binder
-const tab = (x, y, w, col, label) => `${R(x, y - 40, w, 52, 10, col)}${T(x + w / 2, y - 6, label, 20, { w: 800, fill: '#FFFFFF', anchor: 'middle', ls: 3 })}`;
+const tab = (x, y, w, col, label) => (noteBox('tab', x, y - 40, w, 52) + `${R(x, y - 40, w, 52, 10, col)}${T(x + w / 2, y - 6, label, 20, { w: 800, fill: '#FFFFFF', anchor: 'middle', ls: 3 })}`);
 // a hand-drawn ink arrow from (x0,y0) to (x1,y1)
-const inkArrow = (x0, y0, x1, y1, col = '#1460C8') => { const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - 40, a = Math.atan2(y1 - my, x1 - mx), L = 18;
+const inkArrow = (x0, y0, x1, y1, col = '#1460C8') => { noteArrow(x0, y0, x1, y1); const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - 40, a = Math.atan2(y1 - my, x1 - mx), L = 18;
   return `<path d="M${x0} ${y0} Q ${mx} ${my} ${x1} ${y1}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round"/><path d="M${x1} ${y1} l${(-L * Math.cos(a - 0.45)).toFixed(1)} ${(-L * Math.sin(a - 0.45)).toFixed(1)} M${x1} ${y1} l${(-L * Math.cos(a + 0.45)).toFixed(1)} ${(-L * Math.sin(a + 0.45)).toFixed(1)}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; };
 
+// "In everyday life" beside "In a contract": one or two rows that map a familiar thing to the contract idea it stands for
+const mapping = (x, y, w, rows) => {
+  rows = rows.slice(0, 2); const cw = (w - 64) / 2, h = 70 + rows.length * 62;
+  return `${noteBox('card', x, y, w, h)}<g filter="url(#shadow)">${R(x, y, w, h, 10, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}</g>
+    ${T(x + 28, y + 42, 'IN EVERYDAY LIFE', 20, { w: 800, fill: C.amber, ls: 2 })}${T(x + 36 + cw + 28, y + 42, 'IN A CONTRACT', 20, { w: 800, fill: C.sky, ls: 2 })}
+    ${rows.map((r, i) => { const yy = y + 62 + i * 62;
+      return `${R(x + 20, yy, cw, 50, 8, '#FEF3C7')}${R(x + 44 + cw, yy, cw, 50, 8, C.ice)}${TF(x + 36, yy + 34, r.life, 26, { w: 600, maxW: cw - 32, min: 0.7 })}
+        <path d="M${x + 24 + cw} ${yy + 25} h16 m-7 -7 l7 7 l-7 7" fill="none" stroke="${C.sky}" stroke-width="3" stroke-linecap="round"/>${TF(x + 60 + cw, yy + 34, r.contract, 26, { w: 600, maxW: cw - 32, min: 0.7 })}`; }).join('')}`;
+};
 const RECAP = /remember|recap|summary|summing up|key points|takeaway|in short/i;
 const steps = (d, st) => {
   const panels = d.panels || [], n = Math.max(1, panels.length), recap = RECAP.test(String(d.title || ''));
@@ -71,6 +82,8 @@ const steps = (d, st) => {
   const word = recap ? 'POINT' : 'STEP';
   const TABC = ['#1460C8', '#047857', '#B45309', '#7C3AED', '#BE123C', '#0E7490'];
   const cards = panels.map((p, i) => {
+    // a step still to come is an empty dashed frame with its number, so the screen shows the whole shape of the idea from the start
+    if (st.r(p.id) <= 0.001) return `<g opacity="0.6">${R(X(i), 318, pw, 300, 8, 'none', `stroke="#94A3B8" stroke-width="3" stroke-dasharray="10 10"`)}${T(X(i) + pw / 2, 480, `${word} ${i + 1}`, 26, { w: 700, fill: '#94A3B8', anchor: 'middle', ls: 3 })}</g>`;
     const x = X(i), on = i === fi, done = fi >= 0 && i < fi, later = fi >= 0 && i > fi, y = on ? 300 : 318, col = recap ? C.sky : TABC[i % TABC.length];
     const rot = on ? 0 : [-1.6, 1.2, -0.8, 1.5, -1.2][i % 5], cx = x + pw / 2;
     const corner = done ? tick(x + pw - 40, y + 46, 17) : '';
@@ -81,11 +94,12 @@ const steps = (d, st) => {
       ${prop(ICON_PROP[p.icon] || propFor(p.name, 'checklist'), x + pw - 80, y + 86 + (on ? 4 * Math.sin((d.t || 0) * 2.4) : 0), 110, { t: d.t || 0 })}
       ${corner}${TF(x + 32, y + 112, p.name, p.name.length > 11 ? 42 : 48, { w: 700, maxW: pw - 170 })}
       ${TF(x + 32, y + 178, p.l1 || '', 28, { fill: C.soft, maxW: pw - 64 })}${TF(x + 32, y + 216, p.l2 || '', 28, { fill: C.soft, maxW: pw - 64 })}
+      ${recap && d.details?.[p.id]?.example?.l1 ? `${R(x + 18, y + 236, pw - 36, 48, 6, '#FDE68A')}${TF(x + 34, y + 268, `e.g. ${d.details[p.id].example.l1}`, 22, { w: 600, fill: '#3B2A06', maxW: pw - 68, min: 0.7 })}` : ''}
       </g>`, { dy: 26 });
   }).join('');
   // a hand-drawn ink arrow over each gap, once the step after it is on screen (a recap is a list, not a sequence, so it has none)
   const arrows = recap ? '' : panels.slice(1).map((p, i) => { const x0 = X(i) + pw - 30, x1 = X(i + 1) + 30;
-    return fx(st.r(p.id), inkArrow(x0, 268, x1, 278), { dx: -12, dy: 0 }); }).join('');
+    return st.r(p.id) > 0.001 ? fx(st.r(p.id), inkArrow(x0, 286, x1, 290), { dx: -12, dy: 0 }) : ''; }).join('');
   // the rail: a track under the panels, filled up to the step being explained, with a numbered node for each step
   const railY = 680;
   const rail = `<line x1="${CX(0)}" y1="${railY}" x2="${CX(n - 1)}" y2="${railY}" stroke="#0D1F4A" stroke-opacity="0.14" stroke-width="6" stroke-linecap="round"/>`
@@ -101,9 +115,9 @@ const steps = (d, st) => {
   const detail = dt ? `${card(96, 730, 1728, 256)}${R(96, 730, 10, 256, 4, dcol)}
     <circle cx="176" cy="792" r="30" fill="${dcol}"/>${T(176, 801, pad2(fi + 1), 24, { w: 800, anchor: 'middle', fill: '#FFFFFF' })}
     ${TF(224, 802, dt.label, 26, { w: 700, fill: dcol, maxW: 640 })}${TF(150, 880, dt.h1, 50, { w: 700, maxW: 760 })}${TF(150, 940, dt.h2 || '', 50, { w: 700, maxW: 760 })}
-    ${dt.example ? `<g transform="rotate(1.5 1380 860)"><g filter="url(#shadow)"><path d="M950 752 h830 v190 l-30 30 h-800z" fill="#FDE68A"/></g><path d="M1780 942 l-30 30 v-30z" fill="#F5C842"/>`
-      + TF(986, 798, dt.example.label, 22, { w: 700, fill: '#92400E', maxW: 760 }) + TF(986, 848, dt.example.l1, 31, { fill: '#3B2A06', maxW: 760 }) + TF(986, 890, dt.example.l2 || '', 31, { fill: '#3B2A06', maxW: 760 })
-      + (dt.tip ? bulb(998, 922) + TF(1022, 938, dt.tip, 24, { w: 600, fill: '#92400E', maxW: 730 }) : '') + '</g>' : ''}` : '';
+    ${Array.isArray(dt.map) && dt.map.length ? mapping(950, 752, 760, dt.map) : dt.example ? `<g transform="rotate(1.2 1330 860)"><g filter="url(#shadow)">${noteBox('note', 950, 752, 760, 220)}<path d="M950 752 h760 v190 l-30 30 h-730z" fill="#FDE68A"/></g><path d="M1710 942 l-30 30 v-30z" fill="#F5C842"/>`
+      + TF(986, 798, dt.example.label, 22, { w: 700, fill: '#92400E', maxW: 690 }) + TF(986, 848, dt.example.l1, 31, { fill: '#3B2A06', maxW: 690 }) + TF(986, 890, dt.example.l2 || '', 31, { fill: '#3B2A06', maxW: 690 })
+      + (dt.tip ? bulb(998, 922) + TF(1022, 938, dt.tip, 24, { w: 600, fill: '#92400E', maxW: 660 }) : '') + '</g>' : ''}` : '';
   return frame(`${DESK(130, 880)}
   ${fx(st.r('title'), heading(d.title, { kind: `${panels.length} ${recap ? 'KEY POINTS' : 'STEPS'}` }))}
   ${cards}${arrows}${rail}${nodes}${detail}`, d);
@@ -199,15 +213,15 @@ const episodeRoom = (tt) => {
   return `
   <rect width="1920" height="1080" fill="url(#epWall)"/>
   <rect x="0" y="0" width="1920" height="16" fill="#0D1F4A" fill-opacity="0.06"/>
-  <g transform="translate(980 150)"><rect x="-14" y="-14" width="828" height="528" rx="14" fill="#FFFFFF"/><clipPath id="epWin"><rect width="800" height="500" rx="6"/></clipPath>
+  <g transform="translate(1330 170) scale(0.58)"><rect x="-14" y="-14" width="828" height="528" rx="14" fill="#FFFFFF"/><clipPath id="epWin"><rect width="800" height="500" rx="6"/></clipPath>
     <g clip-path="url(#epWin)"><rect width="800" height="500" fill="url(#epSky)"/>${cloud(120 + drift * 0.6, 90, 1)}${cloud(520 + drift * 0.4 - (drift > 500 ? 900 : 0), 150, 0.7)}${cloud(-200 + drift, 60, 0.8)}${towers}<rect y="470" width="800" height="30" fill="#7FA9D9"/></g>
     <rect x="392" y="0" width="16" height="500" fill="#FFFFFF"/><rect x="0" y="242" width="800" height="14" fill="#FFFFFF"/><path d="M0 0 L240 0 L60 500 L0 500z" fill="#FFFFFF" fill-opacity="0.12"/></g>
-  <g transform="translate(180 170)"><rect width="540" height="22" rx="4" fill="#C8A27A"/>${[0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${24 + i * 46}" y="${-110 + (i % 3) * 10}" width="36" height="${110 - (i % 3) * 10}" rx="4" fill="${['#1460C8', '#F2B134', '#34D399', '#0D1F4A', '#5BC8F5', '#FB7185', '#1246A0'][i]}"/>`).join('')}
-    <rect x="380" y="-80" width="120" height="80" rx="6" fill="#FFFFFF" stroke="#DCE4F0" stroke-width="3"/><path d="M398 -20 l26 -30 l20 18 l18 -26 l22 38" fill="none" stroke="#1460C8" stroke-width="5" stroke-linejoin="round"/></g>
-  <g transform="translate(180 360)"><rect width="540" height="22" rx="4" fill="#C8A27A"/>${[0, 1, 2, 3].map(i => `<rect x="${30 + i * 70}" y="-96" width="56" height="96" rx="6" fill="${['#1460C8', '#1246A0', '#5BC8F5', '#0D1F4A'][i]}"/><rect x="${44 + i * 70}" y="-70" width="28" height="18" rx="3" fill="#FFFFFF" fill-opacity="0.85"/>`).join('')}
-    <circle cx="430" cy="-40" r="40" fill="#FFFFFF" stroke="#DCE4F0" stroke-width="3"/><path d="M430 -40 V-66 M430 -40 l18 10" stroke="#0D1F4A" stroke-width="5" stroke-linecap="round"/></g>
-  <g transform="translate(1840 600)"><path d="M-40 0 h80 l-10 90 h-60z" fill="#E8EEF7"/><path d="M0 0 c-10 -60 -60 -90 -90 -100 c40 0 70 30 90 70 c10 -60 40 -100 80 -110 c-30 30 -50 80 -60 140z" fill="#34D399"/><path d="M0 0 c-30 -40 -40 -110 -10 -160 c10 50 20 100 10 160z" fill="#059669"/></g>
-  <g transform="translate(860 0)"><line x1="0" y1="0" x2="0" y2="150" stroke="#0D1F4A" stroke-width="4"/><path d="M-60 210 a60 60 0 0 1 120 0z" fill="#0D1F4A"/><ellipse cx="0" cy="212" rx="40" ry="10" fill="#FCD34D"/><path d="M-40 212 L-180 560 L180 560 L40 212z" fill="#FCD34D" fill-opacity="${(0.10 + 0.02 * Math.sin(tt * 2)).toFixed(3)}"/></g>
+  <g transform="translate(180 170)"><rect width="540" height="22" rx="4" fill="#C8A27A"/>${[0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${12 + i * 46}" y="${-110 + (i % 3) * 10}" width="36" height="${110 - (i % 3) * 10}" rx="4" fill="${['#1460C8', '#F2B134', '#34D399', '#0D1F4A', '#5BC8F5', '#FB7185', '#1246A0'][i]}"/>`).join('')}
+</g>
+  <g transform="translate(180 360)"><rect width="540" height="22" rx="4" fill="#C8A27A"/>${[0, 1, 2, 3].map(i => `<rect x="${120 + i * 70}" y="-96" width="56" height="96" rx="6" fill="${['#1460C8', '#1246A0', '#5BC8F5', '#0D1F4A'][i]}"/><rect x="${134 + i * 70}" y="-70" width="28" height="18" rx="3" fill="#FFFFFF" fill-opacity="0.85"/>`).join('')}
+    <circle cx="50" cy="-44" r="40" fill="#FFFFFF" stroke="#DCE4F0" stroke-width="3"/><path d="M50 -44 V-70 M50 -44 l18 10" stroke="#0D1F4A" stroke-width="5" stroke-linecap="round"/></g>
+  <g transform="translate(1075 700)"><path d="M-40 0 h80 l-10 90 h-60z" fill="#E8EEF7"/><path d="M0 0 c-10 -60 -60 -90 -90 -100 c40 0 70 30 90 70 c10 -60 40 -100 80 -110 c-30 30 -50 80 -60 140z" fill="#34D399"/><path d="M0 0 c-30 -40 -40 -110 -10 -160 c10 50 20 100 10 160z" fill="#059669"/></g>
+  <g transform="translate(1300 0)"><line x1="0" y1="0" x2="0" y2="150" stroke="#0D1F4A" stroke-width="4"/><path d="M-60 210 a60 60 0 0 1 120 0z" fill="#0D1F4A"/><ellipse cx="0" cy="212" rx="40" ry="10" fill="#FCD34D"/><path d="M-40 212 L-180 560 L180 560 L40 212z" fill="#FCD34D" fill-opacity="${(0.10 + 0.02 * Math.sin(tt * 2)).toFixed(3)}"/></g>
   <rect x="0" y="790" width="1920" height="290" fill="url(#epFloor)"/>`;
 };
 const story = (d, st) => {
@@ -216,31 +230,35 @@ const story = (d, st) => {
   // the camera: a slow push in on Lily and her desk
   const scene = `<g transform="translate(700 620) scale(${push.toFixed(4)}) translate(-700 -620)">${episodeRoom(tt)}
     <g transform="translate(300 318) scale(${(0.62 * (1 + 0.01 * la * sp)).toFixed(4)})">${lilyInner(st.lilyFace || d.lily?.face || 'smile', st.asker?.look)}</g>
-    <path d="M120 800 h900 l-30 40 h-840z" fill="#A87C55"/><rect x="120" y="760" width="900" height="44" rx="8" fill="#C8A27A"/><rect x="150" y="804" width="840" height="300" fill="#B48A61"/>
+    <path d="M300 800 h720 l-30 40 h-660z" fill="#A87C55"/><rect x="300" y="760" width="720" height="44" rx="8" fill="#C8A27A"/><rect x="330" y="804" width="660" height="300" fill="#B48A61"/>
     <g transform="translate(700 622)"><rect x="0" y="0" width="230" height="140" rx="10" fill="#0D1F4A"/><rect x="10" y="10" width="210" height="118" rx="4" fill="#5BC8F5" fill-opacity="0.35"/><path d="M-20 140 h270 l-14 22 h-242z" fill="#94A3B8"/></g>
     ${sheet(300, 700, 300, 70).replace('filter="url(#shadow)"', '')}<rect x="320" y="716" width="140" height="8" rx="4" fill="#0D1F4A" fill-opacity="0.6"/><rect x="320" y="736" width="230" height="6" rx="3" fill="#9FB3D1"/>
-    ${prop('pen', 640, 740, 90, { tilt: 40 })}${prop('coins', 1060, 720, 120)}</g>`;
+    ${prop('pen', 640, 740, 90, { tilt: 40 })}</g>`;
   // her question, in a speech bubble above her, as she asks it
-  const fp = fitParagraph(String(d.line || ''), [40, 36, 33, 30], 700, 660, 3), lh = Math.round(fp.size * 1.3), bh = 60 + fp.size + (fp.lines.length - 1) * lh;
-  const bubble = fx(st.r('bubble'), `<g filter="url(#shadow)"><rect x="560" y="${190 - bh / 2}" width="740" height="${bh}" rx="36" fill="#FFFFFF"/><path d="M600 ${190 + bh / 2 - 6} l-60 70 l100 -64z" fill="#FFFFFF"/></g>
-    ${fp.lines.map((l, i) => T(600, 190 - bh / 2 + 34 + fp.size + i * lh, l, fp.size, { w: 700, fill: C.ink })).join('')}
-    ${sp > 0.02 ? `<rect x="560" y="${190 - bh / 2}" width="740" height="${bh}" rx="36" fill="none" stroke="${C.glow}" stroke-width="6" stroke-opacity="${sp.toFixed(2)}"/>` : ''}`, { dy: 16 });
+  const fp = fitParagraph(String(d.line || ''), [40, 36, 33, 30], 700, 600, 3), lh = Math.round(fp.size * 1.3), bh = 60 + fp.size + (fp.lines.length - 1) * lh;
+  const bw = Math.round(Math.max(...fp.lines.map(l => textWidth(l, fp.size, 700)), 200) + 80), bx = 540, by = Math.max(44, 196 - bh);
+  const bubble = fx(st.r('bubble'), `${noteBox('bubble', bx, by, bw, bh)}<g filter="url(#shadow)"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="36" fill="#FFFFFF"/><path d="M${bx + 70} ${by + bh - 6} l-14 70 l70 -66z" fill="#FFFFFF"/></g>
+    ${fp.lines.map((l, i) => T(bx + 40, by + 34 + fp.size + i * lh, l, fp.size, { w: 700, fill: C.ink })).join('')}
+    ${sp > 0.02 ? `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="36" fill="none" stroke="${C.glow}" stroke-width="6" stroke-opacity="${sp.toFixed(2)}"/>` : ''}`, { dy: 16 });
   // the contract, cut in as a close-up on the right: a page with a lit row per point
-  let ry = 560;
+  let ry = 556;
   const close = rows.map(r => {
-    const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 450 : 580, 2, SERIF), rlh = Math.round(p.size * 1.35), h = 28 + p.lines.length * rlh;
+    const col = COLOR[r.color] || C.sky, p = fitParagraph(r.text, [30, 28, 26], 400, r.chip ? 440 : 570, 2, SERIF), rlh = Math.round(p.size * 1.35), h = 28 + p.lines.length * rlh;
     const y = ry; ry += h + 22;
-    return fx(st.r(r.id), `${R(1190, y, 620, h, 6, col, 'fill-opacity="0.22"')}${R(1190, y, 7, h, 3, col)}${p.lines.map((l, k) => S(1212, y + 12 + p.size + k * rlh, l, p.size)).join('')}
-      ${r.chip ? R(1680, y + (h - 38) / 2, 118, 38, 19, col) + T(1739, y + (h - 38) / 2 + 26, r.chip, 19, { w: 700, fill: '#FFFFFF', anchor: 'middle' }) : ''}`, { dx: 24, dy: 0 });
+    const cw = r.chip ? Math.round(textWidth(r.chip, 19, 700) + 36) : 0;
+    return fx(st.r(r.id), `${R(1150, y, 620, h, 6, col, 'fill-opacity="0.22"')}${R(1150, y, 7, h, 3, col)}${p.lines.map((l, k) => S(1172, y + 12 + p.size + k * rlh, l, p.size)).join('')}
+      ${r.chip ? R(1756 - cw, y + (h - 38) / 2, cw, 38, 19, col) + T(1756 - cw / 2, y + (h - 38) / 2 + 26, r.chip, 19, { w: 700, fill: '#FFFFFF', anchor: 'middle' }) : ''}`, { dx: 24, dy: 0 });
   }).join('');
   const anyRow = rows.some(r => st.r(r.id) > 0.01);
-  const cutIn = rows.length ? `<g opacity="${anyRow ? 1 : 0}"><g filter="url(#shadow)">${R(1150, 430, 700, Math.max(260, ry - 430 + 40), 18, '#FFFFFF')}</g>
-    ${S(1190, 480, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 26, { w: 600, ls: 2 })}${d.paper?.date ? S(1190, 512, d.paper.date, 20, { i: true, fill: P.soft }) : ''}<line x1="1190" y1="528" x2="1810" y2="528" stroke="${P.rule}" stroke-width="2"/>${close}</g>` : '';
+  const ch = Math.max(260, ry - 430 + 40);
+  const cutIn = rows.length && anyRow ? `<g>${noteBox('card', 1110, 430, 700, ch)}<g filter="url(#shadow)">${R(1110, 430, 700, ch, 18, '#FFFFFF')}</g>
+    ${S(1150, 480, String(d.paper?.heading || 'Service Agreement').toUpperCase(), 26, { w: 600, ls: 2 })}${d.paper?.date ? S(1150, 512, d.paper.date, 20, { i: true, fill: P.soft }) : ''}<line x1="1150" y1="528" x2="1770" y2="528" stroke="${P.rule}" stroke-width="2"/>${close}</g>` : '';
   // broadcast touches: the STORY tag, and Lily's name as a lower third
   const tag = `<g>${R(60, 52, 214, 54, 10, '#0D1F4A', 'fill-opacity="0.88"')}<circle cx="94" cy="79" r="9" fill="#EF4444" fill-opacity="${(0.6 + 0.4 * Math.sin(tt * 4)).toFixed(2)}"/>${T(116, 89, 'STORY', 26, { w: 800, fill: '#FFFFFF', ls: 4 })}</g>`;
   const lt = Math.min(1, Math.max(0, (tt - t0 - 0.6) / 0.5));
-  const lower = lt > 0 ? `<g transform="translate(${(-(1 - lt) * 420).toFixed(1)} 0)" opacity="${lt.toFixed(3)}">${R(60, 900, 520, 96, 12, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}${R(60, 900, 14, 96, 6, C.sky)}
-    ${T(100, 944, st.asker?.name || 'Lily', 36, { w: 800 })}${T(100, 980, st.asker?.role || 'CLM analyst', 24, { w: 500, fill: C.soft })}</g>` : '';
+  const nm = st.asker?.name || 'Lily', rl = st.asker?.role || 'CLM analyst', tagW = Math.round(Math.max(textWidth(nm, 34, 800), textWidth(rl, 24, 500)) + 64);
+  const lower = lt > 0 ? `${noteBox('tag', 60, 860, tagW, 92)}<g transform="translate(${(-(1 - lt) * 60).toFixed(1)} 0)" opacity="${lt.toFixed(3)}">${R(60, 860, tagW, 92, 12, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}${R(60, 860, 12, 92, 6, C.sky)}
+    ${T(92, 902, nm, 34, { w: 800 })}${T(92, 936, rl, 24, { w: 500, fill: C.soft })}</g>` : '';
   return `<defs><linearGradient id="epWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEF4FB"/><stop offset="1" stop-color="#DCE8F6"/></linearGradient>
     <linearGradient id="epSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7CC4F2"/><stop offset="1" stop-color="#D9F0FF"/></linearGradient>
     <linearGradient id="epFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D6E8"/><stop offset="1" stop-color="#AFC0D8"/></linearGradient>
@@ -267,133 +285,104 @@ const quiz = (d, st) => {
     ${T(960, 884, 'Think about it, then answer on your screen.', 44, { fill: C.soft, anchor: 'middle' })}`, { dy: 20 })}`, d);
 };
 
-// A key idea: the term, its plain-words meaning, an example and why it matters. Used whenever Soomy defines something.
-// Sized like a slide on a big screen, not a poster: the term is a heading, not a banner, so the meaning and the example carry the screen.
-// With a picture, the words take the left column and the picture (square, as the image model makes it) is shown whole on the right with its caption.
-const define = (d, st) => {
-  const img = d.imageUri, colW = 900, term = String(d.term || ''), big = term.length <= 10 ? 104 : term.length <= 14 ? 88 : 76;
-  const chip = R(96, 140, 190, 50, 25, C.amber, 'fill-opacity="0.1" stroke="#B45309" stroke-opacity="0.6" stroke-width="2"') + T(191, 174, 'KEY IDEA', 24, { w: 700, fill: C.amber, anchor: 'middle', ls: 3 });
-  const head = TF(96, 196 + big, term, big, { w: 800, fill: C.sky, maxW: colW }) + (d.full ? TF(100, 196 + big + 54, d.full, 36, { w: 600, fill: C.soft, maxW: colW }) : '');
-  let y = 196 + big + (d.full ? 92 : 44);
-  // the meaning: a quote panel as tall as its words
-  const mp = fitParagraph(d.meaning, img ? [40, 36, 33, 30] : [46, 42, 38, 34], 500, colW - 90, 3), mlh = Math.round(mp.size * 1.28);
-  const mh = 70 + mp.size + (mp.lines.length - 1) * mlh + 30, my = y;
-  const meaning = glass(96, my, colW, mh, 28, C.sky, 0.4) + R(96, my + 26, 6, mh - 52, 3, C.sky)
-    + T(136, my + 48, 'IN PLAIN WORDS', 20, { w: 700, fill: C.sky, ls: 3 }) + mp.lines.map((l, i) => T(136, my + 66 + mp.size + i * mlh, l, mp.size, { w: 500 })).join('');
-  y += mh + 24;
-  const ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
-  const why = d.why ? fitParagraph(d.why, [32, 30, 28], 500, (img ? colW : 860) - 110, 2) : null;
-  // a small card: icon, label, and its lines
-  const card = (x, w, label, color, ic, lines, size) => {
-    const lh = Math.round(size * 1.3), h = 64 + size + (lines.length - 1) * lh + 28;
-    return { h, draw: (yy) => glass(x, yy, w, h, 24, color, 0.35) + R(x, yy + 22, 6, h - 44, 3, color)
-      + `<circle cx="${x + 54}" cy="${yy + 40}" r="21" fill="${color}" fill-opacity="0.1" stroke="${color}" stroke-opacity="0.5" stroke-width="2"/>${icon(ic, x + 54, yy + 40, 0.5)}`
-      + T(x + 88, yy + 48, label, 20, { w: 700, fill: color, ls: 3 }) + lines.map((l, i) => TF(x + 38, yy + 62 + size + i * lh, l, size, { w: 500, maxW: w - 76 })).join('') };
-  };
-  let exSvg = '', whySvg = '';
-  if (true) {         // stacked under the meaning, in the left column
-    const e = ex.length ? card(96, colW, String(d.example.label || 'EXAMPLE').toUpperCase(), C.sky, 'doc', ex, 32) : null;
-    if (e) { exSvg = e.draw(y); y += e.h + 20; }
-    const w2 = why?.lines.length ? card(96, colW, 'WHY IT MATTERS', C.green, 'target', why.lines, why.size) : null;
-    if (w2) { whySvg = w2.draw(y); y += w2.h; }
-  } else {            // side by side under the meaning
-    const n = (ex.length ? 1 : 0) + (why?.lines.length ? 1 : 0), w = n === 2 ? (1728 - 28) / 2 : 1728;
-    const e = ex.length ? card(96, w, String(d.example.label || 'EXAMPLE').toUpperCase(), C.sky, 'doc', ex, 34) : null;
-    const w2 = why?.lines.length ? card(n === 2 ? 96 + w + 28 : 96, w, 'WHY IT MATTERS', C.green, 'target', why.lines, why.size) : null;
-    const h = Math.max(e?.h || 0, w2?.h || 0);
-    if (e) exSvg = e.draw(y); if (w2) whySvg = w2.draw(y);
-    y += h;
-  }
-  // the picture: a white mat, the whole square image, and its caption under it
-  const P0 = { x: 1060, y: 150, s: 700 };
-  const cap = d.imageAlt ? fitLine(String(d.imageAlt), 24, 500, P0.s, 0.8) : null;
-  // no picture: the idea as an illustration, a large object on a lit stage with two smaller ones around it, gently floating
-  const tt = d.t || 0, main = propFor(`${term} ${d.meaning || ''}`), near = ['bulb', 'magnifier', 'checklist', 'calendar', 'shield', 'pen'].filter(n => n !== main);
-  const side = [near[(term.length) % near.length], near[(term.length + 2) % near.length]];
-  const hero = `<g><ellipse cx="1440" cy="560" rx="330" ry="330" fill="#5BC8F5" fill-opacity="0.12"/><ellipse cx="1440" cy="560" rx="250" ry="250" fill="#FFFFFF" fill-opacity="0.7" stroke="#DCE4F0" stroke-width="2"/>
-    <circle cx="1440" cy="560" r="300" fill="none" stroke="#1460C8" stroke-opacity="0.18" stroke-width="2" stroke-dasharray="4 14" transform="rotate(${(tt * 8 % 360).toFixed(1)} 1440 560)"/>
-    <ellipse cx="1440" cy="800" rx="210" ry="30" fill="#1460C8" fill-opacity="0.08"/>
-    ${prop(main, 1440, 540 + 8 * Math.sin(tt * 1.6), 360, { t: tt })}
-    ${prop(side[0], 1190, 330 + 10 * Math.sin(tt * 1.3 + 1), 150, { t: tt, tilt: -8 })}${prop(side[1], 1700, 760 + 10 * Math.sin(tt * 1.4 + 2), 150, { t: tt, tilt: 8 })}
-    ${[[1230, 760], [1680, 330], [1320, 220]].map(([x, y], i) => `<path transform="translate(${x} ${y}) scale(${(0.8 + 0.3 * Math.sin(tt * 2 + i * 2)).toFixed(3)})" d="M0 -14 L4 -4 L14 0 L4 4 L0 14 L-4 4 L-14 0 L-4 -4Z" fill="${['#F2B134', '#5BC8F5', '#1460C8'][i]}" fill-opacity="0.7"/>`).join('')}</g>`;
-  const picture = img ? `<g filter="url(#shadow)">${R(P0.x, P0.y, P0.s + 64, P0.s + (cap ? 110 : 64), 26, '#FFFFFF', `stroke="${C.line}" stroke-width="2"`)}</g>
-    <clipPath id="dclip"><rect x="${P0.x + 32}" y="${P0.y + 32}" width="${P0.s}" height="${P0.s}" rx="16"/></clipPath>
-    <image href="${img}" x="${P0.x + 32}" y="${P0.y + 32}" width="${P0.s}" height="${P0.s}" preserveAspectRatio="xMidYMid slice" clip-path="url(#dclip)"/>
-    ${cap ? T(P0.x + 32, P0.y + P0.s + 80, cap.text, cap.size, { w: 500, fill: C.mute }) : ''}` : '';
-  // the words sit in the middle of the screen's height, not crowded at the top
-  const dy = Math.max(0, Math.round((990 - y) / 2) - 10);
-  return frame(`<g transform="translate(0 ${dy})">
-  ${fx(st.r('term'), chip + head, { dy: 24 })}
-  ${fx(st.r('meaning'), meaning, { dy: 22 })}
-  ${exSvg ? fx(st.r('example'), exSvg, { dy: 22 }) : ''}
-  ${whySvg ? fx(st.r('why'), whySvg, { dy: 22 }) : ''}</g>
-  ${fx(st.r('term'), img ? picture : hero, { dx: 40 })}`, d);
-};
+// A key idea on the desk: the screen is a desk seen from above, and the idea is a real page on it. The page holds the term (in the page's serif,
+// underlined by hand in blue as Soomy names it), the meaning, why it matters and, when the lesson has one, a common mistake. Beside the page, in a
+// column of its own, are the picture (a photo with its subject framed) and the example on a yellow sticky note. Nothing is laid over the page,
+// so a note can never hide the definition. Before the meaning appears, the page can ask the student a question to think about first.
+const DPX = 110, DPY = 158, DPW = 880, DPH = 830;                                      // the page
+const DCX = 1050, DCW = 590;                                                          // the column beside it (clear of Indoo's corner)
+// a rubber stamp sized to its words: the text is measured first and the outline drawn around it
+function stamp(cx, cy, text, { size = 24, col = '#B45309', rot = 0, ls = 3, w = 800 } = {}) {
+  const s = String(text).toUpperCase(), tw = textWidth(s, size, w) + ls * Math.max(0, s.length - 1), bw = Math.round(tw + 2 * Math.max(16, size * 0.7)), bh = Math.round(size * 1.9);
+  return `${noteBox('stamp', cx - bw / 2, cy - bh / 2, bw, bh)}<g transform="rotate(${rot} ${cx} ${cy})"><rect x="${cx - bw / 2}" y="${cy - bh / 2}" width="${bw}" height="${bh}" rx="6" fill="#FFFFFF" fill-opacity="0.6" stroke="${col}" stroke-width="3.5" stroke-opacity="0.85"/>`
+    + `${T(cx, cy + size * 0.36, s, size, { w, fill: col, anchor: 'middle', ls })}</g>`;
+}
+// a yellow sticky note with a label and its lines (wrapped to the note), drawn at (x, y) with width w; returns { svg, h }
+function sticky(x, y, w, label, lines, { maxH = 260, size = 32 } = {}) {
+  let fit = null;
+  for (const s of [size, size - 2, size - 4, 26]) { const ls = lines.flatMap(l => fitParagraph(l, [s], 500, w - 64, 2).lines).slice(0, 4), h = 76 + ls.length * Math.round(s * 1.3) + 28; fit = { ls, s, h }; if (h <= maxH) break; }
+  const { ls, s, h } = fit, lh = Math.round(s * 1.3);
+  return { h, svg: `${noteBox('note', x, y, w, h)}<g transform="rotate(1.2 ${x + w / 2} ${y + h / 2})"><g filter="url(#shadow)"><path d="M${x} ${y} h${w} v${h - 30} l-30 30 h-${w - 30}z" fill="#FDE68A"/></g><path d="M${x + w} ${y + h - 30} l-30 30 v-30z" fill="#F5C842"/>
+    <rect x="${x + w / 2 - 56}" y="${y - 13}" width="112" height="28" fill="#FFFFFF" fill-opacity="0.55"/>
+    ${T(x + 32, y + 50, label, 24, { w: 700, fill: '#92400E' })}${ls.map((l, i) => T(x + 32, y + 66 + s + i * lh, l, s, { w: 500, fill: '#3B2A06' })).join('')}</g>` };
+}
+// a small chip that asks the student to stop and think
+const pauseChip = (x, y) => { const tw = textWidth('PAUSE AND THINK', 20, 800) + 3 * 14, w = Math.round(tw + 72);
+  return `${noteBox('chip', x, y, w, 40)}${R(x, y, w, 40, 20, '#1460C8', 'fill-opacity="0.1" stroke="#1460C8" stroke-opacity="0.5" stroke-width="2"')}<circle cx="${x + 24}" cy="${y + 20}" r="8" fill="none" stroke="#1460C8" stroke-width="3"/><path d="M${x + 24} ${y + 15} v6" stroke="#1460C8" stroke-width="3" stroke-linecap="round"/>${T(x + 44, y + 27, 'PAUSE AND THINK', 20, { w: 800, fill: C.sky, ls: 3 })}`; };
 
-// A key idea on the desk: the screen is a desk seen from above, and the idea is a real page on it. The term is typed in the page's serif and
-// underlined by hand in blue marker as Soomy names it; the meaning is the page's body; the example is a yellow sticky note pressed onto the
-// page; why it matters is a note in the margin with an arrow; the picture, if there is one, is a photo clipped to the page.
 const defineDesk = (d, st) => {
   const tt = d.t || 0, term = String(d.term || ''), img = d.imageUri;
-  const PX = 250, PY = 170, PW = 900, PH = 800;                                     // the page
-  const desk = `${DESK()}
-    ${prop('pen', 1780, 900, 160, { tilt: 50 })}${prop('calendar', 150, 900, 150, { tilt: -10 })}
-    <g transform="translate(120 260) rotate(-12)" filter="url(#shadow)">${R(0, 0, 140, 190, 3, '#FFFFFF', `stroke="${P.edge}" stroke-width="1.5"`)}${[0, 1, 2, 3, 4, 5].map(i => R(16, 24 + i * 24, i === 5 ? 60 : 108, 5, 2.5, '#C9D2E0')).join('')}</g>`;
-  // the page, tilted a little, with the term, a hand-drawn underline and the meaning
-  const tSize = term.length <= 10 ? 96 : term.length <= 14 ? 80 : 66, tf = fitLine(term, tSize, 600, PW - 140, 0.7, SERIF), tw = Math.min(PW - 140, textWidth(tf.text, tf.size, 600, SERIF));
-  const ul = st.r('meaning'), ulLen = tw + 30;
-  const underline = ul > 0 ? `<path d="M${PX + 64} ${PY + 236} c ${ulLen * 0.25} 10, ${ulLen * 0.6} -8, ${ulLen} 4" fill="none" stroke="#1460C8" stroke-width="9" stroke-linecap="round" stroke-opacity="0.8" stroke-dasharray="${(ulLen * 1.1 * Math.min(1, ul)).toFixed(1)} 4000"/>` : '';
-  const mp = fitParagraph(d.meaning, [40, 36, 33], 400, PW - 140, 4, SERIF), mlh = Math.round(mp.size * 1.45);
-  const page = `<g transform="rotate(-1.5 ${PX + PW / 2} ${PY + PH / 2})">${sheet(PX, PY, PW, PH)}
-    <g transform="translate(${PX + PW - 200} ${PY + 60}) rotate(8)"><rect x="-10" y="-34" width="170" height="52" rx="6" fill="none" stroke="#B45309" stroke-width="4" stroke-opacity="0.75"/>${T(75, 2, 'KEY IDEA', 26, { w: 800, fill: '#B45309', anchor: 'middle', ls: 4, op: 0.85 })}</g>
-    ${S(PX + 64, PY + 92, 'Definition', 24, { i: true, fill: P.soft })}
-    ${fx(st.r('term'), S(PX + 64, PY + 210, tf.text, tf.size, { w: 600, fill: C.ink }) + (d.full ? S(PX + 64, PY + 270, d.full, 30, { i: true, fill: P.soft }) : ''), { dy: 10 })}
-    ${underline}
-    ${fx(st.r('meaning'), mp.lines.map((l, i) => S(PX + 64, PY + 340 + i * mlh, l, mp.size)).join(''), { dy: 12 })}
-    ${greek(PX + 64, PY + 360 + mp.lines.length * mlh, PW - 140, 3, 20, { op: 0.35 }).svg}
+  const PX = DPX, PY = DPY, PW = DPW, PH = DPH, IN = PW - 128;
+  // the page's words, in the largest sizes at which all of them fit above the footer
+  const tSize0 = term.length <= 10 ? 92 : term.length <= 14 ? 78 : 64, tf = fitLine(term, tSize0, 600, IN - 230, 0.7, SERIF), tw = Math.min(IN - 230, textWidth(tf.text, tf.size, 600, SERIF));
+  const mistake = d.mistake?.text ? { label: String(d.mistake.label || 'A common mistake'), text: String(d.mistake.text) } : null;
+  let L = null;
+  const bottom = PY + PH - 84;
+  for (const [ms, ws, ks] of [[48, 36, 32], [44, 34, 30], [40, 32, 28], [36, 30, 27], [33, 28, 26], [30, 26, 24]]) {
+    const mp = fitParagraph(d.meaning, [ms], 400, IN, 4, SERIF), why = d.why ? fitParagraph(d.why, [ws], 600, IN, 3, SERIF) : null, mk = mistake ? fitParagraph(mistake.text, [ks], 400, IN, 2, SERIF) : null;
+    const mlh = Math.round(ms * 1.42), wlh = Math.round(ws * 1.38), klh = Math.round(ks * 1.38);
+    const hM = mp.lines.length * mlh, hW = why ? 54 + why.lines.length * wlh : 0, hK = mk ? 50 + mk.lines.length * klh : 0;
+    const used = hM + (why ? 34 + hW : 0) + (mk ? 30 + hK : 0), parts = (why ? 1 : 0) + (mk ? 1 : 0);
+    // what room is left is shared out between the parts, so a short definition does not leave the bottom of the page empty
+    const gap = parts ? Math.min(90, Math.max(0, (bottom - (PY + 300) - used) / (parts + 1))) : 0;
+    const yM = PY + 300 + gap / 2, yWhy = yM + hM + 34 + gap, yMk = yWhy + (why ? hW + 30 + gap : 0);
+    const end = yM + used + gap * parts;
+    L = { mp, why, mk, mlh, wlh, klh, yM, yWhy, yMk, end };
+    if (end <= bottom) break;
+  }
+  const ul = st.r('meaning'), ulLen = tw + 30, yT = PY + 196;
+  const underline = ul > 0 ? `<path d="M${PX + 64} ${yT + 26} c ${ulLen * 0.25} 10, ${ulLen * 0.6} -8, ${ulLen} 4" fill="none" stroke="#1460C8" stroke-width="9" stroke-linecap="round" stroke-opacity="0.8" stroke-dasharray="${(ulLen * 1.1 * Math.min(1, ul)).toFixed(1)} 4000"/>` : '';
+  // the question to think about first: on the page where the meaning will be, until the meaning arrives
+  const think = d.think && ul < 0.999 ? (() => { const q = fitParagraph(String(d.think), [36, 33, 30], 600, IN, 3, SERIF); return `<g opacity="${(1 - ul).toFixed(3)}">${pauseChip(PX + 64, L.yM - 44)}${q.lines.map((l, i) => S(PX + 64, L.yM + 38 + i * Math.round(q.size * 1.4), l, q.size, { w: 600, i: true, fill: C.sky })).join('')}</g>`; })() : '';
+  const whySvg = L.why ? `<line x1="${PX + 64}" y1="${L.yWhy - 10}" x2="${PX + PW - 64}" y2="${L.yWhy - 10}" stroke="${P.rule}" stroke-width="1.2" stroke-dasharray="3 6"/>
+    ${T(PX + 64, L.yWhy + 30, 'Why it matters', 24, { w: 800, fill: C.green, ls: 1 })}${L.why.lines.map((l, i) => S(PX + 64, L.yWhy + 54 + L.why.size + i * L.wlh, l, L.why.size, { w: 600, i: true, fill: '#1460C8' })).join('')}` : '';
+  const mkSvg = L.mk ? `${T(PX + 64, L.yMk + 28, mistake.label, 24, { w: 800, fill: C.amber, ls: 1 })}${L.mk.lines.map((l, i) => S(PX + 64, L.yMk + 46 + L.mk.size + i * L.klh, l, L.mk.size, { fill: P.ink })).join('')}` : '';
+  const pageSvg = () => `<g transform="rotate(-0.8 ${PX + PW / 2} ${PY + PH / 2})">${sheet(PX, PY, PW, PH)}
+    ${stamp(PX + PW - 150, PY + 74, 'Key idea', { rot: 5 })}
+    ${S(PX + 64, PY + 84, 'Definition', 24, { i: true, fill: P.soft })}
+    ${fx(st.r('term'), S(PX + 64, yT, tf.text, tf.size, { w: 600, fill: C.ink }) + (d.full ? S(PX + 64, yT + 60, d.full, 28, { i: true, fill: P.soft }) : ''), { dy: 10 })}
+    ${underline}${think}
+    ${fx(st.r('meaning'), L.mp.lines.map((l, i) => S(PX + 64, L.yM + L.mp.size + i * L.mlh, l, L.mp.size)).join(''), { dy: 12 })}
+    ${whySvg ? fx(st.r('why'), whySvg, { dy: 12 }) : ''}${mkSvg ? fx(st.r(d.why ? 'why' : 'meaning'), mkSvg, { dy: 12 }) : ''}
     <line x1="${PX + 40}" y1="${PY + PH - 60}" x2="${PX + PW - 40}" y2="${PY + PH - 60}" stroke="${P.rule}" stroke-width="1.5"/>${S(PX + PW - 64, PY + PH - 28, 'SpotCLM Academy · Glossary', 18, { i: true, fill: P.faint, anchor: 'end' })}</g>`;
-  // the example: a sticky note pressed onto the lower part of the page
+  // the column beside the page: the picture on top (a photo held by a paper clip), the example on a sticky note under it
+  const PS = 420, fx0 = DCX + (DCW - PS - 40) / 2, fy0 = PY + 4;
+  const photoSvg = () => `${noteBox('photo', fx0, fy0, PS + 40, PS + 40)}<g transform="rotate(1.5 ${fx0 + PS / 2 + 20} ${fy0 + PS / 2 + 20})"><g filter="url(#shadow)">${R(fx0, fy0, PS + 40, PS + 40, 6, '#FFFFFF')}</g>${framedPhoto(img, 'dkPh', fx0 + 20, fy0 + 20, PS)}
+    <path d="M${fx0 + 60} ${fy0 - 22} v70 a14 14 0 0 0 28 0 v-60 a8 8 0 0 0 -16 0 v54" fill="none" stroke="#94A3B8" stroke-width="5" stroke-linecap="round"/></g>`;
+  const hero = () => `<ellipse cx="${DCX + DCW / 2}" cy="${fy0 + 400}" rx="170" ry="22" fill="#1460C8" fill-opacity="0.08"/>${prop(propFor(`${term} ${d.meaning || ''}`), DCX + DCW / 2, fy0 + 230 + 6 * Math.sin(tt * 1.5), 330, { t: tt })}`;
   const ex = d.example ? [d.example.l1, d.example.l2].filter(Boolean) : [];
-  const note = ex.length ? (() => { const x = PX + 420, y = PY + 520, w = 520, lines = ex.flatMap(l => fitParagraph(l, [30, 28], 500, w - 60, 2).lines).slice(0, 4);
-    return `<g transform="rotate(3 ${x + w / 2} ${y + 110})"><g filter="url(#shadow)"><path d="M${x} ${y} h${w} v210 l-34 34 h-${w - 34}z" fill="#FDE68A"/></g><path d="M${x + w} ${y + 210} l-34 34 v-34z" fill="#F5C842"/>
-      <rect x="${x + w / 2 - 60}" y="${y - 14}" width="120" height="30" fill="#FFFFFF" fill-opacity="0.55" transform="rotate(-3 ${x + w / 2} ${y})"/>
-      ${T(x + 30, y + 52, String(d.example.label || 'Example').replace(/^EXAMPLE$/, 'For example'), 24, { w: 700, fill: '#92400E' })}${lines.map((l, i) => T(x + 30, y + 98 + i * 40, l, 30, { w: 500, fill: '#3B2A06' })).join('')}</g>`; })() : '';
-  // why it matters: a note in the right margin, in blue ink, with a hand-drawn arrow to the page
-  const why = d.why ? fitParagraph(d.why, [34, 31, 28], 600, 520, 4, SERIF) : null;
-  const marginX = img ? 1250 : 1250, marginY = img ? 760 : 330;
-  const margin = why ? `${why.lines.map((l, i) => S(marginX, marginY + i * Math.round(why.size * 1.35), l, why.size, { w: 600, i: true, fill: '#1460C8' })).join('')}
-    ${T(marginX, marginY - 56, 'Why it matters', 24, { w: 800, fill: C.green, ls: 1 })}
-    <path d="M${marginX - 20} ${marginY - 10} c -40 0, -70 20, -90 60" fill="none" stroke="#1460C8" stroke-width="4" stroke-linecap="round"/><path d="M${marginX - 118} ${marginY + 38} l8 26 l18 -20z" fill="#1460C8"/>` : '';
-  // the picture: a photo with a white border, held on by a paper clip
-  const photo = img ? `<g transform="rotate(4 1520 420)"><g filter="url(#shadow)">${R(1260, 180, 520, 520, 6, '#FFFFFF')}</g><clipPath id="dkPh"><rect x="1282" y="202" width="476" height="476"/></clipPath><image href="${img}" x="1282" y="202" width="476" height="476" preserveAspectRatio="xMidYMid slice" clip-path="url(#dkPh)"/>
-    <path d="M1320 160 v70 a14 14 0 0 0 28 0 v-60 a8 8 0 0 0 -16 0 v54" fill="none" stroke="#94A3B8" stroke-width="5" stroke-linecap="round"/></g>` : (!why ? `${prop(propFor(`${term} ${d.meaning || ''}`), 1520, 520 + 8 * Math.sin(tt * 1.5), 360, { t: tt })}` : `${prop(propFor(`${term} ${d.meaning || ''}`), 1540, 760 + 8 * Math.sin(tt * 1.5), 240, { t: tt })}`);
-  return frame(`${desk}${fx(st.r('term'), photo, { dx: 30 })}${fx(st.r('term'), page, { dy: 18 })}${fx(st.r('example'), note, { dy: -30 })}${fx(st.r('why'), margin, { dx: 20 })}`, d);
+  const top = img ? fy0 + PS + 40 + 40 : fy0 + 460;
+  const exLabel = String(d.example?.label || 'For example').replace(/^EXAMPLE$/i, 'For example');
+  // drawn in this order (the column first, then the page), so what is noted for the layout check is in drawing order
+  const col = (img ? fx(st.r('term'), photoSvg(), { dx: 30 }) : hero());
+  const note = ex.length ? sticky(DCX, top, DCW, exLabel, ex, { maxH: 960 - top }) : null;
+  const noteSvg = note ? fx(st.r('example'), note.svg, { dy: -24 }) : '';
+  return frame(`${DESK()}${col}${noteSvg}${fx(st.r('term'), pageSvg(), { dy: 18 })}`, d);
 };
 
-// The people of the classroom: who they are and how they help.
-const AVATAR = {
-  soomy: { crop: '380 90 880 880', key: 'rest' },
-  indoo: { crop: '40 250 960 960', key: 'indoo', w: 1200, h: 1600 },
-};
+// The people of the classroom: who they are and how they help. Each is a polaroid with the whole character framed in the middle of the photo,
+// a stamp under it sized to its words (and turned with the photo), and one line on how they help. A person not yet introduced is an empty frame.
+const AVATAR = { soomy: 'rest', indoo: 'indoo' };
+const lilyPics = new Map();
+const lilyPic = (face, look) => { const k = `${face}|${look}`; if (!lilyPics.has(k)) lilyPics.set(k, `data:image/png;base64,${new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="704" height="704" viewBox="0 0 704 704">${lilyInner(face, look)}</svg>`, { fitTo: { mode: 'width', value: 512 } }).render().asPng().toString('base64')}`); return lilyPics.get(k); };
 const cast = (d, st) => {
   const people = (d.people || []).slice(0, 3), n = Math.max(1, people.length), w = (1728 - (n - 1) * 28) / n;
   const tiles = people.map((p, i) => {
-    const x = 96 + i * (w + 28), cx = x + w / 2, a = AVATAR[p.id];
-    let pic = '';
-    if (p.id === 'lily') pic = `<g transform="translate(${cx - 140} 330) scale(0.43)">${lilyInner(st.lilyFace || 'smile', st.asker?.look)}</g>`;
-    else if (a && st.sprites?.[a.key]) pic = `<svg x="${cx - 170}" y="322" width="340" height="340" viewBox="${a.crop}" overflow="hidden"><image href="${st.sprites[a.key]}" width="${a.w || 1600}" height="${a.h || 1600}"/></svg>`;
-    else pic = `<circle cx="${cx}" cy="470" r="120" fill="${C.sky}" fill-opacity="0.2"/>`;
-    const on = st.focus === p.id;
-    const role = fitLine(p.role, 24, 600, w - 80, 0.78), rw = Math.min(w - 40, textWidth(role.text, role.size, 600) + 48);
-    const rot = [-3, 1.5, -1.5][i % 3], pw2 = Math.min(w - 60, 420), px = cx - pw2 / 2;
-    const hp = fitParagraph(p.help, [32, 30, 28], 400, w - 80, 3);
-    return fx(st.r(p.id), `<g transform="rotate(${on ? 0 : rot} ${cx} 560)">${card(px, 290, pw2, 470)}
-      <rect x="${px + 22}" y="312" width="${pw2 - 44}" height="340" fill="${['#DCEAFB', '#E0F2FE', '#FDF2E9'][i % 3]}"/>
-      <svg x="${px + 22}" y="312" width="${pw2 - 44}" height="340" overflow="hidden"><g transform="translate(${-(px + 22)} -312)">${pic}</g></svg>
-      ${TF(cx, 712, p.name, 50, { w: 800, anchor: 'middle', maxW: pw2 - 40 })}
-      ${R(cx - 60, 274, 120, 34, 4, '#FFFFFF', 'fill-opacity="0.6" transform="rotate(-4 ' + cx + ' 290)"')}</g>
-      <g transform="translate(${cx} 800) rotate(${on ? -2 : -4})">${R(-Math.min(w - 40, textWidth(role.text, role.size, 800) + 60) / 2, -26, Math.min(w - 40, textWidth(role.text, role.size, 800) + 60), 48, 6, 'none', `stroke="${on ? C.sky : C.green}" stroke-width="3"`)}${T(0, 8, role.text.toUpperCase(), role.size, { w: 800, fill: on ? C.sky : C.green, anchor: 'middle', ls: 2 })}</g>
-      ${hp.lines.map((l, k) => T(cx, 880 + k * Math.round(hp.size * 1.3), l, hp.size, { fill: C.soft, anchor: 'middle' })).join('')}`, { dy: 26 });
+    const x = 96 + i * (w + 28), cx = x + w / 2, on = st.focus === p.id, rot = on ? 0 : [-2.5, 1.5, -1.5][i % 3];
+    const pw = Math.min(w - 60, 384), px = cx - pw / 2, win = pw - 40, Y = 282;
+    const uri = p.id === 'lily' ? lilyPic(st.lilyFace || 'smile', st.asker?.look) : AVATAR[p.id] && st.sprites?.[AVATAR[p.id]];
+    const shown = st.r(p.id);
+    if (shown <= 0.001) return `<g transform="rotate(${rot} ${cx} 500)" opacity="0.55">${R(px, Y, pw, win + 100, 6, 'none', `stroke="#94A3B8" stroke-width="3" stroke-dasharray="10 10"`)}</g>`;
+    const name = fitLine(p.name, 50, 800, pw - 40, 0.78);
+    const role = String(p.role || '');
+    const hp = fitParagraph(p.help, [28, 26, 24], 400, Math.min(w - 80, 470), 3);
+    const pic = uri ? framedPhoto(uri, `castPh${i}`, px + 20, Y + 20, win, { mode: 'meet', target: 0.74, fill: ['#DCEAFB', '#E0F2FE', '#FDF2E9'][i % 3] })
+      : `<rect x="${px + 20}" y="${Y + 20}" width="${win}" height="${win}" fill="#DCEAFB"/>`;
+    return fx(shown, `<g transform="rotate(${rot} ${cx} 500)">${noteBox('card', px, Y, pw, win + 100)}<g filter="url(#shadow)">${R(px, Y, pw, win + 100, 6, '#FFFFFF', `stroke="${P.edge}" stroke-width="1.5"`)}</g>
+      ${pic}${T(cx, Y + win + 76, name.text, name.size, { w: 800, anchor: 'middle' })}
+      ${R(cx - 60, Y - 16, 120, 34, 4, '#FFFFFF', 'fill-opacity="0.6"')}
+      ${role ? stamp(cx, Y + win + 150, role, { size: 22, col: on ? C.sky : C.green, rot: 0, ls: 2 }) : ''}</g>
+      ${hp.lines.map((l, k) => T(cx, Y + win + 222 + k * Math.round(hp.size * 1.25), l, hp.size, { fill: C.soft, anchor: 'middle' })).join('')}`, { dy: 26 });
   }).join('');
   return frame(`${DESK(130, 880)}
   ${fx(st.r('title'), heading(d.title || 'Meet your classroom', { kind: 'YOUR CLASSROOM' }))}
@@ -426,7 +415,7 @@ export function itemIds(card) {
 /** What the layout can draw, per card type. Anything else in a script would be dropped silently, so it is reported instead. */
 const SHAPE = {
   hook: { keys: ['title1', 'title2', 'subtitle', 'learn', 'paper', 'chip'], max: { learn: 3 } },
-  define: { keys: ['term', 'full', 'meaning', 'example', 'why'], nested: { example: ['label', 'l1', 'l2'] } },
+  define: { keys: ['term', 'full', 'meaning', 'example', 'why', 'mistake', 'think'], nested: { example: ['label', 'l1', 'l2'], mistake: ['label', 'text'] } },
   steps: { keys: ['title', 'panels', 'details'], max: { panels: 4 }, min: { panels: 2 }, each: { panels: ['id', 'name', 'l1', 'l2', 'icon'] } },
   anatomy: { keys: ['heading', 'date', 'blocks', 'signers', 'parties'], max: { blocks: 4, signers: 2, parties: 2 }, min: { blocks: 2 }, each: { blocks: ['id', 'color', 'title', 'sub', 'chip', 'lines', 'no', 'text', 'redline'] } },
   timeline: { keys: ['title', 'subtitle', 'zones', 'markers', 'bracket', 'stats'], max: { markers: 5, stats: 3, zones: 4 } },

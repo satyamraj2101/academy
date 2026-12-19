@@ -1,6 +1,6 @@
 // The look of everything drawn on the studio's big screen: colours, text and shape helpers, icons, and the common frame (header, brand, progress).
 import { lockup } from '../video/brand.mjs';
-import { fitLine, textWidth } from './measure.mjs';
+import { fitLine, textWidth, noteText, layoutOn, noteBox, pauseLayout } from './measure.mjs';
 import { PROP_DEFS } from './props.mjs';
 
 // A white screen with dark ink: every text colour here reads on white at WCAG AA or better (accent blue 6.0:1, ink 15:1, secondary 7.5:1).
@@ -9,11 +9,11 @@ export const C = { sky: '#1460C8', glow: '#5BC8F5', ice: '#E8F2FF', blue: '#1246
 export const COLOR = { amber: C.amber, green: C.green, blue: C.blue, rose: C.rose, sky: C.sky };
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export const T = (x, y, s, size, { w = 400, fill = C.ink, anchor = 'start', op = 1, ls = 0 } = {}) =>
-  `<text x="${x}" y="${y}" font-family="Inter" font-size="${size}" font-weight="${w}" fill="${fill}" fill-opacity="${op}" text-anchor="${anchor}" letter-spacing="${ls}">${esc(s)}</text>`;
+export const T = (x, y, s, size, { w = 400, fill = C.ink, anchor = 'start', op = 1, ls = 0 } = {}) => (layoutOn() ? noteText(x, y, s, size, w, { anchor, ls }) : '') + (
+  `<text x="${x}" y="${y}" font-family="Inter" font-size="${size}" font-weight="${w}" fill="${fill}" fill-opacity="${op}" text-anchor="${anchor}" letter-spacing="${ls}">${esc(s)}</text>`);
 export const R = (x, y, w, h, rx, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" ${extra}/>`;
 // a panel: white, a soft drop shadow and a coloured hairline, so it stands off the light screen
-export const glass = (x, y, w, h, rx = 32, stroke = C.line, so = 1) => `<g filter="url(#soft)">${R(x, y, w, h, rx, 'url(#glass)', `stroke="${stroke === '#FFFFFF' ? C.line : stroke}" stroke-opacity="${stroke === '#FFFFFF' ? 1 : Math.min(1, so + 0.25)}" stroke-width="2"`)}</g>`;
+export const glass = (x, y, w, h, rx = 32, stroke = C.line, so = 1) => (noteBox('card', x, y, w, h) + `<g filter="url(#soft)">${R(x, y, w, h, rx, 'url(#glass)', `stroke="${stroke === '#FFFFFF' ? C.line : stroke}" stroke-opacity="${stroke === '#FFFFFF' ? 1 : Math.min(1, so + 0.25)}" stroke-width="2"`)}</g>`);
 
 // A group that fades and slides in. p is progress from 0 to 1.
 export const fx = (p, inner, { dy = 22, dx = 0 } = {}) => {
@@ -86,7 +86,8 @@ function progress(step, total) {
 }
 
 // The common frame of every card: backdrop, dot grid, unit chip, brand mark and the lesson's progress.
-export function frame(inner, { unit = '', step = 1, total = 8, pill = '', t = 0 } = {}) {
+export function frame(inner, meta = {}) { return pauseLayout(() => frameOf(inner, meta)); }
+function frameOf(inner, { unit = '', step = 1, total = 8, pill = '', t = 0 } = {}) {
   const uw = unit ? Math.round(textWidth(unit, 22, 600)) + 76 : 0;
   return `<defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1F5FC"/></linearGradient>

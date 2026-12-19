@@ -66,3 +66,30 @@ export function fitParagraph(text, sizes, weight, maxW, maxLines, family = 'Inte
   const s = sizes[sizes.length - 1], r = wrapPx(text, s, weight, maxW, maxLines, true, family);
   return { lines: r.lines.slice(0, maxLines + 2), size: s };
 }
+
+// The layout of a card, noted while it is drawn for checking (see layout.mjs): every text with its box, the panels things sit on, the arrows and
+// the photos. Drawing helpers call these; when no check is running they do nothing.
+let lay = null;
+export function collectLayout(fn) { const prev = lay; lay = { texts: [], boxes: [], arrows: [], photos: [], n: 0 }; try { const svg = String(fn() ?? ''); const L = lay;
+  // each noted thing left a marker in the drawing; its place there is its drawing order (what is drawn later lies on top), and one with no marker was not drawn
+  const order = (it) => ({ ...it, z: svg.indexOf(`<!--lz${it.z}-->`) });
+  return { ...L, texts: L.texts.map(order).filter(i => i.z >= 0), boxes: L.boxes.map(order).filter(i => i.z >= 0) }; } finally { lay = prev; } }
+export const layoutOn = () => !!lay;
+/** Draws without noting anything (the frame around every card is not part of its layout). */
+export function pauseLayout(fn) { const prev = lay; lay = null; try { return fn(); } finally { lay = prev; } }
+/** A text as drawn: x and y are the anchor and the baseline, as in SVG. */
+export function noteText(x, y, text, size, weight = 400, { anchor = 'start', ls = 0, family = 'Inter', italic = false } = {}) {
+  if (!lay) return '';
+  const s = String(text ?? '');
+  const w = s.trim() ? textWidth(s, size, weight, family, italic) + ls * Math.max(0, s.length - 1) : 0;
+  const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
+  const z = lay.n++;
+  lay.texts.push({ text: s, x: x0, y: y - size * 0.74, w, h: size * 0.96, size, z });
+  return `<!--lz${z}-->`;
+}
+/** A panel things sit on (a card, a note, a page, a stamp, a photo frame). kind names it in the report. */
+export function noteBox(kind, x, y, w, h, extra = {}) { if (!lay) return ''; const z = lay.n++; lay.boxes.push({ kind, x, y, w, h, ...extra, z }); return `<!--lz${z}-->`; }
+/** An arrow from (x0, y0) to (x1, y1). */
+export function noteArrow(x0, y0, x1, y1, extra = {}) { if (lay) lay.arrows.push({ x0, y0, x1, y1, ...extra }); }
+/** A photo in its frame: the frame's window and where the subject's box ended up, both in screen pixels. */
+export function notePhoto(win, subject, extra = {}) { if (lay) lay.photos.push({ win, subject, ...extra }); }

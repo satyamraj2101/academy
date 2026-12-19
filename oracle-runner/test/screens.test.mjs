@@ -28,7 +28,7 @@ test('steps: explained steps get a tick, the current one is lit, the ones still 
 });
 
 test('steps: arrows join the steps of a process, but a recap is a list of points without arrows', () => {
-  const arrow = /<path d="M[\d.]+ 268 Q /g;                                 // a hand-drawn ink arrow over each gap
+  const arrow = /<path d="M[\d.]+ 286 Q /g;                                 // a hand-drawn ink arrow over each gap
   assert.equal((renderCard(stepsCard(), st()).match(arrow) || []).length, 2, 'one arrow between each pair of steps');
   const recap = renderCard(stepsCard('What to remember'), st('p1'));
   assert.equal((recap.match(arrow) || []).length, 0);

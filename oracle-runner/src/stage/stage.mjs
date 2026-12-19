@@ -105,7 +105,8 @@ export class Stage {
 
     // lesson cards (this scene's, and the previous one fading out)
     const place = `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${m.toFixed(5)}) translate(${(this.q.x0 - 1.5).toFixed(1)} ${(this.q.y0 - 1.5).toFixed(1)}) scale(${((this.qw + 3) / W).toFixed(5)} ${((this.qh + 3) / H).toFixed(5)})`;
-    const cardLayer = (scene, op) => (scene && op > 0.003 ? `<g transform="${place}" opacity="${op.toFixed(3)}">${renderCard(scene.card || IDLE_CARD, this.cardState(scene, t))}</g>` : '');
+    // a card is cut to the screen: anything sliding in from beside it is seen only once it is on the screen
+    const cardLayer = (scene, op) => (scene && op > 0.003 ? `<g transform="${place}" opacity="${op.toFixed(3)}"><clipPath id="scrClip"><rect width="1920" height="1080"/></clipPath><g clip-path="url(#scrClip)">${renderCard(scene.card || IDLE_CARD, this.cardState(scene, t))}</g></g>` : '');
     // the screen as a big TV in the classroom: a dark bezel with a thin lit edge and a soft light on the wall behind it (only once the camera is close)
     const bz = VROOM ? 1 : ease(seg(u, 0.5, 1));
     const bezel = bz > 0.003 ? `<g transform="${place}" opacity="${bz.toFixed(3)}"><rect x="-70" y="-60" width="2060" height="1200" rx="80" fill="${VROOM ? '#0D1F4A' : '#5BC8F5'}" fill-opacity="${VROOM ? 0.16 : 0.18}" filter="url(#tvGlow)"/>
@@ -126,7 +127,7 @@ export class Stage {
     const inRoom = VROOM ? `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${(m / this.m1).toFixed(5)}) translate(${(-this.tx1).toFixed(2)} ${(-this.ty1).toFixed(2)})` : '';
     const bob = Math.sin(t * 2.2) * 6, amp = this.tl.amp ? this.tl.amp[Math.min(this.tl.amp.length - 1, Math.floor(t * tl.fps))] || 0 : 0;
     const poseMix = prev && prev.soomy.pose !== sc.soomy.pose ? ease(seg(t, sc.start, sc.start + 0.35)) : 1;
-    const spr = (key, op) => (op > 0.003 ? `<image href="${this.sprites[key]}" width="1600" height="1600" opacity="${op.toFixed(3)}"/>` : '');
+    const spr = (key, op) => (op > 0.003 ? `<image href="${this.sprites[key]}" width="1600" height="1600" opacity="${op.toFixed(3)}" filter="url(#solidA)"/>` : '');
     const sk = 0.364;
     const wave = this.wavePoints(t, amp);
     const soomy = present > 0.003 ? `<g transform="translate(${(-142 - (1 - present) * 120).toFixed(1)} ${(483 + bob).toFixed(1)}) scale(${sk.toFixed(5)})" opacity="${present.toFixed(3)}">
@@ -135,7 +136,7 @@ export class Stage {
     const ind = sc.indoo, showB = ind && t >= ind.t0 && t <= ind.t1;
     const bin = showB ? ease(seg(t, ind.t0, ind.t0 + 0.3)) * (1 - ease(seg(t, ind.t1 - 0.3, ind.t1))) : 0;
     const hop = showB ? -Math.abs(Math.sin(seg(t, ind.t0, ind.t0 + 0.5) * Math.PI)) * 26 : 0;
-    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><clipPath id="indooClip"><rect x="1600" y="700" width="400" height="${VROOM ? 362 : 400}"/></clipPath><image href="${this.sprites.indoo}" x="1688" y="783" width="250" height="333" clip-path="url(#indooClip)"/></g>` : '';
+    const indoo = present > 0.003 ? `<g transform="translate(0 ${(Math.sin(t * 2.6) * 4 + hop).toFixed(1)})" opacity="${present.toFixed(3)}"><image href="${this.sprites.indoo}" x="1688" y="739" width="250" height="333" filter="url(#solidA)"/></g>` : '';
     let bubble = '';
     if (bin > 0.003 && present > 0.9 && u > 0.9) {
       const words = ind.say.split(' '), lines = []; let cur = '';
@@ -152,7 +153,7 @@ export class Stage {
       const c = tl.captions.find(x => t >= x.start && t < x.end);
       if (c) { const tw = Math.min(1500, 60 + c.text.length * 15.5); cap = `<g><rect x="${(W - tw) / 2}" y="${H - 96}" width="${tw}" height="54" rx="10" fill="#0D1F4A" fill-opacity="0.9"/><text x="${W / 2}" y="${H - 59}" font-family="Inter" font-size="28" font-weight="600" fill="#FFFFFF" text-anchor="middle">${c.who === 'lily' ? 'Lily: ' : ''}${esc(c.text)}</text></g>`; }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="tvGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="40"/></filter><linearGradient id="tvSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><filter id="bsh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="tvGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="40"/></filter><filter id="solidA"><feComponentTransfer><feFuncA type="linear" slope="1.8" intercept="-0.8"/></feComponentTransfer></filter><linearGradient id="tvSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>
       ${bg}${bezel}${cards}${glassTop}<g transform="${inRoom}">${soomy}${indoo}</g>${bubble}${cap}${this.opening(t)}</svg>`;
   }
 

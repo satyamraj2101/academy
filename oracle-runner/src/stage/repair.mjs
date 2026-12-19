@@ -46,6 +46,8 @@ function fitCard(card) {
   if (card.type === 'hook') { d.learn = (d.learn || []).slice(0, 3).map(x => fit(x, 38)).filter(Boolean); }
   if (card.type === 'define') {
     d.term = fit(d.term, 16); d.full = d.full ? fit(d.full, 36) : d.full; d.meaning = fit(d.meaning, 130); d.why = d.why ? fit(d.why, 100) : d.why;
+    if (d.think) d.think = fit(d.think, 70);
+    if (d.mistake) d.mistake = d.mistake.text ? { label: /confused/i.test(String(d.mistake.label || '')) ? 'Not to be confused with' : 'A common mistake', text: fit(d.mistake.text, 80) } : undefined;
     if (d.example) { d.example.label = d.example.label ? fit(d.example.label, 24) : d.example.label; d.example.l1 = fit(d.example.l1, 46); d.example.l2 = d.example.l2 ? fit(d.example.l2, 46) : d.example.l2; }
   }
   if (card.type === 'cast') {

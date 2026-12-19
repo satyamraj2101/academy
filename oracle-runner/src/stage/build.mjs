@@ -10,6 +10,7 @@ import { validateScript } from './schema.mjs';
 import { recordVoice } from './voice.mjs';
 import { assemble } from './assemble.mjs';
 import { makeSceneImages } from './images.mjs';
+import { layoutReport, formatLayout } from './layout.mjs';
 
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? (args[i + 1]?.startsWith('--') || args[i + 1] === undefined ? true : args[i + 1]) : d; };
@@ -32,6 +33,15 @@ console.log(`voice ready (${voice.engine}) in ${((Date.now() - t0) / 1000).toFix
 
 const tl = assemble(script, voice, outDir);
 console.log(`timeline: ${tl.duration.toFixed(1)} s, ${tl.frames} frames`);
+
+// the layout check on the screens as they will be drawn (with their pictures): it reports, it does not stop the render.
+// The script check already rewrote any scene that broke a rule; what is left here is for the reviewer, in layout.json.
+try {
+  const { Stage } = await import('./stage.mjs');
+  const layout = layoutReport(tl.scenes, { extra: { sprites: new Stage(tl).sprites } });
+  writeFileSync(join(outDir, 'layout.json'), JSON.stringify(layout, null, 1));
+  console.log(layout.length ? `layout: ${layout.length} problem(s)\n - ${layout.map(formatLayout).join('\n - ')}` : 'layout: every screen passes');
+} catch (e) { console.log(`layout check skipped: ${e.message}`); }
 
 // draw the frames, side by side
 rmSync(join(outDir, 'frames'), { recursive: true, force: true });

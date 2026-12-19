@@ -19,7 +19,34 @@ const parts = (text, max = 80) => {
   return out;
 };
 
+// The name of each part of the lesson, as students see it on the board and in the player's chapter list: always a real title, never a scene id,
+// and never the same name twice. A scene without a title of its own is named from what it shows (a key term, Lily's question, a quick check).
+const GENERIC = new Set(['quiz', 'story', 'talk']);
+const looksLikeId = (t, sc) => !t || t === sc.id || /^s\d+[-_]/i.test(t) || /^[a-z0-9]+([-_][a-z0-9]+)+$/.test(t);
+const sentenceOf = (s) => String(s || '').split(/(?<=[.?])\s+/)[0].trim();
+export function partTitles(scenes) {
+  const parts = (scenes || []).map((sc, i) => {
+    const d = sc.card?.data || {}, type = sc.card?.type;
+    if (sc.title && !looksLikeId(sc.title, sc)) return { title: String(sc.title), topic: String(sc.title) };
+    if (type === 'hook') { const t = [d.title1, d.title2].filter(Boolean).join(' ') || 'Welcome'; return { title: t, topic: t }; }
+    if (type === 'define' && d.term) return { title: `Key term: ${d.term}`, topic: String(d.term) };
+    if (type === 'story') { const q = sentenceOf(d.line || sc.lily?.say); return { title: q ? `Lily asks: ${q}` : 'Lily asks a question', kind: 'story' }; }
+    if (type === 'quiz') return { title: 'Quick check', kind: 'quiz' };
+    if (type === 'anatomy') { const t = d.heading ? `Inside the ${d.heading}` : 'Inside the document'; return { title: t, topic: t }; }
+    if (d.title) return { title: String(d.title), topic: String(d.title) };
+    // Soomy talking to the student, with no card: a question to the student is their turn, anything else ties the ideas together
+    const asks = /\?/.test(String(sc.narration || '')) && /\byou(r)?\b/i.test(String(sc.narration || ''));
+    return { title: i === scenes.length - 1 ? 'Wrapping up' : asks ? 'Your turn' : 'Putting it together', kind: 'talk' };
+  });
+  const topicBefore = (i) => { for (let j = i - 1; j >= 0; j--) if (parts[j].topic) return parts[j].topic; return ''; };
+  const count = (t) => parts.filter(p => p.title === t).length;
+  const named = parts.map((p, i) => (count(p.title) > 1 && GENERIC.has(p.kind) && topicBefore(i) ? `${p.title}: ${topicBefore(i)}` : p.title));
+  // anything still repeated gets its place in the lesson
+  return named.map((t, i) => (named.filter(x => x === t).length > 1 ? `${t} (part ${named.slice(0, i + 1).filter(x => x === t).length})` : t));
+}
+
 export function buildTimeline(script, voice, { fps = 24 } = {}) {
+  const titles = partTitles(script.scenes);
   const opening = script.opening === false ? 0 : OPENING;   // the welcome screen before the classroom (see opening.mjs)
   let cursor = opening, cur = 0;                     // cur = camera state now (0 room, 1 teach)
   const cam = [];                              // pairs of keyframes: (start of a move, end of a move)
@@ -94,7 +121,7 @@ export function buildTimeline(script, voice, { fps = 24 } = {}) {
     va.forEach((s, j) => addCaption(s.text, ansStart[j], s.dur, 'soomy'));
     if (lilySay) addCaption(lily.text, lilySay.t0, lily.dur, 'lily');
     captions.sort((a, b) => a.start - b.start);
-    const title = sc.title || sc.card?.data?.title || [sc.card?.data?.title1, sc.card?.data?.title2].filter(Boolean).join(' ') || sc.id;
+    const title = titles[i];
     chapters.push({ id: sc.id, title, start: +start.toFixed(2), end: +end.toFixed(2), ...(sc.terms?.length ? { terms: sc.terms } : {}), ...(sc.hint ? { hint: sc.hint } : {}) });
     scenes.push({ id: sc.id, index: i, start, end, narrStart, voiceDur, camera: sc.camera, card: sc.card, mood: sc.mood, soomy: sc.soomy, lily: sc.lily, lilySay, reveals, focus, indoo, quiz });
     cursor = end;

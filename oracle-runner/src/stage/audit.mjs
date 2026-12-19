@@ -7,6 +7,7 @@
 // Problems are things to fix (the AI is asked to fix them); warnings are for the course team.
 import { splitSentences } from './text.mjs';
 import { itemIds, overflowsOfScene } from './cards.mjs';
+import { layoutOfScene, layoutAdvice } from './layout.mjs';
 import { spellProblems } from './spell.mjs';
 
 const STOP = new Set(('about above after again against also always another around because become before being below between both bring brings cannot could every first from give '
@@ -53,8 +54,8 @@ export const REPEATS_WELCOME = /welcome|spot\s?clm|academy/i;
 function bodyTexts(card) {
   const d = card?.data || {}, out = [];
   const add = (v) => { if (typeof v === 'string' && v.trim()) out.push(v); };
-  if (card?.type === 'define') { add(d.meaning); add(d.example?.l1); add(d.example?.l2); add(d.why); }
-  if (card?.type === 'steps') { for (const p of d.panels || []) { add(p.l1); add(p.l2); } for (const x of Object.values(d.details || {})) { add(x?.h1); add(x?.h2); add(x?.example?.l1); add(x?.example?.l2); add(x?.tip); } }
+  if (card?.type === 'define') { add(d.meaning); add(d.example?.l1); add(d.example?.l2); add(d.why); add(d.mistake?.text); add(d.think); }
+  if (card?.type === 'steps') { for (const p of d.panels || []) { add(p.l1); add(p.l2); } for (const x of Object.values(d.details || {})) { add(x?.h1); add(x?.h2); add(x?.example?.l1); add(x?.example?.l2); add(x?.tip); for (const m of Array.isArray(x?.map) ? x.map : []) { add(m?.life); add(m?.contract); } } }
   if (card?.type === 'anatomy') for (const b of d.blocks || []) { add(b.sub); add(b.text); }
   if (card?.type === 'timeline') { add(d.subtitle); add(d.bracket?.label); for (const x of d.stats || []) add(x.label); }
   if (card?.type === 'hook') add(d.subtitle);
@@ -106,6 +107,7 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     const before = new Set(longSentences(sc[i - 1].narration)), again = longSentences(s.narration).find(x => before.has(x));
     if (again) problems.push(`scene ${i + 1} (${s.id}): it repeats a sentence scene ${i} already said ("${again.slice(0, 60)}"); open this scene in new words`);
   });
+  const allIds = sc.flatMap(x => [x.id, ...(x.card ? itemIds(x.card) : [])]).filter(Boolean);
   sc.forEach((s, i) => {
     if (s.quiz || !s.card) return;
     const n = i + 1, where = `scene ${n} (${s.id})`, screen = screenText(s), narr = s.narration;
@@ -185,6 +187,8 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     if (!firstLesson && /\b(first lesson|end of (?:our|the) first|beginning of (?:our|the) course)\b/i.test(narr)) problems.push(`${where}: this is not the first lesson of the course, so do not call it that`);
     // text that does not fit its box
     for (const o of overflowsOfScene(s).slice(0, 3)) problems.push(`${where}: the text "${o.text}" is too wide for its place on the card (${o.width}px needed, ${o.maxW}px available); write a shorter one`);
+    // the screen as drawn (layout.mjs): a scene that breaks a layout rule is sent back on its own
+    for (const p of layoutOfScene(s, { ids: allIds }).slice(0, 3)) problems.push(`${where}: ${layoutAdvice(p)}`);
     void order;
 
     // 3b. Soomy explains the screen, he does not read it out: the card holds the short version, the voice adds the meaning, the example and the why

@@ -2,19 +2,19 @@
 // number, and highlighter marks and redlines the way people really mark a contract. The cards (cards.mjs) place pages with these helpers; they
 // carry no app chrome (no title bar, no rounded window, no skeleton bars), because a contract is a document, not a web page.
 import { esc, R, fx, C, COLOR } from './theme.mjs';
-import { fitLine, fitParagraph, textWidth, wrapPx, noteOverflow } from './measure.mjs';
+import { fitLine, fitParagraph, textWidth, wrapPx, noteOverflow, noteText, noteBox, layoutOn } from './measure.mjs';
 
 export const SERIF = 'Source Serif 4';
 export const P = { page: '#FFFFFF', edge: '#CBC7BA', ink: '#1C1C21', soft: '#55565E', faint: '#85868E', rule: '#B3AF9F', del: '#B4233A', ins: '#0B7A4D' };
 export const LETTER = 11 / 8.5;                                    // a page is taller than it is wide
 export const pageH = (w) => Math.round(w * LETTER);
 
-export const S = (x, y, s, size, { w = 400, fill = P.ink, anchor = 'start', op = 1, i = false, ls = 0 } = {}) =>
-  `<text x="${x}" y="${y}" font-family="${SERIF}" font-size="${size}" font-weight="${w}" font-style="${i ? 'italic' : 'normal'}" fill="${fill}" fill-opacity="${op}" text-anchor="${anchor}" letter-spacing="${ls}">${esc(s)}</text>`;
+export const S = (x, y, s, size, { w = 400, fill = P.ink, anchor = 'start', op = 1, i = false, ls = 0 } = {}) => (layoutOn() && op >= 0.5 ? noteText(x, y, s, size, w, { anchor, ls, family: SERIF, italic: i }) : '') + (
+  `<text x="${x}" y="${y}" font-family="${SERIF}" font-size="${size}" font-weight="${w}" font-style="${i ? 'italic' : 'normal'}" fill="${fill}" fill-opacity="${op}" text-anchor="${anchor}" letter-spacing="${ls}">${esc(s)}</text>`);
 const SF = (x, y, s, size, o = {}) => { const f = fitLine(s, size, o.w ?? 400, o.maxW, o.min ?? 0.7, SERIF); return S(x, y, f.text, f.size, o); };
 
 /** The sheet itself: white, a hairline edge, a soft shadow. */
-export const sheet = (x, y, w, h) => `<g filter="url(#shadow)">${R(x, y, w, h, 3, P.page, `stroke="${P.edge}" stroke-width="1.5"`)}</g>`;
+export const sheet = (x, y, w, h) => (noteBox('page', x, y, w, h) + `<g filter="url(#shadow)">${R(x, y, w, h, 3, P.page, `stroke="${P.edge}" stroke-width="1.5"`)}</g>`);
 
 // What a page looks like beyond the parts a lesson talks about: ordinary, generic contract wording, drawn faint. It carries no facts and no names.
 const BOILER = [
