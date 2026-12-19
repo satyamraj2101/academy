@@ -711,8 +711,8 @@ html.dark .academy-ui .nav-pill--on { background: rgb(255 255 255 / 0.08); }
 }
 .academy-ui .glass-navy::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
-  background-image: linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
+  /* ruled like a ledger page, the same lines as the desk behind it, fading out toward the title */
+  background-image: repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgb(255 255 255 / 0.06) 31px, rgb(255 255 255 / 0.06) 32px);
   -webkit-mask-image: linear-gradient(120deg, transparent 30%, #000 100%); mask-image: linear-gradient(120deg, transparent 30%, #000 100%);
 }
 html.dark .academy-ui .glass-navy { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.8); }
@@ -784,3 +784,11 @@ html:has(body.academy-ui) { scroll-behavior: smooth; }
 /* A clear focus ring on frosted panels and navy glass, where the default outline can get lost. */
 .academy-ui :is(.glass, .glass-strong, .glass-navy, .glass-bar) :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 4px rgb(56 189 248 / 0.25); }
 .academy-ui .glass-navy :focus-visible { outline-color: #7dd3fc; }
+
+/* ── Page polish: one radius, one elevation, one empty state ─────────────────────────────────────────────────────────────────────── */
+/* Older cards written as rounded-xl or rounded-2xl take the card radius (16px) so no page mixes 12 and 16. */
+.academy-ui main :is(.rounded-xl, .rounded-2xl):is(.bg-white, .bg-surface):not(.no-glass) { border-radius: var(--radius-card); }
+/* The navy band that opens catalogue, certification and help pages ends on a sky hairline, like the edge of a binder tab. */
+.academy-ui .page-band { border-bottom: 1px solid rgb(125 211 252 / 0.3); }
+/* Nothing here yet: a blank form's dashed edge, not a card with nothing in it. */
+.academy-ui .empty-state { border: 1px dashed var(--line-strong); border-radius: var(--radius-card); background-color: color-mix(in srgb, var(--surface) 55%, transparent); }

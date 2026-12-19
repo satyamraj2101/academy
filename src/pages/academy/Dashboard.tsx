@@ -235,7 +235,7 @@ export function DashboardComponent() {
                       ))}
                     </div>
                   ) : (
-                    <div className={`${card} px-6 py-14 text-center`}>
+                    <div className="empty-state px-6 py-14 text-center">
                       <p className="font-medium text-slate-900 dark:text-white">No courses yet</p>
                       <p className="mt-1 text-sm text-slate-500">Courses you enroll in appear here with your progress.</p>
                       <Link to="/courses" className={`${secondaryBtn} mt-5`}>Browse courses</Link>
@@ -283,7 +283,7 @@ export function DashboardComponent() {
                       })}
                     </ul>
                   ) : (
-                    <div className={`${card} px-6 py-14 text-center`}>
+                    <div className="empty-state px-6 py-14 text-center">
                       <p className="font-medium text-slate-900 dark:text-white">No certificates yet</p>
                       <p className="mt-1 text-sm text-slate-500">Finish every lesson of a course that offers a certificate and it appears here.</p>
                       <button onClick={() => navigate('/certifications')} className={`${secondaryBtn} mt-5`}>About certificates</button>
