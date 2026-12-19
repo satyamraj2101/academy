@@ -148,15 +148,20 @@ export function auditScript(script, { firstLesson = false, sourceText, scenesOnl
     }
     // Soomy counts "first ... fourth": the card has to show that many items (never four narrated and two drawn)
     const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
-    const maxOrd = Math.max(0, ...ORD.map((o, i) => (new RegExp('(^|[.!?]\\s+)' + o + '\\b', 'i').test(narr) || new RegExp('\\b' + o + '\\s+(block|step|panel|marker|item|part|stage|point|pillar|element|role|idea)s?\\b', 'i').test(narr)) ? i + 1 : 0));   // "First, ..." and "The third block is ..."
+    const said = ORD.map((o, i) => (new RegExp('(^|[.!?]\\s+)' + o + '\\b', 'i').test(narr) || new RegExp('\\b' + o + '\\s+(block|step|panel|marker|item|part|stage|point|pillar|element|role|idea)s?\\b', 'i').test(narr)) ? i + 1 : 0).filter(Boolean);   // "First, ..." and "The third block is ..."
+    const maxOrd = Math.max(0, ...said), minOrd = said.length ? Math.min(...said) : 0;
+    // a scene that carries on a longer list ("Fourth ... Fifth ... Sixth" over three panels) counts from where it starts
+    const counted = minOrd > 1 ? maxOrd - minOrd + 1 : maxOrd;
     const dd = s.card.data || {};
     const shown = { steps: dd.panels?.length, anatomy: dd.blocks?.length, timeline: dd.markers?.length, story: dd.paper?.rows?.length, hook: dd.learn?.length }[s.card.type];
-    if (maxOrd >= 2 && shown != null && shown < maxOrd) problems.push(`${where}: Soomy counts up to "${ORD[maxOrd - 1]}" but the card shows only ${shown} item${shown === 1 ? '' : 's'}; show every item he names (or count fewer)`);
+    if (maxOrd >= 2 && shown != null && shown < counted) problems.push(`${where}: Soomy counts up to "${ORD[maxOrd - 1]}" but the card shows only ${shown} item${shown === 1 ? '' : 's'}; show every item he names (or count fewer)`);
     // nothing on screen that he never names: the rows of a story card too
     if (s.card.type === 'story') for (const r of (dd.paper?.rows || [])) {
       const w4 = words(String(r.text || ''), 4);
       if (w4.length && !w4.some(x => narrLower.includes(stem(x)))) problems.push(`${where}: the card row "${r.text}" is on screen but Soomy never talks about it; name it in the narration`);
     }
+    // pointing is never a stand-in for teaching: "the note in the margin explains why it matters." says nothing
+    if (/\b(explains?|says|shows|tells you)\s+why\s+(it|this)\s+matters\s*[.!?]/i.test(narr) || /\b(note|example)\b[^.!?]{0,40}\b(shows|explains?|says)\s+(it|this)\s*[.!?]/i.test(narr)) problems.push(`${where}: Soomy points at a part of the card ("explains why it matters") without saying what it says; say the reason or the example in his own words in that sentence`);
     // the video never judges an answer (the player does that from data)
     if (/\b(is correct|that is right|that's right|the right answer|correct answer|the answer is)\b/i.test(narr)) problems.push(`${where}: the narration judges or gives an answer ("is correct", "the answer is"); the player does that, so teach the idea instead`);
     // the lesson's own facts only: no invented numbers or company names (the show's template examples are allowed)
