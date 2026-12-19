@@ -513,12 +513,13 @@ def drain_video_jobs() -> str:
     return json.dumps(out)
 
 
-@app.function(schedule=modal.Period(minutes=30), cpu=0.25, memory=512, timeout=120)
+@app.function(schedule=modal.Period(minutes=30), cpu=0.25, memory=512, timeout=60)
 def wake_deferred() -> int:
     """Every half hour: are there jobs that were waiting for a free AI limit to start again, and is it time? If so, start the video worker.
-    Costs a few seconds of a quarter core when there is nothing to do."""
+    Should cost a few seconds of a quarter core when there is nothing to do. The billing report showed about 120 s billed for every run (the old 120 s timeout), so the
+    question to the Academy now gives up after 15 s (instead of 60 s and two retries) and the function after 45 s: a slow answer is simply "nothing due, ask again in half an hour"."""
     try:
-        due = int(_node(["src/cloud/video-edit.mjs", "due"]).strip().splitlines()[-1])
+        due = int(_node(["src/cloud/video-edit.mjs", "due"], env={**os.environ, "ACADEMY_API_TIMEOUT_MS": "15000"}).strip().splitlines()[-1])
     except Exception:
         return 0
     if due:

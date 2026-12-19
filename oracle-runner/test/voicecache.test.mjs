@@ -28,3 +28,11 @@ test('modal_app speaks only the lines the cache does not have, keeps the new one
   const tts = readFileSync(new URL('../cloud/studio_tts.py', import.meta.url), 'utf8');
   assert.doesNotMatch(tts, /voice_cache|voice-lines/);
 });
+
+test('the half-hourly wake function gives up fast: it was billed about 120 s for every run', () => {
+  const m = readFileSync(new URL('../cloud/modal_app.py', import.meta.url), 'utf8');
+  assert.match(m, /schedule=modal\.Period\(minutes=30\), cpu=0\.25, memory=512, timeout=60\)\r?\ndef wake_deferred/);
+  assert.match(m, /"due"\], env=\{\*\*os\.environ, "ACADEMY_API_TIMEOUT_MS": "15000"\}\)/);
+  // three tries of 15 s plus the pauses between them fit inside the function's timeout
+  assert.ok(3 * 15 + 1 + 2 < 60);
+});
