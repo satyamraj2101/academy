@@ -372,7 +372,7 @@ function AppLayout() {
       </Dialog>
 
       {!isBareLayout && (
-        <footer className="z-10 mt-10 w-full border-t border-slate-200 bg-slate-50 pb-24 pt-12 dark:border-slate-800 dark:bg-slate-950 md:pb-10">
+        <footer className={`z-10 mt-10 w-full border-t border-slate-200 bg-slate-50 pb-24 pt-12 dark:border-slate-800 dark:bg-slate-950 md:pb-10 ${isAdminRoute ? '' : 'site-footer dark'}`}>
           <div className="page-frame">
             <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
               <div className="max-w-xs">

@@ -767,18 +767,17 @@ html:has(body.academy-ui) { scroll-behavior: smooth; }
 /* ── White theme (light mode) ──────────────────────────────────────────────────────────────────────────────────────────────────────
    A clean white page: the fullness comes from structure, not tint. A pale SpotCLM band with the contract-motif texture sits under
    the header and fades into white; panels are solid white with a hairline edge and a soft shadow; the header is solid white with a
-   hairline rule; the footer is a grounded pale band. Dark mode keeps the navy backdrop above. */
+   hairline rule; the footer is a deep navy band. Dark mode keeps the navy backdrop above. */
 html:not(.dark) body.academy-ui { background-color: #fff; background-image: none; }
 html:not(.dark) body.academy-ui::before {
-  position: absolute; inset: 0 0 auto 0; height: 26rem;
-  background-color: transparent;
-  background-image: url("/textures/spotclm-ring-light.svg"), url("/textures/spotclm-pattern-light.svg"),
-    linear-gradient(180deg, #edf3fb 0%, #f4f8fd 55%, #fff 100%);
-  background-repeat: no-repeat, repeat, no-repeat;
-  background-size: 560px 560px, 360px 360px, 100% 100%;
-  background-position: calc(100% + 180px) -220px, 0 0, 0 0;
-  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 55%, transparent 100%);
+  position: absolute; inset: 0 0 auto 0; height: 15.5rem;
+  background-color: #edf3fb;
+  background-image: url("/textures/spotclm-ring-light.svg"), url("/textures/spotclm-pattern-light.svg");
+  background-repeat: no-repeat, repeat;
+  background-size: 520px 520px, 360px 360px;
+  background-position: calc(100% + 160px) -240px, 0 0;
+  border-bottom: 1px solid #dfe8f4;
+  -webkit-mask-image: none; mask-image: none;
 }
 html:not(.dark) body.academy-ui::after { display: none; }
 html:not(.dark) .academy-ui {
@@ -792,4 +791,10 @@ html:not(.dark) .academy-ui {
 }
 html:not(.dark) .academy-ui .glass-bar { background-color: #fff; box-shadow: 0 1px 0 #e6eaf0; border-color: transparent; }
 html:not(.dark) .academy-ui .glass-chip { background-color: #fff; border-color: #e3e8f0; }
-html:not(.dark) .academy-ui > footer, html:not(.dark) .academy-ui footer.site-footer { background-color: #f6f8fb; border-top: 1px solid #e6eaf0; }
+/* A deep navy footer grounds every page, the way a printed agreement ends on its signature block. */
+.academy-ui footer.site-footer { background-color: #0a255c !important; border-top-color: #0a255c !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.academy-ui footer.site-footer :is(p, a) { color: rgb(255 255 255 / 0.72); }
+.academy-ui footer.site-footer a:hover { color: #fff; }
+/* Bolder page and section headings: clear hierarchy on a white page. */
+html:not(.dark) .academy-ui main h1:not(.reader-prose *) { font-weight: 700; }
+html:not(.dark) .academy-ui main h2:not(.reader-prose *) { font-weight: 650; }
