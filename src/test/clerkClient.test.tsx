@@ -197,14 +197,16 @@ describe('the sign-in dialog with Clerk on', () => {
     expect(sessionStorage.getItem('spotclm_ref')).toBe('SPOT-MEER');
   });
 
-  it('switches between sign in and sign up inside the dialog', async () => {
+  it('uses one combined Clerk form for sign up too, so an existing account never leaves the dialog', async () => {
     const clerk = fakeClerk({ user: null, session: null });
     await open(clerk, 'signup');
     expect(screen.getByRole('heading', { name: 'Create your free account' })).toBeTruthy();
-    expect(clerk.mountSignUp).toHaveBeenCalledTimes(1);
-    await act(async () => { screen.getByRole('button', { name: 'Sign in' }).click(); });
-    expect(clerk.unmountSignUp).toHaveBeenCalledTimes(1);
+    expect(clerk.mountSignUp).not.toHaveBeenCalled();
     expect(clerk.mountSignIn).toHaveBeenCalledTimes(1);
+    expect((clerk.mountSignIn as any).mock.calls[0][1].withSignUp).toBe(true);
+    await act(async () => { screen.getByRole('button', { name: 'Sign in' }).click(); });
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+    expect(clerk.unmountSignIn).toHaveBeenCalledTimes(1);
+    expect(clerk.mountSignIn).toHaveBeenCalledTimes(2);
   });
 });

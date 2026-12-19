@@ -137,6 +137,7 @@ export function clerkFormProps(redirect?: string) {
   const to = new URL(redirect || '/dashboard', window.location.origin).toString();
   return {
     routing: 'hash',
+    withSignUp: true,
     oauthFlow: 'popup',
     forceRedirectUrl: to,
     signInForceRedirectUrl: to,
