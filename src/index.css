@@ -612,8 +612,8 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
    navy (dark) with an 18px blur, a 1px bright edge and a hairline inner highlight, so cards lift off the page without heavy shadows.
    Everything is scoped to .academy-ui, so the admin app is unchanged. Without backdrop-filter support panels fall back to solid. */
 .academy-ui {
-  --glass-bg: rgb(255 255 255 / 0.66);
-  --glass-bg-strong: rgb(255 255 255 / 0.82);
+  --glass-bg: rgb(255 255 255 / 0.8);
+  --glass-bg-strong: rgb(255 255 255 / 0.9);
   --glass-edge: rgb(255 255 255 / 0.85);
   --glass-line: rgb(10 37 92 / 0.09);
   --glass-blur: saturate(170%) blur(18px);
@@ -621,8 +621,8 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
   --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 2px 4px rgb(10 37 92 / 0.05), 0 18px 40px -14px rgb(10 37 92 / 0.24);
 }
 .dark .academy-ui, .dark.academy-ui {
-  --glass-bg: rgb(17 31 62 / 0.55);
-  --glass-bg-strong: rgb(17 31 62 / 0.78);
+  --glass-bg: rgb(17 31 62 / 0.72);
+  --glass-bg-strong: rgb(17 31 62 / 0.86);
   --glass-edge: rgb(255 255 255 / 0.09);
   --glass-line: rgb(255 255 255 / 0.08);
   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.55);
@@ -652,10 +652,24 @@ body.academy-ui::before {
   mask-image: radial-gradient(ellipse 70% 100% at 50% 0%, #000 30%, transparent 75%);
 }
 html.dark body.academy-ui::before { background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px); }
+/* The SpotCLM texture: a quiet repeat of contract motifs (a page with a signature, the five-stop lifecycle line, a seal, clause
+   brackets, a workflow, a pen) over the whole page, plus two large lifecycle rings in the corners, so the space around the content
+   never reads as empty. Faint enough (7%) that text and panels stay the focus; glass panels blur it away behind themselves. */
+body.academy-ui::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: url("/textures/spotclm-ring-light.svg"), url("/textures/spotclm-ring-light.svg"), url("/textures/spotclm-pattern-light.svg");
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-size: 640px 640px, 520px 520px, 360px 360px;
+  background-position: calc(100% + 220px) calc(100% + 200px), -260px 18%, 0 0;
+  -webkit-mask-image: radial-gradient(ellipse 120% 90% at 50% 40%, rgb(0 0 0 / 0.55) 30%, #000 75%);
+  mask-image: radial-gradient(ellipse 120% 90% at 50% 40%, rgb(0 0 0 / 0.55) 30%, #000 75%);
+}
+html.dark body.academy-ui::after { background-image: url("/textures/spotclm-ring-dark.svg"), url("/textures/spotclm-ring-dark.svg"), url("/textures/spotclm-pattern-dark.svg"); }
+@media print { body.academy-ui::after, body.academy-ui::before { display: none; } }
 /* Pages that painted their own flat background let the backdrop through. */
 .academy-ui main :is(.bg-bg, .min-h-screen.bg-slate-50) { background-color: transparent; }
 
-/* Panels */
+/* Panels: frosted but mostly solid (80%), so the texture behind never competes with the text on them. */
 .academy-ui .glass,
 .academy-ui main :is(.rounded-card, .rounded-feature, .rounded-2xl, .rounded-xl):is(.bg-white, .bg-surface):not(.no-glass) {
   background-color: var(--glass-bg);

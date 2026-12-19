@@ -772,7 +772,7 @@ export function CoursePlayerComponent() {
         ) : (
           <>
             {/* Lesson Area */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 scroll-smooth lesson-scroll">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto scroll-smooth lesson-scroll">
           {lesson.content_type === 'video' && videoSrc && (
             <div id="lesson-watch" data-section="video" className="scroll-mt-16 mx-auto w-full bg-slate-900 aspect-video relative flex items-center justify-center xl:mt-6 xl:rounded-card xl:overflow-hidden" style={{ maxWidth: 'min(90rem, max(36rem, calc((100dvh - 11rem) * 16 / 9)))' }}>
               {lesson.video_url.includes('youtube.com') || lesson.video_url.includes('youtu.be') || lesson.video_url.includes('cloudflarestream.com') ? (
