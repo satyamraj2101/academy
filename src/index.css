@@ -629,20 +629,24 @@ body.cookie-banner-open footer { padding-bottom: 15rem; }
   --glass-shadow-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 44px -14px rgb(0 0 0 / 0.7);
 }
 
-/* The backdrop: two soft lights and a faint grid at the top of the page, fixed so panels always have something to frost. */
+/* The backdrop: a SpotCLM-blue tint with four brand lights (sky top-left, royal top-right, cyan bottom-right, navy bottom-left),
+   fixed so panels always have something to frost and no part of the page reads as empty white. */
 body.academy-ui {
-  background-color: var(--bg);
+  background-color: #e7eef9;
   background-image:
-    radial-gradient(60rem 36rem at 8% -6%, rgb(56 189 248 / 0.20), transparent 60%),
-    radial-gradient(52rem 32rem at 100% 4%, rgb(10 37 92 / 0.12), transparent 62%),
-    radial-gradient(48rem 40rem at 70% 110%, rgb(0 180 250 / 0.10), transparent 60%);
+    radial-gradient(46rem 30rem at 0% 0%, rgb(56 189 248 / 0.42), transparent 62%),
+    radial-gradient(44rem 34rem at 100% 10%, rgb(37 99 235 / 0.30), transparent 60%),
+    radial-gradient(50rem 36rem at 80% 100%, rgb(0 180 250 / 0.30), transparent 62%),
+    radial-gradient(40rem 30rem at 10% 95%, rgb(10 37 92 / 0.22), transparent 60%);
   background-attachment: fixed;
 }
 .dark body.academy-ui, html.dark body.academy-ui {
+  background-color: #071430;
   background-image:
-    radial-gradient(60rem 36rem at 8% -6%, rgb(56 189 248 / 0.14), transparent 60%),
-    radial-gradient(52rem 32rem at 100% 4%, rgb(37 99 235 / 0.16), transparent 62%),
-    radial-gradient(48rem 40rem at 70% 110%, rgb(0 180 250 / 0.08), transparent 60%);
+    radial-gradient(46rem 30rem at 0% 0%, rgb(56 189 248 / 0.22), transparent 62%),
+    radial-gradient(44rem 34rem at 100% 10%, rgb(37 99 235 / 0.26), transparent 60%),
+    radial-gradient(50rem 36rem at 80% 100%, rgb(0 180 250 / 0.16), transparent 62%),
+    radial-gradient(40rem 30rem at 10% 95%, rgb(10 37 92 / 0.55), transparent 60%);
 }
 body.academy-ui::before {
   content: ""; position: fixed; inset: 0 0 auto 0; height: 34rem; pointer-events: none; z-index: 0;
@@ -661,8 +665,6 @@ body.academy-ui::after {
   background-repeat: no-repeat, no-repeat, repeat;
   background-size: 640px 640px, 520px 520px, 360px 360px;
   background-position: calc(100% + 220px) calc(100% + 200px), -260px 18%, 0 0;
-  -webkit-mask-image: radial-gradient(ellipse 120% 90% at 50% 40%, rgb(0 0 0 / 0.55) 30%, #000 75%);
-  mask-image: radial-gradient(ellipse 120% 90% at 50% 40%, rgb(0 0 0 / 0.55) 30%, #000 75%);
 }
 html.dark body.academy-ui::after { background-image: url("/textures/spotclm-ring-dark.svg"), url("/textures/spotclm-ring-dark.svg"), url("/textures/spotclm-pattern-dark.svg"); }
 @media print { body.academy-ui::after, body.academy-ui::before { display: none; } }

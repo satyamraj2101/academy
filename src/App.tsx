@@ -145,7 +145,9 @@ function AppLayout() {
   };
 
   const getThemeClasses = () => {
-    return themeMode === 'dark' ? 'bg-surface-950 text-slate-100 dark' : 'bg-slate-50 text-slate-900';
+    // The student view paints its backdrop on <body> (see index.css), so its root stays transparent; admin keeps the flat fill.
+    const bg = isAdminRoute ? (themeMode === 'dark' ? 'bg-surface-950' : 'bg-slate-50') : 'bg-transparent';
+    return themeMode === 'dark' ? `${bg} text-slate-100 dark` : `${bg} text-slate-900`;
   };
 
   // Skip header/footer on routes that render their own full-page chrome (see BARE_LAYOUT_ROUTES above)
