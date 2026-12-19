@@ -138,7 +138,7 @@ WHERE THIS LESSON SITS: ${threadText(position) || 'one lesson of the course.'}
 
 THIS SCENE: kind "${kind}". Topic: ${spec.topic}${mine.length ? `\nIT HELPS THE STUDENT TO: ${mine.join(' / ')}` : ''}
 Facts to use from the lesson text: ${spec.facts || '(see the lesson text)'}
-mood: ${spec.mood || 'warm'}.${prevText ? `\nThe scene before it ends with: "${prevText}" (connect to it naturally; do not repeat it).` : ''}
+mood: ${spec.mood || 'warm'}.${prevText ? `\nThe scene before this one taught: ${prevText}. Connect to it naturally in your own words. Never say "the previous scene" or "the scene before", and never repeat this line.` : ''}
 SCENE RULES: ${kindRules}
 NARRATION: ${scaleWords(WORDS[kind], scale)} words, spoken slowly and clearly. Never shorter.
 CARD: ${spec_}
@@ -179,11 +179,19 @@ async function shorten(cuts, env) {
 }
 
 /** The scene object for a model's raw reply, with small slips in plain fields put right (an unknown mood or pose becomes a safe one). */
+// A model sometimes speaks the writing notes it was given ("The previous scene was about: ..."). Those sentences are never meant to be heard.
+const STAGE_TALK = /\b(the )?(previous|last|earlier) scene (was about|ends with|ended with|covered|taught)\b|\bthe scene before (this one|it)\b/i;
+export function dropStageTalk(text) {
+  const t = String(text || '');
+  if (!STAGE_TALK.test(t)) return t;
+  return t.split(/(?<=[.!?])\s+/).filter(x => !STAGE_TALK.test(x)).join(' ').trim();
+}
+
 export function buildScene(raw, spec, n) {
   const id = `s${n}`;
   const sc = spec.kind === 'quiz'
     ? { id, mood: 'curious', soomy: { pose: 'rest' }, quiz: raw.quiz, terms: raw.terms || [], hint: raw.hint || '' }
-    : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: strip(raw.narration || ''), image: PICTURE_KINDS.includes(spec.kind) && raw.image?.prompt ? { prompt: String(raw.image.prompt).slice(0, 240), alt: String(raw.image.alt || '').slice(0, 90) } : null, card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
+    : { id, focus: spec.kind === 'bridge' ? 'soomy' : 'screen', mood: raw.mood || spec.mood || 'warm', soomy: raw.soomy || { pose: 'rest' }, narration: dropStageTalk(strip(raw.narration || '')), image: PICTURE_KINDS.includes(spec.kind) && raw.image?.prompt ? { prompt: String(raw.image.prompt).slice(0, 240), alt: String(raw.image.alt || '').slice(0, 90) } : null, card: spec.kind === 'bridge' ? null : raw.card, cues: raw.cues || [], indoo: raw.indoo || null, lily: spec.kind === 'story' ? (raw.lily || null) : null, terms: raw.terms || [], hint: raw.hint || '' };
   // a story scene whose question is on the card but not in lily: Lily asks exactly what the card says, just before the second half of the narration
   if (spec.kind === 'story' && sc.card?.data?.line && !sc.lily?.say) {
     const sents = sc.narration.split(/(?<=[.!?])\s+/);
@@ -317,13 +325,13 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
     onProgress?.(`Rewriting ${todo.length} scene${todo.length === 1 ? '' : 's'} the creator commented on`);
     await pool(todo, 3, async ([k, note]) => {
       const prevText = k > 0 && plan.scenes[k - 1].kind !== 'quiz' ? plan.scenes[k - 1].topic : '';
-      const fresh = await writeScene(plan.scenes[k], k + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx, note);
+      const fresh = await writeScene(plan.scenes[k], k + 1, total, plan, prevText, ctx, note);
       if (fresh) scenes[k] = fresh;
     });
   } else {
       scenes = await pool(plan.scenes, 4, async (spec, i) => {
       const prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
-      return writeScene(spec, i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx);
+      return writeScene(spec, i + 1, total, plan, prevText, ctx);
     });
   }
   if (scenes.some(s => !s)) throw new Error('A scene could not be written.');
@@ -364,7 +372,7 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
     onProgress?.(`Rewriting ${byScene.size} scene${byScene.size > 1 ? 's' : ''} that did not pass (round ${round})`);
     await pool([...byScene.keys()], 3, async (i) => {
       const prevText = i > 0 && plan.scenes[i - 1].kind !== 'quiz' ? plan.scenes[i - 1].topic : '';
-      const fresh = await writeScene(plan.scenes[i], i + 1, total, plan, prevText ? `the previous scene was about: ${prevText}` : '', ctx, byScene.get(i).map(x => `- ${x}`).join('\n'));
+      const fresh = await writeScene(plan.scenes[i], i + 1, total, plan, prevText, ctx, byScene.get(i).map(x => `- ${x}`).join('\n'));
       if (fresh) scenes[i] = fresh;
     });
     r = build();
@@ -409,7 +417,7 @@ async function writeChunkedScriptInner({ course, module, lesson, position }, { i
       const frozen = new Set(resume ? scenes.map((_, i) => i).filter(i => !resume.rewrite.has(i)) : []);
       const out = await reviewAndFix({
         plan, scenes, frozen, collect, planOk: (pl) => planProblems(pl, planOpts), onProgress,
-        rewrite: async (i, instruction, pl, sc) => writeScene(pl.scenes[i], i + 1, pl.scenes.length, pl, i > 0 && pl.scenes[i - 1].kind !== 'quiz' ? `the previous scene was about: ${pl.scenes[i - 1].topic}` : '', ctx, instruction),
+        rewrite: async (i, instruction, pl, sc) => writeScene(pl.scenes[i], i + 1, pl.scenes.length, pl, i > 0 && pl.scenes[i - 1].kind !== 'quiz' ? pl.scenes[i - 1].topic : '', ctx, instruction),
         rebuild: (pl, sc) => build(sc, pl),
       });
       void kinds0;
