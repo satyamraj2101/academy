@@ -186,8 +186,8 @@ describe('Retry now', () => {
     h.sql.exec("INSERT INTO academy_video_drafts (id, course_id, lesson_id, version, status, script, created_at) VALUES ('dr1', 'c1', 'l1', 1, 'failed', NULL, 'x')");
     const ids = [1, 2, 3].map(i => job({ id: `r${i}`, type: 'lesson_video_render', payload: { courseId: 'c1', lessonId: `l${i}`, draftId: i === 1 ? 'dr1' : `dx${i}` } }));
     const pre = await act(person, { action: 'retry', ids, preview: true });
-    expect(pre.renders).toEqual({ count: 3, usd: 1.86, each: 0.62 });
-    expect(pre.warnings[0].text).toBe('This makes 3 video renders on Modal: 3 × about $0.62 = about $1.86 of credit.');
+    expect(pre.renders).toEqual({ count: 3, usd: 2.82, each: 0.94 });
+    expect(pre.warnings[0].text).toBe('This makes 3 video renders on Modal: 3 × about $0.94 = about $2.82 of credit.');
     expect((await act(person, { action: 'retry', ids })).status).toBe(409);
     expect((await act(person, { action: 'retry', ids, ackRenders: 2 })).status).toBe(409);
     expect(ids.every(i => row(i).status === 'failed')).toBe(true);

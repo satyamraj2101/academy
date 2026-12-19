@@ -86,3 +86,32 @@ For the 94-line render above, fresh (no line in the cache), $0.53 for the voice 
 So a first render saves about **$0.30 to $0.38 of the voice bill (57% to 72%)**, and a re-render or a retry saves almost all of it. The video step still costs about $0.12 to $0.32 a render, so a whole render goes from about $0.85 to **about $0.35 to $0.55** when fresh and **about $0.15 to $0.35** when only the frames are drawn again. The numbers for the video step are untouched by this work.
 
 The expected saving can be checked with two renders (commands in the pull request) against the numbers here.
+
+## 6. Items looked at and left alone (and why)
+
+| Item | Decision |
+|---|---|
+| Model weights in the image / memory or GPU snapshot | Not done. The load is 10 to 17 s per container (about $0.003 each); with 3 to 4 containers a render it is under $0.015 a render. A GPU snapshot is an alpha Modal feature that cannot be tried without running. Revisit only if lessons grow past ~150 lines. |
+| `min_containers` / `max_containers` | Voice: none set, nothing kept warm (good). Frames `max_containers=64` with 128 pieces, `render_item` 16, coordinator 2: unchanged. |
+| Frame workers 1 core / 6 GiB | Not changed: **memory is half of the frame bill** ($2.32 of $5.35 in the week) but the real peak per piece is not in the billing report. Read it from the Modal dashboard (function `render_stage_frames`, memory graph) on the next render; if the peak is under 2.5 GiB, `memory=3072` saves about $0.07 to $0.15 a render (estimate). Left for the owner because a too-small value fails renders. |
+| Other-language voice re-voicing the same text | Idle window and GPU order changed. A cache for it is not built (rare path, one GPU, about $0.10 a lesson); the same `voice_cache` code can take it by adding the language and the pinned model `chatterbox-tts==0.1.7` to the key. |
+| Speech check (Cloudflare Whisper) on the GPU | Unchanged: it runs on the GPU container's time (8 threads), so each line waits on it. A cheaper layout would call it from the coordinator, but that changes how the line is checked. |
+
+## 7. Verify with two renders (no render was made for this page)
+
+Both renders are of the same approved lesson script, one after the other, on workspace `satyamraj620` after the Modal apps are redeployed from this branch (`academy-video` and `academy-studio-tts`; the site change for the stale video id is deployed with the site).
+
+1. **Render A (fresh, empty cache).** Queue one `lesson_video_render` for a lesson that was never voiced on this code. Expect in the job result: `voice_lines: {cached: 0, spoken: N, stored: N}`, `voice_gpus` 3 or 4, `voice_batches` listing T4 (or L4) GPUs, each with `load_s` 10 to 17 s and `lines` about 19 to 24.
+2. **Render B (same script).** Queue the same job again (a retry of the same approved draft). Expect `voice_lines: {cached: N, spoken: 0}`, `voice_gpus: 0`, `voice_batches: []`, and the voice step ("Speaking the lines") taking a few seconds.
+3. **Read the billing report** the day after (or the same evening for whole hours):
+
+   ```
+   modal billing report --start <day> --end <next day> --resolution h --show-resources --json
+   ```
+
+   Sum `academy-studio-tts` by hour: render A's hour should be about **$0.15 to $0.25** (it was $0.50 to $0.70), render B's hour about **$0.00**. `academy-video` for render B should be the frames only (about $0.12 to $0.32 by length). Do not run other renders in the same hours, or the report cannot be split.
+4. Listen to the two videos: they must sound the same line for line (B uses A's stored audio, byte for byte).
+5. Optional third check (free): in the Modal dashboard, `academy-studio-tts` containers should stop 10 s after their batch, not 120 s.
+
+Expected: render A about **$0.35 to $0.55** all in (from about $0.94), render B about **$0.15 to $0.35**.
+Once measured, put the real number in `RENDER.usd` (`functions/api/admin/academy/_aiEngine.ts`).
